@@ -14,21 +14,46 @@ namespace AJut.UX.Controls
     //
     // "Nullable" editor key is handled automatically with a built-in NullableEditor
     // template unless the consumer overrides it via RegisteredTemplates["Nullable"].
+    //
+    // "DateTime" and "DateTime?" are standard editors, a DateTimeEditIngressControl each,
+    // unless the consumer registers its own under those keys. A DateTime? row goes to the
+    // "DateTime?" editor whole rather than into the Nullable wrapper (see
+    // PropertyGridRowRules.GetNullableEditorKey).
 
     public class PropertyGridTemplateSelector : SwitchDataTemplateSelector
     {
+        private static readonly string kDateTimeEditorKey = nameof(System.DateTime);
+        private static readonly string kNullableDateTimeEditorKey = PropertyGridRowRules.GetNullableEditorKey(nameof(System.DateTime));
+
         private static DataTemplate s_builtInNullableTemplate;
         private static DataTemplate s_builtInButtonTemplate;
         private static DataTemplate s_builtInListTemplate;
+        private static DataTemplate s_standardDateTimeTemplate;
+        private static DataTemplate s_standardNullableDateTimeTemplate;
 
         protected override object GetKeyForItem (object item)
-            => PropertyGridRowRules.GetEditorKey((PropertyEditTarget)item);
+            => PropertyGridRowRules.GetEditorKey((PropertyEditTarget)item, this.HasTemplateFor);
 
         protected override DataTemplate SelectTemplateCore (object item)
         {
             if (item is PropertyEditTarget target)
             {
-                switch (PropertyGridRowRules.GetBuiltInEditor(target, this.RegisteredTemplates.ContainsKey))
+                // A registered template wins, then a standard editor (DateTime, DateTime?), then the other built-ins
+                string key = PropertyGridRowRules.GetEditorKey(target, this.HasTemplateFor);
+                if (!this.RegisteredTemplates.ContainsKey(key))
+                {
+                    if (key == kDateTimeEditorKey)
+                    {
+                        return GetOrCreateStandardDateTimeTemplate();
+                    }
+
+                    if (key == kNullableDateTimeEditorKey)
+                    {
+                        return GetOrCreateStandardNullableDateTimeTemplate();
+                    }
+                }
+
+                switch (PropertyGridRowRules.GetBuiltInEditor(target, this.HasTemplateFor))
                 {
                     case eBuiltInPropertyEditor.Nullable: return GetOrCreateBuiltInNullableTemplate();
                     case eBuiltInPropertyEditor.Button: return GetOrCreateBuiltInButtonTemplate();
@@ -42,6 +67,68 @@ namespace AJut.UX.Controls
         protected override DataTemplate SelectTemplateCore (object item, DependencyObject container)
         {
             return this.SelectTemplateCore(item);
+        }
+
+        // Whether the grid has an editor for a key: one registered here, or a standard editor AJut supplies itself. A
+        // standard editor counts, so a DateTime? row finds the standard "DateTime?" editor and skips the Nullable wrapper.
+        private bool HasTemplateFor (string key)
+        {
+            return this.RegisteredTemplates.ContainsKey(key)
+                || key == kDateTimeEditorKey
+                || key == kNullableDateTimeEditorKey;
+        }
+
+        // A DateTime has no "no value" to write, so its empty text is invalid rather than a clear. The row disables its
+        // editor area when the row is read-only, so the template needs no read-only binding of its own.
+        private static DataTemplate GetOrCreateStandardDateTimeTemplate ()
+        {
+            if (s_standardDateTimeTemplate != null)
+            {
+                return s_standardDateTimeTemplate;
+            }
+
+            try
+            {
+                s_standardDateTimeTemplate = (DataTemplate)XamlReader.Load(
+                    "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+                    "xmlns:local=\"using:AJut.UX.Controls\">" +
+                    "<local:DateTimeEditIngressControl EditDateTime=\"{Binding Path=EditValue, Mode=TwoWay}\" TreatEmptyAsInvalid=\"True\"/>" +
+                    "</DataTemplate>"
+                );
+            }
+            catch (System.Exception ex)
+            {
+                Logger.LogError("[WARNING] DateTime standard editor template could not be created via XamlReader. " +
+                    "Register selector.RegisteredTemplates[\"DateTime\"] manually.", ex);
+            }
+
+            return s_standardDateTimeTemplate;
+        }
+
+        // A DateTime? row comes here whole: the control's own empty state is the null, and clearing its text writes it
+        private static DataTemplate GetOrCreateStandardNullableDateTimeTemplate ()
+        {
+            if (s_standardNullableDateTimeTemplate != null)
+            {
+                return s_standardNullableDateTimeTemplate;
+            }
+
+            try
+            {
+                s_standardNullableDateTimeTemplate = (DataTemplate)XamlReader.Load(
+                    "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+                    "xmlns:local=\"using:AJut.UX.Controls\">" +
+                    "<local:DateTimeEditIngressControl EditDateTime=\"{Binding Path=EditValue, Mode=TwoWay}\"/>" +
+                    "</DataTemplate>"
+                );
+            }
+            catch (System.Exception ex)
+            {
+                Logger.LogError("[WARNING] DateTime? standard editor template could not be created via XamlReader. " +
+                    "Register selector.RegisteredTemplates[\"DateTime?\"] manually.", ex);
+            }
+
+            return s_standardNullableDateTimeTemplate;
         }
 
         private static DataTemplate GetOrCreateBuiltInNullableTemplate ()

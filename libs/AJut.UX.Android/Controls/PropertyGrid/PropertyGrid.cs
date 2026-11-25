@@ -474,7 +474,7 @@ namespace AJut.UX.Controls
         {
             Context context = this.Context!;
             bool isReadOnly = !PropertyGridRowRules.CanEdit(target, this.IsLocked);
-            string key = PropertyGridRowRules.GetEditorKey(target);
+            string key = PropertyGridRowRules.GetEditorKey(target, this.Editors.IsRegistered);
             placement = this.Editors.GetPlacement(key);
             if (this.Editors.TryGet(key, out PropertyEditorFactory? factory))
             {
