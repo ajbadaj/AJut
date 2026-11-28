@@ -8,6 +8,8 @@ namespace AJut.UX.Tests
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using AndroidColor = Android.Graphics.Color;
 
+    // The obsolete BrushButton and AutoBrushButton, which sit on AJutButton now and have to keep working as they shipped
+#pragma warning disable CS0618
     [TestClass]
     public class BrushButtonTests
     {
@@ -84,16 +86,17 @@ namespace AJut.UX.Tests
         }
 
         // ===========[ Helper Methods ]===================================
-        private static void _AssertPainted (_ManagedBrushButton button, SurfaceStateColors expected, string state)
+        private static void _AssertPainted (AJutButton button, SurfaceStateColors expected, string state)
         {
             Assert.AreEqual(expected.Background, _SurfaceColor(button), $"{state} background");
             Assert.AreEqual(expected.Foreground, new AndroidColor(button.CurrentTextColor).ToColorArgb(), $"{state} foreground");
         }
 
-        private static ColorArgb _SurfaceColor (_ManagedBrushButton button)
+        private static ColorArgb _SurfaceColor (AJutButton button)
         {
             var surface = (GradientDrawable)button.Background!;
             return new AndroidColor(surface.Color!.DefaultColor).ToColorArgb();
         }
     }
+#pragma warning restore CS0618
 }

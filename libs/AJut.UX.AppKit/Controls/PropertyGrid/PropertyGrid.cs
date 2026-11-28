@@ -485,7 +485,7 @@ namespace AJut.UX.Controls
 
         private static NSView CreateButtonEditor (PropertyEditTarget target, BindingSet bindings, bool isGridReadOnly)
         {
-            var button = new BrushButton { Title = target.EditValue?.ToString() ?? target.DisplayName ?? String.Empty };
+            var button = new AJutButton { Title = target.EditValue?.ToString() ?? target.DisplayName ?? String.Empty };
 
             // A bound command enables its button whenever it can execute, so a read-only grid
             // leaves it unbound and the button disabled
@@ -519,7 +519,7 @@ namespace AJut.UX.Controls
                 bindings.BindLabel(count, listContext, nameof(PropertyGridListContext.ElementCount), _ReadCount);
                 if (listContext.CanAdd)
                 {
-                    BrushButton add = CreateGlyphButton("+", "Add element", kAddButtonMinSize);
+                    AJutButton add = CreateGlyphButton("+", "Add element", kAddButtonMinSize);
                     if (this.IsReadOnly)
                     {
                         add.Enabled = false;
@@ -538,15 +538,15 @@ namespace AJut.UX.Controls
             return row;
         }
 
-        // The grid's buttons are AJut's own BrushButton, on the Button keys, as the flagships' are themed Buttons; a stock
+        // The grid's buttons are AJut's own AJutButton, on the Button keys, as the flagships' are themed Buttons; a stock
         // NSButton takes only a tint, and no hover. A glyph button (add, remove) is padded 2 by 4 and kept at least
         // minSize square, as WinUI3's are.
-        private static BrushButton CreateGlyphButton (string glyph, string toolTip, double minSize)
+        private static AJutButton CreateGlyphButton (string glyph, string toolTip, double minSize)
         {
             const double kPaddingVertical = 2.0;
             const double kPaddingHorizontal = 4.0;
 
-            var button = new BrushButton
+            var button = new AJutButton
             {
                 Title = glyph,
                 ToolTip = toolTip,
@@ -564,12 +564,12 @@ namespace AJut.UX.Controls
         }
 
         // A text button in a row, Set and Unset, padded 3 by 8 as WinUI3's NullableEditor pads them
-        private static BrushButton CreateTextButton (string title)
+        private static AJutButton CreateTextButton (string title)
         {
             const double kPaddingVertical = 3.0;
             const double kPaddingHorizontal = 8.0;
 
-            return new BrushButton
+            return new AJutButton
             {
                 Title = title,
                 Padding = new NSEdgeInsets((nfloat)kPaddingVertical, (nfloat)kPaddingHorizontal, (nfloat)kPaddingVertical, (nfloat)kPaddingHorizontal),

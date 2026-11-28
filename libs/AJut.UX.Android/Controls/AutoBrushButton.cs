@@ -2,51 +2,38 @@ namespace AJut.UX.Controls
 {
     using System;
     using AJut.UX.Helpers;
-    using AJut.UX.Theming;
     using Android.Content;
-    using Android.Content.Res;
     using Android.Runtime;
     using Android.Util;
     using AndroidColor = Android.Graphics.Color;
 
     /// <summary>
-    /// A button you color with a single accent. Hand it one PropagatedAccentColor and it derives a coherent,
-    /// readable palette - a foreground that contrasts the accent, a visible border, and the pointer over, pressed
-    /// and disabled variants - with no per state colors. The derivation is <see cref="InteractiveSurfaceColors.BuildFromAccent"/>'s,
-    /// shared with the other AJut stacks, through <see cref="MobileLook.AutoBrushButton.BuildFromAccent"/>, which UIKit's
-    /// AutoBrushButton takes too: it pushes the pressed border further off the fill, since a press is the only highlight
-    /// touch has.
+    /// A button colored from one accent. It is now <see cref="AJutButton"/> with <see cref="AJutButton.PropagatedAccentColor"/>
+    /// set; this stays so existing layouts and code keep working, and goes at the next major version. What it adds is the
+    /// accent it starts with: with none set, the AJut accent with the AJut theme loaded, and the system accent (the
+    /// wallpaper derived accent on Android 12 and later, then the theme's colorAccent) without it, looked up again on a
+    /// night mode switch, as it always has.
     /// </summary>
-    /// <remarks>
-    /// With no accent set it uses the AJut accent (SystemAccentColor) when the AJut theme is loaded, as WinUI3's does.
-    /// Without the theme it uses the system accent (the wallpaper-derived accent on Android 12 and later), then the
-    /// Android theme's colorAccent, so it shows something coherent before a consumer picks a color. An accent set in
-    /// code, or by the ajutPropagatedAccentColor layout attribute, wins over both.
-    /// </remarks>
+    [Obsolete("AutoBrushButton is now AJutButton with PropagatedAccentColor (ajutPropagatedAccentColor) set. Use AJutButton.")]
     [Register("ajut.ux.controls.AutoBrushButton")]
-    public class AutoBrushButton : _ManagedBrushButton
+    public class AutoBrushButton : AJutButton
     {
-        private const uint kFallbackAccent = 0xFF0D83D8;
-        private const string kThemedAccentKey = "SystemAccentColor";
-
-        private AndroidColor m_propagatedAccentColor;
-        private bool m_isAccentSet;
-        private InteractiveSurfaceColors m_palette;
+        private AndroidColor? m_defaultAccent;
 
         // ===========[ Setup/Construction/Teardown ]===================================
         public AutoBrushButton (Context context) : base(context)
         {
-            this.Initialize(context, null);
+            this.Initialize(context);
         }
 
         public AutoBrushButton (Context context, IAttributeSet? attrs) : base(context, attrs)
         {
-            this.Initialize(context, attrs);
+            this.Initialize(context);
         }
 
         public AutoBrushButton (Context context, IAttributeSet? attrs, int defStyleAttr) : base(context, attrs, defStyleAttr)
         {
-            this.Initialize(context, attrs);
+            this.Initialize(context);
         }
 
         protected AutoBrushButton (IntPtr javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
@@ -55,98 +42,37 @@ namespace AJut.UX.Controls
 
         // ===========[ Properties ]===================================
         /// <summary>
-        /// The one color every state's colors are derived from. Until it is set, the AJut accent with the AJut theme
-        /// loaded, and the system accent without it.
+        /// The one color every state's colors are derived from. Until it is set, the AJut accent with the AJut theme loaded,
+        /// and the system accent without it.
         /// </summary>
-        public AndroidColor PropagatedAccentColor
+        public new AndroidColor PropagatedAccentColor
         {
-            get => m_propagatedAccentColor;
-            set
-            {
-                m_propagatedAccentColor = value;
-                m_isAccentSet = true;
-                this.RebuildPalette();
-                this.RefreshActiveStateColors();
-            }
+            get => base.PropagatedAccentColor ?? AJutButtonCore.FindDefaultAccent(this.Context!);
+            set => base.PropagatedAccentColor = value;
         }
 
         // ===========[ Public Interface Methods ]===================================
-        protected override SurfaceStateColors GetColorsForState (eManagedButtonState state)
-        {
-            return state switch
-            {
-                eManagedButtonState.PointerOver => m_palette.PointerOver,
-                eManagedButtonState.Pressed => m_palette.Pressed,
-                eManagedButtonState.Disabled => m_palette.Disabled,
-                _ => m_palette.Normal,
-            };
-        }
-
-        // The default accent depends on night mode (both the AJut accent and the system palette have a light and dark
-        // tone), so an accent nobody set is looked up again.
+        // The default accent depends on night mode (both the AJut accent and the system palette have a light and dark tone),
+        // so an accent nobody set is looked up again
         protected override void OnThemeMayHaveChanged ()
         {
-            if (!m_isAccentSet)
+            if (m_defaultAccent.HasValue && (base.PropagatedAccentColor == m_defaultAccent))
             {
-                m_propagatedAccentColor = _FindDefaultAccent(this.Context!);
-                this.RebuildPalette();
+                m_defaultAccent = AJutButtonCore.FindDefaultAccent(this.Context!);
+                base.PropagatedAccentColor = m_defaultAccent;
             }
         }
 
         // ===========[ Helper Methods ]===================================
-        private void Initialize (Context context, IAttributeSet? attrs)
+        // An accent from the layout's ajutPropagatedAccentColor was read by AJutButton already; with none, it starts from the
+        //  default, and remembers which default it took, so a night mode switch can tell it from one set on purpose
+        private void Initialize (Context context)
         {
-            m_propagatedAccentColor = _FindDefaultAccent(context);
-            if (attrs != null)
+            if (!base.PropagatedAccentColor.HasValue)
             {
-                using TypedArray values = context.ObtainStyledAttributes(attrs, Resource.Styleable.AJutAutoBrushButton);
-                if (values.HasValue(Resource.Styleable.AJutAutoBrushButton_ajutPropagatedAccentColor))
-                {
-                    m_propagatedAccentColor = new AndroidColor(values.GetColor(Resource.Styleable.AJutAutoBrushButton_ajutPropagatedAccentColor, 0));
-                    m_isAccentSet = true;
-                }
-
-                values.Recycle();
+                m_defaultAccent = AJutButtonCore.FindDefaultAccent(context);
+                base.PropagatedAccentColor = m_defaultAccent;
             }
-
-            this.RebuildPalette();
-            this.CompleteInitialization();
-        }
-
-        private void RebuildPalette ()
-        {
-            m_palette = MobileLook.AutoBrushButton.BuildFromAccent(m_propagatedAccentColor.ToColorArgb());
-        }
-
-        private static AndroidColor _FindDefaultAccent (Context context)
-        {
-            if (ThemeColors.IsThemeLoaded
-                && AJutPalette.For(ThemeColors.IsDark(context), ThemeColors.UsesTouchVariant).TryGetColor(kThemedAccentKey, out ColorArgb themed))
-            {
-                return themed.ToAndroidColor();
-            }
-
-            return _FindSystemAccent(context);
-        }
-
-        private static AndroidColor _FindSystemAccent (Context context)
-        {
-            // Android 12 added the system palette generated from the wallpaper. Its accent1 500 tone is the
-            // closest thing Android has to the Windows system accent color.
-            if (OperatingSystem.IsAndroidVersionAtLeast(31))
-            {
-                return new AndroidColor(context.Resources!.GetColor(Android.Resource.Color.SystemAccent1500, context.Theme));
-            }
-
-            var resolved = new TypedValue();
-            if ((context.Theme?.ResolveAttribute(Android.Resource.Attribute.ColorAccent, resolved, true) ?? false)
-                && (resolved.Type >= DataType.FirstColorInt)
-                && (resolved.Type <= DataType.LastColorInt))
-            {
-                return new AndroidColor(resolved.Data);
-            }
-
-            return new AndroidColor(unchecked((int)kFallbackAccent));
         }
     }
 }

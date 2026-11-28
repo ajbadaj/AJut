@@ -17,7 +17,7 @@ namespace AJut.UX.Theming
     /// </remarks>
     public static class FocusVisual
     {
-        // Unthemed, the blue Android's own GeometryButton press takes, light and dark
+        // Unthemed, the blue an AJut button's pressed shape outline takes, light and dark
         private static readonly ThemedColor kStroke = ThemedColor.FromArgb(MobileLook.FocusVisual.Stroke, 0xFF0078D4, 0xFF4CA3E8);
 
         /// <summary>

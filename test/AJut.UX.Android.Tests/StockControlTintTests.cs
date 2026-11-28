@@ -109,15 +109,15 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void StockControlTint_Themed_LeavesABrushButtonToPaintItself ()
+        public void StockControlTint_Themed_LeavesAnAJutButtonToPaintItself ()
         {
             ThemeColors.IsThemeLoaded = true;
-            var button = new BrushButton(TestHost.RequiredContext);
+            var button = new AJutButton(TestHost.RequiredContext);
             Android.Graphics.Drawables.Drawable? before = button.Background;
 
             StockControlTint.Apply(Wrap(button));
 
-            Assert.AreSame(before, button.Background, "BrushButton is a Button, and AJut's own, so it keeps its own face");
+            Assert.AreSame(before, button.Background, "AJutButton is a Button, and AJut's own, so it keeps its own face");
         }
 
         [TestMethod]

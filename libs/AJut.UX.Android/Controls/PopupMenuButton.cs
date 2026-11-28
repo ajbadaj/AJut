@@ -14,16 +14,18 @@ namespace AJut.UX.Controls
     using Android.Widget;
 
     /// <summary>
-    /// A button that opens a menu of <see cref="MenuItems"/> when tapped, and shows itself checked while the menu is open,
-    /// as WinUI3's PopupMenuButton does. The menu is the SDK's PopupMenu, built from the items each time it opens: a
-    /// separator divides groups, an item with Items of its own opens a submenu, and a checkable item shows its check.
-    /// With the AJut theme loaded the button takes MobileLook.PopupMenuButton's look, which UIKit's PopupMenuButton draws
-    /// too; unthemed it is the app's own button. The menu itself is the platform's in both.
+    /// A button that opens a menu of <see cref="MenuItems"/> when tapped, as WinUI3's PopupMenuButton does. It is an
+    /// <see cref="AJutToggleButton"/>, checked while its menu is open: a tap opens the menu (or closes it), and Checked
+    /// follows it. The menu is the SDK's PopupMenu, built from the items each time it opens: a separator divides groups, an
+    /// item with Items of its own opens a submenu, and a checkable item shows its check. Every slot left unset takes
+    /// MobileLook.PopupMenuButton's look, which UIKit's PopupMenuButton draws too, from the AJut palette with the theme
+    /// loaded and its literal light and dark colors without it; the slots, IsGhost and the accent work as on any AJut
+    /// toggle. The menu itself is the platform's.
     /// </summary>
     [Register("ajut.ux.controls.PopupMenuButton")]
-    public class PopupMenuButton : Button
+    public class PopupMenuButton : AJutToggleButton
     {
-        // Only painted with the AJut theme loaded, so the literals are what a key the palette lacks falls back to
+        // With the AJut theme loaded each key resolves through the palette; the literals are the unthemed look
         private static readonly ThemedColor kFill = ThemedColor.FromArgb(MobileLook.PopupMenuButton.Fill, 0xFFFBFBFB, 0xFF2D2D2D);
         private static readonly ThemedColor kPointerOverFill = ThemedColor.FromArgb(MobileLook.PopupMenuButton.PointerOverFill, 0xFFF6F6F6, 0xFF323232);
         private static readonly ThemedColor kOpenPointerOverFill = ThemedColor.FromArgb(MobileLook.PopupMenuButton.OpenPointerOverFill, 0xFF1975C5, 0xFF47B1E8);
@@ -47,21 +49,9 @@ namespace AJut.UX.Controls
         private static readonly ThemedColor kOpenPressedBorder = ThemedColor.FromArgb(MobileLook.PopupMenuButton.OpenPressedBorder, 0x00000000, 0x00000000);
         private static readonly ThemedColor kChevron = ThemedColor.FromArgb(MobileLook.PopupMenuButton.Chevron, 0xE4000000, 0xFFFFFFFF);
 
-        // The states each look is for, most specific first, as StateListDrawable and ColorStateList take the first match.
-        //  Activated is the menu being open; hovered only comes with a mouse or a stylus.
-        private static readonly int[][] kStates =
-        {
-            new[] { -Android.Resource.Attribute.StateEnabled },
-            new[] { Android.Resource.Attribute.StateActivated, Android.Resource.Attribute.StatePressed },
-            new[] { Android.Resource.Attribute.StateActivated, Android.Resource.Attribute.StateHovered },
-            new[] { Android.Resource.Attribute.StateActivated },
-            new[] { Android.Resource.Attribute.StatePressed },
-            new[] { Android.Resource.Attribute.StateHovered },
-            Array.Empty<int>(),
-        };
-
         private readonly List<PopupMenuItem> m_shownItems = new List<PopupMenuItem>();
         private PopupMenu? m_shownMenu;
+        private bool m_isSyncingChecked;
         private int m_nextGroupId;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -84,17 +74,9 @@ namespace AJut.UX.Controls
         {
         }
 
-        protected override void OnAttachedToWindow ()
-        {
-            base.OnAttachedToWindow();
-            this.Click -= this.OnClick;
-            this.Click += this.OnClick;
-        }
-
         protected override void OnDetachedFromWindow ()
         {
             // A menu left showing from a view that has left its window would hold that window
-            this.Click -= this.OnClick;
             m_shownMenu?.Dismiss();
             base.OnDetachedFromWindow();
         }
@@ -118,8 +100,8 @@ namespace AJut.UX.Controls
         public ObservableCollection<PopupMenuItem> MenuItems { get; } = new ObservableCollection<PopupMenuItem>();
 
         /// <summary>
-        /// Whether the menu is open. Setting it opens or closes the menu; opening needs the button to be in a window, and
-        /// does nothing until it is.
+        /// Whether the menu is open, which Checked follows. Setting it opens or closes the menu; opening needs the button to
+        /// be in a window, and does nothing until it is.
         /// </summary>
         public bool IsOpen
         {
@@ -137,65 +119,87 @@ namespace AJut.UX.Controls
             }
         }
 
+        /// <summary>
+        /// Whether the menu is open: the same as <see cref="IsOpen"/>, so checking the button from code, or android:checked,
+        /// opens the menu, and unchecking it closes it. Like IsOpen, opening needs the button to be in a window, so a
+        /// button checked before it is in one stays unchecked.
+        /// </summary>
+        public override bool Checked
+        {
+            get => base.Checked;
+            set
+            {
+                // The menu sets the check itself as it opens and closes; anything else asks the menu
+                if (m_isSyncingChecked)
+                {
+                    base.Checked = value;
+                }
+                else if (value)
+                {
+                    this.ShowMenu();
+                }
+                else
+                {
+                    m_shownMenu?.Dismiss();
+                }
+            }
+        }
+
         /// <summary>The menu while it is open, for anything this button does not surface, or null when it is closed</summary>
         public PopupMenu? ShownMenu => m_shownMenu;
+
+        // ===========[ Public Interface Methods ]===================================
+        /// <summary>A tap opens the menu, or closes it when it is open; Checked follows the menu rather than flipping on its own</summary>
+        public override void Toggle ()
+        {
+            if (m_shownMenu != null)
+            {
+                m_shownMenu.Dismiss();
+            }
+            else
+            {
+                this.ShowMenu();
+            }
+        }
+
+        // The look of each state, closed and open (checked), with disabled winning over open as it always has
+        protected override ThemedColor? GetOwnThemeDefault (eManagedButtonState state, bool isCheckedSet, ManagedButtonRules.eButtonSlotRole role)
+        {
+            bool isOpen = isCheckedSet && (state != eManagedButtonState.Disabled);
+            FaceColors face = state switch
+            {
+                eManagedButtonState.Disabled => new FaceColors(kDisabledFill, kDisabledText, kDisabledBorder),
+                eManagedButtonState.Pressed => isOpen ? new FaceColors(kOpenPressedFill, kOpenPressedText, kOpenPressedBorder) : new FaceColors(kPressedFill, kPressedText, kPressedBorder),
+                eManagedButtonState.PointerOver => isOpen ? new FaceColors(kOpenPointerOverFill, kOpenPointerOverText, kOpenPointerOverBorder) : new FaceColors(kPointerOverFill, kPointerOverText, kPointerOverBorder),
+                _ => isOpen ? new FaceColors(kOpenFill, kOpenText, kOpenBorder) : new FaceColors(kFill, kText, kBorder),
+            };
+
+            return role switch
+            {
+                ManagedButtonRules.eButtonSlotRole.Background => face.Fill,
+                ManagedButtonRules.eButtonSlotRole.Foreground => face.Text,
+                _ => face.Border,
+            };
+        }
 
         // ===========[ Helper Methods ]===================================
         private void Initialize (Context context)
         {
-            float density = context.Resources?.DisplayMetrics?.Density ?? 1f;
-            bool isThemed = ThemeColors.IsThemeLoaded;
-            if (isThemed)
-            {
-                this.PaintThemedFace(context, density);
-            }
-
-            // Unthemed the chevron follows the button's own text color, so it sits with the app's buttons
-            Color chevronColor = isThemed ? ThemeColors.Resolve(context, kChevron).ToAndroidColor() : new Color(this.CurrentTextColor);
-            int chevronWidth = (int)(MobileLook.PopupMenuButton.ChevronWidth * density);
-            var chevron = new ChevronDrawable(chevronColor, MobileLook.PopupMenuButton.ChevronThickness * density);
-            chevron.SetBounds(0, 0, chevronWidth, chevronWidth / 2);
-            this.SetCompoundDrawablesRelative(null, null, chevron, null);
-            this.CompoundDrawablePadding = (int)(MobileLook.PopupMenuButton.ChevronSpacing * density);
-        }
-
-        // The face: the fill, outlined with the border, for each state, and the text color for each
-        private void PaintThemedFace (Context context, float density)
-        {
-            float radius = MobileLook.PopupMenuButton.CornerRadius * density;
-            int border = (int)Math.Max(1f, MobileLook.PopupMenuButton.BorderThickness * density);
-
-            var faces = new StateListDrawable();
-            faces.AddState(kStates[0], _Face(kDisabledFill, kDisabledBorder));
-            faces.AddState(kStates[1], _Face(kOpenPressedFill, kOpenPressedBorder));
-            faces.AddState(kStates[2], _Face(kOpenPointerOverFill, kOpenPointerOverBorder));
-            faces.AddState(kStates[3], _Face(kOpenFill, kOpenBorder));
-            faces.AddState(kStates[4], _Face(kPressedFill, kPressedBorder));
-            faces.AddState(kStates[5], _Face(kPointerOverFill, kPointerOverBorder));
-            faces.AddState(kStates[6], _Face(kFill, kBorder));
-            this.Background = faces;
-
-            this.SetTextColor(new ColorStateList(kStates, new int[]
-            {
-                _Argb(kDisabledText), _Argb(kOpenPressedText), _Argb(kOpenPointerOverText), _Argb(kOpenText), _Argb(kPressedText), _Argb(kPointerOverText), _Argb(kText),
-            }));
-
             // WinUI3's button does not shout its text, and the touch target keeps the platform's minimum height
+            float density = context.Resources?.DisplayMetrics?.Density ?? 1f;
+            this.CornerRadius = MobileLook.PopupMenuButton.CornerRadius * density;
+            this.BorderThickness = (int)Math.Max(1f, MobileLook.PopupMenuButton.BorderThickness * density);
             this.SetAllCaps(false);
             int paddingHorizontal = (int)(MobileLook.PopupMenuButton.PaddingHorizontal * density);
             int paddingVertical = (int)(MobileLook.PopupMenuButton.PaddingVertical * density);
             this.SetPaddingRelative(paddingHorizontal, paddingVertical, paddingHorizontal, paddingVertical);
 
-            GradientDrawable _Face (ThemedColor fill, ThemedColor stroke)
-            {
-                var face = new GradientDrawable();
-                face.SetColor(ThemeColors.Resolve(context, fill).ToAndroidColor());
-                face.SetCornerRadius(radius);
-                face.SetStroke(border, ThemeColors.Resolve(context, stroke).ToAndroidColor());
-                return face;
-            }
-
-            int _Argb (ThemedColor color) => ThemeColors.Resolve(context, color).ToAndroidColor().ToArgb();
+            Color chevronColor = ThemeColors.Resolve(context, kChevron).ToAndroidColor();
+            int chevronWidth = (int)(MobileLook.PopupMenuButton.ChevronWidth * density);
+            var chevron = new ChevronDrawable(chevronColor, MobileLook.PopupMenuButton.ChevronThickness * density);
+            chevron.SetBounds(0, 0, chevronWidth, chevronWidth / 2);
+            this.SetCompoundDrawablesRelative(null, null, chevron, null);
+            this.CompoundDrawablePadding = (int)(MobileLook.PopupMenuButton.ChevronSpacing * density);
         }
 
         private void ShowMenu ()
@@ -213,7 +217,7 @@ namespace AJut.UX.Controls
             menu.MenuItemClick += this.OnMenuItemClick;
             menu.DismissEvent += this.OnMenuDismissed;
             m_shownMenu = menu;
-            this.Activated = true;
+            this.SyncChecked(true);
             menu.Show();
             this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
         }
@@ -261,7 +265,19 @@ namespace AJut.UX.Controls
             }
         }
 
-        private void OnClick (object? sender, EventArgs e) => this.ShowMenu();
+        // Checked follows the menu; the guard lets this one write through the setter without asking the menu again
+        private void SyncChecked (bool isOpen)
+        {
+            m_isSyncingChecked = true;
+            try
+            {
+                this.Checked = isOpen;
+            }
+            finally
+            {
+                m_isSyncingChecked = false;
+            }
+        }
 
         private void OnMenuItemClick (object? sender, PopupMenu.MenuItemClickEventArgs e)
         {
@@ -282,11 +298,14 @@ namespace AJut.UX.Controls
 
             m_shownMenu = null;
             m_shownItems.Clear();
-            this.Activated = false;
+            this.SyncChecked(false);
             this.FlyoutClosed?.Invoke(this, EventArgs.Empty);
         }
 
         // ===========[ Subclasses/structs ]===================================
+        /// <summary>The fill, text and border one state draws</summary>
+        private readonly record struct FaceColors (ThemedColor Fill, ThemedColor Text, ThemedColor Border);
+
         // A down chevron filling its bounds: two strokes meeting at the bottom middle, rounded at their ends
         private sealed class ChevronDrawable : Drawable
         {

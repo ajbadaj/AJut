@@ -33,28 +33,45 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
             : base("Theme Tester", "Every control the AJut theme styles, in each of its states side by side. Use the theme bar to switch the look, the AJut theme and Touch, and judge every state at once. The \"Rest\" samples are live: move over and press them too.")
         {
             // 1. Buttons, every state pinned
-            this.AddHeading("BrushButton");
+            this.AddHeading("AJutButton");
             this.AddStates(
-                new StateSample("Rest", new BrushButton { Title = "Button" }),
-                new StateSample("Pointer over", new PinnedBrushButton(eManagedButtonState.PointerOver) { Title = "Button" }),
-                new StateSample("Pressed", new PinnedBrushButton(eManagedButtonState.Pressed) { Title = "Button" }),
-                new StateSample("Disabled", new BrushButton { Title = "Button", Enabled = false })
+                new StateSample("Rest", new AJutButton { Title = "Button" }),
+                new StateSample("Pointer over", new PinnedButton(eManagedButtonState.PointerOver) { Title = "Button" }),
+                new StateSample("Pressed", new PinnedButton(eManagedButtonState.Pressed) { Title = "Button" }),
+                new StateSample("Disabled", new AJutButton { Title = "Button", Enabled = false })
             );
 
-            this.AddHeading("AutoBrushButton, no accent of its own (the AJut accent when themed)");
+            this.AddHeading("AJutButton, the theme's accent (SystemAccentColor) as its PropagatedAccentColor");
             this.AddStates(
-                new StateSample("Rest", new AutoBrushButton { Title = "Button" }),
-                new StateSample("Pointer over", new PinnedAutoBrushButton(eManagedButtonState.PointerOver) { Title = "Button" }),
-                new StateSample("Pressed", new PinnedAutoBrushButton(eManagedButtonState.Pressed) { Title = "Button" }),
-                new StateSample("Disabled", new AutoBrushButton { Title = "Button", Enabled = false })
+                new StateSample("Rest", Accented(new AJutButton { Title = "Button" })),
+                new StateSample("Pointer over", Accented(new PinnedButton(eManagedButtonState.PointerOver) { Title = "Button" })),
+                new StateSample("Pressed", Accented(new PinnedButton(eManagedButtonState.Pressed) { Title = "Button" })),
+                new StateSample("Disabled", Accented(new AJutButton { Title = "Button", Enabled = false }))
             );
 
-            this.AddHeading("GeometryButton, traced, with a title");
+            this.AddHeading("AJutToggleButton, checked");
             this.AddStates(
-                new StateSample("Rest", MakeShape(new GeometryButton())),
-                new StateSample("Pointer over", MakeShape(new PinnedGeometryButton(eManagedButtonState.PointerOver))),
-                new StateSample("Pressed", MakeShape(new PinnedGeometryButton(eManagedButtonState.Pressed))),
-                new StateSample("Disabled", MakeShape(new GeometryButton { Enabled = false }))
+                new StateSample("Rest", new AJutToggleButton { Title = "Toggle", IsChecked = true }),
+                new StateSample("Pointer over", new PinnedToggleButton(eManagedButtonState.PointerOver) { Title = "Toggle", IsChecked = true }),
+                new StateSample("Pressed", new PinnedToggleButton(eManagedButtonState.Pressed) { Title = "Toggle", IsChecked = true }),
+                new StateSample("Disabled", new AJutToggleButton { Title = "Toggle", IsChecked = true, Enabled = false })
+            );
+
+            this.AddHeading("AJutButton, IsSymbolColored");
+            this.AddStates(
+                new StateSample("Rest", new AJutButton { Title = "Symbol", IsSymbolColored = true }),
+                new StateSample("Pointer over", new PinnedButton(eManagedButtonState.PointerOver) { Title = "Symbol", IsSymbolColored = true }),
+                new StateSample("Pressed", new PinnedButton(eManagedButtonState.Pressed) { Title = "Symbol", IsSymbolColored = true }),
+                new StateSample("Checked", new AJutToggleButton { Title = "Symbol", IsSymbolColored = true, IsChecked = true }),
+                new StateSample("Disabled", new AJutButton { Title = "Symbol", IsSymbolColored = true, Enabled = false })
+            );
+
+            this.AddHeading("AJutButton, CustomShape outlined, with a title");
+            this.AddStates(
+                new StateSample("Rest", MakeShape(new AJutButton())),
+                new StateSample("Pointer over", MakeShape(new PinnedButton(eManagedButtonState.PointerOver))),
+                new StateSample("Pressed", MakeShape(new PinnedButton(eManagedButtonState.Pressed))),
+                new StateSample("Disabled", MakeShape(new AJutButton { Enabled = false }))
             );
 
             this.AddHeading("Docking toolbar buttons");
@@ -122,7 +139,7 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
 
             this.AddCode(
 @"// Every AJut AppKit button draws from CurrentState, so overriding it draws one state with no pointer
-class PressedBrushButton : BrushButton
+class PressedButton : AJutButton
 {
     public override eManagedButtonState CurrentState => eManagedButtonState.Pressed;
 }"
@@ -167,14 +184,19 @@ class PressedBrushButton : BrushButton
             this.AddDemo(row);
         }
 
-        private static GeometryButton MakeShape (GeometryButton button)
+        private static AJutButton Accented (AJutButton button)
+        {
+            button.PropagatedAccentColor = ThemedColors.Get(ThemedColorKeys.AutoBrushButton_Accent);
+            return button;
+        }
+
+        private static AJutButton MakeShape (AJutButton button)
         {
             const double kShapeWidth = 90.0;
             const double kShapeHeight = 60.0;
 
-            button.GeometryMarkup = kNotchedShape;
-            button.GeometryStretch = ePathStretch.Fill;
-            button.TraceThickness = 1.0;
+            button.CustomShape = PathMarkup.Parse(kNotchedShape);
+            button.CustomShapeStretch = ePathStretch.Fill;
             button.Title = "Shape";
             button.ToolTip = "Notched shape";
             button.TranslatesAutoresizingMaskIntoConstraints = false;
@@ -235,24 +257,17 @@ class PressedBrushButton : BrushButton
         private sealed record StateSample (string Label, NSView View);
 
         // Each draws one pinned state; clicks still work, and nothing here is bound to them
-        private sealed class PinnedBrushButton : BrushButton
+        private sealed class PinnedButton : AJutButton
         {
             private readonly eManagedButtonState m_state;
-            public PinnedBrushButton (eManagedButtonState state) => m_state = state;
+            public PinnedButton (eManagedButtonState state) => m_state = state;
             public override eManagedButtonState CurrentState => m_state;
         }
 
-        private sealed class PinnedAutoBrushButton : AutoBrushButton
+        private sealed class PinnedToggleButton : AJutToggleButton
         {
             private readonly eManagedButtonState m_state;
-            public PinnedAutoBrushButton (eManagedButtonState state) => m_state = state;
-            public override eManagedButtonState CurrentState => m_state;
-        }
-
-        private sealed class PinnedGeometryButton : GeometryButton
-        {
-            private readonly eManagedButtonState m_state;
-            public PinnedGeometryButton (eManagedButtonState state) => m_state = state;
+            public PinnedToggleButton (eManagedButtonState state) => m_state = state;
             public override eManagedButtonState CurrentState => m_state;
         }
 

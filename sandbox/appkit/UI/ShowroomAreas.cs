@@ -59,7 +59,6 @@ namespace AJutShowRoomAppKit.UI
                 new ShowroomPageEntry("EnumComboBox", CreateEnumComboBoxPage),
                 new ShowroomPageEntry("EnumToggleStrip", CreateEnumToggleStripPage),
                 new ShowroomPageEntry("FlatTreeListControl", CreateFlatTreeListControlPage),
-                new ShowroomPageEntry("GeometryButton", CreateGeometryButtonPage),
                 new ShowroomPageEntry("NumericEditor", CreateNumericEditorPage),
                 new ShowroomPageEntry("PageStack", CreatePageStackPage),
                 new ShowroomPageEntry("PathSelectionControl", CreatePathSelectionControlPage),
@@ -101,7 +100,6 @@ namespace AJutShowRoomAppKit.UI
         // Named factories rather than lambdas, so the list reads as a table of pages
         private static NSView CreateAutoGridPage () => new Controls.AutoGridPage();
         private static NSView CreateBrushButtonPage () => new Controls.BrushButtonPage();
-        private static NSView CreateGeometryButtonPage () => new Controls.GeometryButtonPage();
         private static NSView CreateThemedSplitViewPage () => new Controls.ThemedSplitViewPage();
         private static NSView CreateEnumComboBoxPage () => new Controls.EnumComboBoxPage();
         private static NSView CreateEnumToggleStripPage () => new Controls.EnumToggleStripPage();

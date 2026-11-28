@@ -4,6 +4,7 @@ namespace AJut.UX
     using System.IO;
     using AJut.IO;
     using AJut.Security;
+    using AJut.UX.Controls;
     using Foundation;
 
     // ===========[ ApplicationUtilities ]=======================================
@@ -60,6 +61,7 @@ namespace AJut.UX
 
             ProjectName = config.ProjectName;
             SharedProjectName = config.SharedProjectName;
+            SetPlatformDefaults();
 
             AppStorage.SetAppDataRoot(DetermineAppDataRoot(config));
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
@@ -147,6 +149,21 @@ namespace AJut.UX
 
         /// <summary>Builds a path under this app's <see cref="AppDataRoot"/> (set by <see cref="RunOnetimeSetup"/>)</summary>
         public static string BuildAppDataProjectPath (params string[] pathParts) => AppStorage.BuildAppDataPath(pathParts);
+
+        /// <summary>
+        /// Sets the shared defaults AJut's controls take on this platform, so they behave the Mac way. Repeat timing is the
+        /// first: AJutRepeatButton and every IsRepeating ManagedButton with no timing of its own (the NumericEditor and
+        /// ToggleStrip steppers; BumpStack sets its own) wait 0.2 seconds, then repeat every 0.025, a continuous NSCell's own
+        /// periodic delay and interval
+        /// (getPeriodicDelay:interval:). RunOnetimeSetup calls this; an app that wants its own timing calls
+        /// RepeatClickSchedule.SetDefaults after it.
+        /// </summary>
+        internal static void SetPlatformDefaults ()
+        {
+            const double kRepeatDelaySeconds = 0.2;
+            const double kRepeatIntervalSeconds = 0.025;
+            RepeatClickSchedule.SetDefaults(TimeSpan.FromSeconds(kRepeatDelaySeconds), TimeSpan.FromSeconds(kRepeatIntervalSeconds));
+        }
 
         /// <summary>Deletes every log older than <paramref name="age"/> (by last write time), when logging has started</summary>
         public static void PurgeAllLogsOlderThan (TimeSpan age)

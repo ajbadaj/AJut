@@ -143,9 +143,9 @@ docking.Dispose();"
             }
         }
 
-        private BrushButton MakeButton (string title, Action action)
+        private AJutButton MakeButton (string title, Action action)
         {
-            var button = new BrushButton { Title = title };
+            var button = new AJutButton { Title = title };
             m_bindings.BindCommand(button, new ActionCommand(action));
             return button;
         }

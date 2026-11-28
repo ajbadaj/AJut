@@ -3,6 +3,7 @@ namespace AJut.UX
     using System;
     using System.IO;
     using AJut.Security;
+    using AJut.UX.Controls;
     using Android.Content;
     using Android.Runtime;
 
@@ -45,6 +46,7 @@ namespace AJut.UX
             }
 
             ProjectName = config.ProjectName;
+            SetPlatformDefaults();
             AppStorage.SetAppDataRoot(DetermineAppDataRoot(context, config));
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
 
@@ -88,6 +90,18 @@ namespace AJut.UX
         public static string BuildAppDataProjectPath (params string[] pathParts) => AppStorage.BuildAppDataPath(pathParts);
 
         // ===========[ Helper Methods ]===================================
+        // The shared settings AJut.UX keeps toolkit free, set to Android's own. Repeat timing is the first: an
+        //  AJutRepeatButton held down waits the key repeat timeout, then repeats at the key repeat delay, as a held key does.
+        //  Both come from ViewConfiguration, which reads the device's settings (Settings.Secure) and falls back to 400 ms and
+        //  50 ms. An app that wants its own timing calls RepeatClickSchedule.SetDefaults after RunOnetimeSetup.
+        private static void SetPlatformDefaults ()
+        {
+            RepeatClickSchedule.SetDefaults(
+                TimeSpan.FromMilliseconds(Android.Views.ViewConfiguration.KeyRepeatTimeout),
+                TimeSpan.FromMilliseconds(Android.Views.ViewConfiguration.KeyRepeatDelay)
+            );
+        }
+
         private static void OnUnhandledException (object? sender, UnhandledExceptionEventArgs e)
         {
             if (g_blockReentrancy || (g_onExceptionReceived == null))

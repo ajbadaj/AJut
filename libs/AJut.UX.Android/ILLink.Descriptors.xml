@@ -7,6 +7,10 @@
      A new view registered with [Register] goes in this list too. -->
 <linker>
   <assembly fullname="AJut.UX.Android">
+    <type fullname="AJut.UX.Controls.AJutButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutRepeatButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToggleButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AutoBrushBorder"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AutoBrushButton"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AutoGrid"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.BrushButton"><method name=".ctor" /></type>

@@ -37,6 +37,29 @@ namespace AJut.UX.Theming
         public const string ToggleButtonForeground = "ToggleButtonForeground";
         public const string ToggleButtonForegroundDisabled = "ToggleButtonForegroundDisabled";
 
+        // The rest of the stock toggle keys: AJutToggleButton's slots, and PopupMenuButton's (MobileLook.PopupMenuButton)
+        public const string ToggleButtonBackgroundPointerOver = "ToggleButtonBackgroundPointerOver";
+        public const string ToggleButtonBackgroundPressed = "ToggleButtonBackgroundPressed";
+        public const string ToggleButtonBackgroundDisabled = "ToggleButtonBackgroundDisabled";
+        public const string ToggleButtonForegroundPointerOver = "ToggleButtonForegroundPointerOver";
+        public const string ToggleButtonForegroundPressed = "ToggleButtonForegroundPressed";
+        public const string ToggleButtonBorderBrush = "ToggleButtonBorderBrush";
+        public const string ToggleButtonBorderBrushPointerOver = "ToggleButtonBorderBrushPointerOver";
+        public const string ToggleButtonBorderBrushPressed = "ToggleButtonBorderBrushPressed";
+        public const string ToggleButtonBorderBrushDisabled = "ToggleButtonBorderBrushDisabled";
+        public const string ToggleButtonBackgroundChecked = "ToggleButtonBackgroundChecked";
+        public const string ToggleButtonBackgroundCheckedPointerOver = "ToggleButtonBackgroundCheckedPointerOver";
+        public const string ToggleButtonBackgroundCheckedPressed = "ToggleButtonBackgroundCheckedPressed";
+        public const string ToggleButtonBackgroundCheckedDisabled = "ToggleButtonBackgroundCheckedDisabled";
+        public const string ToggleButtonForegroundChecked = "ToggleButtonForegroundChecked";
+        public const string ToggleButtonForegroundCheckedPointerOver = "ToggleButtonForegroundCheckedPointerOver";
+        public const string ToggleButtonForegroundCheckedPressed = "ToggleButtonForegroundCheckedPressed";
+        public const string ToggleButtonForegroundCheckedDisabled = "ToggleButtonForegroundCheckedDisabled";
+        public const string ToggleButtonBorderBrushChecked = "ToggleButtonBorderBrushChecked";
+        public const string ToggleButtonBorderBrushCheckedPointerOver = "ToggleButtonBorderBrushCheckedPointerOver";
+        public const string ToggleButtonBorderBrushCheckedPressed = "ToggleButtonBorderBrushCheckedPressed";
+        public const string ToggleButtonBorderBrushCheckedDisabled = "ToggleButtonBorderBrushCheckedDisabled";
+
         /// <summary>
         /// A ToggleStrip item's text over its pressed and pointer-over fills, which with the AJut theme are the primary
         /// highlight's solid colors: the light text that reads on them, as on WinUI3, AppKit and Android. Unthemed the
@@ -78,6 +101,28 @@ namespace AJut.UX.Theming
         public const string GeometryButton_TracePointerOver = "AJut_GeometryButton_TracePointerOver";
         public const string GeometryButton_TracePressed = "AJut_GeometryButton_TracePressed";
         public const string GeometryButton_TraceDisabled = "AJut_GeometryButton_TraceDisabled";
+
+        /// <summary>
+        /// An AJutButton with IsSymbolColored: the look of WPF's symbol buttons. Only the content shows at rest; pointed at
+        /// and pressed it fills with the primary highlight, and checked with the dark highlight. No border.
+        /// </summary>
+        public const string SymbolButton_Background = AJutThemeKeys.SymbolButton_Background;
+        public const string SymbolButton_BackgroundPointerOver = AJutThemeKeys.SymbolButton_BackgroundPointerOver;
+        public const string SymbolButton_BackgroundPressed = AJutThemeKeys.SymbolButton_BackgroundPressed;
+        public const string SymbolButton_BackgroundDisabled = AJutThemeKeys.SymbolButton_BackgroundDisabled;
+        public const string SymbolButton_Foreground = AJutThemeKeys.SymbolButton_Foreground;
+        public const string SymbolButton_ForegroundPointerOver = AJutThemeKeys.SymbolButton_ForegroundPointerOver;
+        public const string SymbolButton_ForegroundPressed = AJutThemeKeys.SymbolButton_ForegroundPressed;
+        public const string SymbolButton_ForegroundDisabled = AJutThemeKeys.SymbolButton_ForegroundDisabled;
+        public const string SymbolButton_BorderBrush = AJutThemeKeys.SymbolButton_BorderBrush;
+        public const string SymbolButton_BackgroundChecked = AJutThemeKeys.SymbolButton_BackgroundChecked;
+        public const string SymbolButton_BackgroundCheckedPointerOver = AJutThemeKeys.SymbolButton_BackgroundCheckedPointerOver;
+        public const string SymbolButton_BackgroundCheckedPressed = AJutThemeKeys.SymbolButton_BackgroundCheckedPressed;
+        public const string SymbolButton_BackgroundCheckedDisabled = AJutThemeKeys.SymbolButton_BackgroundCheckedDisabled;
+        public const string SymbolButton_ForegroundChecked = AJutThemeKeys.SymbolButton_ForegroundChecked;
+        public const string SymbolButton_ForegroundCheckedPointerOver = AJutThemeKeys.SymbolButton_ForegroundCheckedPointerOver;
+        public const string SymbolButton_ForegroundCheckedPressed = AJutThemeKeys.SymbolButton_ForegroundCheckedPressed;
+        public const string SymbolButton_ForegroundCheckedDisabled = AJutThemeKeys.SymbolButton_ForegroundCheckedDisabled;
 
         // ===========[ PageStack keys ]======================================================
         // UIKit only, as on AppKit, each aliased to its MobileLook.PageStack palette key while the theme is loaded. They
@@ -179,7 +224,55 @@ namespace AJut.UX.Theming
             ThemedColors.SetUnthemedDefault(GeometryButton_TracePressed, UIColor.Separator);
             ThemedColors.SetUnthemedDefault(GeometryButton_TraceDisabled, UIColor.QuaternarySystemFill);
 
-            // 8. PageStack: unthemed, AppKit's choices, the page buttons on the page's own background with a secondary
+            // 9. The rest of the stock toggle keys, which AJutToggleButton and PopupMenuButton draw: the bordered system
+            //  button's colors for each state, and checked in the view's tint (null) with white text over it
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundPointerOver, UIColor.SystemFill);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundPressed, UIColor.TertiarySystemFill);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundDisabled, UIColor.QuaternarySystemFill);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundPointerOver, UIColor.Label);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundPressed, UIColor.SecondaryLabel);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrush, UIColor.Separator);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushPointerOver, UIColor.Separator);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushPressed, UIColor.Separator);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushDisabled, UIColor.QuaternarySystemFill);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundChecked, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundCheckedPointerOver, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundCheckedPressed, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBackgroundCheckedDisabled, UIColor.SystemFill);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundChecked, UIColor.White);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundCheckedPointerOver, UIColor.White);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundCheckedPressed, UIColor.White);
+            ThemedColors.SetUnthemedDefault(ToggleButtonForegroundCheckedDisabled, UIColor.TertiaryLabel);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushChecked, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushCheckedPointerOver, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushCheckedPressed, null);
+            ThemedColors.SetUnthemedDefault(ToggleButtonBorderBrushCheckedDisabled, UIColor.QuaternarySystemFill);
+
+            // 10. Symbol colored buttons. Only the content shows at rest; the system blue fills it pointed at and pressed,
+            //  and a lighter take on it while checked, with white text over it. Disabled, it fades.
+            const float kSymbolPressedAlpha = 0.85f;
+            const float kSymbolCheckedAlpha = 0.7f;
+            const float kSymbolCheckedDisabledAlpha = 0.25f;
+            UIColor symbolChecked = UIColor.SystemBlue.ColorWithAlpha(kSymbolCheckedAlpha);
+            ThemedColors.SetUnthemedDefault(SymbolButton_Background, UIColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundPointerOver, UIColor.SystemBlue);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundPressed, UIColor.SystemBlue.ColorWithAlpha(kSymbolPressedAlpha));
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundDisabled, UIColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_Foreground, UIColor.SecondaryLabel);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundPointerOver, UIColor.White);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundPressed, UIColor.White);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundDisabled, UIColor.QuaternaryLabel);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BorderBrush, UIColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundChecked, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedPointerOver, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedPressed, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedDisabled, UIColor.SystemBlue.ColorWithAlpha(kSymbolCheckedDisabledAlpha));
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundChecked, UIColor.White);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedPointerOver, UIColor.White);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedPressed, UIColor.White);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedDisabled, UIColor.TertiaryLabel);
+
+            // 11. PageStack: unthemed, AppKit's choices, the page buttons on the page's own background with a secondary
             //  chevron, the dots a secondary label with the current one a full label
             RegisterAliased(PageStack_ButtonBackground, UIColor.SystemBackground, MobileLook.PageStack.ButtonBackground);
             RegisterAliased(PageStack_ButtonForeground, UIColor.SecondaryLabel, MobileLook.PageStack.ButtonForeground);

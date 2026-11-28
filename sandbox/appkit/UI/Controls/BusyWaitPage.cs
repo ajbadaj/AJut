@@ -12,7 +12,7 @@ namespace AJutShowRoomAppKit.UI.Controls
 
         private readonly ThemedCheckBox m_spinningCheck;
         private readonly ThemedCheckBox m_busyCheck;
-        private readonly BrushButton m_pressMe;
+        private readonly AJutButton m_pressMe;
         private readonly NSTextField m_pressCount;
         private readonly BusyWait m_right = new BusyWait { Text = "Loading, spinner on the right" };
         private readonly BusyWait m_left = new BusyWait { Text = "Spinner on the left", SpinnerDock = eBusyWaitSpinnerDock.Left };
@@ -45,7 +45,7 @@ busy.IsSpinning = false;"
             m_busyCheck.Activated += this.OnBusyActivated;
             this.AddDemo(m_busyCheck, eFillStackCrossAlignment.Start);
 
-            m_pressMe = new BrushButton { Title = "Press me" };
+            m_pressMe = new AJutButton { Title = "Press me" };
             m_pressMe.Activated += this.OnPressMeActivated;
             m_pressCount = ShowroomStyle.Body("Pressed 0 times");
             this.AddDemo(this.MakeOverlayPanel());

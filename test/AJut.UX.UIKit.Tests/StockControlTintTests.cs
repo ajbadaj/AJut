@@ -111,11 +111,11 @@ namespace AJut.UX.Tests
         public void StockControlTint_Themed_LeavesAJutButtonsToPaintThemselves ()
         {
             ThemedColors.IsThemeLoaded = true;
-            var button = new AJut.UX.Controls.BrushButton();
+            var button = new AJut.UX.Controls.AJutButton();
 
             StockControlTint.Apply(Wrap(button));
 
-            Assert.IsNull(button.ConfigurationUpdateHandler, "BrushButton is a UIButton, and AJut's own, so it keeps its own face");
+            Assert.IsNull(button.ConfigurationUpdateHandler, "AJutButton is a UIButton, and AJut's own, so it keeps its own face");
         }
 
         [TestMethod]

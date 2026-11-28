@@ -59,31 +59,50 @@ namespace AJutShowRoomUIKit.UI.Diagnostics
             this.AddText("Pressed samples are held in that state for display, so they take no taps. Focused is the page's one real focus, and brings up no keyboard.");
 
             // 1. The buttons
-            this.AddHeading("BrushButton");
+            this.AddHeading("AJutButton");
             this.AddText("The standard button colors (ButtonBackground, ButtonForeground, and ButtonBorderBrush) in each state. Hovered is a sample that always reports a pointer over it, since only an iPad pointer hovers for real. UIKit shows no focus on it.");
             this.AddStateRow(
-                _Titled(new BrushButton(), kRest),
-                _Titled(new HoveredBrushButton(), kHovered),
-                this.Pressed(_Titled(new BrushButton(), kPressed)),
-                _Disabled(_Titled(new BrushButton(), kDisabled))
+                _Titled(new AJutButton(), kRest),
+                _Titled(new HoveredButton(), kHovered),
+                this.Pressed(_Titled(new AJutButton(), kPressed)),
+                _Disabled(_Titled(new AJutButton(), kDisabled))
             );
 
-            this.AddHeading("GeometryButton");
-            this.AddText("The button colors fill the shape, and the GeometryButton trace keys (the common border) draw around it, so the trace stays on touch.");
+            this.AddHeading("AJutToggleButton, checked");
+            this.AddText("The stock checked toggle colors (ToggleButtonBackgroundChecked and kin), or the view's tint with the AJut theme off.");
             this.AddStateRow(
-                _Shaped(_Titled(new GeometryButton(), kRest)),
-                _Shaped(_Titled(new HoveredGeometryButton(), kHovered)),
-                this.Pressed(_Shaped(_Titled(new GeometryButton(), kPressed))),
-                _Disabled(_Shaped(_Titled(new GeometryButton(), kDisabled)))
+                _Checked(_Titled(new AJutToggleButton(), kRest)),
+                _Checked(_Titled(new HoveredToggleButton(), kHovered)),
+                this.Pressed(_Checked(_Titled(new AJutToggleButton(), kPressed))),
+                _Disabled(_Checked(_Titled(new AJutToggleButton(), kDisabled)))
             );
 
-            this.AddHeading("AutoBrushButton");
-            this.AddText("Every state derived from one accent. With none set, as here, that is the theme's accent (SystemAccentColor), or the view's tint with the AJut theme off. An accent set on the button wins over both.");
+            this.AddHeading("AJutButton, IsSymbolColored");
+            this.AddText("The symbol button keys: only the title shows at rest, and pressed or checked the highlight fills it.");
             this.AddStateRow(
-                _Titled(new AutoBrushButton(), kRest),
-                _Titled(new HoveredAutoBrushButton(), kHovered),
-                this.Pressed(_Titled(new AutoBrushButton(), kPressed)),
-                _Disabled(_Titled(new AutoBrushButton(), kDisabled))
+                _Symbol(_Titled(new AJutButton(), kRest)),
+                _Symbol(_Titled(new HoveredButton(), kHovered)),
+                this.Pressed(_Symbol(_Titled(new AJutButton(), kPressed))),
+                _Checked(_Symbol(_Titled(new AJutToggleButton(), kChecked))),
+                _Disabled(_Symbol(_Titled(new AJutButton(), kDisabled)))
+            );
+
+            this.AddHeading("AJutButton, CustomShape");
+            this.AddText("The button colors fill the shape, and the GeometryButton trace keys (the common border) draw around it, so the outline stays on touch. Pressed, the outline is the bright highlight.");
+            this.AddStateRow(
+                _Shaped(_Titled(new AJutButton(), kRest)),
+                _Shaped(_Titled(new HoveredButton(), kHovered)),
+                this.Pressed(_Shaped(_Titled(new AJutButton(), kPressed))),
+                _Disabled(_Shaped(_Titled(new AJutButton(), kDisabled)))
+            );
+
+            this.AddHeading("AJutButton, accented");
+            this.AddText("Every state derived from one accent: here the theme's accent (SystemAccentColor), or the view's tint with the AJut theme off.");
+            this.AddStateRow(
+                _Accented(_Titled(new AJutButton(), kRest)),
+                _Accented(_Titled(new HoveredButton(), kHovered)),
+                this.Pressed(_Accented(_Titled(new AJutButton(), kPressed))),
+                _Disabled(_Accented(_Titled(new AJutButton(), kDisabled)))
             );
 
             // 2. The strips
@@ -149,7 +168,7 @@ namespace AJutShowRoomUIKit.UI.Diagnostics
 
             // 4. What the AJut controls sit beside
             this.AddHeading("UIKit's own controls");
-            this.AddText("What the AJut controls sit beside. With the theme loaded the switch takes the AJut on color (StockControlTint.Apply), and StockControlTint.Apply(view) gives a plain system button the standard button colors, the same as an untouched BrushButton, and a rounded text field the normal AJut text box: AJut_Brush_TextBoxBackground outlined in AJut_Brush_TextBoxBorder, the outline AJut_Brush_PrimaryHighlight while editing and AJut_Brush_PrimaryHighlightBright under a pointer, the text AJut_Brush_InteractiveTextUnfocused, and AJut_Brush_InteractiveText while editing. A button with a configuration of its own, like Filled and Tinted, keeps it and takes only the tint.");
+            this.AddText("What the AJut controls sit beside. With the theme loaded the switch takes the AJut on color (StockControlTint.Apply), and StockControlTint.Apply(view) gives a plain system button the standard button colors, the same as an untouched AJutButton, and a rounded text field the normal AJut text box: AJut_Brush_TextBoxBackground outlined in AJut_Brush_TextBoxBorder, the outline AJut_Brush_PrimaryHighlight while editing and AJut_Brush_PrimaryHighlightBright under a pointer, the text AJut_Brush_InteractiveTextUnfocused, and AJut_Brush_InteractiveText while editing. A button with a configuration of its own, like Filled and Tinted, keeps it and takes only the tint.");
             var disabledSwitch = new UISwitch { On = true, Enabled = false };
             this.AddStateRow(
                 _Captioned(new UISwitch { On = false }, "Off"),
@@ -200,14 +219,32 @@ ThemedColors.UsesTouchVariant = true;");
                 return control;
             }
 
-            static GeometryButton _Shaped (GeometryButton button)
+            static T _Checked<T> (T button) where T : AJutToggleButton
             {
-                const float kTraceThickness = 2f;
+                button.IsChecked = true;
+                return button;
+            }
+
+            static T _Symbol<T> (T button) where T : AJutButton
+            {
+                button.IsSymbolColored = true;
+                return button;
+            }
+
+            static T _Accented<T> (T button) where T : AJutButton
+            {
+                button.PropagatedAccentColor = AJut.UX.Theming.ThemedColors.Get(AJut.UX.Theming.ThemedColorKeys.SystemAccentColor) ?? button.TintColor ?? UIColor.SystemBlue;
+                return button;
+            }
+
+            static T _Shaped<T> (T button) where T : AJutButton
+            {
+                const float kOutlineThickness = 2f;
                 const float kHeight = 52f;
 
-                button.BackgroundGeometry = PathMarkup.Parse(kShape);
-                button.GeometryStretch = ePathStretch.Fill;
-                button.TraceThickness = kTraceThickness;
+                button.CustomShape = PathMarkup.Parse(kShape);
+                button.CustomShapeStretch = ePathStretch.Fill;
+                button.CustomShapeOutlineThickness = kOutlineThickness;
                 button.TranslatesAutoresizingMaskIntoConstraints = false;
                 button.HeightAnchor.ConstraintEqualTo(kHeight).Active = true;
                 return button;
@@ -374,17 +411,12 @@ ThemedColors.UsesTouchVariant = true;");
 
         // Samples that always report a pointer over them, so the pointer over look holds for display. Only an iPad
         // pointer hovers for real, and nothing else can set it.
-        private sealed class HoveredBrushButton : BrushButton
+        private sealed class HoveredButton : AJutButton
         {
             public override bool Hovered => true;
         }
 
-        private sealed class HoveredAutoBrushButton : AutoBrushButton
-        {
-            public override bool Hovered => true;
-        }
-
-        private sealed class HoveredGeometryButton : GeometryButton
+        private sealed class HoveredToggleButton : AJutToggleButton
         {
             public override bool Hovered => true;
         }

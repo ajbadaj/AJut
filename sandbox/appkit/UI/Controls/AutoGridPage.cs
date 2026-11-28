@@ -22,8 +22,8 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly ThemedCheckBox m_rowResizers;
         private readonly ThemedCheckBox m_columnResizers;
         private readonly ThemedCheckBox m_border;
-        private readonly BrushButton m_add;
-        private readonly BrushButton m_remove;
+        private readonly AJutButton m_add;
+        private readonly AJutButton m_remove;
         private int m_tileCount;
 
         public AutoGridPage ()
@@ -58,10 +58,10 @@ namespace AJutShowRoomAppKit.UI.Controls
             m_border.Activated += this.OnSettingChanged;
             this.AddDemo(m_border, eFillStackCrossAlignment.Start);
 
-            m_add = new BrushButton { Title = "Add a tile" };
+            m_add = new AJutButton { Title = "Add a tile" };
             m_add.Activated += this.OnAddTile;
             this.AddDemo(m_add, eFillStackCrossAlignment.Start);
-            m_remove = new BrushButton { Title = "Take one away" };
+            m_remove = new AJutButton { Title = "Take one away" };
             m_remove.Activated += this.OnRemoveTile;
             this.AddDemo(m_remove, eFillStackCrossAlignment.Start);
 

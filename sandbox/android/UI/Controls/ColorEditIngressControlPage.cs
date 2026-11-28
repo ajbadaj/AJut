@@ -14,7 +14,7 @@ namespace AJutShowRoomAndroid
     public sealed class ColorEditIngressControlPage : ShowroomPage
     {
         private ColorEditIngressControl? m_swatch;
-        private AutoBrushButton? m_follower;
+        private AJutButton? m_follower;
         private TextView? m_lastEdit;
 
         public override string Title => "ColorEditIngressControl";
@@ -26,7 +26,7 @@ namespace AJutShowRoomAndroid
         public override void Bind (View root, MainActivity host, BindingSet binder)
         {
             m_swatch = root.FindViewById<ColorEditIngressControl>(Resource.Id.demo_color_edit)!;
-            m_follower = root.FindViewById<AutoBrushButton>(Resource.Id.demo_color_follower)!;
+            m_follower = root.FindViewById<AJutButton>(Resource.Id.demo_color_follower)!;
             m_lastEdit = root.FindViewById<TextView>(Resource.Id.demo_color_last_edit)!;
 
             m_follower.PropagatedAccentColor = m_swatch.EditColor.ToAndroidColor();

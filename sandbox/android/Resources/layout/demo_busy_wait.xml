@@ -82,7 +82,7 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <ajut.ux.controls.AutoBrushButton
+            <ajut.ux.controls.AJutButton
                 android:id="@+id/demo_busy_wait_overlay_button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

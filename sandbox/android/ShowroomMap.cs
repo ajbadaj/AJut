@@ -19,7 +19,7 @@ namespace AJutShowRoomAndroid
         public static AreaPage CreateControlsArea () => new AreaPage(
             "Controls",
             new AreaEntry("AutoGrid", () => new AutoGridPage()),
-            new AreaEntry("BrushButton", () => new DemoPage("BrushButton", Resource.Layout.demo_brush_button, Resource.Raw.demo_brush_button_source)),
+            new AreaEntry("BrushButton", () => new BrushButtonPage()),
             new AreaEntry("BusyWait", () => new BusyWaitPage()),
             new AreaEntry("ColorEditIngressControl", () => new ColorEditIngressControlPage()),
             new AreaEntry("DateTimeEditIngressControl", () => new DateTimeEditIngressControlPage()),
@@ -27,7 +27,6 @@ namespace AJutShowRoomAndroid
             new AreaEntry("EnumComboBox", () => new EnumComboBoxPage()),
             new AreaEntry("EnumToggleStrip", () => new EnumToggleStripPage()),
             new AreaEntry("FlatTreeListView", () => new FlatTreeListViewPage()),
-            new AreaEntry("GeometryButton", () => new DemoPage("GeometryButton", Resource.Layout.demo_geometry_button, Resource.Raw.demo_geometry_button_source)),
             new AreaEntry("NumericEditor", () => new NumericEditorPage()),
             new AreaEntry("PageStack", () => new PageStackPage()),
             new AreaEntry("PopupMenuButton", () => new PopupMenuButtonPage()),

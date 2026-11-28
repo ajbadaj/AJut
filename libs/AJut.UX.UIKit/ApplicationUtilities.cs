@@ -3,6 +3,7 @@ namespace AJut.UX
     using System;
     using System.IO;
     using AJut.Security;
+    using AJut.UX.Controls;
     using Foundation;
 
     // ===========[ ApplicationUtilities ]=======================================
@@ -58,6 +59,7 @@ namespace AJut.UX
 
             ProjectName = config.ProjectName;
             SharedProjectName = config.SharedProjectName;
+            SetPlatformDefaults();
 
             AppStorage.SetAppDataRoot(DetermineAppDataRoot(config));
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
@@ -110,6 +112,19 @@ namespace AJut.UX
 
         /// <summary>Builds a path under this app's <see cref="AppDataRoot"/> (set by <see cref="RunOnetimeSetup"/>)</summary>
         public static string BuildAppDataProjectPath (params string[] pathParts) => AppStorage.BuildAppDataPath(pathParts);
+
+        /// <summary>
+        /// Sets the shared defaults AJut's controls take on this platform. Repeat timing is the first: UIKit has no stock
+        /// repeat button and documents no numbers for UIStepper's autorepeat, so AJutRepeatButton waits 0.4 seconds, then
+        /// repeats every 0.05, Android's key repeat timing and AppKit ManagedButton's from before. RunOnetimeSetup calls
+        /// this; an app that wants its own timing calls RepeatClickSchedule.SetDefaults after it.
+        /// </summary>
+        internal static void SetPlatformDefaults ()
+        {
+            const double kRepeatDelaySeconds = 0.4;
+            const double kRepeatIntervalSeconds = 0.05;
+            RepeatClickSchedule.SetDefaults(TimeSpan.FromSeconds(kRepeatDelaySeconds), TimeSpan.FromSeconds(kRepeatIntervalSeconds));
+        }
 
         // ===========[ Helper Methods ]========================================
         private static void OnProcessExit (object sender, EventArgs e)

@@ -27,7 +27,6 @@ namespace AJutShowRoomUIKit.UI
                 new ShowroomEntry("DateTimeEditIngressControl", static () => new DateTimeEditIngressControlPage()),
                 new ShowroomEntry("EditableTextBlock", static () => new EditableTextBlockPage()),
                 new ShowroomEntry("FlatTreeListView", static () => new FlatTreeListViewPage()),
-                new ShowroomEntry("GeometryButton", static () => new GeometryButtonPage()),
                 new ShowroomEntry("NumericEditor", static () => new NumericEditorPage()),
                 new ShowroomEntry("PageStack", static () => new PageStackPage()),
                 new ShowroomEntry("PopupMenuButton", static () => new PopupMenuButtonPage()),

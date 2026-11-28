@@ -27,20 +27,20 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
         private const double kProbeHeight = 200.0;
 
         private readonly NSView m_probeArea;
-        private readonly BrushButton m_probeGrid;
-        private readonly BrushButton m_probeTree;
-        private readonly BrushButton m_probePopupMenuButton;
-        private readonly BrushButton m_probeEditableTextBlock;
-        private readonly BrushButton m_probeBusyWait;
-        private readonly BrushButton m_probeSvg;
-        private readonly BrushButton m_probeWrapPanel;
-        private readonly BrushButton m_probePathSelection;
-        private readonly BrushButton m_probeBumpStack;
-        private readonly BrushButton m_probePageStack;
-        private readonly BrushButton m_probeDateTime;
-        private readonly BrushButton m_probeWindowManager;
-        private readonly BrushButton m_probeAutoGrid;
-        private readonly BrushButton m_probeRepeater;
+        private readonly AJutButton m_probeGrid;
+        private readonly AJutButton m_probeTree;
+        private readonly AJutButton m_probePopupMenuButton;
+        private readonly AJutButton m_probeEditableTextBlock;
+        private readonly AJutButton m_probeBusyWait;
+        private readonly AJutButton m_probeSvg;
+        private readonly AJutButton m_probeWrapPanel;
+        private readonly AJutButton m_probePathSelection;
+        private readonly AJutButton m_probeBumpStack;
+        private readonly AJutButton m_probePageStack;
+        private readonly AJutButton m_probeDateTime;
+        private readonly AJutButton m_probeWindowManager;
+        private readonly AJutButton m_probeAutoGrid;
+        private readonly AJutButton m_probeRepeater;
 
         // Outlives every repeater probed, as a view model's collection outlives its view
         private readonly ObservableCollection<NSView> m_repeatedViews = new ObservableCollection<NSView>
@@ -57,59 +57,59 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
         public LeakProbePage ()
             : base("Leak Probe", "Shows a control in this window with its rows on screen, takes it out, drops it without Dispose, and says whether it was collected. Collected is the pass; still alive means something it holds leads back to it.")
         {
-            m_probeGrid = new BrushButton { Title = "Probe a PropertyGrid" };
+            m_probeGrid = new AJutButton { Title = "Probe a PropertyGrid" };
             m_probeGrid.Activated += this.OnProbeGridActivated;
             this.AddDemo(m_probeGrid, eFillStackCrossAlignment.Start);
 
-            m_probeTree = new BrushButton { Title = "Probe a FlatTreeListView" };
+            m_probeTree = new AJutButton { Title = "Probe a FlatTreeListView" };
             m_probeTree.Activated += this.OnProbeTreeActivated;
             this.AddDemo(m_probeTree, eFillStackCrossAlignment.Start);
 
-            m_probePopupMenuButton = new BrushButton { Title = "Probe a PopupMenuButton" };
+            m_probePopupMenuButton = new AJutButton { Title = "Probe a PopupMenuButton" };
             m_probePopupMenuButton.Activated += this.OnProbePopupMenuButtonActivated;
             this.AddDemo(m_probePopupMenuButton, eFillStackCrossAlignment.Start);
 
-            m_probeEditableTextBlock = new BrushButton { Title = "Probe an EditableTextBlock, mid edit" };
+            m_probeEditableTextBlock = new AJutButton { Title = "Probe an EditableTextBlock, mid edit" };
             m_probeEditableTextBlock.Activated += this.OnProbeEditableTextBlockActivated;
             this.AddDemo(m_probeEditableTextBlock, eFillStackCrossAlignment.Start);
 
-            m_probeBusyWait = new BrushButton { Title = "Probe a spinning BusyWait overlay" };
+            m_probeBusyWait = new AJutButton { Title = "Probe a spinning BusyWait overlay" };
             m_probeBusyWait.Activated += this.OnProbeBusyWaitActivated;
             this.AddDemo(m_probeBusyWait, eFillStackCrossAlignment.Start);
 
-            m_probeSvg = new BrushButton { Title = "Probe an Svg" };
+            m_probeSvg = new AJutButton { Title = "Probe an Svg" };
             m_probeSvg.Activated += this.OnProbeSvgActivated;
             this.AddDemo(m_probeSvg, eFillStackCrossAlignment.Start);
 
-            m_probeWrapPanel = new BrushButton { Title = "Probe a SimpleWrapPanel" };
+            m_probeWrapPanel = new AJutButton { Title = "Probe a SimpleWrapPanel" };
             m_probeWrapPanel.Activated += this.OnProbeWrapPanelActivated;
             this.AddDemo(m_probeWrapPanel, eFillStackCrossAlignment.Start);
 
-            m_probePathSelection = new BrushButton { Title = "Probe a PathSelectionControl, with both buttons" };
+            m_probePathSelection = new AJutButton { Title = "Probe a PathSelectionControl, with both buttons" };
             m_probePathSelection.Activated += this.OnProbePathSelectionActivated;
             this.AddDemo(m_probePathSelection, eFillStackCrossAlignment.Start);
 
-            m_probeBumpStack = new BrushButton { Title = "Probe a BumpStack, scrolling" };
+            m_probeBumpStack = new AJutButton { Title = "Probe a BumpStack, scrolling" };
             m_probeBumpStack.Activated += this.OnProbeBumpStackActivated;
             this.AddDemo(m_probeBumpStack, eFillStackCrossAlignment.Start);
 
-            m_probePageStack = new BrushButton { Title = "Probe a PageStack, with dots" };
+            m_probePageStack = new AJutButton { Title = "Probe a PageStack, with dots" };
             m_probePageStack.Activated += this.OnProbePageStackActivated;
             this.AddDemo(m_probePageStack, eFillStackCrossAlignment.Start);
 
-            m_probeDateTime = new BrushButton { Title = "Probe a DateTimeEditIngressControl, date and time" };
+            m_probeDateTime = new AJutButton { Title = "Probe a DateTimeEditIngressControl, date and time" };
             m_probeDateTime.Activated += this.OnProbeDateTimeActivated;
             this.AddDemo(m_probeDateTime, eFillStackCrossAlignment.Start);
 
-            m_probeWindowManager = new BrushButton { Title = "Probe a WindowManager" };
+            m_probeWindowManager = new AJutButton { Title = "Probe a WindowManager" };
             m_probeWindowManager.Activated += this.OnProbeWindowManagerActivated;
             this.AddDemo(m_probeWindowManager, eFillStackCrossAlignment.Start);
 
-            m_probeAutoGrid = new BrushButton { Title = "Probe an AutoGrid" };
+            m_probeAutoGrid = new AJutButton { Title = "Probe an AutoGrid" };
             m_probeAutoGrid.Activated += this.OnProbeAutoGridActivated;
             this.AddDemo(m_probeAutoGrid, eFillStackCrossAlignment.Start);
 
-            m_probeRepeater = new BrushButton { Title = "Probe a UIElementRepeater, its collection kept" };
+            m_probeRepeater = new AJutButton { Title = "Probe a UIElementRepeater, its collection kept" };
             m_probeRepeater.Activated += this.OnProbeRepeaterActivated;
             this.AddDemo(m_probeRepeater, eFillStackCrossAlignment.Start);
 
@@ -348,7 +348,7 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
             var panel = new SimpleWrapPanel();
             foreach (string text in new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" })
             {
-                panel.AddSubview(new BrushButton { Title = text });
+                panel.AddSubview(new AJutButton { Title = text });
             }
 
             return panel;
@@ -374,7 +374,7 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
             var stack = new BumpStack { Frame = new CGRect(0, 0, (nfloat)kProbeWidth, (nfloat)kProbeHeight) };
             foreach (string text in new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten" })
             {
-                stack.Children.Add(new BrushButton { Title = text });
+                stack.Children.Add(new AJutButton { Title = text });
             }
 
             stack.LayoutSubtreeIfNeeded();
@@ -396,7 +396,7 @@ namespace AJutShowRoomAppKit.UI.Diagnostics
             };
             for (int index = 0; index < kPageCount; ++index)
             {
-                stack.Children.Add(new BrushButton { Title = $"Page {index + 1}" });
+                stack.Children.Add(new AJutButton { Title = $"Page {index + 1}" });
             }
 
             stack.SelectedIndex = kShownPage;

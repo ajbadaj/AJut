@@ -4,23 +4,24 @@ namespace AJut.UX.Controls
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using AJut.UX.Theming;
-    using CoreGraphics;
     using ObjCRuntime;
     using UIKit;
 
     /// <summary>
     /// A button that opens a menu of <see cref="MenuItems"/> when tapped, and shows itself checked while the menu is open,
-    /// as WinUI3's PopupMenuButton does. The menu is UIKit's own pull-down menu, built from the items each time it opens:
-    /// a separator divides groups, an item with Items of its own opens a submenu, and a checkable item shows its check.
-    /// With the AJut theme loaded the button takes MobileLook.PopupMenuButton's look, which Android's PopupMenuButton
-    /// draws too; unthemed it is a system bordered button. The menu itself is the system's in both.
+    /// as WinUI3's PopupMenuButton does: it is an AJutToggleButton whose IsChecked is whether the menu is open, so it takes
+    /// every AJut button's slots, IsGhost and accent, and its look is the stock toggle keys (MobileLook.PopupMenuButton's),
+    /// which Android's PopupMenuButton draws too. The menu is UIKit's own pull-down menu, built from the items each time it
+    /// opens: a separator divides groups, an item with Items of its own opens a submenu, and a checkable item shows its
+    /// check. The menu itself is the system's whether the AJut theme is loaded or not.
     /// </summary>
-    public class PopupMenuButton : UIButton
+    public class PopupMenuButton : AJutToggleButton
     {
         private bool m_isOpen;
+        private bool m_isSyncingCheck;
 
         // ===========[ Setup/Construction/Teardown ]===================================
-        public PopupMenuButton () : base(CGRect.Empty)
+        public PopupMenuButton ()
         {
             this.Setup();
         }
@@ -33,20 +34,23 @@ namespace AJut.UX.Controls
 
         private void Setup ()
         {
-            bool isThemed = ThemedColors.IsThemeLoaded;
-            UIButtonConfiguration configuration = isThemed ? UIButtonConfiguration.PlainButtonConfiguration : UIButtonConfiguration.BorderedButtonConfiguration;
+            // The menu is the primary action, so a tap opens it rather than flipping the check; the check follows the menu
+            this.ChangesSelectionAsPrimaryAction = false;
+            this.CornerRadius = MobileLook.PopupMenuButton.CornerRadius;
+            this.BorderThickness = MobileLook.PopupMenuButton.BorderThickness;
+
+            UIButtonConfiguration configuration = this.Configuration ?? UIButtonConfiguration.PlainButtonConfiguration;
             configuration.Image = UIImage.GetSystemImage("chevron.down");
             configuration.ImagePlacement = NSDirectionalRectEdge.Trailing;
             configuration.ImagePadding = MobileLook.PopupMenuButton.ChevronSpacing;
             configuration.PreferredSymbolConfigurationForImage = UIImageSymbolConfiguration.Create(MobileLook.PopupMenuButton.ChevronWidth, UIImageSymbolWeight.Semibold);
-            if (isThemed)
+            float paddingHorizontal = MobileLook.PopupMenuButton.PaddingHorizontal;
+            float paddingVertical = MobileLook.PopupMenuButton.PaddingVertical;
+            configuration.ContentInsets = new NSDirectionalEdgeInsets(paddingVertical, paddingHorizontal, paddingVertical, paddingHorizontal);
+            if (ThemedColors.IsThemeLoaded)
             {
-                float paddingHorizontal = MobileLook.PopupMenuButton.PaddingHorizontal;
-                float paddingVertical = MobileLook.PopupMenuButton.PaddingVertical;
-                configuration.ContentInsets = new NSDirectionalEdgeInsets(paddingVertical, paddingHorizontal, paddingVertical, paddingHorizontal);
-
-                // The chevron takes its own key in every state, as WinUI3's glyph does. Static, so the native
-                //  configuration holds nothing that leads back here.
+                // The chevron takes its own key in every state, as WinUI3's glyph does. Static, so the native configuration
+                //  holds nothing that leads back here. Unthemed it takes the text color, as a system button's does.
                 configuration.ImageColorTransformer = static _ => ThemedColors.Get(MobileLook.PopupMenuButton.Chevron) ?? UIColor.Label;
             }
 
@@ -63,7 +67,7 @@ namespace AJut.UX.Controls
         public event EventHandler<EventArgs> FlyoutClosed;
 
         // ===========[ Properties ]===================================
-        /// <summary>The button's text, as WinUI3's ButtonContent shows it</summary>
+        /// <summary>The button's text, as WinUI3's ButtonContent shows it: the button's own title</summary>
         public string ButtonContent
         {
             get => this.Configuration?.Title;
@@ -79,8 +83,9 @@ namespace AJut.UX.Controls
         public ObservableCollection<PopupMenuItem> MenuItems { get; } = new ObservableCollection<PopupMenuItem>();
 
         /// <summary>
-        /// Whether the menu is open. Setting it false closes the menu. Setting it true opens the menu on iOS 17.4 and up,
-        /// with the button in a window; before 17.4 UIKit has no way to open a button's menu from code, so only a tap does.
+        /// Whether the menu is open, the same as IsChecked. Setting it false closes the menu. Setting it true opens the menu
+        /// on iOS 17.4 and up, with the button in a window; before 17.4 UIKit has no way to open a button's menu from code,
+        /// so only a tap does.
         /// </summary>
         public bool IsOpen
         {
@@ -102,6 +107,26 @@ namespace AJut.UX.Controls
                 }
             }
         }
+
+        /// <summary>
+        /// Checked is the menu being open, so a check from code that cannot open it (before iOS 17.4, or out of a window) is
+        /// not taken at all, rather than taken and undone, which would announce two changes for nothing
+        /// </summary>
+        public override bool Selected
+        {
+            get => base.Selected;
+            set
+            {
+                if (value && !m_isSyncingCheck && !m_isOpen && !this.CanOpenMenuFromCode)
+                {
+                    return;
+                }
+
+                base.Selected = value;
+            }
+        }
+
+        private bool CanOpenMenuFromCode => (this.Window != null) && OperatingSystem.IsIOSVersionAtLeast(17, 4);
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
@@ -161,35 +186,12 @@ namespace AJut.UX.Controls
             }
         }
 
-        public override void UpdateConfiguration ()
-        {
-            if (!ThemedColors.IsThemeLoaded)
-            {
-                base.UpdateConfiguration();
-                return;
-            }
-
-            // base.UpdateConfiguration is skipped on purpose, as GeometryButton skips it: it would lay the system's own
-            //  dimming and highlight over the state colors here
-            Look look = this.GetLook();
-            UIButtonConfiguration configuration = this.Configuration ?? UIButtonConfiguration.PlainButtonConfiguration;
-            configuration.BaseForegroundColor = look.Text;
-            UIBackgroundConfiguration background = configuration.Background;
-            background.BackgroundColor = look.Fill;
-            background.StrokeColor = look.Border;
-            background.StrokeWidth = MobileLook.PopupMenuButton.BorderThickness;
-            background.CornerRadius = MobileLook.PopupMenuButton.CornerRadius;
-            configuration.Background = background;
-            this.Configuration = configuration;
-        }
-
-        // The menu's interaction tells the button, its delegate, as the menu opens and closes; the checked look and
-        //  IsOpen follow it
+        // The menu's interaction tells the button, its delegate, as the menu opens and closes; the check and IsOpen follow it
         public override void WillDisplayMenu (UIContextMenuInteraction interaction, UIContextMenuConfiguration configuration, IUIContextMenuInteractionAnimating animator)
         {
             base.WillDisplayMenu(interaction, configuration, animator);
             m_isOpen = true;
-            this.SetNeedsUpdateConfiguration();
+            this.SyncCheck(true);
             this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
         }
 
@@ -197,54 +199,35 @@ namespace AJut.UX.Controls
         {
             base.WillEnd(interaction, configuration, animator);
             m_isOpen = false;
-            this.SetNeedsUpdateConfiguration();
+            this.SyncCheck(false);
             this.FlyoutClosed?.Invoke(this, EventArgs.Empty);
         }
 
         // ===========[ Helper Methods ]===================================
-        // MobileLook.PopupMenuButton's keys, which Android's PopupMenuButton draws too. Each resolves to a dynamic color, so
-        //  a light or dark switch repaints it with nothing more done here.
-        private Look GetLook ()
+        /// <summary>IsChecked set from code opens or closes the menu, so it and IsOpen stay one value</summary>
+        internal override void OnIsCheckedChanged ()
         {
-            if (!this.Enabled)
+            if (!m_isSyncingCheck)
             {
-                return _Look(MobileLook.PopupMenuButton.DisabledFill, MobileLook.PopupMenuButton.DisabledText, MobileLook.PopupMenuButton.DisabledBorder);
+                this.IsOpen = this.IsChecked;
             }
+        }
 
-            if (m_isOpen)
+        // The check follows the menu, without the check's own change asking the menu to open or close again
+        private void SyncCheck (bool isOpen)
+        {
+            m_isSyncingCheck = true;
+            try
             {
-                if (this.Highlighted)
-                {
-                    return _Look(MobileLook.PopupMenuButton.OpenPressedFill, MobileLook.PopupMenuButton.OpenPressedText, MobileLook.PopupMenuButton.OpenPressedBorder);
-                }
-
-                return this.Hovered
-                    ? _Look(MobileLook.PopupMenuButton.OpenPointerOverFill, MobileLook.PopupMenuButton.OpenPointerOverText, MobileLook.PopupMenuButton.OpenPointerOverBorder)
-                    : _Look(MobileLook.PopupMenuButton.OpenFill, MobileLook.PopupMenuButton.OpenText, MobileLook.PopupMenuButton.OpenBorder);
+                this.IsChecked = isOpen;
             }
-
-            if (this.Highlighted)
+            finally
             {
-                return _Look(MobileLook.PopupMenuButton.PressedFill, MobileLook.PopupMenuButton.PressedText, MobileLook.PopupMenuButton.PressedBorder);
-            }
-
-            return this.Hovered
-                ? _Look(MobileLook.PopupMenuButton.PointerOverFill, MobileLook.PopupMenuButton.PointerOverText, MobileLook.PopupMenuButton.PointerOverBorder)
-                : _Look(MobileLook.PopupMenuButton.Fill, MobileLook.PopupMenuButton.Text, MobileLook.PopupMenuButton.Border);
-
-            static Look _Look (string fill, string text, string border)
-            {
-                return new Look(
-                    ThemedColors.Get(fill) ?? UIColor.SystemFill,
-                    ThemedColors.Get(text) ?? UIColor.Label,
-                    ThemedColors.Get(border) ?? UIColor.Separator
-                );
+                m_isSyncingCheck = false;
             }
         }
 
         // ===========[ Subclasses/structs ]===================================
-        private readonly record struct Look (UIColor Fill, UIColor Text, UIColor Border);
-
         // The deferred element is held by the menu, which the button holds natively, so the provider holds the button
         //  weakly; a strong reference back would tie them into a cycle the GC never breaks
         private sealed class MenuProvider
