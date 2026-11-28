@@ -10,9 +10,10 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
     /// out of the state, and the state is put back each time it loads or its theme changes.
     /// </summary>
     /// <remarks>
-    /// It works for any control whose template draws the state from VisualStateManager, which is every AJut WinUI3
-    /// button (the managed brush buttons follow their CommonStates group). A state of another group, such as a focus or
-    /// error state, is held the same way. A control that draws its parts itself (a ToggleStrip's items) can't be held.
+    /// It works for any control whose template draws the state from VisualStateManager. A state of another group, such
+    /// as a focus or error state, is held the same way. A control that draws its parts itself can't be held this way: a
+    /// ToggleStrip's items, and the AJut buttons, which paint their look from their own facts (PinnedAJutButton and
+    /// PinnedAJutToggleButton hold those).
     /// </remarks>
     public static class PinnedVisualState
     {

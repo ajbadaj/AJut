@@ -25,7 +25,7 @@
             return TryFindThemedResource(null, Application.Current.RequestedTheme.ToString(), resourceKey, out foundResource);
         }
 
-        private static bool TryFindThemedResource(FrameworkElement currentPointOfOrigin, string theme, object resourceKey, out object foundResource)
+        internal static bool TryFindThemedResource(FrameworkElement currentPointOfOrigin, string theme, object resourceKey, out object foundResource)
         {
             // The theme is the original point of origin's for the whole walk, never re-read from the parents. That's how a
             // ThemeResource reference resolves: the element's ActualTheme (the nearest RequestedTheme above it, else the app's)

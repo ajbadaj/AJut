@@ -56,17 +56,41 @@
     <Compile Update="Controls\TitleBarCaptionButton.cs">
       <DependentUpon>TitleBarCaptionButton.xaml</DependentUpon>
     </Compile>
-    <Compile Update="Controls\GeometryButton.cs">
-      <DependentUpon>GeometryButton.xaml</DependentUpon>
+    <Compile Update="Controls\AJutButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
     </Compile>
-    <Compile Update="Controls\_ManagedBrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+    <Compile Update="Controls\AJutButtonCore.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutButtonSlots.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutRepeatButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToggleButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutDropDownButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutHyperlinkButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutSplitButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\BrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\AutoBrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\GeometryButton.cs">
+      <DependentUpon>AJutButtons.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AutoBrushBorder.cs">
+      <DependentUpon>AutoBrushBorder.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\FlatTreeListControl.cs">
       <DependentUpon>FlatTreeListControl.xaml</DependentUpon>

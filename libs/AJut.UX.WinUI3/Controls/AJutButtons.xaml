@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AJut.UX.Controls"
+    xmlns:ajut_conv="using:AJut.UX.Converters">
+
+    <!--
+        The AJut button family. Each template only lays out its parts: the box (PART_Surface), the custom shape
+        (PART_Shape) where the type has one, and the content (PART_ContentPresenter). The control paints them from its
+        slots in code (AJutButtonCore), which is why no brush is TemplateBound here: a TemplateBinding would clobber the
+        painted value. No slot is set by these styles, so every unset slot takes the theme key the core looks up for the
+        look (the stock Button and ToggleButton keys, the GeometryButton trace keys for a custom shape's outline, the
+        AJut_SymbolButton keys for the symbol look), unthemed and themed alike. Foreground is set only because a ghost at
+        rest with an accent takes its own Foreground for its text.
+    -->
+
+    <!-- ====[ AJutButton ]==== -->
+    <Style x:Key="AJut_AJutButtonBaseStyle" TargetType="local:AJutButton">
+        <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutButton">
+                    <Grid>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <!-- Inset by the border as well as the padding, as a stock Button's content is -->
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="local:AJutButton" BasedOn="{StaticResource AJut_AJutButtonBaseStyle}" />
+    <Style TargetType="local:AJutRepeatButton" BasedOn="{StaticResource AJut_AJutButtonBaseStyle}" />
+
+    <!-- ====[ Kept from before the family ]==== -->
+    <!-- BrushButton still sets every slot to the stock button brush, so its slots read as they always have -->
+    <Style TargetType="local:BrushButton" BasedOn="{StaticResource AJut_AJutButtonBaseStyle}">
+        <Setter Property="NormalBackground" Value="{ThemeResource ButtonBackground}" />
+        <Setter Property="NormalForeground" Value="{ThemeResource ButtonForeground}" />
+        <Setter Property="NormalBorderBrush" Value="{ThemeResource ButtonBorderBrush}" />
+        <Setter Property="PointerOverBackground" Value="{ThemeResource ButtonBackgroundPointerOver}" />
+        <Setter Property="PointerOverForeground" Value="{ThemeResource ButtonForegroundPointerOver}" />
+        <Setter Property="PointerOverBorderBrush" Value="{ThemeResource ButtonBorderBrushPointerOver}" />
+        <Setter Property="PressedBackground" Value="{ThemeResource ButtonBackgroundPressed}" />
+        <Setter Property="PressedForeground" Value="{ThemeResource ButtonForegroundPressed}" />
+        <Setter Property="PressedBorderBrush" Value="{ThemeResource ButtonBorderBrushPressed}" />
+        <Setter Property="DisabledBackground" Value="{ThemeResource ButtonBackgroundDisabled}" />
+        <Setter Property="DisabledForeground" Value="{ThemeResource ButtonForegroundDisabled}" />
+        <Setter Property="DisabledBorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
+    </Style>
+
+    <!-- AutoBrushButton still starts on the system accent, so it shows something coherent before a color is set -->
+    <Style TargetType="local:AutoBrushButton" BasedOn="{StaticResource AJut_AJutButtonBaseStyle}">
+        <Setter Property="PropagatedAccentColor" Value="{ThemeResource SystemAccentColor}" />
+    </Style>
+
+    <!-- No border, as GeometryButton shipped with: its content was never inset by one, and its trace is TraceThickness -->
+    <Style TargetType="local:GeometryButton" BasedOn="{StaticResource AJut_AJutButtonBaseStyle}">
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- ====[ AJutToggleButton ]==== -->
+    <Style x:Key="AJut_AJutToggleButtonBaseStyle" TargetType="local:AJutToggleButton">
+        <Setter Property="Foreground" Value="{ThemeResource ToggleButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToggleButton">
+                    <Grid>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <!-- Inset by the border as well as the padding, as a stock Button's content is -->
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="local:AJutToggleButton" BasedOn="{StaticResource AJut_AJutToggleButtonBaseStyle}" />
+
+    <!-- ====[ AJutDropDownButton ]==== -->
+    <!-- The box with a chevron beside the content. The chevron takes whatever the content is painted with, so it follows
+         every state with no brushes of its own. -->
+    <Style TargetType="local:AJutDropDownButton">
+        <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutDropDownButton">
+                    <Border x:Name="PART_Surface"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter x:Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                            <FontIcon Grid.Column="1" Margin="8,0,0,0" FontSize="12" Glyph="&#xE70D;"
+                                      Foreground="{Binding ElementName=PART_ContentPresenter, Path=Foreground}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutHyperlinkButton ]==== -->
+    <!-- Ghosted, with the system accent as its accent and the hyperlink text color as its own: it rests as link colored
+         text, and the accent fills it under the pointer -->
+    <Style TargetType="local:AJutHyperlinkButton">
+        <Setter Property="IsGhost" Value="True" />
+        <Setter Property="PropagatedAccentColor" Value="{ThemeResource SystemAccentColor}" />
+        <Setter Property="Foreground" Value="{ThemeResource HyperlinkButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutHyperlinkButton">
+                    <Border x:Name="PART_Surface"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutSplitButton ]==== -->
+    <!--
+        Two surfaces under the stock split button's two halves, which it finds by the names PrimaryButton and
+        SecondaryButton. Each surface and each half's text is painted in code for that half's own state, so none of them
+        is TemplateBound. The halves are bare buttons (a transparent hit area and their content), since the surfaces
+        under them do the drawing. The surfaces split the corner radius between them, and their border thicknesses are
+        fixed the way the stock split button fixes them. The CommonStates states are empty on purpose: the framework
+        drives them, and the control reads each half's state from the one it names.
+    -->
+    <Style x:Key="AJut_AJutSplitButtonHalfStyle" TargetType="Button">
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter Background="Transparent"
+                                      Foreground="{TemplateBinding Foreground}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Padding="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="local:AJutSplitButton">
+        <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutSplitButton">
+                    <Grid x:Name="PART_Root">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="Disabled" />
+                                <VisualState x:Name="FlyoutOpen" />
+                                <VisualState x:Name="TouchPressed" />
+                                <VisualState x:Name="PrimaryPointerOver" />
+                                <VisualState x:Name="PrimaryPressed" />
+                                <VisualState x:Name="SecondaryPointerOver" />
+                                <VisualState x:Name="SecondaryPressed" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="PART_PrimarySurface" Grid.Column="0" BorderThickness="1,1,0,1"
+                                CornerRadius="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=CornerRadius, Converter={ajut_conv:CornerRadiusSideExtractionConverter Side=Left}}" />
+                        <Border x:Name="PART_Divider" Grid.Column="1" Width="1" />
+                        <Border x:Name="PART_SecondarySurface" Grid.Column="2" BorderThickness="0,1,1,1"
+                                CornerRadius="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=CornerRadius, Converter={ajut_conv:CornerRadiusSideExtractionConverter Side=Right}}" />
+                        <Button x:Name="PrimaryButton" Grid.Column="0"
+                                Style="{StaticResource AJut_AJutSplitButtonHalfStyle}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Padding="{TemplateBinding Padding}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Command="{TemplateBinding Command}"
+                                CommandParameter="{TemplateBinding CommandParameter}"
+                                FontFamily="{TemplateBinding FontFamily}"
+                                FontSize="{TemplateBinding FontSize}"
+                                FontWeight="{TemplateBinding FontWeight}"
+                                IsTabStop="True"
+                                AutomationProperties.AccessibilityView="Raw" />
+                        <Button x:Name="SecondaryButton" Grid.Column="2"
+                                Style="{StaticResource AJut_AJutSplitButtonHalfStyle}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                Padding="10,0"
+                                IsTabStop="False"
+                                AutomationProperties.AccessibilityView="Raw">
+                            <FontIcon FontSize="12" Glyph="&#xE70D;" />
+                        </Button>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

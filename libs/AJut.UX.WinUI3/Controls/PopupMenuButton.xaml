@@ -3,33 +3,47 @@
                     xmlns:local="using:AJut.UX.Controls">
 
     <!-- ===[ PopupMenuButton ]=== -->
-    <!-- Default style: system resources only, no AJut_ keys.
-         A ToggleButton (PART_Button) shows the button content + dropdown arrow glyph.
-         The ToggleButton's Checked/Unchecked visual state reflects the flyout open state -
-         when the flyout is open the button appears "pressed/checked" (accent background).
-         AllControlThemeOverrides.xaml can override Background/BorderBrush via a Style setter
-         without needing to duplicate the template. -->
+    <!-- Default style: system resources only. It is an AJutToggleButton, checked while its menu is open, so it draws its
+         checked look then, derived from PropagatedAccentColor, which starts on the system accent. BorderBrush is its
+         resting border (the control copies it onto NormalBorderBrush), so the AJut theme's style can recolor it with a
+         plain BorderBrush setter. The template is the toggle's box with the content and the drop down chevron. -->
     <Style TargetType="local:PopupMenuButton">
+        <Setter Property="Foreground" Value="{ThemeResource ToggleButtonForeground}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
         <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="CornerRadius" Value="2"/>
+        <Setter Property="PropagatedAccentColor" Value="{ThemeResource SystemAccentColor}"/>
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}"/>
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}"/>
+        <Setter Property="FocusVisualMargin" Value="-3"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:PopupMenuButton">
-                    <ToggleButton x:Name="PART_Button"
-                                  BorderBrush="{TemplateBinding BorderBrush}"
-                                  BorderThickness="{TemplateBinding BorderThickness}"
-                                  Padding="{TemplateBinding Padding}"
-                                  HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
-                                  VerticalAlignment="{TemplateBinding VerticalAlignment}"
-                                  CornerRadius="2">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <!-- Caller-supplied button content -->
-                            <ContentControl Content="{TemplateBinding ButtonContent}"
-                                            ContentTemplate="{TemplateBinding ButtonContentTemplate}"
-                                            IsTabStop="False"
-                                            VerticalAlignment="Center"/>
+                    <Grid>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4"
+                                    Margin="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <ContentPresenter x:Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw"/>
                             <!-- Dropdown chevron glyph -->
                             <FontIcon Glyph="&#xE972;"
                                       FontFamily="Segoe Fluent Icons"
@@ -37,7 +51,7 @@
                                       Foreground="{ThemeResource AJut_PopupMenuButton_ChevronForeground}"
                                       VerticalAlignment="Center"/>
                         </StackPanel>
-                    </ToggleButton>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

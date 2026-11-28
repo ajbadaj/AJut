@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AJutShowRoomWinUI.UI.Controls.AutoBrushPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ajut="using:AJut.UX.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    x:Name="Self">
+
+    <ScrollViewer VerticalScrollMode="Enabled" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="16">
+        <StackPanel Spacing="20">
+
+            <TextBlock Text="Auto Brush" FontSize="18" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="One color in, a coherent readable look out. The controls below each take a single color and derive the rest: a foreground that reads on it, a border a step off it, and for the buttons the pointer-over, pressed and disabled looks."/>
+
+            <TextBlock Text="Controls" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Every AJut button (AJutButton, AJutToggleButton, AJutRepeatButton, AJutDropDownButton, AJutSplitButton, AJutHyperlinkButton) takes PropagatedAccentColor. AutoBrushBorder colors itself from its Background instead."/>
+
+            <TextBlock Text="Utilities" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="The derivation is in AJut.UX, toolkit free: InteractiveSurfaceColors.BuildFromAccent derives every state from one accent, AJutColorHelper holds the color math under it (PickReadableForeground, Lighten, Darken, AdjustLightness, IsDark, GetContrastRatio), and AutoBrushBorderRules.TryDerive is the resting look AutoBrushBorder takes. On WinUI3, the Color extensions in AJut.UX (PickReadableForeground, Lighten, Darken, IsDark) wrap the same math."/>
+
+            <TextBlock Text="PropagatedAccentColor" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="One accent color in, a coherent readable palette out: a contrasting foreground, a visible border, and the pointer over, pressed and disabled variants. A slot set by hand still wins over the accent, and the accent wins over a Style."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Dark Red" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutButton Content="Blue" PropagatedAccentColor="#0D83D8"/>
+                <ajut:AJutButton Content="Green" PropagatedAccentColor="#2ECC71"/>
+                <ajut:AJutButton Content="Gold" PropagatedAccentColor="Gold"/>
+                <ajut:AJutButton Content="Gold hover" PropagatedAccentColor="DarkRed" PointerOverBackground="Gold"/>
+                <ajut:AJutButton Content="Disabled" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="Ghosted" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="With IsGhost on, the text rests in the button's own Foreground, with no accent behind it, and the accent shows under the pointer."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Ghosted accent" PropagatedAccentColor="DarkRed" IsGhost="True"/>
+                <ajut:AJutButton Content="Disabled ghost" PropagatedAccentColor="DarkRed" IsGhost="True" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="Every shape with an accent" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="A toggle's accent colors only its checked look, since a toggle in full accent while unchecked reads as checked; a split button paints each half for its own state; a hyperlink's accent is its link color, resting as text and filling with it under the pointer."/>
+            <TextBlock Text="Dark Red" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutDropDownButton Content="Drop down" PropagatedAccentColor="DarkRed">
+                    <ajut:AJutDropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutDropDownButton.Flyout>
+                </ajut:AJutDropDownButton>
+                <ajut:AJutSplitButton Content="Split" PropagatedAccentColor="DarkRed">
+                    <ajut:AJutSplitButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutSplitButton.Flyout>
+                </ajut:AJutSplitButton>
+                <ajut:AJutToggleButton Content="Toggle" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutRepeatButton Content="Repeat" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink, theme accent"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink, IsGhost off" PropagatedAccentColor="DarkRed" IsGhost="False"/>
+            </StackPanel>
+            <TextBlock Text="Ghosted" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutToggleButton Content="Toggle" PropagatedAccentColor="DarkRed" IsGhost="True"/>
+            </StackPanel>
+            <TextBlock Text="Disabled" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutDropDownButton Content="Drop down" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+                <ajut:AJutToggleButton Content="Checked" PropagatedAccentColor="DarkRed" IsChecked="True" IsEnabled="False"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="A custom shape with an accent" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Every slot not set by hand comes from the accent, on a shape as on a box. The second sets its PointerOverBackground by hand, which wins."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Accent" PropagatedAccentColor="DarkRed"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Gold hover" PropagatedAccentColor="DarkRed" PointerOverBackground="Gold"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutToggleButton Content="Toggle" PropagatedAccentColor="DarkRed"
+                                       CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z" CustomShapeStretch="Uniform" Width="100" Height="100"/>
+                <ajut:AJutButton Content="Ghosted" PropagatedAccentColor="DarkRed" IsGhost="True"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Disabled" PropagatedAccentColor="DarkRed" IsEnabled="False"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+            </StackPanel>
+
+            <TextBlock Text="AutoBrushBorder" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="A border that derives its border brush and its content's text color from its Background, for pills and badges. Any text or icon inside takes the derived color; a gradient derives from the average of its stops."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AutoBrushBorder Content="Default"/>
+                <ajut:AutoBrushBorder Content="Dark Red" Background="DarkRed"/>
+                <ajut:AutoBrushBorder Content="Gold" Background="Gold"/>
+                <ajut:AutoBrushBorder Background="#186E11">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE73E;" FontSize="12"/>
+                        <TextBlock Text="Icon and text"/>
+                    </StackPanel>
+                </ajut:AutoBrushBorder>
+                <ajut:AutoBrushBorder Content="Gradient">
+                    <ajut:AutoBrushBorder.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#2C3E50" Offset="0"/>
+                            <GradientStop Color="#4CA1AF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </ajut:AutoBrushBorder.Background>
+                </ajut:AutoBrushBorder>
+                <ajut:AutoBrushBorder Content="Live" Background="{x:Bind DemoAccentBrush, Mode=OneWay}"/>
+            </StackPanel>
+
+            <TextBlock Text="Live accent" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" Spacing="20">
+                <ColorPicker Color="{x:Bind DemoAccent, Mode=TwoWay}" IsAlphaEnabled="False" IsMoreButtonVisible="False"/>
+                <StackPanel Spacing="12" VerticalAlignment="Center">
+                    <ajut:AJutButton Content="Pick my color" PropagatedAccentColor="{x:Bind DemoAccent, Mode=OneWay}" Padding="20,10"/>
+                    <ajut:AJutButton Content="Shape in my color" PropagatedAccentColor="{x:Bind DemoAccent, Mode=OneWay}"
+                                     CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                    <ajut:AJutButton Content="Disabled too" PropagatedAccentColor="{x:Bind DemoAccent, Mode=OneWay}" Padding="20,10" IsEnabled="False"/>
+                    <ajut:AJutHyperlinkButton Content="Link in my color" PropagatedAccentColor="{x:Bind DemoAccent, Mode=OneWay}"/>
+                </StackPanel>
+            </StackPanel>
+
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

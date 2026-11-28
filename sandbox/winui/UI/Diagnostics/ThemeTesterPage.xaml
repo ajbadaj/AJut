@@ -9,7 +9,8 @@
     xmlns:diag="using:AJutShowRoomWinUI.UI.Diagnostics"
     mc:Ignorable="d">
     <!-- Every control the AJut theme styles, each state side by side, the same sections as the AppKit, Android and
-         UIKit showrooms' Theme Tester. A held state comes from diag:PinnedVisualState.State; the Rest samples are live. -->
+         UIKit showrooms' Theme Tester. A held state comes from diag:PinnedVisualState.State, or for the AJut buttons, which
+         paint their own look, from diag:PinnedAJutButton and diag:PinnedAJutToggleButton; the Rest samples are live. -->
     <Page.Resources>
         <Style x:Key="SampleCaption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
@@ -40,62 +41,122 @@
                        Text="Every control the AJut theme styles, in each of its states side by side. Switch Dark, Light, Touch and the AJut theme from the pane footer and judge every state at once. The Rest samples are live: move over and press them too. A held state takes neither the pointer nor focus, so nothing moves it out of that state."/>
 
             <!-- ====[ Buttons, every state held ]==== -->
-            <TextBlock Text="BrushButton" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <TextBlock Text="AJutButton" Style="{ThemeResource SubtitleTextBlockStyle}"/>
             <StackPanel Style="{StaticResource SampleRow}">
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button"/>
+                    <ajut:AJutButton Content="Button"/>
                     <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button" diag:PinnedVisualState.State="PointerOver"/>
+                    <diag:PinnedAJutButton Content="Button" PinnedState="PointerOver"/>
                     <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button" diag:PinnedVisualState.State="Pressed"/>
+                    <diag:PinnedAJutButton Content="Button" PinnedState="Pressed"/>
                     <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button" IsEnabled="False"/>
+                    <ajut:AJutButton Content="Button" IsEnabled="False"/>
                     <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
             </StackPanel>
 
-            <TextBlock Text="AutoBrushButton, no accent of its own (the AJut accent when themed)" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <TextBlock Text="AJutButton with an accent (the system accent, or the AJut accent when themed)" Style="{ThemeResource SubtitleTextBlockStyle}"/>
             <StackPanel Style="{StaticResource SampleRow}">
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button"/>
+                    <ajut:AJutButton Content="Button" PropagatedAccentColor="{ThemeResource SystemAccentColor}"/>
                     <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button" diag:PinnedVisualState.State="PointerOver"/>
+                    <diag:PinnedAJutButton Content="Button" PropagatedAccentColor="{ThemeResource SystemAccentColor}" PinnedState="PointerOver"/>
                     <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button" diag:PinnedVisualState.State="Pressed"/>
+                    <diag:PinnedAJutButton Content="Button" PropagatedAccentColor="{ThemeResource SystemAccentColor}" PinnedState="Pressed"/>
                     <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button" IsEnabled="False"/>
+                    <ajut:AJutButton Content="Button" PropagatedAccentColor="{ThemeResource SystemAccentColor}" IsEnabled="False"/>
                     <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
             </StackPanel>
 
-            <TextBlock Text="GeometryButton, traced" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <TextBlock Text="AJutButton with a custom shape" Style="{ThemeResource SubtitleTextBlockStyle}"/>
             <StackPanel Style="{StaticResource SampleRow}">
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:GeometryButton Content="Shape" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1"/>
+                    <ajut:AJutButton Content="Shape" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
                     <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:GeometryButton Content="Shape" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1" diag:PinnedVisualState.State="PointerOver"/>
+                    <diag:PinnedAJutButton Content="Shape" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" PinnedState="PointerOver"/>
                     <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:GeometryButton Content="Shape" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1" diag:PinnedVisualState.State="Pressed"/>
+                    <diag:PinnedAJutButton Content="Shape" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" PinnedState="Pressed"/>
                     <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:GeometryButton Content="Shape" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1" IsEnabled="False"/>
+                    <ajut:AJutButton Content="Shape" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" IsEnabled="False"/>
+                    <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="AJutButton, symbol colored" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <StackPanel Style="{StaticResource SampleRow}">
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutButton Content="&#xE74D;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16"/>
+                    <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutButton Content="&#xE74D;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" PinnedState="PointerOver"/>
+                    <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutButton Content="&#xE74D;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" PinnedState="Pressed"/>
+                    <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutButton Content="&#xE74D;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" IsEnabled="False"/>
+                    <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="AJutToggleButton, checked" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <StackPanel Style="{StaticResource SampleRow}">
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutToggleButton Content="Toggle" IsChecked="True"/>
+                    <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutToggleButton Content="Toggle" IsChecked="True" PinnedState="PointerOver"/>
+                    <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutToggleButton Content="Toggle" IsChecked="True" PinnedState="Pressed"/>
+                    <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutToggleButton Content="Toggle" IsChecked="True" IsEnabled="False"/>
+                    <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="AJutToggleButton, symbol colored and checked" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+            <StackPanel Style="{StaticResource SampleRow}">
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutToggleButton Content="&#xE734;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" IsChecked="True"/>
+                    <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutToggleButton Content="&#xE734;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" IsChecked="True" PinnedState="PointerOver"/>
+                    <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <diag:PinnedAJutToggleButton Content="&#xE734;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" IsChecked="True" PinnedState="Pressed"/>
+                    <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource SampleColumn}">
+                    <ajut:AJutToggleButton Content="&#xE734;" IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" IsChecked="True" IsEnabled="False"/>
                     <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
             </StackPanel>
