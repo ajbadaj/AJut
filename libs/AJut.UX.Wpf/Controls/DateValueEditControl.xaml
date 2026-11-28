@@ -130,9 +130,17 @@
                                         FontFamily="Segoe MDL2 Assets" Content="&#xE76B;" ToolTip="Previous month"/>
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <!-- The month menu: every month, which shows that month in the year shown -->
-                                    <local:PopupMenuButton ButtonContent="{TemplateBinding DisplayMonthName}"
-                                                           ButtonStyle="{StaticResource AJut_Style_DateValueEditHeaderToggle}"
+                                    <!-- The month menu: every month, which shows that month in the year shown. It looks like the year toggle
+                                         beside it: see-through at rest, the hover brushes pointed at, pressed and open, no border, and 6,3
+                                         inside, which the face's one pixel border and a ButtonPadding of 5,2 make up -->
+                                    <local:PopupMenuButton Content="{TemplateBinding DisplayMonthName}"
+                                                           IsGhost="True" Focusable="False" FontWeight="SemiBold" CornerRadius="2" ButtonPadding="5,2"
+                                                           NormalForeground="{TemplateBinding Foreground}"
+                                                           PointerOverBackground="{TemplateBinding HoverBackground}" PointerOverForeground="{TemplateBinding HoverForeground}" PointerOverBorderBrush="Transparent"
+                                                           PressedBackground="{TemplateBinding HoverBackground}" PressedForeground="{TemplateBinding HoverForeground}" PressedBorderBrush="Transparent"
+                                                           CheckedBackground="{TemplateBinding HoverBackground}" CheckedForeground="{TemplateBinding HoverForeground}" CheckedBorderBrush="Transparent"
+                                                           CheckedPointerOverBackground="{TemplateBinding HoverBackground}" CheckedPointerOverForeground="{TemplateBinding HoverForeground}" CheckedPointerOverBorderBrush="Transparent"
+                                                           CheckedPressedBackground="{TemplateBinding HoverBackground}" CheckedPressedForeground="{TemplateBinding HoverForeground}" CheckedPressedBorderBrush="Transparent"
                                                            Background="{TemplateBinding PopupBackground}"
                                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                                            ToolTip="Pick a month">

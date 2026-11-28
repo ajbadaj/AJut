@@ -6,6 +6,7 @@
     using System.Windows;
     using AJut;
     using AJut.Security;
+    using AJut.UX.Controls;
 
     public static class ApplicationUtilities
     {
@@ -45,6 +46,7 @@
             CryptoObfuscation.SeedDefaults(cryptoSeed);
 
             TypeXT.RegisterSpecialDouble<GridLength>(gl => gl.Value);
+            SetPlatformDefaults();
             Application.Current.Exit += _OnAppExit;
 
             if (config.SetupLogging)
@@ -100,6 +102,43 @@
                     Logger.ForceFlushToFile();
                 }
             }
+        }
+
+        /// <summary>
+        /// Sets the AJut.UX defaults that follow the platform: the repeat buttons' timing
+        /// (<see cref="RepeatClickSchedule.SetDefaults"/>), from the user's keyboard repeat settings, the way WPF's own
+        /// RepeatButton reads them. <see cref="RunOnetimeSetup"/> calls it; an app that wants its own timing calls
+        /// <see cref="RepeatClickSchedule.SetDefaults"/> after that.
+        /// </summary>
+        internal static void SetPlatformDefaults ()
+        {
+            // WPF's RepeatButton (dotnet/wpf, src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/Primitives/RepeatButton.cs)
+            //  takes its Delay and Interval defaults from SystemParameters.KeyboardDelay and KeyboardSpeed. KeyboardDelay is
+            //  0 to 3, each step a quarter second on top of the first; KeyboardSpeed is 0 (slowest, about 2.5 a second) to 31
+            //  (fastest, about 30 a second), mapped linearly from 400 ms down to 1000 / 30 ms. A value out of range takes the
+            //  shortest delay and the fastest speed, as WPF's does. Mirrored here so a held AJutRepeatButton repeats exactly as
+            //  a stock RepeatButton on the same machine. Read once at setup, as WPF reads them once when its type loads.
+            const int kMaxKeyboardDelay = 3;
+            const int kKeyboardDelayStepMilliseconds = 250;
+            const int kMaxKeyboardSpeed = 31;
+            const int kSlowestIntervalMilliseconds = 400;
+            const int kFastestIntervalMilliseconds = 1000 / 30;
+
+            int delaySetting = SystemParameters.KeyboardDelay;
+            if ((delaySetting < 0) || (delaySetting > kMaxKeyboardDelay))
+            {
+                delaySetting = 0;
+            }
+
+            int speedSetting = SystemParameters.KeyboardSpeed;
+            if ((speedSetting < 0) || (speedSetting > kMaxKeyboardSpeed))
+            {
+                speedSetting = kMaxKeyboardSpeed;
+            }
+
+            int delay = (delaySetting + 1) * kKeyboardDelayStepMilliseconds;
+            int interval = ((kMaxKeyboardSpeed - speedSetting) * (kSlowestIntervalMilliseconds - kFastestIntervalMilliseconds) / kMaxKeyboardSpeed) + kFastestIntervalMilliseconds;
+            RepeatClickSchedule.SetDefaults(TimeSpan.FromMilliseconds(delay), TimeSpan.FromMilliseconds(interval));
         }
 
         /// <summary>

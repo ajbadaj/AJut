@@ -57,7 +57,7 @@
         //  target. The logical tree does connect them: a popup's child has the popup as its logical parent. So the walk
         //  takes the logical parent first, which steps from a popup's content to its Popup, and the visual parent where
         //  there is none, which climbs out of a control's template, where only the template's root lacks a logical parent.
-        private static bool IsWithin (DependencyObject clicked, Popup target)
+        internal static bool IsWithin (DependencyObject clicked, Popup target)
         {
             DependencyObject current = clicked;
             while (current != null)

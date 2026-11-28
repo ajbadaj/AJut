@@ -47,8 +47,8 @@
         </Style>
     </UserControl.Resources>
     <!-- Every control the AJut theme styles, each state side by side, the same sections as the WinUI3, AppKit, Android
-         and UIKit showrooms' Theme Tester. The managed brush buttons' held states come from HeldStateBrushButton and
-         HeldStateAutoBrushButton, which override CurrentState; WPF has no way to hold the pointer over anything else. -->
+         and UIKit showrooms' Theme Tester. The AJut buttons' held states come from HeldStateAJutButton, which overrides
+         CurrentState; WPF has no way to hold the pointer over anything else. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20" MaxWidth="1000" HorizontalAlignment="Left">
             <TextBlock Text="Theme Tester" FontSize="18"/>
@@ -56,46 +56,46 @@
                        Text="Every control the AJut theme styles, in each of its states side by side. Switch Dark, Light, Touch and the AJut theme from the drawer and judge every state at once. The Rest samples are live: move over and press them too. A held state takes neither the mouse nor focus, so nothing moves it out of that state."/>
 
             <!-- ====[ Buttons ]==== -->
-            <TextBlock Text="BrushButton" Style="{StaticResource SectionHeading}"/>
+            <TextBlock Text="AJutButton" Style="{StaticResource SectionHeading}"/>
             <WrapPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left"/>
+                    <ajut:AJutButton Content="Button" Padding="8,3" HorizontalAlignment="Left"/>
                     <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <debug:HeldStateBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="PointerOver" IsHitTestVisible="False" Focusable="False"
-                                                Style="{DynamicResource {x:Type ajut:BrushButton}}"/>
+                    <debug:HeldStateAJutButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="PointerOver" IsHitTestVisible="False" Focusable="False"
+                                                Style="{DynamicResource {x:Type ajut:AJutButton}}"/>
                     <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <debug:HeldStateBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="Pressed" IsHitTestVisible="False" Focusable="False"
-                                                Style="{DynamicResource {x:Type ajut:BrushButton}}"/>
+                    <debug:HeldStateAJutButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="Pressed" IsHitTestVisible="False" Focusable="False"
+                                                Style="{DynamicResource {x:Type ajut:AJutButton}}"/>
                     <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:BrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" IsEnabled="False"/>
+                    <ajut:AJutButton Content="Button" Padding="8,3" HorizontalAlignment="Left" IsEnabled="False"/>
                     <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
             </WrapPanel>
 
-            <TextBlock Text="AutoBrushButton, no accent of its own (the AJut accent when themed)" Style="{StaticResource SectionHeading}"/>
+            <TextBlock Text="AJutButton with the AJut accent (PropagatedAccentColor, no accent unthemed)" Style="{StaticResource SectionHeading}"/>
             <WrapPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left"/>
+                    <ajut:AJutButton PropagatedAccentColor="{DynamicResource AJut_Color_PrimaryHighlight}" Content="Button" Padding="8,3" HorizontalAlignment="Left"/>
                     <TextBlock Text="Rest" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <debug:HeldStateAutoBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="PointerOver" IsHitTestVisible="False" Focusable="False"
-                                                    Style="{DynamicResource {x:Type ajut:AutoBrushButton}}"/>
+                    <debug:HeldStateAJutButton PropagatedAccentColor="{DynamicResource AJut_Color_PrimaryHighlight}" Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="PointerOver" IsHitTestVisible="False" Focusable="False"
+                                                    Style="{DynamicResource {x:Type ajut:AJutButton}}"/>
                     <TextBlock Text="Pointer over" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <debug:HeldStateAutoBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="Pressed" IsHitTestVisible="False" Focusable="False"
-                                                    Style="{DynamicResource {x:Type ajut:AutoBrushButton}}"/>
+                    <debug:HeldStateAJutButton PropagatedAccentColor="{DynamicResource AJut_Color_PrimaryHighlight}" Content="Button" Padding="8,3" HorizontalAlignment="Left" HeldState="Pressed" IsHitTestVisible="False" Focusable="False"
+                                                    Style="{DynamicResource {x:Type ajut:AJutButton}}"/>
                     <TextBlock Text="Pressed" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource SampleColumn}">
-                    <ajut:AutoBrushButton Content="Button" Padding="8,3" HorizontalAlignment="Left" IsEnabled="False"/>
+                    <ajut:AJutButton PropagatedAccentColor="{DynamicResource AJut_Color_PrimaryHighlight}" Content="Button" Padding="8,3" HorizontalAlignment="Left" IsEnabled="False"/>
                     <TextBlock Text="Disabled" Style="{StaticResource SampleCaption}"/>
                 </StackPanel>
             </WrapPanel>

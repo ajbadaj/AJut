@@ -516,16 +516,6 @@
         <Setter Property="CloseButtonHoverBorder" Value="{DynamicResource AJut_Brush_Rimlighting}"/>
     </Style>
 
-    <Style TargetType="{x:Type ajut_ctrls:PopupMenuButton}">
-        <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
-        <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopupBackground}"/>
-        <Setter Property="MenuBackground" Value="{DynamicResource AJut_Brush_ListBackground}"/>
-        <Setter Property="MenuShadowColor" Value="{DynamicResource AJut_Color_Shadow}"/>
-        <Setter Property="MenuShadowOpacity" Value="{DynamicResource AJut_Double_StandardShadowOpacity}"/>
-        <Setter Property="ButtonStyle" Value="{DynamicResource AJut_Style_ToggleButton}"/>
-    </Style>
-
     <Style TargetType="{x:Type ajut_ctrls:StackNavActiveHeaderPresenter}">
         <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -630,8 +620,12 @@
         </Style.Triggers>
     </Style>
 
-    <Style TargetType="{x:Type ajut_ctrls:BrushButton}">
+    <!-- The AJut button family: the themed button slots, the common borders for a custom shape's outline (as WinUI3's
+         GeometryButton trace keys take, so the outline stays part of the glyph), and the symbol button colors for
+         IsSymbolColored. Checked, the themed ToggleButton's fill and text. -->
+    <Style TargetType="{x:Type ajut_ctrls:AJutButton}">
         <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_NormalText}"/>
         <Setter Property="NormalBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
         <Setter Property="NormalForeground" Value="{DynamicResource AJut_Brush_NormalText}"/>
         <Setter Property="NormalBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
@@ -644,11 +638,119 @@
         <Setter Property="DisabledBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
         <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}"/>
         <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
+        <Style.Triggers>
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter Property="NormalBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="PointerOverBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommonHover}"/>
+                <Setter Property="PressedBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+            </Trigger>
+            <!-- After the shape trigger, so a symbol colored shape takes the symbol look, with no outline -->
+            <Trigger Property="IsSymbolColored" Value="True">
+                <Setter Property="NormalBackground" Value="Transparent"/>
+                <Setter Property="NormalForeground" Value="{DynamicResource AJut_Brush_SymbolForeground}"/>
+                <Setter Property="NormalBorderBrush" Value="Transparent"/>
+                <Setter Property="PointerOverBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+                <Setter Property="PointerOverForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="PointerOverBorderBrush" Value="Transparent"/>
+                <Setter Property="PressedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}"/>
+                <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="PressedBorderBrush" Value="Transparent"/>
+                <Setter Property="DisabledBackground" Value="Transparent"/>
+                <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="DisabledBorderBrush" Value="Transparent"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type ajut_ctrls:AJutRepeatButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:BrushButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AutoBrushButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}">
+        <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
+    </Style>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToggleButton}">
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_NormalText}"/>
+        <Setter Property="NormalBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
+        <Setter Property="NormalForeground" Value="{DynamicResource AJut_Brush_NormalText}"/>
+        <Setter Property="NormalBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
+        <Setter Property="PointerOverBackground" Value="{DynamicResource AJut_Brush_ControlBackgroundHover}"/>
+        <Setter Property="PointerOverForeground" Value="{DynamicResource AJut_Brush_HighlightText}"/>
+        <Setter Property="PointerOverBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderHover}"/>
+        <Setter Property="PressedBackground" Value="{DynamicResource AJut_Brush_ButtonBackgroundPressed}"/>
+        <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_HighlightText}"/>
+        <Setter Property="PressedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
+        <Setter Property="DisabledBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
+        <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}"/>
+        <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
+        <Setter Property="CheckedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+        <Setter Property="CheckedForeground" Value="{DynamicResource AJut_Brush_HighContrastText}"/>
+        <Setter Property="CheckedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
+        <Setter Property="CheckedPointerOverBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}"/>
+        <Setter Property="CheckedPointerOverForeground" Value="{DynamicResource AJut_Brush_ImportantText}"/>
+        <Setter Property="CheckedPointerOverBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
+        <Setter Property="CheckedPressedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+        <Setter Property="CheckedPressedForeground" Value="{DynamicResource AJut_Brush_ImportantText}"/>
+        <Setter Property="CheckedPressedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
+        <Setter Property="CheckedDisabledBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDesat}"/>
+        <Setter Property="CheckedDisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+        <Setter Property="CheckedDisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
+        <Style.Triggers>
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter Property="NormalBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="PointerOverBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommonHover}"/>
+                <Setter Property="PressedBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="CheckedBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="CheckedPointerOverBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommonHover}"/>
+                <Setter Property="CheckedPressedBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+                <Setter Property="CheckedDisabledBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+            </Trigger>
+            <!-- After the shape trigger, so a symbol colored shape takes the symbol look, with no outline -->
+            <Trigger Property="IsSymbolColored" Value="True">
+                <Setter Property="NormalBackground" Value="Transparent"/>
+                <Setter Property="NormalForeground" Value="{DynamicResource AJut_Brush_SymbolForeground}"/>
+                <Setter Property="NormalBorderBrush" Value="Transparent"/>
+                <Setter Property="PointerOverBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+                <Setter Property="PointerOverForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="PointerOverBorderBrush" Value="Transparent"/>
+                <Setter Property="PressedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}"/>
+                <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="PressedBorderBrush" Value="Transparent"/>
+                <Setter Property="DisabledBackground" Value="Transparent"/>
+                <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="DisabledBorderBrush" Value="Transparent"/>
+                <Setter Property="CheckedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+                <Setter Property="CheckedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="CheckedBorderBrush" Value="Transparent"/>
+                <Setter Property="CheckedPointerOverBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+                <Setter Property="CheckedPointerOverForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="CheckedPointerOverBorderBrush" Value="Transparent"/>
+                <Setter Property="CheckedPressedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+                <Setter Property="CheckedPressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
+                <Setter Property="CheckedPressedBorderBrush" Value="Transparent"/>
+                <Setter Property="CheckedDisabledBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDesat}"/>
+                <Setter Property="CheckedDisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="CheckedDisabledBorderBrush" Value="Transparent"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
-    <Style TargetType="{x:Type ajut_ctrls:AutoBrushButton}">
-        <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
+    <!-- A PopupMenuButton is an AJutToggleButton, so it takes the toggle's themed slots, and the accent drives its open
+         look; its Background, BorderBrush and menu brushes style the open menu -->
+    <Style TargetType="{x:Type ajut_ctrls:PopupMenuButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}">
+        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopupBackground}"/>
+        <Setter Property="MenuBackground" Value="{DynamicResource AJut_Brush_ListBackground}"/>
+        <Setter Property="MenuShadowColor" Value="{DynamicResource AJut_Color_Shadow}"/>
+        <Setter Property="MenuShadowOpacity" Value="{DynamicResource AJut_Double_StandardShadowOpacity}"/>
         <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
+    </Style>
+
+    <!-- A pill derives its border and text from its background, so the theme gives it the palette accent and the text it
+         falls back to when there is nothing to derive from -->
+    <Style TargetType="{x:Type ajut_ctrls:AutoBrushBorder}">
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_NormalText}"/>
     </Style>
 
     <!-- Controls with nothing else to theme, which still take the theme's focus visual -->
