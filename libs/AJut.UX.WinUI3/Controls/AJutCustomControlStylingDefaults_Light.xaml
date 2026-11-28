@@ -41,4 +41,24 @@
     <SolidColorBrush x:Key="AJut_GeometryButton_TracePressed"  Color="#0F000000"/>
     <SolidColorBrush x:Key="AJut_GeometryButton_TraceDisabled" Color="#0F000000"/>
 
+    <!-- ===========[ Symbol colored AJut buttons ]========================== -->
+    <!-- IsSymbolColored: only the content shows at rest; the system accent fills it pointed at, pressed and checked, with white text over the fill -->
+    <SolidColorBrush x:Key="AJut_SymbolButton_Background"                    Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPointerOver"         Color="{ThemeResource SystemAccentColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPressed"             Color="{ThemeResource SystemAccentColor}" Opacity="0.85"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundDisabled"            Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_Foreground"                    Color="#E4000000"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPointerOver"         Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPressed"             Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundDisabled"            Color="#5C000000"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BorderBrush"                   Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundChecked"             Color="{ThemeResource SystemAccentColor}" Opacity="0.7"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPointerOver"  Color="{ThemeResource SystemAccentColor}" Opacity="0.7"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPressed"      Color="{ThemeResource SystemAccentColor}" Opacity="0.7"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedDisabled"     Color="{ThemeResource SystemAccentColor}" Opacity="0.25"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundChecked"             Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPointerOver"  Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPressed"      Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedDisabled"     Color="#5CFFFFFF"/>
+
 </ResourceDictionary>
