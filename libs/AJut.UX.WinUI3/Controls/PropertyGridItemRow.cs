@@ -59,6 +59,7 @@ namespace AJut.UX.Controls
         {
             this.DefaultStyleKey = typeof(PropertyGridItemRow);
             this.Loaded += this.OnLoaded;
+            this.Unloaded += this.OnUnloaded;
             this.DataContextChanged += this.OnDataContextChanged;
         }
 
@@ -196,6 +197,8 @@ namespace AJut.UX.Controls
                 this.PART_DeleteButton.Click -= this.OnDeleteButtonClick;
             }
 
+            this.StopWatchingForEditor();
+
             this.PART_LabelBorder = this.GetTemplateChild(nameof(PART_LabelBorder)) as Border;
             this.PART_LabelContent = this.GetTemplateChild(nameof(PART_LabelContent)) as ContentControl;
             this.PART_SubtitleText = this.GetTemplateChild(nameof(PART_SubtitleText)) as TextBlock;
@@ -269,10 +272,25 @@ namespace AJut.UX.Controls
                     // template's {TemplateBinding Padding} insets the content from the edges.
                     this.Padding = pg.ElementPadding;
 
+                    // Unloading stops the wait for a standard editor to be built, so pick it up again
+                    this.ApplyReadOnly();
                     return;
                 }
 
                 current = VisualTreeHelper.GetParent(current);
+            }
+        }
+
+        private void OnUnloaded (object sender, RoutedEventArgs e)
+        {
+            this.StopWatchingForEditor();
+        }
+
+        private void OnEditorContentLayoutUpdated (object sender, object e)
+        {
+            if (this.FindBuiltStandardEditor() != null)
+            {
+                this.ApplyReadOnly();
             }
         }
 
@@ -412,6 +430,9 @@ namespace AJut.UX.Controls
             var target = m_editTarget?.EffectiveEditorTarget;
             this.PART_EditorContent.Content = null;
             this.PART_EditorContent.Content = target;
+
+            // A standard editor is built from its template only on the next layout pass, so this starts the wait for it
+            this.ApplyReadOnly();
         }
 
         private void ApplyLabelColumnWidth ()
@@ -466,14 +487,91 @@ namespace AJut.UX.Controls
         // stacks, since nothing typed into it could be kept: an editor that can't be used should look it. A
         // button row and a list's row are left to the grid's read-only alone, since they run a command or add
         // to the list rather than set their property, and so have no setter either.
+        //
+        // The standard editors the selector supplies itself (a DateTimeEditIngressControl for DateTime and
+        // DateTime?) are the exception: they have a read-only view of their own, which still shows the value and
+        // opens the pickers to look at it, so the row sets them read-only and leaves the area enabled. A
+        // consumer's template never gets this, since the row can't know whether that template binds IsReadOnly
+        // itself, and setting it would replace that binding.
         private void ApplyReadOnly ()
         {
             if (this.PART_EditorContent != null)
             {
-                this.PART_EditorContent.IsEnabled = this.IsEditorAreaEnabled();
+                bool takesEdits = this.IsEditorAreaEnabled();
+                DateTimeEditIngressControl standardEditor = this.FindBuiltStandardEditor();
+                if (standardEditor != null)
+                {
+                    this.StopWatchingForEditor();
+                    standardEditor.IsReadOnly = !takesEdits;
+                    this.PART_EditorContent.IsEnabled = true;
+                }
+                else
+                {
+                    // Until a standard editor is built, the area is held to the usual rule, so it never shows editable
+                    //  in a read-only row
+                    this.PART_EditorContent.IsEnabled = takesEdits;
+                    if (this.UsesStandardEditor())
+                    {
+                        this.WatchForEditor();
+                    }
+                    else
+                    {
+                        this.StopWatchingForEditor();
+                    }
+                }
             }
 
             this.ApplyDeleteButton();
+        }
+
+        private bool UsesStandardEditor ()
+        {
+            PropertyEditTarget target = m_editTarget?.EffectiveEditorTarget;
+            return (target != null)
+                && (this.EditorTemplateSelector is PropertyGridTemplateSelector selector)
+                && selector.UsesStandardEditor(target);
+        }
+
+        // The standard editor built for this row's current target, or null when the row doesn't use one, or WinUI3
+        //  hasn't built it yet. The data context check skips a control still left from the row's previous target.
+        private DateTimeEditIngressControl FindBuiltStandardEditor ()
+        {
+            if (!this.UsesStandardEditor())
+            {
+                return null;
+            }
+
+            if ((this.PART_EditorContent?.ContentTemplateRoot is DateTimeEditIngressControl editor)
+                && (editor.DataContext == m_editTarget.EffectiveEditorTarget))
+            {
+                return editor;
+            }
+
+            return null;
+        }
+
+        // ContentControl raises nothing when it builds its content from a template: the template's root exists
+        // only once the next layout pass has measured the ContentControl, and ContentTemplateRoot is null or still
+        // the previous content's root until then. LayoutUpdated is the signal that a pass has finished. It is
+        // raised at the end of every layout pass in the window, not only ones touching this row, so the row
+        // listens only while it waits for a standard editor, and stops as soon as that editor is found, on
+        // unload, and when the template is replaced. Anything a binding can carry should be bound instead: this
+        // is for setting a property on a control the row doesn't create.
+        private void WatchForEditor ()
+        {
+            if (this.PART_EditorContent != null)
+            {
+                this.PART_EditorContent.LayoutUpdated -= this.OnEditorContentLayoutUpdated;
+                this.PART_EditorContent.LayoutUpdated += this.OnEditorContentLayoutUpdated;
+            }
+        }
+
+        private void StopWatchingForEditor ()
+        {
+            if (this.PART_EditorContent != null)
+            {
+                this.PART_EditorContent.LayoutUpdated -= this.OnEditorContentLayoutUpdated;
+            }
         }
 
         private bool IsEditorAreaEnabled ()

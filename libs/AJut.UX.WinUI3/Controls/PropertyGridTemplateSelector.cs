@@ -18,7 +18,8 @@ namespace AJut.UX.Controls
     // "DateTime" and "DateTime?" are standard editors, a DateTimeEditIngressControl each,
     // unless the consumer registers its own under those keys. A DateTime? row goes to the
     // "DateTime?" editor whole rather than into the Nullable wrapper (see
-    // PropertyGridRowRules.GetNullableEditorKey).
+    // PropertyGridRowRules.GetNullableEditorKey). A standard editor shows its own read-only view
+    // in a read-only row, where the row disables any other editor (see PropertyGridItemRow).
 
     public class PropertyGridTemplateSelector : SwitchDataTemplateSelector
     {
@@ -39,18 +40,9 @@ namespace AJut.UX.Controls
             if (item is PropertyEditTarget target)
             {
                 // A registered template wins, then a standard editor (DateTime, DateTime?), then the other built-ins
-                string key = PropertyGridRowRules.GetEditorKey(target, this.HasTemplateFor);
-                if (!this.RegisteredTemplates.ContainsKey(key))
+                if (this.TryGetStandardEditorTemplate(target, out DataTemplate standardTemplate))
                 {
-                    if (key == kDateTimeEditorKey)
-                    {
-                        return GetOrCreateStandardDateTimeTemplate();
-                    }
-
-                    if (key == kNullableDateTimeEditorKey)
-                    {
-                        return GetOrCreateStandardNullableDateTimeTemplate();
-                    }
+                    return standardTemplate;
                 }
 
                 switch (PropertyGridRowRules.GetBuiltInEditor(target, this.HasTemplateFor))
@@ -69,6 +61,33 @@ namespace AJut.UX.Controls
             return this.SelectTemplateCore(item);
         }
 
+        /// <summary>
+        /// Whether a row's editor is one of the standard editors (a DateTimeEditIngressControl for DateTime or DateTime?)
+        /// rather than a registered template. A standard editor shows its own read-only view, so the row sets it
+        /// read-only instead of disabling it.
+        /// </summary>
+        internal bool UsesStandardEditor (PropertyEditTarget target) => this.TryGetStandardEditorTemplate(target, out _);
+
+        // The standard editor's template for a target, when no registered template takes its key first
+        private bool TryGetStandardEditorTemplate (PropertyEditTarget target, out DataTemplate template)
+        {
+            template = null;
+            string key = PropertyGridRowRules.GetEditorKey(target, this.HasTemplateFor);
+            if (!this.RegisteredTemplates.ContainsKey(key))
+            {
+                if (key == kDateTimeEditorKey)
+                {
+                    template = GetOrCreateStandardDateTimeTemplate();
+                }
+                else if (key == kNullableDateTimeEditorKey)
+                {
+                    template = GetOrCreateStandardNullableDateTimeTemplate();
+                }
+            }
+
+            return template != null;
+        }
+
         // Whether the grid has an editor for a key: one registered here, or a standard editor AJut supplies itself. A
         // standard editor counts, so a DateTime? row finds the standard "DateTime?" editor and skips the Nullable wrapper.
         private bool HasTemplateFor (string key)
@@ -78,8 +97,8 @@ namespace AJut.UX.Controls
                 || key == kNullableDateTimeEditorKey;
         }
 
-        // A DateTime has no "no value" to write, so its empty text is invalid rather than a clear. The row disables its
-        // editor area when the row is read-only, so the template needs no read-only binding of its own.
+        // A DateTime has no "no value" to write, so its empty text is invalid rather than a clear. The template binds no
+        // read-only state, since the row sets IsReadOnly on the control once it is built.
         private static DataTemplate GetOrCreateStandardDateTimeTemplate ()
         {
             if (s_standardDateTimeTemplate != null)
