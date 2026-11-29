@@ -1264,7 +1264,22 @@ namespace AJut.UX.Controls
             /// <summary>Sets what the dot stands for, easing to its look for that unless it is new</summary>
             public void SetKind (ePageStackDotKind kind)
             {
+                ePageStackDotKind wasKind = m_kind;
                 m_kind = kind;
+                if (m_kind != wasKind)
+                {
+                    // The fill comes from the kind (the current dot color or the dot color), while the size and fade
+                    //  UpdateLook eases come only from whether it is an edge dot. So a dot going between current and not
+                    //  keeps its size and fade, and UpdateLook asks for no redraw. That alone would leave the dot in its old
+                    //  color until something else redrew it, and what does redraw it is worse: while the strip slides,
+                    //  each move of a dot's frame dirties only the strip of it the move uncovers, and a layer-backed view
+                    //  repaints only inside the dirty rect it is handed, keeping its old pixels everywhere else. So the
+                    //  dots that had been current kept most of their current dot color, and a strip of dots could show
+                    //  three or four of them at once, until a hover redrew each whole. A change of kind marks the whole
+                    //  dot for redraw.
+                    this.NeedsDisplay = true;
+                }
+
                 this.UpdateLook(animate: m_hasLook);
             }
 

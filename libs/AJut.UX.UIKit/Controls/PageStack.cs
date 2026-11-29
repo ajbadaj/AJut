@@ -1527,10 +1527,20 @@ namespace AJut.UX.Controls
             /// <summary>Sets what the dot stands for, easing to its look for that unless it is new</summary>
             public void SetKind (ePageStackDotKind kind)
             {
+                ePageStackDotKind wasKind = m_kind;
                 m_kind = kind;
                 this.AccessibilityTraits = kind == ePageStackDotKind.Current
                     ? UIAccessibilityTrait.Button | UIAccessibilityTrait.Selected
                     : UIAccessibilityTrait.Button;
+                if (m_kind != wasKind)
+                {
+                    // The fill comes from the kind (the current dot color or the dot color) while the size and fade
+                    //  UpdateLook eases come from whether it is an edge dot, so a dot going between current and not keeps
+                    //  its size and fade, and UpdateLook asks for no redraw. Without this, the dot that was current kept
+                    //  drawing in the current dot color beside the new one.
+                    this.SetNeedsDisplay();
+                }
+
                 this.UpdateLook(animate: m_hasLook);
             }
 
