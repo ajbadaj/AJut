@@ -24,7 +24,7 @@
        .github/scripts/set-version-numbers.ps1 makes the bumps, and works out which packages a fix moves. It edits only
        the numbers below, so keep each patch on a line of its own in the shape the others are in. -->
   <PropertyGroup>
-    <AJutVersionMajorMinor>2.1</AJutVersionMajorMinor>
+    <AJutVersionMajorMinor>2.2</AJutVersionMajorMinor>
   </PropertyGroup>
 
   <!-- Each project is versioned as the folder it's in, libs\<Name>\, which is also its package's name. Not as
