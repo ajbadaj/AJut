@@ -41,30 +41,30 @@ namespace AJutShowRoomUIKit.UI.Controls
         protected override void BuildPage ()
         {
             this.AddHeading("DateTimeEditIngressControl");
-            this.AddText("Shows a date, a time, or both, and takes typed text as well as picks from UIKit's calendar and time picker: a popover on iPad, a sheet on iPhone. Try: today, tomorrow, friday, next friday, in two weeks, +3d, -2w, 2026-12-24, friday 3pm, tomorrow at 15:30. Return takes what is typed, and Escape on a keyboard puts the value back.");
+            this.AddText("Shows a date, a time, or both, and takes typed text as well as picks from UIKit's calendar and time picker: a popover anchored on the button, closed by a tap outside it. Try: today, tomorrow, friday, next friday, in two weeks, +3d, -2w, 2026-12-24, friday 3pm, tomorrow at 15:30. Return takes what is typed, and Escape on a keyboard puts the value back.");
 
             this.AddText("Date only");
-            this.AddDemo(m_dateOnly);
+            this.AddWide(m_dateOnly);
             this.AddDemo(m_liveValue);
 
             this.AddText("Time only");
-            this.AddDemo(m_timeOnly);
+            this.AddWide(m_timeOnly);
 
             this.AddText("Date and time on a twenty four hour clock, whatever the culture");
-            this.AddDemo(m_twentyFourHour);
+            this.AddWide(m_twentyFourHour);
 
             this.AddText("Date and time on a twelve hour clock, whatever the culture");
-            this.AddDemo(m_twelveHour);
+            this.AddWide(m_twelveHour);
 
             this.AddText("Date and time, shown in a format of its own");
-            this.AddDemo(m_dateAndTime);
+            this.AddWide(m_dateAndTime);
             this.AddDemo(m_lastEdit);
 
             this.AddText("Empty is invalid");
-            this.AddDemo(m_required);
+            this.AddWide(m_required);
 
             this.AddText("Read only");
-            this.AddDemo(m_readOnly);
+            this.AddWide(m_readOnly);
 
             this.AddCode(@"
 var due = new DateTimeEditIngressControl { UnsetTextPrompt = ""No date"" };
