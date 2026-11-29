@@ -8,7 +8,9 @@ namespace AJutShowRoomAppKit.UI
 
     // A column of navigation buttons, one selected at a time, with room for header and footer
     // views. The window's area list and each area's page list are both one of these, each on
-    // its own level of the showroom's surfaces.
+    // its own level of the showroom's surfaces. The buttons sit in a scroll view that takes
+    // whatever height the header and footer leave, so a list longer than the window (the
+    // Controls area's pages) scrolls with the wheel or a trackpad flick.
     public sealed class NavColumn : ThemedView
     {
         private const double kColumnWidth = 210.0;
@@ -43,9 +45,27 @@ namespace AJutShowRoomAppKit.UI
             });
 
             m_itemStack = new FillStack(NSUserInterfaceLayoutOrientation.Vertical, spacing: 2.0);
+            m_itemStack.TranslatesAutoresizingMaskIntoConstraints = false;
+            var itemScroll = new NSScrollView
+            {
+                HasVerticalScroller = true,
+                AutohidesScrollers = true,
+                DrawsBackground = false,
+                DocumentView = m_itemStack,
+            };
+
+            // The item stack is flipped (FillStack is), so it starts at the top of the scroll view, and its width follows
+            //  the visible area, which keeps the scrolling vertical only
+            NSClipView clip = itemScroll.ContentView;
+            NSLayoutConstraint.ActivateConstraints(new[]
+            {
+                m_itemStack.TopAnchor.ConstraintEqualTo(clip.TopAnchor),
+                m_itemStack.LeadingAnchor.ConstraintEqualTo(clip.LeadingAnchor),
+                m_itemStack.WidthAnchor.ConstraintEqualTo(clip.WidthAnchor),
+            });
+
             m_footerStack = new FillStack(NSUserInterfaceLayoutOrientation.Vertical, spacing: 8.0);
-            m_stack.Add(m_itemStack);
-            m_stack.Add(new NSView(), grows: true);
+            m_stack.Add(itemScroll, grows: true);
             m_stack.Add(m_footerStack);
         }
 
@@ -73,7 +93,7 @@ namespace AJutShowRoomAppKit.UI
         /// <summary>Adds a view above the items, such as the area's title and blurb</summary>
         public void AddHeader (NSView view)
         {
-            m_stack.Insert(m_stack.ChildCount - 3, view);
+            m_stack.Insert(m_stack.ChildCount - 2, view);
         }
 
         /// <summary>Adds a view to the bottom of the column</summary>
