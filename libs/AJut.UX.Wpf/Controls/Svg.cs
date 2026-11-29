@@ -6,7 +6,7 @@
     using DPUtils = DPUtils<Svg>;
 
     // ===========[ Svg ]============================================================
-    // WinUI3 port: pending.
+    // WinUI3 port: not applicable - WinUI3 shows an SVG through an Image with an SvgImageSource.
     public class Svg : Control
     {
 

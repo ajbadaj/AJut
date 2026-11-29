@@ -16,7 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <None Remove="ColorParseExample.xaml" />
-    <None Remove="BrushButtonExample.xaml" />
     <None Remove="NativeCrashCheck\NativeCrashFilterCheck.xaml" />
     <None Remove="PaletteCheck\PaletteDoubleCheck.xaml" />
     <None Remove="UseCaseTest\ItemsDockPanel.xaml" />
@@ -71,9 +70,6 @@
   </ItemGroup>
   <ItemGroup>
     <Page Update="ColorParseExample.xaml">
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Update="BrushButtonExample.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Update="NativeCrashCheck\NativeCrashFilterCheck.xaml">

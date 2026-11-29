@@ -12,7 +12,7 @@
     using DPUtils = DPUtils<ColorValueEditControl>;
 
     // ===========[ ColorValueEditControl ]=========================================
-    // WinUI3 port: pending.
+    // WinUI3 port: not applicable - WinUI3 ColorEditIngressControl opens the platform ColorPicker instead.
     //
     // The eyedropper button (PART_PickFromScreenButton, shown while AllowPickFromScreen) picks EditColor from
     // anywhere on screen through ScreenColorPicker, with a magnifier following the cursor unless

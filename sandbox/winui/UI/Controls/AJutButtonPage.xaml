@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AJutShowRoomWinUI.UI.Controls.AJutButtonPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ajut="using:AJut.UX.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    x:Name="Self">
+
+    <ScrollViewer VerticalScrollMode="Enabled" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="16">
+        <StackPanel Spacing="20">
+
+            <TextBlock Text="AJutButton" FontSize="24" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="The AJut button family: AJutButton, AJutToggleButton and AJutRepeatButton, and on WinUI3 AJutDropDownButton, AJutSplitButton and AJutHyperlinkButton. All of them share per state brush slots, IsGhost, IsSymbolColored and PropagatedAccentColor, and the first three take a CustomShape. PopupMenuButton is an AJutToggleButton as well. The color math an accent runs on, and AutoBrushBorder, which uses it too, are on the Auto Brush page."/>
+
+            <!-- ====[ The family ]==== -->
+            <TextBlock Text="The family" FontSize="22" FontWeight="SemiBold" Margin="0,8,0,0"/>
+
+            <TextBlock Text="AJutButton" FontSize="18" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Per state brushes are plain dependency properties: set, bind, or {ThemeResource} any of them. A slot left unset takes the stock button theme key, so an untouched AJutButton looks like a Button and you override only the slots you want."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Default"/>
+                <ajut:AJutButton Content="Custom Red"
+                                 NormalBackground="#C0392B" PointerOverBackground="#E04A3A" PressedBackground="#96281B"
+                                 NormalForeground="White" PointerOverForeground="White" PressedForeground="White"/>
+                <ajut:AJutButton Content="Border Only"
+                                 BorderThickness="2"
+                                 NormalBorderBrush="#2ECC71" PointerOverBorderBrush="#58D68D" PressedBorderBrush="#1E8449"/>
+                <ajut:AJutButton Content="Disabled" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="AJutToggleButton" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="A ToggleButton with a second set of slots for its checked look. Unset, the unchecked slots take the stock ToggleButton keys and the checked slots the stock checked toggle keys."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutToggleButton Content="Toggle"/>
+                <ajut:AJutToggleButton Content="Ghost toggle" IsGhost="True"/>
+                <ajut:AJutToggleButton Content="Red when checked"
+                                       CheckedBackground="#C0392B" CheckedPointerOverBackground="#E04A3A" CheckedPressedBackground="#96281B"
+                                       CheckedForeground="White" CheckedPointerOverForeground="White" CheckedPressedForeground="White"/>
+                <ajut:AJutToggleButton Content="Checked" IsChecked="True" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="AJutRepeatButton" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Clicks on the press, again after Delay, then every Interval until it is let go, on WinUI3's stock 250 ms and 250 ms unless Delay and Interval are set. Slide off while holding and the repeats pause; come back and they carry on. Holding Space repeats too."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutRepeatButton Content="Hold me" Click="OnRepeatButtonClick"/>
+                <ajut:AJutRepeatButton Content="Hold me, fast" Delay="400" Interval="50" Click="OnRepeatButtonClick"/>
+                <TextBlock VerticalAlignment="Center" Text="{x:Bind Path=RepeatClickCount, Mode=OneWay}"/>
+            </StackPanel>
+
+            <TextBlock Text="AJutDropDownButton, AJutSplitButton and AJutHyperlinkButton" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="The WinUI3 only shapes, with the same slots, accent, IsGhost and symbol look, and no custom shape. A split button paints each half for its own state. The hyperlink rests as link colored text, ghosted, and fills with its accent under the pointer."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutDropDownButton Content="Drop down">
+                    <ajut:AJutDropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutDropDownButton.Flyout>
+                </ajut:AJutDropDownButton>
+                <ajut:AJutSplitButton Content="Split">
+                    <ajut:AJutSplitButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutSplitButton.Flyout>
+                </ajut:AJutSplitButton>
+                <ajut:AJutHyperlinkButton Content="Hyperlink"/>
+            </StackPanel>
+            <TextBlock Text="Ghosted and disabled" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutDropDownButton Content="Drop down" IsGhost="True">
+                    <ajut:AJutDropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                        </MenuFlyout>
+                    </ajut:AJutDropDownButton.Flyout>
+                </ajut:AJutDropDownButton>
+                <ajut:AJutSplitButton Content="Split" IsGhost="True">
+                    <ajut:AJutSplitButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                        </MenuFlyout>
+                    </ajut:AJutSplitButton.Flyout>
+                </ajut:AJutSplitButton>
+                <ajut:AJutDropDownButton Content="Drop down" IsEnabled="False"/>
+                <ajut:AJutSplitButton Content="Split" IsEnabled="False"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="PopupMenuButton" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="An AJutToggleButton that opens a menu, checked while the menu is open, so it takes everything below too. Its menu placement and menu bar use are on the PopupMenuButton page."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:PopupMenuButton Content="Menu">
+                    <ajut:PopupMenuButton.MenuItems>
+                        <MenuFlyoutItem Text="First"/>
+                        <MenuFlyoutItem Text="Second"/>
+                    </ajut:PopupMenuButton.MenuItems>
+                </ajut:PopupMenuButton>
+                <ajut:PopupMenuButton Content="Ghosted, accented" IsGhost="True" PropagatedAccentColor="DarkRed">
+                    <ajut:PopupMenuButton.MenuItems>
+                        <MenuFlyoutItem Text="First"/>
+                        <MenuFlyoutItem Text="Second"/>
+                    </ajut:PopupMenuButton.MenuItems>
+                </ajut:PopupMenuButton>
+            </StackPanel>
+
+            <!-- ====[ What every AJut button takes ]==== -->
+            <TextBlock Text="What every AJut button takes" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,0"/>
+
+            <TextBlock Text="IsGhost" FontSize="18" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="No background and no border until pointed at or pressed, then the theme's own button looks. The last button is a stock Button with Background and BorderBrush set to Transparent, the usual hand made ghost, for comparison."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Ghost" IsGhost="True"/>
+                <ajut:AJutButton Content="Disabled ghost" IsGhost="True" IsEnabled="False"/>
+                <ajut:AJutButton Content="Ghosted red" IsGhost="True"
+                                 PointerOverBackground="#E04A3A" PressedBackground="#96281B"
+                                 PointerOverForeground="White" PressedForeground="White"/>
+                <Button Content="Stock, transparent" Background="Transparent" BorderBrush="Transparent"/>
+            </StackPanel>
+
+            <TextBlock Text="IsSymbolColored" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="The symbol look for glyph and icon buttons: only the content shows at rest, the primary highlight fills it under the pointer and pressed, and a checked toggle takes the dark highlight. It is never switched on by itself."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE74D;"/>
+                <ajut:AJutButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE70F;"/>
+                <ajut:AJutToggleButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE734;"/>
+                <ajut:AJutToggleButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE734;" IsChecked="True"/>
+                <ajut:AJutButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE74D;" IsEnabled="False"/>
+            </StackPanel>
+
+            <TextBlock Text="CustomShape" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="A shape the button draws instead of its box: path mini-language, filled from the background slots, outlined from the border slots along the shape at CustomShapeOutlineThickness (by default the BorderThickness), and hit only inside it. Unsized, a button measures to its shape's natural size plus its outline, and at least its content's: the first button has no size set."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Unsized shape" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Custom Red" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" CustomShapeOutlineThickness="2"
+                                 NormalBackground="#C0392B" PointerOverBackground="#E04A3A" PressedBackground="#96281B"
+                                 NormalForeground="White" PointerOverForeground="White" PressedForeground="White"
+                                 NormalBorderBrush="#7B241C" PointerOverBorderBrush="#7B241C" PressedBorderBrush="#7B241C"/>
+                <ajut:AJutButton Content="Ghost" IsGhost="True" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Disabled" IsEnabled="False" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+            </StackPanel>
+            <TextBlock Text="Shaped toggles and repeat buttons" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutToggleButton Content="Toggle" Width="100" Height="100" CustomShapeStretch="Uniform"
+                                       CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z"/>
+                <ajut:AJutToggleButton Content="Checked" IsChecked="True" IsEnabled="False" Width="100" Height="100" CustomShapeStretch="Uniform"
+                                       CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z"/>
+                <ajut:AJutRepeatButton Content="Hold me" Click="OnRepeatButtonClick" Width="120" Height="60" CustomShapeStretch="Fill"
+                                       CustomShape="M 0,0 L 80,0 100,25 80,50 0,50 Z"/>
+                <ajut:AJutButton IsSymbolColored="True" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE768;"
+                                 CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z" CustomShapeStretch="Uniform" Width="48" Height="48"/>
+            </StackPanel>
+
+            <TextBlock Text="PropagatedAccentColor" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="One accent color in, a coherent readable palette out: a contrasting foreground, a visible border, and the pointer over, pressed and disabled variants. A slot set by hand still wins over the accent, and the accent wins over a Style. The Auto Brush page has the color math behind it, and a live picker driving it."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Dark Red" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutButton Content="Blue" PropagatedAccentColor="#0D83D8"/>
+                <ajut:AJutButton Content="Green" PropagatedAccentColor="#2ECC71"/>
+                <ajut:AJutButton Content="Gold" PropagatedAccentColor="Gold"/>
+                <ajut:AJutButton Content="Gold hover" PropagatedAccentColor="DarkRed" PointerOverBackground="Gold"/>
+                <ajut:AJutButton Content="Disabled" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Ghosted, the text rests in the button's own Foreground, with no accent behind it, and the accent shows under the pointer."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Ghosted accent" PropagatedAccentColor="DarkRed" IsGhost="True"/>
+                <ajut:AJutButton Content="Disabled ghost" PropagatedAccentColor="DarkRed" IsGhost="True" IsEnabled="False"/>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Every shape takes it. A toggle's accent colors only its checked look, since a toggle in full accent while unchecked reads as checked; a split button paints each half for its own state; a hyperlink's accent is its link color, resting as text and filling with it under the pointer."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutDropDownButton Content="Drop down" PropagatedAccentColor="DarkRed">
+                    <ajut:AJutDropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutDropDownButton.Flyout>
+                </ajut:AJutDropDownButton>
+                <ajut:AJutSplitButton Content="Split" PropagatedAccentColor="DarkRed">
+                    <ajut:AJutSplitButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First"/>
+                            <MenuFlyoutItem Text="Second"/>
+                        </MenuFlyout>
+                    </ajut:AJutSplitButton.Flyout>
+                </ajut:AJutSplitButton>
+                <ajut:AJutToggleButton Content="Toggle" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutRepeatButton Content="Repeat" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink" PropagatedAccentColor="DarkRed"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink, theme accent"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink, IsGhost off" PropagatedAccentColor="DarkRed" IsGhost="False"/>
+            </StackPanel>
+            <TextBlock Text="Ghosted and disabled" Opacity="0.7"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutToggleButton Content="Ghost toggle" PropagatedAccentColor="DarkRed" IsGhost="True"/>
+                <ajut:AJutDropDownButton Content="Drop down" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+                <ajut:AJutToggleButton Content="Checked" PropagatedAccentColor="DarkRed" IsChecked="True" IsEnabled="False"/>
+                <ajut:AJutHyperlinkButton Content="Hyperlink" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="On a custom shape, every slot not set by hand comes from the accent, as on a box. The second sets its PointerOverBackground by hand, which wins."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AJutButton Content="Accent" PropagatedAccentColor="DarkRed"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Gold hover" PropagatedAccentColor="DarkRed" PointerOverBackground="Gold"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutToggleButton Content="Toggle" PropagatedAccentColor="DarkRed"
+                                       CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z" CustomShapeStretch="Uniform" Width="100" Height="100"/>
+                <ajut:AJutButton Content="Ghosted" PropagatedAccentColor="DarkRed" IsGhost="True"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                <ajut:AJutButton Content="Disabled" PropagatedAccentColor="DarkRed" IsEnabled="False"
+                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+            </StackPanel>
+
+            <!-- ====[ Deprecated ]==== -->
+            <TextBlock Text="Deprecated" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="BrushButton, AutoBrushButton and GeometryButton are obsolete AJutButtons, kept so existing markup works and looks the same until the next major version. Use AJutButton, with PropagatedAccentColor for AutoBrushButton and CustomShape for GeometryButton."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:BrushButton Content="BrushButton" NormalBackground="#C0392B" NormalForeground="White"/>
+                <ajut:AutoBrushButton Content="AutoBrushButton" PropagatedAccentColor="#186E11"/>
+                <ajut:GeometryButton Content="GeometryButton" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1"/>
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

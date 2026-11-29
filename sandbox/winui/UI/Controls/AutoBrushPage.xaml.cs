@@ -7,8 +7,8 @@ namespace AJutShowRoomWinUI.UI.Controls
     using DPUtils = AJut.UX.DPUtils<AutoBrushPage>;
 
     /// <summary>
-    /// The Auto Brush page: every control that derives its look from one color (the AJut button family through
-    /// PropagatedAccentColor, a custom shape with an accent, and AutoBrushBorder), and the utilities behind them.
+    /// The Auto Brush page: what one color drives, the color math in AJut.UX behind it, AutoBrushBorder, and a live accent
+    /// driving AJut buttons and an AutoBrushBorder together.
     /// </summary>
     public sealed partial class AutoBrushPage : Page
     {
@@ -19,6 +19,7 @@ namespace AJutShowRoomWinUI.UI.Controls
         }
 
         public static readonly DependencyProperty DemoAccentProperty = DPUtils.Register(_ => _.DemoAccent, Color.FromArgb(255, 139, 0, 0), (d, e) => d.DemoAccentBrush = new SolidColorBrush(e.NewValue));
+        /// <summary>The live accent the ColorPicker edits</summary>
         public Color DemoAccent
         {
             get => (Color)this.GetValue(DemoAccentProperty);
@@ -34,8 +35,8 @@ namespace AJutShowRoomWinUI.UI.Controls
             }
         }
 
-        // A fresh brush per pick, so the live AutoBrushBorder re-derives from a Background swap
         public static readonly DependencyProperty DemoAccentBrushProperty = DPUtils.Register(_ => _.DemoAccentBrush);
+        /// <summary>A fresh brush per pick, so the live AutoBrushBorder re-derives from a Background swap</summary>
         public SolidColorBrush DemoAccentBrush
         {
             get => (SolidColorBrush)this.GetValue(DemoAccentBrushProperty);

@@ -26,7 +26,9 @@
             <NavigationViewItem Content="Dialog Service" Tag="AJutShowRoomWinUI.UI.UxUtils.DialogServicePage"/>
         </NavigationView.MenuItems>
         <NavigationView.PaneFooter>
-            <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Text="WPF only, shown in the WPF showroom: the XTA attached properties (BorderXTA, ClickableXTA, ScrollXTA and friends)."/>
+            <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Opacity="0.6" FontSize="12"
+                       ToolTipService.ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"
+                       Text="WPF only, shown in the WPF showroom: the XTA attached properties (BorderXTA, ClickableXTA, ScrollXTA and friends)."/>
         </NavigationView.PaneFooter>
         <Frame x:Name="AreaFrame"/>
     </NavigationView>

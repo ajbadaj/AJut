@@ -2,11 +2,11 @@ namespace TheAJutShowRoom.UI.Controls
 {
     using System.Windows;
     using System.Windows.Controls;
-    using DPUtils = AJut.UX.DPUtils<BrushButtonExample>;
+    using DPUtils = AJut.UX.DPUtils<AJutButtonExample>;
 
-    public partial class BrushButtonExample : UserControl
+    public partial class AJutButtonExample : UserControl
     {
-        public BrushButtonExample ()
+        public AJutButtonExample ()
         {
             this.InitializeComponent();
         }

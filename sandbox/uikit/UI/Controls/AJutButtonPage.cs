@@ -4,10 +4,8 @@ namespace AJutShowRoomUIKit.UI.Controls
     using AJut.UX.Helpers;
     using UIKit;
 
-    public sealed class BrushButtonPage : ShowroomPageController
+    public sealed class AJutButtonPage : ShowroomPageController
     {
-        private const float kPillIconSpacing = 4f;
-
         // The shapes the custom shape demos draw, the same strings as on the other stacks
         private const string kNotchedShape = "M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z";
         private const string kPlayShape = "M0,0 L10,6 L0,12 Z";
@@ -17,7 +15,7 @@ namespace AJutShowRoomUIKit.UI.Controls
         private const string kClippedCornerShape = "M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z";
         private static readonly UIColor kDarkRed = UIColor.FromRGB(0x8B, 0x00, 0x00);
 
-        public BrushButtonPage () : base("Brush Buttons")
+        public AJutButtonPage () : base("AJutButton")
         {
         }
 
@@ -48,29 +46,7 @@ var red = new AJutButton
 };
 red.SetTitle(""Stays red"", UIControlState.Normal);");
 
-            // 2. The accent
-            this.AddHeading("PropagatedAccentColor");
-            this.AddText("One accent color, and the rest is derived: a readable foreground, a visible border, and the pressed, pointer over and disabled variants. A slot set by hand still wins.");
-            AJutButton disabledAccent = Accented("Disabled", UIColor.SystemIndigo);
-            disabledAccent.Enabled = false;
-            this.AddDemoRow(
-                Accented("Kick", UIColor.FromRGB(0x18, 0x6E, 0x11)),
-                Accented("Delete", UIColor.SystemRed),
-                Accented("Pale", UIColor.FromRGB(0xF4, 0xE1, 0x9C)),
-                disabledAccent
-            );
-
-            // 3. IsGhost and IsSymbolColored
-            this.AddHeading("IsGhost and IsSymbolColored");
-            this.AddText("A ghost paints no background and no border until pressed, or pointed at on iPad, then the theme's own button looks. An accented ghost rests in the theme's button text color, with no accent behind it. IsSymbolColored takes the symbol button look: only the content shows at rest, and pressed or checked it fills with the highlight.");
-            AJutButton ghost = Titled(new AJutButton { IsGhost = true }, "Ghost");
-            AJutButton ghostedAccent = Accented("Ghosted accent", kDarkRed);
-            ghostedAccent.IsGhost = true;
-            AJutButton symbol = Titled(new AJutButton { IsSymbolColored = true }, "Symbol");
-            AJutToggleButton symbolToggle = Titled(new AJutToggleButton { IsSymbolColored = true }, "Pin");
-            this.AddDemoRow(ghost, ghostedAccent, symbol, symbolToggle);
-
-            // 4. AJutToggleButton and AJutRepeatButton
+            // 2. AJutToggleButton and AJutRepeatButton
             this.AddHeading("AJutToggleButton and AJutRepeatButton");
             this.AddText("A toggle flips IsChecked (UIKit's own selection) on each tap. Its accent colors only its checked look. A repeat button clicks on the press, again after a delay, then steadily while held; sliding off pauses it, and a held Space on a hardware keyboard repeats too.");
             AJutToggleButton accentToggle = Titled(new AJutToggleButton { PropagatedAccentColor = kDarkRed, IsChecked = true }, "Checked look only");
@@ -80,33 +56,28 @@ red.SetTitle(""Stays red"", UIControlState.Normal);");
                 Titled(new AJutRepeatButton(), "Hold me")
             );
 
-            // 5. AutoBrushBorder
-            this.AddHeading("AutoBrushBorder");
-            this.AddText("A pill that derives its border and its content's text and icon colors from its BackgroundColor, so a pill of any color stays readable. The labels and image views inside take the derived color; a dynamic color is derived for light and dark both.");
+            // 3. PopupMenuButton
+            this.AddHeading("PopupMenuButton");
+            this.AddText("An AJutToggleButton that opens a menu, checked while the menu is open, so it takes everything below too. Its menus, submenus and checkable items are on the PopupMenuButton page.");
+            var menu = new PopupMenuButton { ButtonContent = "Menu" };
+            menu.MenuItems.Add(new PopupMenuItem("First"));
+            menu.MenuItems.Add(new PopupMenuItem("Second"));
+            var ghostMenu = new PopupMenuButton { ButtonContent = "Ghosted, accented", IsGhost = true, PropagatedAccentColor = kDarkRed };
+            ghostMenu.MenuItems.Add(new PopupMenuItem("First"));
+            ghostMenu.MenuItems.Add(new PopupMenuItem("Second"));
+            this.AddDemoRow(menu, ghostMenu);
 
-            var iconAndText = new UIStackView(new UIView[]
-            {
-                new UIImageView(UIImage.GetSystemImage("checkmark")),
-                new UILabel
-                {
-                    Text = "Icon and text",
-                    Font = UIFont.GetPreferredFontForTextStyle(UIFontTextStyle.Subheadline),
-                },
-            })
-            {
-                Axis = UILayoutConstraintAxis.Horizontal,
-                Alignment = UIStackViewAlignment.Center,
-                Spacing = kPillIconSpacing,
-            };
+            // 4. IsGhost and IsSymbolColored
+            this.AddHeading("IsGhost and IsSymbolColored");
+            this.AddText("A ghost paints no background and no border until pressed, or pointed at on iPad, then the theme's own button looks. An accented ghost rests in the theme's button text color, with no accent behind it. IsSymbolColored takes the symbol button look: only the content shows at rest, and pressed or checked it fills with the highlight.");
+            AJutButton ghost = Titled(new AJutButton { IsGhost = true }, "Ghost");
+            AJutButton ghostedAccent = Accented("Ghosted accent", kDarkRed);
+            ghostedAccent.IsGhost = true;
+            AJutButton symbol = Titled(new AJutButton { IsSymbolColored = true }, "Symbol");
+            AJutToggleButton symbolToggle = Titled(new AJutToggleButton { IsSymbolColored = true }, "Pin");
+            this.AddDemoRow(ghost, ghostedAccent, symbol, symbolToggle);
 
-            this.AddDemoRow(
-                new AutoBrushBorder { Text = "Default" },
-                new AutoBrushBorder { Text = "Dark Red", BackgroundColor = kDarkRed },
-                new AutoBrushBorder { Text = "Gold", BackgroundColor = UIColor.FromRGB(0xFF, 0xD7, 0x00) },
-                new AutoBrushBorder { Content = iconAndText, BackgroundColor = UIColor.FromRGB(0x18, 0x6E, 0x11) }
-            );
-
-            // 6. CustomShape
+            // 5. CustomShape
             this.AddHeading("CustomShape");
             this.AddText("A shape for a face. CustomShape takes the XAML path mini-language through PathMarkup.Parse, the background slots fill it and the border slots outline it (CustomShapeOutlineThickness, the border thickness by default), and CustomShapeStretch fits it to the button. With nothing sizing it, as here, the button is the shape's own size.");
             this.AddDemo(Titled(new AJutButton { CustomShape = PathMarkup.Parse(kNotchedShape) }, "Unsized"));
@@ -143,8 +114,20 @@ var button = new AJutToggleButton
 };
 button.SetTitle(""Geometry Button"", UIControlState.Normal);");
 
+            // 6. The accent
+            this.AddHeading("PropagatedAccentColor");
+            this.AddText("One accent color, and the rest is derived: a readable foreground, a visible border, and the pressed, pointer over and disabled variants. A slot set by hand still wins. The Auto Brush page has the color math behind it, and AutoBrushBorder, which uses it too.");
+            AJutButton disabledAccent = Accented("Disabled", UIColor.SystemIndigo);
+            disabledAccent.Enabled = false;
+            this.AddDemoRow(
+                Accented("Kick", UIColor.FromRGB(0x18, 0x6E, 0x11)),
+                Accented("Delete", UIColor.SystemRed),
+                Accented("Pale", UIColor.FromRGB(0xF4, 0xE1, 0x9C)),
+                disabledAccent
+            );
+
             // 7. The shipped buttons, which still build and look as they did
-            this.AddHeading("BrushButton, AutoBrushButton and GeometryButton");
+            this.AddHeading("Deprecated: BrushButton, AutoBrushButton and GeometryButton");
             this.AddText("Kept so existing code builds and looks the same, each now an AJutButton underneath, and each marked obsolete with its replacement named. They go at the next major version.");
 #pragma warning disable CS0618 // Shown on purpose: the obsolete buttons still work
             var shippedGeometry = new GeometryButton { BackgroundGeometry = PathMarkup.Parse(kNotchedShape), TraceThickness = 1, GeometryStretch = ePathStretch.Fill };

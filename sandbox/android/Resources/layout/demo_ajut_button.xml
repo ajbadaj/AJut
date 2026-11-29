@@ -65,116 +65,6 @@
             android:text="Disabled" />
     </LinearLayout>
 
-    <!-- ====[ Accent ]==== -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="One accent"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:alpha="0.7"
-        android:text="ajutPropagatedAccentColor: one color in, a coherent readable palette out, a contrasting foreground, a visible border, and the pressed and disabled variants. A slot set by hand still wins over it." />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal">
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Dark red"
-            app:ajutPropagatedAccentColor="#8B0000" />
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Blue"
-            app:ajutPropagatedAccentColor="#0D83D8" />
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Gold"
-            app:ajutPropagatedAccentColor="#FFD700" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Gold, white text"
-            app:ajutPropagatedAccentColor="#FFD700"
-            app:ajutNormalForeground="#FFFFFF" />
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:enabled="false"
-            android:text="Disabled"
-            app:ajutPropagatedAccentColor="#8B0000" />
-    </LinearLayout>
-
-    <!-- ====[ Ghost ]==== -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Ghost"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:alpha="0.7"
-        android:text="ajutIsGhost: no background and no border until it is pressed, then its pressed look. Accented, it rests in the standard text color, since the accent's text was picked to read on an accent it no longer has behind it." />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal">
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Ghost"
-            app:ajutIsGhost="true" />
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Ghost dark red"
-            app:ajutIsGhost="true"
-            app:ajutPropagatedAccentColor="#8B0000" />
-
-        <ajut.ux.controls.AJutButton
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:enabled="false"
-            android:text="Disabled"
-            app:ajutIsGhost="true" />
-    </LinearLayout>
-
     <!-- ====[ AJutToggleButton ]==== -->
     <TextView
         android:layout_width="match_parent"
@@ -254,6 +144,89 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Clicks: 0" />
+    </LinearLayout>
+
+    <!-- ====[ PopupMenuButton ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="PopupMenuButton"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="An AJutToggleButton that opens a menu, checked while the menu is open, so it takes everything below too. Its menus, submenus and checkable items are on the PopupMenuButton page." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.PopupMenuButton
+            android:id="@+id/demo_menu_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Menu" />
+
+        <ajut.ux.controls.PopupMenuButton
+            android:id="@+id/demo_ghost_menu_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Ghosted, accented"
+            app:ajutIsGhost="true"
+            app:ajutPropagatedAccentColor="#8B0000" />
+    </LinearLayout>
+
+    <!-- ====[ Ghost ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Ghost"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutIsGhost: no background and no border until it is pressed, then its pressed look. Accented, it rests in the standard text color, since the accent's text was picked to read on an accent it no longer has behind it." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Ghost"
+            app:ajutIsGhost="true" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Ghost dark red"
+            app:ajutIsGhost="true"
+            app:ajutPropagatedAccentColor="#8B0000" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="Disabled"
+            app:ajutIsGhost="true" />
     </LinearLayout>
 
     <!-- ====[ Symbol colored ]==== -->
@@ -435,12 +408,12 @@
             app:ajutCustomShapeStretch="fill" />
     </LinearLayout>
 
-    <!-- ====[ Kept for compatibility ]==== -->
+    <!-- ====[ Accent ]==== -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        android:text="Kept for compatibility"
+        android:text="One accent"
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textStyle="bold" />
 
@@ -449,7 +422,72 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:alpha="0.7"
-        android:text="BrushButton, AutoBrushButton and GeometryButton are obsolete AJutButtons now, kept so existing layouts work as they did: AutoBrushButton with no accent takes the theme's or the device's, and GeometryButton draws no trace until given one." />
+        android:text="ajutPropagatedAccentColor: one color in, a coherent readable palette out, a contrasting foreground, a visible border, and the pressed and disabled variants. A slot set by hand still wins over it. The Auto Brush page has the color math behind it, and AutoBrushBorder, which uses it too." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Dark red"
+            app:ajutPropagatedAccentColor="#8B0000" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Blue"
+            app:ajutPropagatedAccentColor="#0D83D8" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Gold"
+            app:ajutPropagatedAccentColor="#FFD700" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Gold, white text"
+            app:ajutPropagatedAccentColor="#FFD700"
+            app:ajutNormalForeground="#FFFFFF" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="Disabled"
+            app:ajutPropagatedAccentColor="#8B0000" />
+    </LinearLayout>
+
+    <!-- ====[ Deprecated ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Deprecated"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="BrushButton, AutoBrushButton and GeometryButton are obsolete AJutButtons, kept so existing layouts work as they did until the next major version: AutoBrushButton with no accent takes the theme's or the device's, and GeometryButton draws no trace until given one. Use AJutButton, with ajutPropagatedAccentColor for AutoBrushButton and ajutCustomShape for GeometryButton." />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -477,75 +515,5 @@
             android:text="Geometry"
             app:ajutBackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"
             app:ajutTraceThickness="1dp" />
-    </LinearLayout>
-
-    <!-- ====[ AutoBrushBorder ]==== -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="AutoBrushBorder"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:alpha="0.7"
-        android:text="A pill that colors itself from its surface color: its border, and the text and icons inside it, are derived the way an accented button derives its resting look. With no surface color set it uses the accent." />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ajut.ux.controls.AutoBrushBorder
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Default" />
-
-        <ajut.ux.controls.AutoBrushBorder
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Dark red"
-            app:ajutSurfaceColor="#8B0000" />
-
-        <ajut.ux.controls.AutoBrushBorder
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Gold"
-            app:ajutSurfaceColor="#FFD700" />
-
-        <ajut.ux.controls.AutoBrushBorder
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:ajutSurfaceColor="#2E7D32">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:scaleType="fitCenter"
-                    android:src="@android:drawable/star_big_on" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="Starred" />
-            </LinearLayout>
-        </ajut.ux.controls.AutoBrushBorder>
     </LinearLayout>
 </LinearLayout>

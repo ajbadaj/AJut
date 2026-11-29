@@ -9,14 +9,14 @@
              d:DesignHeight="450" d:DesignWidth="800"
              x:Name="Self">
     <TabControl TabStripPlacement="Left">
+        <TabItem Header="AJutButton">
+            <ctrls:AJutButtonExample />
+        </TabItem>
         <TabItem Header="Auto Brush">
             <ctrls:AutoBrushExample />
         </TabItem>
         <TabItem Header="AutoGrid">
             <ctrls:AutoGridControlExample/>
-        </TabItem>
-        <TabItem Header="Buttons">
-            <ctrls:BrushButtonExample />
         </TabItem>
         <TabItem Header="BumpStack">
             <ctrls:BumpStackControlExample />
@@ -68,6 +68,9 @@
         </TabItem>
         <TabItem Header="WindowChromeButtonStrip">
             <ctrls:WindowChromeButtonStripExample />
+        </TabItem>
+        <TabItem Header="[ Not Listed ]">
+            <ctrls:NotListedExample />
         </TabItem>
     </TabControl>
 </UserControl>

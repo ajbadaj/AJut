@@ -49,8 +49,9 @@ namespace AJutShowRoomAppKit.UI
                 "Controls",
                 "The standalone controls, one page each.",
                 "On WinUI3: GridSplitter.",
+                new ShowroomPageEntry("AJutButton", CreateAJutButtonPage),
+                new ShowroomPageEntry("Auto Brush", CreateAutoBrushPage),
                 new ShowroomPageEntry("AutoGrid", CreateAutoGridPage),
-                new ShowroomPageEntry("BrushButton", CreateBrushButtonPage),
                 new ShowroomPageEntry("BumpStack", CreateBumpStackPage),
                 new ShowroomPageEntry("BusyWait", CreateBusyWaitPage),
                 new ShowroomPageEntry("ColorEditIngressControl", CreateColorEditIngressControlPage),
@@ -99,7 +100,8 @@ namespace AJutShowRoomAppKit.UI
 
         // Named factories rather than lambdas, so the list reads as a table of pages
         private static NSView CreateAutoGridPage () => new Controls.AutoGridPage();
-        private static NSView CreateBrushButtonPage () => new Controls.BrushButtonPage();
+        private static NSView CreateAJutButtonPage () => new Controls.AJutButtonPage();
+        private static NSView CreateAutoBrushPage () => new Controls.AutoBrushPage();
         private static NSView CreateThemedSplitViewPage () => new Controls.ThemedSplitViewPage();
         private static NSView CreateEnumComboBoxPage () => new Controls.EnumComboBoxPage();
         private static NSView CreateEnumToggleStripPage () => new Controls.EnumToggleStripPage();

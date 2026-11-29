@@ -10,65 +10,12 @@
              x:Name="Self">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16">
         <StackPanel>
-            <TextBlock Text="Auto Brush" FontSize="18" FontWeight="Bold"/>
+            <TextBlock Text="Auto Brush" FontSize="24" FontWeight="Bold"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="One color in, a coherent readable look out. The controls below each take a single color and derive the rest: a foreground that reads on it, a border a step off it, and for the buttons the mouse-over, pressed, and disabled looks."/>
+                       Text="Everything here comes from one color. The derivation is in AJut.UX, toolkit free: InteractiveSurfaceColors.BuildFromAccent derives every state from one accent, AJutColorHelper holds the color math under it (PickReadableForeground, Lighten, Darken, AdjustLightness, IsDark, GetContrastRatio), and AutoBrushBorderRules.TryDerive is the resting look AutoBrushBorder takes. On WPF, the Color extensions in AJut.UX.Wpf wrap the same math. An AJut button runs the same derivation through its PropagatedAccentColor, shown on the AJutButton page."/>
 
-            <TextBlock Text="Controls" FontSize="16" FontWeight="SemiBold"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="Every AJut button (AJutButton, AJutToggleButton, AJutRepeatButton, and PopupMenuButton, which is an AJutToggleButton) takes PropagatedAccentColor: set it and every slot not set by hand derives from it. AutoBrushBorder colors itself from its Background instead."/>
-
-            <TextBlock Text="Utilities" FontSize="16" FontWeight="SemiBold"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="The derivation is in AJut.UX, toolkit free: InteractiveSurfaceColors.BuildFromAccent derives every state from one accent, AJutColorHelper holds the color math under it (PickReadableForeground, Lighten, Darken, AdjustLightness, IsDark, GetContrastRatio), and AutoBrushBorderRules.TryDerive is the resting look AutoBrushBorder takes. On WPF, the Color extensions in AJut.UX.Wpf wrap the same math."/>
-
-            <TextBlock Text="AJutButton with an accent" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="One accent color in, a coherent readable palette out - a contrasting foreground, a visible border, and the mouse-over / pressed / disabled variants."/>
-            <WrapPanel>
-                <ajut:AJutButton Content="Dark Red" Margin="0,0,8,8" PropagatedAccentColor="DarkRed"/>
-                <ajut:AJutButton Content="Blue" Margin="0,0,8,8" PropagatedAccentColor="#0D83D8"/>
-                <ajut:AJutButton Content="Green" Margin="0,0,8,8" PropagatedAccentColor="#186E11"/>
-                <ajut:AJutButton Content="Gold" Margin="0,0,8,8" PropagatedAccentColor="Gold"/>
-                <ajut:AJutButton Content="Disabled" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsEnabled="False"/>
-            </WrapPanel>
-
-            <TextBlock Text="Ghosted" FontSize="18" FontWeight="Bold" Margin="0,16,0,0"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="With IsGhost on, the text rests in the button's own Foreground, with no accent behind it, and the accent shows on hover."/>
-            <WrapPanel>
-                <ajut:AJutButton Content="Ghosted auto" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsGhost="True"/>
-                <ajut:AJutButton Content="Disabled auto" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsGhost="True" IsEnabled="False"/>
-            </WrapPanel>
-
-            <TextBlock Text="AJutToggleButton and AJutRepeatButton with an accent" FontSize="18" FontWeight="Bold" Margin="0,16,0,0"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="A toggle's accent colors only its checked look, since a toggle in full accent while unchecked reads as checked."/>
-            <WrapPanel>
-                <ajut:AJutToggleButton Content="Auto toggle" Margin="0,0,8,8" PropagatedAccentColor="DarkRed"/>
-                <ajut:AJutToggleButton Content="Ghost toggle" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsGhost="True"/>
-                <ajut:AJutToggleButton Content="Checked, disabled" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsChecked="True" IsEnabled="False"/>
-                <ajut:AJutRepeatButton Content="Auto repeat" Margin="0,0,8,8" PropagatedAccentColor="DarkRed"/>
-                <ajut:AJutRepeatButton Content="Ghost repeat" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsGhost="True"/>
-            </WrapPanel>
-
-            <TextBlock Text="CustomShape with an accent" FontSize="18" FontWeight="Bold" Margin="0,16,0,0"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
-                       Text="A custom shape takes the accent like any AJut button. The second sets its PointerOverBackground by hand, which wins. A toggle's accent colors only its checked look; a ghosted one rests in its own Foreground."/>
-            <WrapPanel>
-                <ajut:AJutButton Width="120" Height="80" Content="Accent" Margin="0,0,8,8" PropagatedAccentColor="DarkRed"
-                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
-                <ajut:AJutButton Width="120" Height="80" Content="Gold hover" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" PointerOverBackground="Gold"
-                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
-                <ajut:AJutToggleButton Content="Toggle" Margin="0,0,8,8" PropagatedAccentColor="DarkRed"
-                                       CustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z" CustomShapeStretch="Uniform" Width="100" Height="100"/>
-                <ajut:AJutButton Width="120" Height="80" Content="Ghosted" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsGhost="True"
-                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
-                <ajut:AJutButton Width="120" Height="80" Content="Disabled" Margin="0,0,8,8" PropagatedAccentColor="DarkRed" IsEnabled="False"
-                                 CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
-            </WrapPanel>
-
-            <TextBlock Text="AutoBrushBorder" FontSize="18" FontWeight="Bold" Margin="0,16,0,0"/>
+            <!-- ====[ AutoBrushBorder ]==== -->
+            <TextBlock Text="AutoBrushBorder" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"
                        Text="A border that derives its border brush and its content's text color from its Background, for pills and badges. Any text inside takes the derived color; a gradient derives from the average of its stops."/>
             <WrapPanel>
@@ -96,7 +43,10 @@
                 </ajut:AutoBrushBorder>
             </WrapPanel>
 
+            <!-- ====[ Live accent ]==== -->
             <TextBlock Text="Live accent" FontSize="18" FontWeight="Bold" Margin="0,16,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="One picked color drives the buttons here, through their PropagatedAccentColor, and the Live AutoBrushBorder above."/>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <ajut:ColorValueEditControl x:Name="AccentMaker" EditColor="#186E11" VerticalAlignment="Top"/>
                 <StackPanel Margin="20,0,0,0" VerticalAlignment="Center">

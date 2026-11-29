@@ -7,12 +7,10 @@ namespace AJutShowRoomAppKit.UI.Controls
     using AppKit;
     using ObjCRuntime;
 
-    public sealed class BrushButtonPage : ShowroomPage
+    public sealed class AJutButtonPage : ShowroomPage
     {
         // The colors the WinUI3 showroom shows these same samples in
         private static readonly NSColor kDarkRed = new ColorArgb(0xFF, 0x8B, 0x00, 0x00).ToNSColor();
-        private static readonly NSColor kGold = new ColorArgb(0xFF, 0xFF, 0xD7, 0x00).ToNSColor();
-        private static readonly NSColor kForestGreen = new ColorArgb(0xFF, 0x18, 0x6E, 0x11).ToNSColor();
         private static readonly NSColor kGhostRedPointerOver = new ColorArgb(0xFF, 0xE0, 0x4A, 0x3A).ToNSColor();
         private static readonly NSColor kGhostRedPressed = new ColorArgb(0xFF, 0x96, 0x28, 0x1B).ToNSColor();
 
@@ -32,11 +30,9 @@ namespace AJutShowRoomAppKit.UI.Controls
         private int m_clicks;
         private int m_repeats;
 
-        public BrushButtonPage ()
-            : base("BrushButton", "AJut's buttons: AJutButton, AJutToggleButton and AJutRepeatButton. Every state's background, foreground and border is its own color, PropagatedAccentColor derives the rest from one accent, IsGhost leaves the surface undrawn until the button is pointed at, IsSymbolColored takes the symbol button look, and CustomShape draws a shape instead of the box. BrushButton, AutoBrushButton and GeometryButton still work, and are now AJutButton underneath.")
+        public AJutButtonPage ()
+            : base("AJutButton", "The AJut button family: AJutButton, AJutToggleButton and AJutRepeatButton, with PopupMenuButton an AJutToggleButton too. Every state's background, foreground and border is its own color, PropagatedAccentColor derives the rest from one accent, IsGhost leaves the surface undrawn until the button is pointed at, IsSymbolColored takes the symbol button look, and CustomShape draws a shape instead of the box. The deprecated BrushButton, AutoBrushButton and GeometryButton are last. The color math an accent runs on, and AutoBrushBorder, which uses it too, are on the Auto Brush page.")
         {
-            const double kPillSpacing = 12.0;
-            const double kIconSpacing = 6.0;
             const double kSymbolFontSize = 18.0;
 
             // 1. AJutButton
@@ -59,15 +55,31 @@ namespace AJutShowRoomAppKit.UI.Controls
             //  About panel
             this.AddLabeledDemo("Up the responder chain", new AJutButton { Title = "About this app", Action = new Selector("orderFrontStandardAboutPanel:") });
 
-            // 2. The accent
-            this.AddHeading("PropagatedAccentColor");
-            this.AddText("One accent color, and every state is derived from it, with the text kept readable on it. A slot set by hand still wins.");
-            this.AddLabeledDemo("Green accent", new AJutButton { Title = "Green", PropagatedAccentColor = NSColor.SystemGreen });
-            this.AddLabeledDemo("Yellow accent", new AJutButton { Title = "Dark text on light", PropagatedAccentColor = NSColor.SystemYellow });
-            this.AddLabeledDemo("System accent", new AJutButton { Title = "Follows System Settings", PropagatedAccentColor = NSColor.ControlAccent });
-            this.AddLabeledDemo("Disabled", new AJutButton { Title = "Disabled", PropagatedAccentColor = NSColor.SystemPurple, Enabled = false });
+            // 2. AJutToggleButton and AJutRepeatButton
+            this.AddHeading("AJutToggleButton and AJutRepeatButton");
+            this.AddText("A toggle flips IsChecked on each click, before its action is sent. On a toggle the accent colors only its checked look, so checked and unchecked stay apart. A repeat button activates on the press, again after a delay, then steadily while held; sliding off pauses it, and holding Space repeats too.");
+            this.AddLabeledDemo("Toggle", new AJutToggleButton { Title = "Word wrap" });
+            this.AddLabeledDemo("Accent toggle", new AJutToggleButton { Title = "Checked look only", PropagatedAccentColor = kDarkRed, IsChecked = true });
 
-            // 3. IsGhost
+            m_repeat = new AJutRepeatButton { Title = "Hold me" };
+            m_repeat.Activated += this.OnRepeatActivated;
+            this.AddLabeledDemo("Repeat", m_repeat);
+            m_repeatCount = ShowroomStyle.Understated("0");
+            this.AddLabeledDemo("Repeats", m_repeatCount);
+
+            // 3. PopupMenuButton
+            this.AddHeading("PopupMenuButton");
+            this.AddText("An AJutToggleButton that opens a menu, checked while the menu is open, so it takes everything below too. Its menus, submenus and checkable items are on the PopupMenuButton page.");
+            var menu = new PopupMenuButton { ButtonContent = "Menu" };
+            menu.MenuItems.Add(new PopupMenuItem("First"));
+            menu.MenuItems.Add(new PopupMenuItem("Second"));
+            this.AddLabeledDemo("Menu", menu);
+            var ghostMenu = new PopupMenuButton { ButtonContent = "Ghosted, accented", IsGhost = true, PropagatedAccentColor = kDarkRed };
+            ghostMenu.MenuItems.Add(new PopupMenuItem("First"));
+            ghostMenu.MenuItems.Add(new PopupMenuItem("Second"));
+            this.AddLabeledDemo("Ghosted accent", ghostMenu);
+
+            // 4. IsGhost
             this.AddHeading("IsGhost");
             this.AddText("No background and no border until pointed at or pressed, then the button's own pointer over and pressed looks. An accented ghost rests in the themed button text color, since its accent is not behind it.");
             this.AddLabeledDemo("Ghost", new AJutButton { Title = "Ghost", IsGhost = true });
@@ -83,42 +95,13 @@ namespace AJutShowRoomAppKit.UI.Controls
             });
             this.AddLabeledDemo("Ghosted accent", new AJutButton { Title = "Dark red accent", PropagatedAccentColor = kDarkRed, IsGhost = true });
 
-            // 4. IsSymbolColored
+            // 5. IsSymbolColored
             this.AddHeading("IsSymbolColored");
             this.AddText("The symbol button look: only the content shows at rest, and pointed at, pressed or checked it fills with the highlight.");
             this.AddLabeledDemo("Symbol", new AJutButton { Title = "+", TitleFont = NSFont.SystemFontOfSize((nfloat)kSymbolFontSize), IsSymbolColored = true, ToolTip = "Add" });
             this.AddLabeledDemo("Symbol toggle", new AJutToggleButton { Title = "Pin", IsSymbolColored = true });
 
-            // 5. AJutToggleButton and AJutRepeatButton
-            this.AddHeading("AJutToggleButton and AJutRepeatButton");
-            this.AddText("A toggle flips IsChecked on each click, before its action is sent. On a toggle the accent colors only its checked look, so checked and unchecked stay apart. A repeat button activates on the press, again after a delay, then steadily while held; sliding off pauses it, and holding Space repeats too.");
-            this.AddLabeledDemo("Toggle", new AJutToggleButton { Title = "Word wrap" });
-            this.AddLabeledDemo("Accent toggle", new AJutToggleButton { Title = "Checked look only", PropagatedAccentColor = kDarkRed, IsChecked = true });
-
-            m_repeat = new AJutRepeatButton { Title = "Hold me" };
-            m_repeat.Activated += this.OnRepeatActivated;
-            this.AddLabeledDemo("Repeat", m_repeat);
-            m_repeatCount = ShowroomStyle.Understated("0");
-            this.AddLabeledDemo("Repeats", m_repeatCount);
-
-            // 6. AutoBrushBorder
-            this.AddHeading("AutoBrushBorder");
-            this.AddText("A pill that derives its border color and its content's text color from its background. Every label and template image inside takes the derived color. The default background is the AJut accent with the theme loaded, and the system accent without it.");
-
-            var icon = new NSImageView { Image = NSImage.GetSystemSymbol("checkmark", null) };
-            NSTextField iconLabel = NSTextField.CreateLabel("Icon and text");
-            NSStackView iconAndText = NSStackView.FromViews(new NSView[] { icon, iconLabel });
-            iconAndText.Orientation = NSUserInterfaceLayoutOrientation.Horizontal;
-            iconAndText.Spacing = (nfloat)kIconSpacing;
-
-            var pills = new FillStack(NSUserInterfaceLayoutOrientation.Horizontal, kPillSpacing);
-            pills.Add(new AutoBrushBorder { Text = "Default" }, alignment: eFillStackCrossAlignment.Center);
-            pills.Add(new AutoBrushBorder { Text = "Dark Red", BackgroundColor = kDarkRed }, alignment: eFillStackCrossAlignment.Center);
-            pills.Add(new AutoBrushBorder { Text = "Gold", BackgroundColor = kGold }, alignment: eFillStackCrossAlignment.Center);
-            pills.Add(new AutoBrushBorder { Content = iconAndText, BackgroundColor = kForestGreen }, alignment: eFillStackCrossAlignment.Center);
-            this.AddDemo(pills, eFillStackCrossAlignment.Start);
-
-            // 7. CustomShape
+            // 6. CustomShape
             this.AddHeading("CustomShape");
             this.AddText("A shape for a face. CustomShape takes parsed path mini-language (PathMarkup.Parse), the background slots fill it and the border slots outline it (CustomShapeOutlineThickness, the border thickness by default), and CustomShapeStretch fits it to the button. Clicks land inside the shape only. With nothing sizing it, the button is the shape's own size.");
 
@@ -174,8 +157,16 @@ namespace AJutShowRoomAppKit.UI.Controls
             disabled.Enabled = false;
             this.AddLabeledDemo(disabled.ToolTip, disabled);
 
+            // 7. The accent
+            this.AddHeading("PropagatedAccentColor");
+            this.AddText("One accent color, and every state is derived from it, with the text kept readable on it. A slot set by hand still wins. The Auto Brush page has the color math behind it.");
+            this.AddLabeledDemo("Green accent", new AJutButton { Title = "Green", PropagatedAccentColor = NSColor.SystemGreen });
+            this.AddLabeledDemo("Yellow accent", new AJutButton { Title = "Dark text on light", PropagatedAccentColor = NSColor.SystemYellow });
+            this.AddLabeledDemo("System accent", new AJutButton { Title = "Follows System Settings", PropagatedAccentColor = NSColor.ControlAccent });
+            this.AddLabeledDemo("Disabled", new AJutButton { Title = "Disabled", PropagatedAccentColor = NSColor.SystemPurple, Enabled = false });
+
             // 8. The shipped buttons, which still build and look as they did
-            this.AddHeading("BrushButton, AutoBrushButton and GeometryButton");
+            this.AddHeading("Deprecated: BrushButton, AutoBrushButton and GeometryButton");
             this.AddText("Kept so existing code builds and looks the same, each now an AJutButton underneath, and each marked obsolete with its replacement named. They go at the next major version.");
 #pragma warning disable CS0618 // Shown on purpose: the obsolete buttons still work
             this.AddLabeledDemo("BrushButton, no border", new BrushButton { Title = "Borderless", NormalBorder = null, PointerOverBorder = null, PressedBorder = null });

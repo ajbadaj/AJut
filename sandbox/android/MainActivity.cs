@@ -110,7 +110,7 @@ namespace AJutShowRoomAndroid
 
             // The page that was showing before a recreate comes back, and on a fresh launch the string extra "page"
             // opens that page straight away, so a page can be brought up and captured through adb alone:
-            // adb shell am start -n <activity> --es page BrushButton
+            // adb shell am start -n <activity> --es page AJutButton
             string? startPage = (savedInstanceState != null)
                 ? savedInstanceState.GetString(kSavedPageKey)
                 : this.Intent?.GetStringExtra("page");

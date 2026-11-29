@@ -20,8 +20,9 @@ namespace AJutShowRoomUIKit.UI
         {
             new ShowroomEntry("Home", static () => new HomePage()),
             Area("Controls",
+                new ShowroomEntry("AJutButton", static () => new AJutButtonPage()),
+                new ShowroomEntry("Auto Brush", static () => new AutoBrushPage()),
                 new ShowroomEntry("AutoGrid", static () => new AutoGridPage()),
-                new ShowroomEntry("BrushButton & AutoBrushButton", static () => new BrushButtonPage()),
                 new ShowroomEntry("BusyWait", static () => new BusyWaitPage()),
                 new ShowroomEntry("ColorEditIngressControl", static () => new ColorEditIngressControlPage()),
                 new ShowroomEntry("DateTimeEditIngressControl", static () => new DateTimeEditIngressControlPage()),

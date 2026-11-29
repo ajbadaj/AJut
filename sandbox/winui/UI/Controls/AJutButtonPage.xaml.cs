@@ -1,16 +1,17 @@
-namespace AJutShowRoomWinUI
+namespace AJutShowRoomWinUI.UI.Controls
 {
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
-    using DPUtils = AJut.UX.DPUtils<BrushButtonExample>;
+    using DPUtils = AJut.UX.DPUtils<AJutButtonPage>;
 
     /// <summary>
-    /// The Buttons page's demos: the AJut button family (AJutButton, AJutToggleButton, AJutRepeatButton and the WinUI3 only
-    /// shapes) with their slots, IsGhost, IsSymbolColored and CustomShape. Coloring from one accent is on the Auto Brush page.
+    /// The AJutButton page: the AJut button family (AJutButton, AJutToggleButton, AJutRepeatButton, the WinUI3 only
+    /// shapes and PopupMenuButton) with their slots, IsGhost, IsSymbolColored, CustomShape and PropagatedAccentColor, and
+    /// last the obsolete buttons kept for existing markup. The color math and AutoBrushBorder are on the Auto Brush page.
     /// </summary>
-    public sealed partial class BrushButtonExample : UserControl
+    public sealed partial class AJutButtonPage : Page
     {
-        public BrushButtonExample ()
+        public AJutButtonPage ()
         {
             this.InitializeComponent();
         }
