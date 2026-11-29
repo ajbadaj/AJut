@@ -102,6 +102,37 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
+        public void MaxStepsPerSettle_IsHowManyTransitionsOneSettleTakesBeforeItThrows ()
+        {
+            const int kChainLength = 40;
+
+            // A chain of 40 transitions that all pass at once comes to rest at its end with a limit of 40, and throws one short
+            StateMachine atTheLimit = BuildChain(kChainLength, kChainLength, out State last);
+            atTheLimit.Start();
+            Assert.AreEqual(last, atTheLimit.CurrentState);
+
+            StateMachine oneShort = BuildChain(kChainLength, kChainLength - 1, out _);
+            Assert.ThrowsExactly<InvalidOperationException>(() => oneShort.Start());
+        }
+
+        [TestMethod]
+        public void Settle_ThatThrows_NamesTheLastStatesItWentThrough_InOrder ()
+        {
+            // 20 steps taken, then the 21st refused: the exception names the last 16 states entered, S5 to S20
+            StateMachine longLimit = BuildChain(30, 20, out _);
+            InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(() => longLimit.Start());
+            StringAssert.EndsWith(
+                error.Message,
+                "It went through: ... -> S5 -> S6 -> S7 -> S8 -> S9 -> S10 -> S11 -> S12 -> S13 -> S14 -> S15 -> S16 -> S17 -> S18 -> S19 -> S20"
+            );
+
+            // A limit under 16 keeps the whole path
+            StateMachine shortLimit = BuildChain(30, 3, out _);
+            error = Assert.ThrowsExactly<InvalidOperationException>(() => shortLimit.Start());
+            StringAssert.EndsWith(error.Message, "It went through: S1 -> S2 -> S3");
+        }
+
+        [TestMethod]
         public void BeginUpdate_GroupsWritesIntoOneSettleAtTheEndOfTheOutermostBlock ()
         {
             var def = new StateMachineDefinition();
@@ -337,6 +368,42 @@ namespace AJut.Core.UnitTests
             Assert.AreEqual(0L, machine.TimeInState);
         }
 
+        [TestMethod]
+        public void Tick_WorthMorePassesThanTheLimit_Throws_UnlessMaxTickDeltaCutsIt_OrTheLimitIsRaised ()
+        {
+            // A repeat every 50, handed a 2000 stall from a stopwatch: 40 passes' worth
+            const long kInterval = 50L;
+            const long kStall = 2000L;
+            const int kPassesInTheStall = 40;
+            const int kDefaultLimit = 32;
+
+            StateMachine unlimited = _BuildRepeat(maxTickDelta: 0L, maxStepsPerSettle: kDefaultLimit, out _);
+            Assert.ThrowsExactly<InvalidOperationException>(() => unlimited.Tick(kStall), "No tick limit, and more passes than steps");
+
+            StateMachine cut = _BuildRepeat(maxTickDelta: kInterval, maxStepsPerSettle: kDefaultLimit, out Recorder cutRecorder);
+            cut.Tick(kStall);
+            CollectionAssert.AreEqual(new[] { "exit:Repeating", "enter:Repeating" }, cutRecorder.Hooks, "The tick is cut to one pass");
+            Assert.AreEqual(0L, cut.TimeInState, "What the tick limit cut is dropped, not carried");
+
+            StateMachine raised = _BuildRepeat(maxTickDelta: 0L, maxStepsPerSettle: kPassesInTheStall, out Recorder raisedRecorder);
+            raised.Tick(kStall);
+            Assert.AreEqual(kPassesInTheStall * 2, raisedRecorder.Hooks.Count, "Every pass is taken, each an exit and an enter");
+            Assert.AreEqual(0L, raised.TimeInState);
+
+            static StateMachine _BuildRepeat (long maxTickDelta, int maxStepsPerSettle, out Recorder recorder)
+            {
+                var def = new StateMachineDefinition { MaxTickDelta = maxTickDelta, MaxStepsPerSettle = maxStepsPerSettle };
+                State repeating = def.AddState("Repeating");
+                repeating.AddTransition(repeating, after: kInterval);
+
+                var machine = new StateMachine(def);
+                recorder = new Recorder(machine);
+                machine.Start();
+                recorder.Clear();
+                return machine;
+            }
+        }
+
         // ------ Starting, forcing and cancellation
         [TestMethod]
         public void Start_EntersTheStartStateWithTheValuesAlreadySet_AndReportsWhereItRests ()
@@ -454,6 +521,8 @@ namespace AJut.Core.UnitTests
             Assert.ThrowsExactly<InvalidOperationException>(() => def.AddParameter("P", true));
             Assert.ThrowsExactly<InvalidOperationException>(() => def.AddTrigger("T"));
             Assert.ThrowsExactly<InvalidOperationException>(() => a.AddTransition(a, m => true));
+            Assert.ThrowsExactly<InvalidOperationException>(() => { def.MaxStepsPerSettle = 64; });
+            Assert.ThrowsExactly<InvalidOperationException>(() => { def.MaxTickDelta = 50L; });
         }
 
         [TestMethod]
@@ -473,6 +542,8 @@ namespace AJut.Core.UnitTests
             Assert.ThrowsExactly<ArgumentException>(() => a.AddTransition(elsewhere, m => true));
             Assert.ThrowsExactly<ArgumentException>(() => a.AddTransition(def.AnyState, m => true));
             Assert.ThrowsExactly<ArgumentException>(() => def.GetParameter<bool>("Taken"), "Taken holds an int");
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => { def.MaxStepsPerSettle = 0; }, "A settle must be able to move");
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => { def.MaxTickDelta = -1L; }, "0 is no limit; below it means nothing");
 
             var machine = new StateMachine(def);
             Assert.ThrowsExactly<ArgumentException>(() => machine.Set(foreignParameter, true));
@@ -587,6 +658,25 @@ namespace AJut.Core.UnitTests
                     thrown = error;
                 }
             }
+        }
+
+        /// <summary>
+        /// A machine whose definition passes straight from S0 to S1 and on, <paramref name="transitionCount"/> transitions
+        /// long, all taken by the first settle, under a limit of <paramref name="maxStepsPerSettle"/>
+        /// </summary>
+        private static StateMachine BuildChain (int transitionCount, int maxStepsPerSettle, out State last)
+        {
+            var def = new StateMachineDefinition { MaxStepsPerSettle = maxStepsPerSettle };
+            State previous = def.AddState("S0");
+            for (int index = 1; index <= transitionCount; ++index)
+            {
+                State next = def.AddState($"S{index}");
+                previous.AddTransition(next, static m => true);
+                previous = next;
+            }
+
+            last = previous;
+            return new StateMachine(def);
         }
 
         private static void SetFacts (StateMachine machine, bool isEnabled, bool isPointerOver, bool isPressed)

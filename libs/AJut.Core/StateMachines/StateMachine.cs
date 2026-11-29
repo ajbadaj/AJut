@@ -28,8 +28,8 @@ namespace AJut.StateMachines
     //  locks inside: everything that touches the machine's state runs on the owner thread.
     //
     // Allocation: a settle allocates nothing. Values sit in one long[] per instance (no boxing), the event args and the
-    //  BeginUpdate handle are structs, and the settle's path is kept in an array made once with the machine. Posting a
-    //  write from another thread is the only write that allocates.
+    //  BeginUpdate handle are structs, and the last few states of the settle's path are kept in an array made once with
+    //  the machine. Posting a write from another thread is the only write that allocates.
     /// <summary>
     /// One running instance of a <see cref="StateMachineDefinition"/>. The host writes parameters with
     /// <see cref="Set"/>, fires triggers with <see cref="Fire"/> and adds time with <see cref="Tick"/>, and the machine
@@ -38,13 +38,14 @@ namespace AJut.StateMachines
     /// </summary>
     public sealed class StateMachine : IStateMachineView
     {
-        private const int kMaxSettleSteps = 32;
         private const int kNoConditionStamp = 0;
 
         private readonly long[] m_values;
         private readonly int[] m_triggerSlots;
         private readonly int[] m_triggerReadStamps;
-        private readonly State[] m_settlePath = new State[kMaxSettleSteps];
+        private readonly int m_maxStepsPerSettle;
+        private readonly long m_maxTickDelta;
+        private readonly State[] m_settlePath;
         private readonly SynchronizationContext? m_ownerContext;
         private readonly int m_ownerThreadId;
         private State? m_currentState;
@@ -78,6 +79,13 @@ namespace AJut.StateMachines
             m_values = (long[])definition.LockedDefaultValues.Clone();
             m_triggerSlots = definition.LockedTriggerSlots;
             m_triggerReadStamps = new int[m_triggerSlots.Length];
+            m_maxStepsPerSettle = definition.MaxStepsPerSettle;
+            m_maxTickDelta = definition.MaxTickDelta;
+
+            // Only the last few states of a runaway settle go into its exception, since a loop shows itself within a
+            //  handful of steps, so a definition with a large MaxStepsPerSettle costs no more per machine than any other
+            const int kSettlePathLength = 16;
+            m_settlePath = new State[Math.Min(kSettlePathLength, m_maxStepsPerSettle)];
             m_ownerContext = ownerContext;
             m_ownerThreadId = Environment.CurrentManagedThreadId;
         }
@@ -217,12 +225,24 @@ namespace AJut.StateMachines
         /// same units. A definition with no <c>after</c> never needs this. From another thread, the tick is posted to
         /// the owner context.
         /// </summary>
+        /// <remarks>
+        /// A delta past the definition's <see cref="StateMachineDefinition.MaxTickDelta"/>, when it has one, is cut to it.
+        /// Otherwise the machine takes every timed pass the delta is worth, and a delta worth more passes than
+        /// <see cref="StateMachineDefinition.MaxStepsPerSettle"/> throws, the same as a definition that never comes to
+        /// rest. A host that ticks from a stopwatch, whose delta can be large after a stall or a debugger break, sets
+        /// MaxTickDelta.
+        /// </remarks>
         /// <param name="delta">How much time passed, 0 or more</param>
         public void Tick (long delta)
         {
             if (delta < 0L)
             {
                 throw new ArgumentOutOfRangeException(nameof(delta), delta, "Time in state only moves forward");
+            }
+
+            if (m_maxTickDelta > 0L && delta > m_maxTickDelta)
+            {
+                delta = m_maxTickDelta;
             }
 
             if (!this.IsOwnerThread)
@@ -362,8 +382,13 @@ namespace AJut.StateMachines
             //  it leaves the time past its after as the new state's time in state, so one long Tick carries on through
             //  several timed states and loses nothing. Any other transition starts the new state at 0.
             // The step repeats until nothing passes. A definition whose conditions never all go false at once would loop
-            //  forever, so past kMaxSettleSteps steps the settle throws, naming the states it went through. Note the
-            //  same cap applies to a timed self transition: one Tick worth more than kMaxSettleSteps of its after throws.
+            //  forever, so past the definition's MaxStepsPerSettle steps the settle throws, naming the last states it
+            //  went through. The limit counts timed steps too, so a timed loop (a self transition on after, or two states
+            //  timing out into each other) handed one Tick worth more passes than the limit throws as well, though it
+            //  would have come to rest. That is deliberate: a timed step always eats time, so it could be left out of
+            //  the count, but then a huge Tick on a small after would run for as long as its time lasted with nothing to
+            //  stop it. The host bounds a Tick with MaxTickDelta instead, or raises MaxStepsPerSettle to take every pass,
+            //  and the exception says so.
             //
             // Triggers: Unity resets a trigger when a transition uses it, and leaves an unused one set until something does,
             //  which is a known way for a stale trigger to fire a transition much later. Here a trigger lives only for the
@@ -382,12 +407,14 @@ namespace AJut.StateMachines
             {
                 while (this.TryFindTransition(out StateTransition? transition, out long timeInNextState))
                 {
-                    if (steps == kMaxSettleSteps)
+                    if (steps == m_maxStepsPerSettle)
                     {
-                        throw this.BuildSettleCycleException();
+                        throw this.BuildSettleCycleException(steps);
                     }
 
-                    m_settlePath[steps++] = transition!.Target;
+                    // The path keeps only the latest states, wrapping around its array
+                    m_settlePath[steps % m_settlePath.Length] = transition!.Target;
+                    ++steps;
                     this.UseUpTriggersReadByLastCondition();
                     this.MoveTo(transition.Target, transition, timeInNextState);
                 }
@@ -504,18 +531,29 @@ namespace AJut.StateMachines
             }
         }
 
-        private InvalidOperationException BuildSettleCycleException ()
+        private InvalidOperationException BuildSettleCycleException (int steps)
         {
+            // Every slot of the path is filled by the time the limit is reached, since the path is never longer than the
+            //  limit, and the oldest state sits where the next one would have gone
+            int pathLength = m_settlePath.Length;
+            int oldest = steps % pathLength;
             var path = new StringBuilder();
-            path.Append(m_settlePath[0].Name);
-            for (int index = 1; index < m_settlePath.Length; ++index)
+            if (steps > pathLength)
             {
-                path.Append(" -> ").Append(m_settlePath[index].Name);
+                path.Append("... -> ");
+            }
+
+            path.Append(m_settlePath[oldest].Name);
+            for (int offset = 1; offset < pathLength; ++offset)
+            {
+                path.Append(" -> ").Append(m_settlePath[(oldest + offset) % pathLength].Name);
             }
 
             return new InvalidOperationException(
-                $"The state machine took more than {kMaxSettleSteps} transitions in one settle without coming to rest, which "
-                + $"means its conditions never all go false at once. It went through: {path}"
+                $"The state machine took more than {m_maxStepsPerSettle} transitions in one settle without coming to rest. "
+                + "Either its conditions never all go false at once, or a single Tick carried more time than its timed "
+                + $"transitions can take in {m_maxStepsPerSettle} steps. For a Tick, set the definition's MaxTickDelta to "
+                + $"limit each one, or raise its MaxStepsPerSettle. It went through: {path}"
             );
         }
 

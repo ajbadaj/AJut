@@ -20,7 +20,7 @@ namespace AJut.StateMachines
     //  work when it is written to (see StateMachine).
     //
     // The definition locks when the first machine is made from it, and adding anything after that throws, so every
-    //  machine made from it runs the same graph.
+    //  machine made from it runs the same graph. That includes its two limits, MaxStepsPerSettle and MaxTickDelta.
     /// <summary>
     /// The graph of a condition-driven state machine: parameters, triggers, states and transitions. Built once, then
     /// shared by every <see cref="StateMachine"/> made from it. It locks when the first machine is made, and adding to it
@@ -28,6 +28,8 @@ namespace AJut.StateMachines
     /// </summary>
     public sealed class StateMachineDefinition
     {
+        private const int kDefaultMaxStepsPerSettle = 32;
+
         private readonly object m_lockGate = new object();
         private readonly Dictionary<string, object> m_inputsByName = new Dictionary<string, object>(StringComparer.Ordinal);
         private readonly Dictionary<string, State> m_statesByName = new Dictionary<string, State>(StringComparer.Ordinal);
@@ -37,6 +39,8 @@ namespace AJut.StateMachines
         private volatile bool m_isLocked;
         private long[] m_lockedDefaultValues = Array.Empty<long>();
         private int[] m_lockedTriggerSlots = Array.Empty<int>();
+        private int m_maxStepsPerSettle = kDefaultMaxStepsPerSettle;
+        private long m_maxTickDelta;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public StateMachineDefinition ()
@@ -61,6 +65,68 @@ namespace AJut.StateMachines
 
         /// <summary>Whether a machine has been made from the definition, which means nothing more can be added to it</summary>
         public bool IsLocked => m_isLocked;
+
+        /// <summary>
+        /// How many transitions one settle may take before it throws, 32 unless set. The limit is what turns a definition
+        /// that never comes to rest (two states that both pass on the same fact, say) into an exception naming the states
+        /// it went through, rather than an owner thread that spins forever. Raise it for a definition that really does
+        /// pass through more states than that in one settle, including a timed loop that should take every pass a long
+        /// <see cref="StateMachine.Tick"/> carries (see <see cref="MaxTickDelta"/>). Set it before the first machine is
+        /// made from the definition.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is less than 1</exception>
+        /// <exception cref="InvalidOperationException">A machine has already been made from the definition</exception>
+        public int MaxStepsPerSettle
+        {
+            get => m_maxStepsPerSettle;
+            set
+            {
+                if (value < 1)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "A settle has to be able to take at least one transition");
+                }
+
+                lock (m_lockGate)
+                {
+                    this.ThrowIfLocked();
+                    m_maxStepsPerSettle = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The most time one <see cref="StateMachine.Tick"/> adds, in the units the definition's <c>after</c> values use,
+        /// or 0 (the default) for no limit. A larger delta is cut to this, and the rest of it is dropped.
+        /// </summary>
+        /// <remarks>
+        /// A host that ticks from a stopwatch passes everything that has passed since its last tick, and after a stall
+        /// (a debugger break, a sleeping machine, a busy UI thread) that can be far more than one timed loop's
+        /// <c>after</c>. The machine takes every pass that time is worth, and a loop worth more passes than
+        /// <see cref="MaxStepsPerSettle"/> throws. A repeat that fires every 50 ms and is handed two seconds at once takes
+        /// 32 passes at the default limit and then throws. Setting this to one interval (50 here) makes that Tick one
+        /// pass. There is no default because the definition cannot know what its units are. To take every pass instead,
+        /// leave this at 0 and raise <see cref="MaxStepsPerSettle"/>. Set it before the first machine is made from the
+        /// definition.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative</exception>
+        /// <exception cref="InvalidOperationException">A machine has already been made from the definition</exception>
+        public long MaxTickDelta
+        {
+            get => m_maxTickDelta;
+            set
+            {
+                if (value < 0L)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "A tick limit cannot be negative; 0 means no limit");
+                }
+
+                lock (m_lockGate)
+                {
+                    this.ThrowIfLocked();
+                    m_maxTickDelta = value;
+                }
+            }
+        }
 
         /// <summary>Every parameter's default value, by slot, then a 0 for each trigger. Set once locked.</summary>
         internal long[] LockedDefaultValues => m_lockedDefaultValues;
