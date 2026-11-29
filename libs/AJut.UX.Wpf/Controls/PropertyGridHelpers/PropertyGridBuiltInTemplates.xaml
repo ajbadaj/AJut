@@ -8,9 +8,9 @@
                     xmlns:pi="clr-namespace:AJut.UX.PropertyInteraction;assembly=AJut.UX">
 
     <!-- ===[ PropertyGrid built-in editors ]=== -->
-    <!-- The row templates PropertyGridTemplateSelector falls back to for the Nullable, Button and List editor keys
-         when the grid has no template of its own registered for them. Each DataContext is the row's
-         PropertyEditTarget. This dictionary is built by the selector itself rather than merged into the theme, so
+    <!-- The row templates PropertyGridTemplateSelector falls back to for the Nullable, Button, List, DateTime and
+         DateTime? editor keys when the grid has no template of its own registered for them. Each DataContext is the
+         row's PropertyEditTarget. This dictionary is built by the selector itself rather than merged into the theme, so
          the selector works with no application resources around it. -->
 
     <DataTemplate x:Key="NullableTemplate" DataType="{x:Type pi:PropertyEditTarget}">
@@ -29,5 +29,18 @@
 
     <DataTemplate x:Key="ListTemplate" DataType="{x:Type pi:PropertyEditTarget}">
         <local:PropertyGridListEditor/>
+    </DataTemplate>
+
+    <!-- A DateTime has no "no value" to write, so its empty text is invalid rather than a clear. The control takes
+         read-only from the inherited Edit.IsReadOnly, as the grid sets it. -->
+    <DataTemplate x:Key="DateTimeTemplate" DataType="{x:Type pi:PropertyEditTarget}">
+        <local:DateTimeEditIngressControl EditDateTime="{Binding Path=EditValue, Mode=TwoWay}"
+                                          TreatEmptyAsInvalid="True"/>
+    </DataTemplate>
+
+    <!-- A DateTime? row comes here whole, under the "DateTime?" key, rather than into the Nullable wrapper: the
+         control's own empty state is the null, and clearing its text writes it. -->
+    <DataTemplate x:Key="NullableDateTimeTemplate" DataType="{x:Type pi:PropertyEditTarget}">
+        <local:DateTimeEditIngressControl EditDateTime="{Binding Path=EditValue, Mode=TwoWay}"/>
     </DataTemplate>
 </ResourceDictionary>

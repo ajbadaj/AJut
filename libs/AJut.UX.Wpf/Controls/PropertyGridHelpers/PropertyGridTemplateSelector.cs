@@ -10,13 +10,20 @@ namespace AJut.UX.Controls
         //  registered for, and shared by every grid after that
         private static readonly Lazy<PropertyGridBuiltInTemplates> g_builtInTemplates = new Lazy<PropertyGridBuiltInTemplates>(() => new PropertyGridBuiltInTemplates());
 
-        protected override object GetKeyForItem (object item) => PropertyGridRowRules.GetEditorKey((PropertyEditTarget)item);
+        protected override object GetKeyForItem (object item) => PropertyGridRowRules.GetEditorKey((PropertyEditTarget)item, this.HasTemplateFor);
 
         public override DataTemplate SelectTemplate (object item, DependencyObject container)
         {
             if (item is PropertyEditTarget target)
             {
-                switch (PropertyGridRowRules.GetBuiltInEditor(target, this.RegisteredTemplates.ContainsKey))
+                // A registered template wins, then a standard editor (DateTime, DateTime?), then the other built-ins
+                string key = PropertyGridRowRules.GetEditorKey(target, this.HasTemplateFor);
+                if (!this.RegisteredTemplates.ContainsKey(key) && PropertyGridBuiltInTemplates.IsStandardEditorKey(key))
+                {
+                    return g_builtInTemplates.Value.GetStandardEditorTemplate(key);
+                }
+
+                switch (PropertyGridRowRules.GetBuiltInEditor(target, this.HasTemplateFor))
                 {
                     case eBuiltInPropertyEditor.Nullable: return g_builtInTemplates.Value.NullableTemplate;
                     case eBuiltInPropertyEditor.Button: return g_builtInTemplates.Value.ButtonTemplate;
@@ -26,5 +33,9 @@ namespace AJut.UX.Controls
 
             return base.SelectTemplate(item, container);
         }
+
+        // Whether the grid has an editor for a key: one registered here, or a standard editor AJut supplies itself. A
+        //  standard editor counts, so a DateTime? row finds the standard "DateTime?" editor and skips the Nullable wrapper.
+        private bool HasTemplateFor (string key) => this.RegisteredTemplates.ContainsKey(key) || PropertyGridBuiltInTemplates.IsStandardEditorKey(key);
     }
 }

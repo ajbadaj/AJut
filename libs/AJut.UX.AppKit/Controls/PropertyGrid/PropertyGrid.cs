@@ -467,7 +467,7 @@ namespace AJut.UX.Controls
         internal NSView CreateEditor (PropertyEditTarget target, BindingSet bindings)
         {
             bool isReadOnly = !PropertyGridRowRules.CanEdit(target, this.IsReadOnly);
-            string key = PropertyGridRowRules.GetEditorKey(target);
+            string key = PropertyGridRowRules.GetEditorKey(target, this.Editors.IsRegistered);
             if (this.Editors.TryGet(key, out PropertyEditorFactory factory))
             {
                 return factory(target, bindings, isReadOnly);

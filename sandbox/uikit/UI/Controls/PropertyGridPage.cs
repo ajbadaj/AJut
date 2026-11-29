@@ -118,6 +118,12 @@ grid.IsReadOnly = true;");
 
             public ColorArgb Tint { get; set; } = new ColorArgb(0xFF, 0x21, 0x96, 0xF3);
 
+            [PGToolTip("Always a date: empty text is refused")]
+            public DateTime Started { get; set; } = DateTime.Today;
+
+            [PGToolTip("Empty for no date. Type one (friday, +3d, in two weeks) or pick one")]
+            public DateTime? Due { get; set; }
+
             [PGList]
             public List<int> Numbers { get; set; } = new List<int> { 1, 2, 3 };
 

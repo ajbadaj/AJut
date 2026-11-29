@@ -32,8 +32,9 @@ namespace AJut.UX.Controls
     // key with no registered factory gets the built-in editor for it if there is one (Nullable,
     // Button, List; see PropertyGridRowRules), otherwise Default.
     //
-    // Like the WinUI3 and AppKit grids, nothing beyond those three is registered unless asked:
-    // RegisterStandardEditors adds editors for strings, booleans, numbers, ColorArgb colors, and enums,
+    // Like the AppKit and Android grids, nothing beyond those three is registered unless asked (the WinUI3 and WPF
+    // grids also supply DateTime and DateTime? editors themselves):
+    // RegisterStandardEditors adds editors for strings, booleans, numbers, ColorArgb colors, dates, and enums,
     // built from UIKit's own controls and AJut's UIKit controls, for a grid that should just work.
     public sealed class PropertyGridEditorRegistry
     {
@@ -84,13 +85,16 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Registers editors for the common value types, and sets <see cref="Default"/> to one that edits enums with an
         /// EnumComboBox and shows anything else as read-only text. Keys already registered are kept. A boolean's switch and a
-        /// color's swatch sit beside the property's name; the rest go under it.
+        /// color's swatch sit beside the property's name; the rest go under it. A DateTime? row goes to the date editor
+        /// whole, under its nullable key, rather than into the Nullable wrapper.
         /// </summary>
         public void RegisterStandardEditors ()
         {
             this.RegisterIfMissing(nameof(String), CreateStringEditor, ePropertyEditorPlacement.BelowLabel);
             this.RegisterIfMissing(nameof(Boolean), CreateBooleanEditor, ePropertyEditorPlacement.BesideLabel);
             this.RegisterIfMissing(nameof(ColorArgb), CreateColorEditor, ePropertyEditorPlacement.BesideLabel);
+            this.RegisterIfMissing(nameof(DateTime), CreateDateTimeEditor, ePropertyEditorPlacement.BelowLabel);
+            this.RegisterIfMissing(PropertyGridRowRules.GetNullableEditorKey(nameof(DateTime)), CreateNullableDateTimeEditor, ePropertyEditorPlacement.BelowLabel);
             foreach (string typeName in kNumericTypeNames)
             {
                 this.RegisterIfMissing(typeName, CreateNumericEditor, ePropertyEditorPlacement.BelowLabel);
@@ -162,6 +166,34 @@ namespace AJut.UX.Controls
 
             ColorArgb _Read () => target.EditValue is ColorArgb color ? color : default;
             void _Write (ColorArgb value) => target.EditValue = value;
+        }
+
+        // A DateTime has no "no value" to write, so its empty text is invalid rather than a clear
+        private static UIView CreateDateTimeEditor (PropertyEditTarget target, BindingSet bindings, bool isReadOnly)
+        {
+            var dateControl = new DateTimeEditIngressControl { IsReadOnly = isReadOnly, TreatEmptyAsInvalid = true };
+            bindings.BindEditDateTime(dateControl, target, nameof(PropertyEditTarget.EditValue), _Read, _Write);
+            return dateControl;
+
+            DateTime? _Read () => target.EditValue as DateTime?;
+            void _Write (DateTime? value)
+            {
+                if (value.HasValue)
+                {
+                    target.EditValue = value.Value;
+                }
+            }
+        }
+
+        // A DateTime? row comes here whole, so the control's own empty state is the null, and clearing its text writes it
+        private static UIView CreateNullableDateTimeEditor (PropertyEditTarget target, BindingSet bindings, bool isReadOnly)
+        {
+            var dateControl = new DateTimeEditIngressControl { IsReadOnly = isReadOnly };
+            bindings.BindEditDateTime(dateControl, target, nameof(PropertyEditTarget.EditValue), _Read, _Write);
+            return dateControl;
+
+            DateTime? _Read () => target.EditValue as DateTime?;
+            void _Write (DateTime? value) => target.EditValue = value;
         }
 
         private static UIView CreateNumericEditor (PropertyEditTarget target, BindingSet bindings, bool isReadOnly)

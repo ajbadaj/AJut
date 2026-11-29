@@ -50,6 +50,14 @@ public class Lamp : NotifyPropertyChanged
     [PGLabel(""Is on"")]
     public bool IsOn { get; set; }
 
+    // DateTime and DateTime? need no template: the grid supplies a date editor for each,
+    // and a DateTime? row's own empty field is its null
+    [PGGroup(""Care"")]
+    public DateTime LastServiced { get; set; }
+
+    [PGGroup(""Care"")]
+    public DateTime? ReplaceBulbBy { get; set; }
+
     [PGHidden]
     public Guid Id { get; }
 
@@ -133,6 +141,8 @@ this.DemoGrid.SingleItemSource = lamp;";
             private int m_brightness = 60;
             private eLampMode m_mode = eLampMode.Steady;
             private bool m_isOn = true;
+            private DateTime m_lastServiced = DateTime.Today.AddMonths(-2);
+            private DateTime? m_replaceBulbBy;
 
             [PGLabel("Name", "Shown in the room list")]
             public string Name
@@ -164,6 +174,26 @@ this.DemoGrid.SingleItemSource = lamp;";
             {
                 get => m_isOn;
                 set => this.SetAndRaiseIfChanged(ref m_isOn, value);
+            }
+
+            // No template is registered for these: the grid supplies a DateTimeEditIngressControl for each
+            [PGGroup("Care")]
+            [PGLabel("Last serviced")]
+            [PGToolTip("Always a date: empty text is refused")]
+            public DateTime LastServiced
+            {
+                get => m_lastServiced;
+                set => this.SetAndRaiseIfChanged(ref m_lastServiced, value);
+            }
+
+            // Null to start: the date editor takes the row whole and shows its own empty field, not the "Not set" cover
+            [PGGroup("Care")]
+            [PGLabel("Replace bulb by")]
+            [PGToolTip("Empty for no date. Type one (friday, +3d, in two weeks) or pick one")]
+            public DateTime? ReplaceBulbBy
+            {
+                get => m_replaceBulbBy;
+                set => this.SetAndRaiseIfChanged(ref m_replaceBulbBy, value);
             }
 
             [PGHidden]

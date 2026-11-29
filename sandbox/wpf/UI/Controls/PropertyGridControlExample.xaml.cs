@@ -176,6 +176,24 @@
             set => this.SetAndRaiseIfChanged(ref m_dogSaveFileLocation, value);
         }
 
+        // ------ Standard date editors: no template registered here, the grid supplies both ------
+        private DateTime m_birthday = DateTime.Today.AddYears(-3);
+        [PGToolTip("Always a date: empty text is refused")]
+        public DateTime Birthday
+        {
+            get => m_birthday;
+            set => this.SetAndRaiseIfChanged(ref m_birthday, value);
+        }
+
+        // Null to start: the date editor takes the row whole and shows its own empty field, not the "Not set" cover
+        private DateTime? m_nextVetVisit;
+        [PGToolTip("Empty for no date. Type one (friday, +3d, in two weeks) or pick one")]
+        public DateTime? NextVetVisit
+        {
+            get => m_nextVetVisit;
+            set => this.SetAndRaiseIfChanged(ref m_nextVetVisit, value);
+        }
+
         /// <summary>Elevated child property - inline editor for TopSpeed. Tests RecacheEditValue cascade.</summary>
         [PGElevateChildProperty(nameof(DogStats.TopSpeed))]
         [PGGroup("Stats")]

@@ -455,7 +455,7 @@ namespace AJut.UX.Controls
         internal UIView CreateEditor (PropertyEditTarget target, BindingSet bindings, out ePropertyEditorPlacement placement)
         {
             bool isReadOnly = !PropertyGridRowRules.CanEdit(target, this.IsLocked);
-            string key = PropertyGridRowRules.GetEditorKey(target);
+            string key = PropertyGridRowRules.GetEditorKey(target, this.Editors.IsRegistered);
             placement = this.Editors.GetPlacement(key);
             if (this.Editors.TryGet(key, out PropertyEditorFactory factory))
             {

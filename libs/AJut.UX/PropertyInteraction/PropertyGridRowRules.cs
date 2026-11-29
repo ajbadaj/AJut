@@ -58,12 +58,43 @@ namespace AJut.UX.PropertyInteraction
         }
 
         /// <summary>
+        /// The key to look a target's editor up by, given what is registered with the toolkit's editor table. A nullable
+        /// row whose nullable key (<see cref="GetNullableEditorKey"/>) is registered is looked up by that key, so that
+        /// editor takes the row whole. Anything else is looked up as <see cref="GetEditorKey(PropertyEditTarget)"/>.
+        /// </summary>
+        public static string GetEditorKey (PropertyEditTarget target, Func<string, bool> isKeyRegistered)
+        {
+            if ((target.Editor == kNullableEditorKey)
+                && (target.EditContext is NullableEditorContext context))
+            {
+                string nullableKey = GetNullableEditorKey(context.InnerEditorKey);
+                if (isKeyRegistered(nullableKey))
+                {
+                    return nullableKey;
+                }
+            }
+
+            return GetEditorKey(target);
+        }
+
+        /// <summary>
+        /// The key an editor registers under to take a nullable row whole: the inner editor key with a "?" on the end
+        /// ("DateTime?" for a DateTime? property). It is for an editor that edits the nullable value itself, null
+        /// included, such as DateTimeEditIngressControl, which shows an empty field for null and writes null when its text
+        /// is cleared. A nullable row with an editor under its nullable key goes straight to that editor, bound to the
+        /// nullable value, with no Nullable wrapper: no "not set" cover and no Set or Unset. A nullable with nothing under
+        /// its nullable key keeps the wrapper, which is right for an editor that always holds a value, such as a number's.
+        /// </summary>
+        public static string GetNullableEditorKey (string innerEditorKey) => innerEditorKey + "?";
+
+        /// <summary>
         /// Which built-in editor a target gets, if any. A consumer's editor registered under the same key always
-        /// wins, so pass whether a key is registered with the toolkit's editor table.
+        /// wins, so pass whether a key is registered with the toolkit's editor table. A nullable row whose nullable key
+        /// is registered gets that editor, not the Nullable built-in.
         /// </summary>
         public static eBuiltInPropertyEditor GetBuiltInEditor (PropertyEditTarget target, Func<string, bool> isKeyRegistered)
         {
-            switch (target.Editor)
+            switch (GetEditorKey(target, isKeyRegistered))
             {
                 case kNullableEditorKey when !isKeyRegistered(kNullableEditorKey):
                     return eBuiltInPropertyEditor.Nullable;

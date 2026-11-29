@@ -8,6 +8,7 @@ namespace AJut.UX.Tests
     public class NullableSampleSource
     {
         public float? Scale { get; set; }
+        public DateTime? Due { get; set; }
         public string Label { get; set; } = "label";
     }
 
@@ -40,6 +41,56 @@ namespace AJut.UX.Tests
             Assert.AreEqual(eBuiltInPropertyEditor.None, PropertyGridRowRules.GetBuiltInEditor(list, _EverythingRegistered));
 
             static bool _NothingRegistered (string key) => false;
+            static bool _EverythingRegistered (string key) => true;
+        }
+
+        [TestMethod]
+        public void PGRowRules_NullableRow_WithItsNullableKeyRegistered_GoesToThatEditorWhole ()
+        {
+            PropertyEditTarget due = BuildTargetsFor(new NullableSampleSource()).First(t => t.PropertyPathTarget == nameof(NullableSampleSource.Due));
+            Assert.AreEqual("DateTime?", PropertyGridRowRules.GetNullableEditorKey(nameof(DateTime)));
+
+            Assert.AreEqual("DateTime?", PropertyGridRowRules.GetEditorKey(due, _NullableDateRegistered));
+            Assert.AreEqual(eBuiltInPropertyEditor.None, PropertyGridRowRules.GetBuiltInEditor(due, _NullableDateRegistered));
+
+            static bool _NullableDateRegistered (string key) => key == "DateTime?";
+        }
+
+        [TestMethod]
+        public void PGRowRules_NullableRow_WithoutItsNullableKey_KeepsTheNullableWrapper ()
+        {
+            NullableSampleSource source = new NullableSampleSource();
+            PropertyEditTarget[] targets = BuildTargetsFor(source);
+            PropertyEditTarget due = targets.First(t => t.PropertyPathTarget == nameof(NullableSampleSource.Due));
+            PropertyEditTarget scale = targets.First(t => t.PropertyPathTarget == nameof(NullableSampleSource.Scale));
+
+            // Only the non-nullable editors are registered: the inner editor goes in the wrapper, as before
+            Assert.AreEqual(PropertyGridRowRules.kNullableEditorKey, PropertyGridRowRules.GetEditorKey(due, _InnerKeysRegistered));
+            Assert.AreEqual(eBuiltInPropertyEditor.Nullable, PropertyGridRowRules.GetBuiltInEditor(due, _InnerKeysRegistered));
+
+            // A nullable key registered for one type leaves the others in the wrapper
+            Assert.AreEqual(PropertyGridRowRules.kNullableEditorKey, PropertyGridRowRules.GetEditorKey(scale, _NullableDateRegistered));
+            Assert.AreEqual(eBuiltInPropertyEditor.Nullable, PropertyGridRowRules.GetBuiltInEditor(scale, _NullableDateRegistered));
+
+            static bool _InnerKeysRegistered (string key) => key == nameof(DateTime) || key == nameof(Single);
+            static bool _NullableDateRegistered (string key) => key == "DateTime?";
+        }
+
+        [TestMethod]
+        public void PGRowRules_NullableKey_BeatsARegisteredNullableEditor ()
+        {
+            PropertyEditTarget due = BuildTargetsFor(new NullableSampleSource()).First(t => t.PropertyPathTarget == nameof(NullableSampleSource.Due));
+            Assert.AreEqual("DateTime?", PropertyGridRowRules.GetEditorKey(due, _BothRegistered));
+
+            static bool _BothRegistered (string key) => key == "DateTime?" || key == PropertyGridRowRules.kNullableEditorKey;
+        }
+
+        [TestMethod]
+        public void PGRowRules_NonNullableRow_IgnoresNullableKeys ()
+        {
+            var starts = new PropertyEditTarget("Starts", () => DateTime.Today) { Editor = nameof(DateTime) };
+            Assert.AreEqual(nameof(DateTime), PropertyGridRowRules.GetEditorKey(starts, _EverythingRegistered));
+
             static bool _EverythingRegistered (string key) => true;
         }
 
@@ -173,6 +224,29 @@ namespace AJut.UX.Tests
 
             Assert.AreEqual(nameof(System.Object), proxy.Editor);
             Assert.IsNull(proxy.EditValue);
+        }
+
+        [TestMethod]
+        public void NullableRow_TakenWhole_WritesAValueAndNullStraightThrough ()
+        {
+            // An editor under the nullable key binds the row's own target, not a proxy, so it writes the nullable itself
+            var source = new NullableSampleSource();
+            PropertyEditTarget due = BuildTargetsFor(source).First(t => t.PropertyPathTarget == nameof(NullableSampleSource.Due));
+            var friday = new DateTime(2026, 11, 27);
+
+            due.EditValue = friday;
+            Assert.AreEqual(friday, source.Due);
+
+            due.EditValue = null;
+            Assert.IsNull(source.Due);
+        }
+
+        // ===========[ Helper Methods ]========================================
+        private static PropertyEditTarget[] BuildTargetsFor (object source)
+        {
+            var manager = new PropertyGridManager(new SimpleTestPropertyGrid { SingleItemSource = source });
+            manager.RebuildEditTargets();
+            return manager.Items.ToArray();
         }
     }
 }
