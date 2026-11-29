@@ -27,6 +27,15 @@ namespace AJut.UX.Controls
         public AJutDropDownButton ()
         {
             this.DefaultStyleKey = typeof(AJutDropDownButton);
+
+            // DropDownButton is one of WinUI's lifted controls (it lives in Microsoft.UI.Xaml.Controls.dll, not the core
+            //  Microsoft.ui.xaml.dll), and its constructor points DefaultStyleResourceUri at that library's own generic.xaml
+            //  (SetDefaultStyleKeyWorker in https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/dll/XamlControlsResources.cpp).
+            //  A subclass inherits that uri, so its default style is looked up in WinUI's file, never found, and the button
+            //  shows the stock template with none of the AJut parts. Clearing it gives the ordinary lookup every other AJut
+            //  control gets, from this library's Themes/Generic.xaml. Only a subclass of a lifted control needs this; one of a
+            //  core control (Button, ToggleButton, HyperlinkButton) never had a uri set.
+            this.DefaultStyleResourceUri = null;
             m_core = new AJutButtonCore(this, Slots, this.CoerceLookState);
         }
 

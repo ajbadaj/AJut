@@ -54,6 +54,10 @@ namespace AJut.UX.Controls
         public AJutSplitButton ()
         {
             this.DefaultStyleKey = typeof(AJutSplitButton);
+
+            // SplitButton is a lifted control, like DropDownButton: see AJutDropDownButton's constructor for why
+            this.DefaultStyleResourceUri = null;
+
             // The core repaints the halves itself when the theme, the high contrast setting or the Foreground changes
             m_core = new AJutButtonCore(this, Slots, repaintOwner: this.RepaintHalves);
         }
