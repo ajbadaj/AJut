@@ -5,6 +5,8 @@ namespace AJut.UX.Controls
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using Microsoft.UI;
+    using Microsoft.UI.Content;
+    using Microsoft.UI.Windowing;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Controls.Primitives;
@@ -15,6 +17,7 @@ namespace AJut.UX.Controls
     using Windows.UI.ViewManagement;
     using eButtonSlotRole = AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole;
     using eSlotSource = AJut.UX.Controls.ManagedButtonRules.eSlotSource;
+    using ThemeSettings = Microsoft.UI.System.ThemeSettings;
 
     /// <summary>
     /// The one place every WinUI3 AJut button shape resolves and paints its look. The shape stays its stock framework
@@ -36,7 +39,8 @@ namespace AJut.UX.Controls
     ///
     /// The theme a key is looked up in is the button's ActualTheme, or HighContrast while Windows' high contrast is on,
     /// which is what a {ThemeResource} reference reads: ActualTheme stays Light or Dark under high contrast, and does not
-    /// change when it is switched, so the high contrast switch is watched on its own, while the button is loaded. Looked up
+    /// change when it is switched, so the high contrast switch is watched on its own, through the button's window, while
+    /// the button is loaded (<see cref="HighContrastWatch"/> says why it is watched that way). Looked up
     /// brushes are kept per theme, and dropped when the button loads again or its theme changes, since a hover or press
     /// would otherwise walk the tree and every merged dictionary for each slot. The AJut theme manager takes a window
     /// through the other theme and back to switch palettes, so a palette switch clears them too.
@@ -47,7 +51,8 @@ namespace AJut.UX.Controls
     /// </remarks>
     internal sealed class AJutButtonCore
     {
-        // One for the app: high contrast is Windows' setting, not any one window's
+        // One for the app, read only: high contrast is Windows' setting, not any one window's. Reading HighContrast works in
+        //  a desktop app; its HighContrastChanged event does not (see HighContrastWatch).
         private static readonly AccessibilitySettings g_accessibilitySettings = new AccessibilitySettings();
         private static bool g_hasWarnedOfMissingKeys;
 
@@ -63,6 +68,9 @@ namespace AJut.UX.Controls
         private Shape m_shape;
         private ContentPresenter m_content;
         private SolidColorBrush m_transparent;
+
+        // The window whose high contrast watch this button joined, so it leaves exactly that one
+        private WindowId? m_highContrastWindow;
 
         // ===========[ Setup/Construction/Teardown ]===================================
         /// <summary>Call from the shape's constructor, once its DefaultStyleKey is set</summary>
@@ -106,19 +114,24 @@ namespace AJut.UX.Controls
 
         private void Owner_OnLoaded (object sender, RoutedEventArgs e)
         {
-            g_accessibilitySettings.HighContrastChanged -= this.OnHighContrastChanged;
-            g_accessibilitySettings.HighContrastChanged += this.OnHighContrastChanged;
-
             // Theme keys are looked up from the button, so one in a new spot in the tree may find different brushes
             m_themeBrushes.Clear();
             this.RefreshFacts();
             m_repaintOwner();
+
+            // A button can load again in another window (a docked panel torn off), so it moves to that window's watch
+            WindowId? window = HighContrastWatch.WindowOf(m_owner);
+            if (m_highContrastWindow != window)
+            {
+                this.LeaveHighContrastWatch();
+                if (window.HasValue && HighContrastWatch.TryJoin(window.Value, this))
+                {
+                    m_highContrastWindow = window;
+                }
+            }
         }
 
-        private void Owner_OnUnloaded (object sender, RoutedEventArgs e)
-        {
-            g_accessibilitySettings.HighContrastChanged -= this.OnHighContrastChanged;
-        }
+        private void Owner_OnUnloaded (object sender, RoutedEventArgs e) => this.LeaveHighContrastWatch();
 
         private void Owner_OnActualThemeChanged (FrameworkElement sender, object args)
         {
@@ -126,9 +139,9 @@ namespace AJut.UX.Controls
             m_repaintOwner();
         }
 
-        // The event does not say which thread it is raised on, so the repaint is queued to the button's own. It runs at
-        //  once, so holding the core until then pins nothing worth guarding against.
-        private void OnHighContrastChanged (AccessibilitySettings sender, object args)
+        // ThemeSettings does not say which thread it raises Changed on, so the repaint is queued to the button's own. It
+        //  runs at once, so holding the core until then pins nothing worth guarding against.
+        private void OnHighContrastChanged ()
         {
             m_owner.DispatcherQueue?.TryEnqueue(this.OnHighContrastChangedOnOwnerThread);
         }
@@ -398,6 +411,191 @@ namespace AJut.UX.Controls
             if (m_shape != null)
             {
                 m_shape.StrokeThickness = this.OutlineThickness;
+            }
+        }
+
+        private void LeaveHighContrastWatch ()
+        {
+            if (m_highContrastWindow.HasValue)
+            {
+                HighContrastWatch.Leave(m_highContrastWindow.Value, this);
+                m_highContrastWindow = null;
+            }
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        /// <summary>
+        /// Watches Windows' high contrast switch for every window AJut buttons are loaded in: one ThemeSettings per window,
+        /// shared by every button loaded in it, made when the first one joins and let go when the last one leaves or the
+        /// window is destroyed.
+        /// </summary>
+        /// <remarks>
+        /// Why not AccessibilitySettings.HighContrastChanged: it is a UWP event, and in a desktop app subscribing to it throws
+        /// COMException 0x80070490 (Element not found). The Windows App SDK's ThemeSettings spec says why: the event "relies
+        /// on the CoreWindow object to handle the WM_THEMECHANGED message", and a desktop app has no CoreWindow
+        /// (https://github.com/microsoft/WindowsAppSDK/blob/main/specs/themes/ThemeSettings.md). ThemeSettings is the
+        /// replacement made for it, and it watches one top level window's WM_THEMECHANGED, which is why it is made from a
+        /// WindowId and must be made on that window's thread. Reading AccessibilitySettings.HighContrast still works, so the
+        /// theme name keeps reading it; only the change notification moved here.
+        ///
+        /// Lifetime, from the spec: Changed fires only while the ThemeSettings is referenced, and only until its window is
+        /// destroyed. So each window's watch holds its ThemeSettings, and drops itself when its AppWindow is Destroying, which
+        /// also lets go of any button that never got its Unloaded.
+        ///
+        /// When not to use this: a UWP app has a CoreWindow, so AccessibilitySettings.HighContrastChanged works there.
+        /// </remarks>
+        private static class HighContrastWatch
+        {
+            // Windows can sit on different UI threads, so the table is shared across them
+            private static readonly object g_lock = new object();
+            private static readonly Dictionary<WindowId, WindowWatch> g_byWindow = new Dictionary<WindowId, WindowWatch>();
+
+            /// <summary>The top level window an element is loaded in, or null when it is in none (or not loaded)</summary>
+            public static WindowId? WindowOf (FrameworkElement element)
+            {
+                // A WindowId of 0 names no window
+                const ulong kNoWindow = 0;
+
+                ContentIslandEnvironment environment = element.XamlRoot?.ContentIslandEnvironment;
+                if (environment == null)
+                {
+                    return null;
+                }
+
+                WindowId window = environment.AppWindowId;
+                return window.Value == kNoWindow ? null : window;
+            }
+
+            /// <summary>
+            /// Adds the core to the window's watch, making the watch if it is the first. False if the window cannot be watched.
+            /// </summary>
+            public static bool TryJoin (WindowId window, AJutButtonCore core)
+            {
+                lock (g_lock)
+                {
+                    if (!g_byWindow.TryGetValue(window, out WindowWatch watch))
+                    {
+                        watch = WindowWatch.TryCreate(window);
+                        if (watch == null)
+                        {
+                            return false;
+                        }
+
+                        g_byWindow.Add(window, watch);
+                    }
+
+                    watch.Cores.Add(core);
+                    return true;
+                }
+            }
+
+            /// <summary>Takes the core out of the window's watch, and lets the watch go once no core is left in it</summary>
+            public static void Leave (WindowId window, AJutButtonCore core)
+            {
+                lock (g_lock)
+                {
+                    if (g_byWindow.TryGetValue(window, out WindowWatch watch)
+                        && watch.Cores.Remove(core)
+                        && (watch.Cores.Count == 0))
+                    {
+                        g_byWindow.Remove(window);
+                        watch.Detach();
+                    }
+                }
+            }
+
+            private static void Drop (WindowWatch watch)
+            {
+                lock (g_lock)
+                {
+                    // Only this window's own entry, and only if it is still this watch
+                    if (g_byWindow.TryGetValue(watch.Window, out WindowWatch current) && (current == watch))
+                    {
+                        g_byWindow.Remove(watch.Window);
+                    }
+                }
+
+                watch.Detach();
+            }
+
+            private static AJutButtonCore[] SnapshotCores (WindowWatch watch)
+            {
+                lock (g_lock)
+                {
+                    var cores = new AJutButtonCore[watch.Cores.Count];
+                    watch.Cores.CopyTo(cores);
+                    return cores;
+                }
+            }
+
+            /// <summary>One window's ThemeSettings, and the buttons loaded in that window</summary>
+            private sealed class WindowWatch
+            {
+                private ThemeSettings m_settings;
+                private AppWindow m_appWindow;
+
+                private WindowWatch (WindowId window, ThemeSettings settings, AppWindow appWindow)
+                {
+                    this.Window = window;
+                    m_settings = settings;
+                    m_appWindow = appWindow;
+                    m_settings.Changed += this.Settings_OnChanged;
+                    if (m_appWindow != null)
+                    {
+                        m_appWindow.Destroying += this.AppWindow_OnDestroying;
+                    }
+                }
+
+                /// <summary>
+                /// The watch for one window, or null when Windows will not give one (logged). A button that cannot watch
+                /// still paints; it only misses a high contrast switch until it loads again.
+                /// </summary>
+                public static WindowWatch TryCreate (WindowId window)
+                {
+                    try
+                    {
+                        return new WindowWatch(window, ThemeSettings.CreateForWindowId(window), AppWindow.GetFromWindowId(window));
+                    }
+                    catch (Exception exc)
+                    {
+                        Logger.LogError($"AJut buttons could not watch high contrast for window {window.Value}", exc);
+                        return null;
+                    }
+                }
+
+                /// <summary>Unhooks from the window and its ThemeSettings, and lets go of every button</summary>
+                public void Detach ()
+                {
+                    if (m_settings != null)
+                    {
+                        m_settings.Changed -= this.Settings_OnChanged;
+                        m_settings = null;
+                    }
+
+                    if (m_appWindow != null)
+                    {
+                        m_appWindow.Destroying -= this.AppWindow_OnDestroying;
+                        m_appWindow = null;
+                    }
+
+                    lock (g_lock)
+                    {
+                        this.Cores.Clear();
+                    }
+                }
+
+                private void Settings_OnChanged (ThemeSettings sender, object args)
+                {
+                    foreach (AJutButtonCore core in SnapshotCores(this))
+                    {
+                        core.OnHighContrastChanged();
+                    }
+                }
+
+                private void AppWindow_OnDestroying (AppWindow sender, object args) => Drop(this);
+
+                public WindowId Window { get; }
+                public HashSet<AJutButtonCore> Cores { get; } = new HashSet<AJutButtonCore>();
             }
         }
     }
