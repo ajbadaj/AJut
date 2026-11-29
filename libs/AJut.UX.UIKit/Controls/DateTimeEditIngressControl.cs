@@ -15,8 +15,7 @@ namespace AJut.UX.Controls
     // UIKit date and time editor. At rest its text field shows the value, in DisplayFormat or the culture's own short form.
     // Typed text is read by TextResolver (DateTimeTextResolver when there is none), so "in two weeks", "friday" and "+3d"
     // are as good as a written date. The button presents UIKit's own UIDatePicker, an inline calendar, time wheels, or
-    // both, as a popover anchored on the button on iPad and as a sheet on iPhone (UIKit adapts the popover), as
-    // ColorEditIngressControl presents its picker.
+    // both, as a popover anchored on the button on iPad and iPhone alike, closed by a tap outside it.
     //
     // What typed text comes to, what a picked date or time does to the value, and when an edit is complete are AJut.UX's
     // DateTimeEditController, which the AppKit and Android controls run too, over the DateTimeEditRules every stack calls.
@@ -66,7 +65,8 @@ namespace AJut.UX.Controls
             Alignment = UIStackViewAlignment.Fill,
             TranslatesAutoresizingMaskIntoConstraints = false,
         };
-        private readonly UIView m_well = new UIView();
+        private readonly UIView m_wellHost = new UIView();
+        private readonly UIView m_well = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
         private readonly UITextField m_textField = new UITextField
         {
             AutocorrectionType = UITextAutocorrectionType.No,
@@ -80,6 +80,7 @@ namespace AJut.UX.Controls
         private string m_unsetTextPrompt;
         private UIImage m_pickerButtonContent;
         private PickerController m_openPickers;
+        private ErrorBubble m_errorBubble;
         private bool m_isFieldHooked;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -104,6 +105,10 @@ namespace AJut.UX.Controls
             nfloat wellInset = MobileLook.DateTimeEditIngressControl.WellInset;
             nfloat textPadding = MobileLook.DateTimeEditIngressControl.WellTextPadding;
 
+            // The space between the well's top and bottom and the text. A UITextField is already as tall as its line, so
+            //  a little keeps the control near the touch height once the well is inset from the frame.
+            const float kTextVerticalPadding = 3f;
+
             // 1. The frame: rounded, outlined, on the surface, which sits under every subview (a negative zPosition). The
             //  row inside is inset by the border, so the picker button's fill sits inside the outline.
             m_frame.Layer.CornerRadius = MobileLook.DateTimeEditIngressControl.CornerRadius;
@@ -112,11 +117,14 @@ namespace AJut.UX.Controls
             m_frame.AddSubview(m_row);
             this.AddSubview(m_frame);
 
-            // 2. The field in its well, the warning glyph, the picker button
+            // 2. The field in its well, the warning glyph, the picker button. The row fills the frame's height, so the
+            //  picker button's fill does too; the well sits in a clear host there, inset from the frame's top and bottom
+            //  (and its leading edge, through the row) so the frame's surface shows around it, as on Android.
             m_well.BackgroundColor = ThemedColors.Get(MobileLook.DateTimeEditIngressControl.WellSurface);
             m_well.Layer.CornerRadius = (nfloat)Math.Max(0.0, (double)(MobileLook.DateTimeEditIngressControl.CornerRadius - border));
             m_well.AddSubview(m_textField);
-            m_well.SetContentHuggingPriority((float)UILayoutPriority.DefaultLow, UILayoutConstraintAxis.Horizontal);
+            m_wellHost.AddSubview(m_well);
+            m_wellHost.SetContentHuggingPriority((float)UILayoutPriority.DefaultLow, UILayoutConstraintAxis.Horizontal);
             m_textField.TextColor = ThemedColors.Get(MobileLook.DateTimeEditIngressControl.Text);
 
             m_warningGlyph.Image = UIImage.GetSystemImage("exclamationmark.triangle.fill");
@@ -124,8 +132,14 @@ namespace AJut.UX.Controls
             m_warningGlyph.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
             m_warningGlyph.AddInteraction(m_warningToolTip);
 
+            // A pointer shows the reason as the glyph's tooltip; a finger has no hover, so a long press on the glyph shows
+            //  it in an ErrorBubble, as NumericEditor's does. The handler is static, so the recognizer the glyph keeps
+            //  holds nothing of this control.
+            m_warningGlyph.UserInteractionEnabled = true;
+            m_warningGlyph.AddGestureRecognizer(new UILongPressGestureRecognizer(OnWarningGlyphLongPress));
+
             m_row.Spacing = MobileLook.DateTimeEditIngressControl.WarningGlyphSpacing;
-            m_row.AddArrangedSubview(m_well);
+            m_row.AddArrangedSubview(m_wellHost);
             m_row.AddArrangedSubview(m_warningGlyph);
             m_row.AddArrangedSubview(m_pickerButton);
 
@@ -140,10 +154,14 @@ namespace AJut.UX.Controls
                 m_row.TrailingAnchor.ConstraintEqualTo(m_frame.TrailingAnchor, -border),
                 m_row.TopAnchor.ConstraintEqualTo(m_frame.TopAnchor, border),
                 m_row.BottomAnchor.ConstraintEqualTo(m_frame.BottomAnchor, -border),
+                m_well.LeadingAnchor.ConstraintEqualTo(m_wellHost.LeadingAnchor),
+                m_well.TrailingAnchor.ConstraintEqualTo(m_wellHost.TrailingAnchor),
+                m_well.TopAnchor.ConstraintEqualTo(m_wellHost.TopAnchor, wellInset),
+                m_well.BottomAnchor.ConstraintEqualTo(m_wellHost.BottomAnchor, -wellInset),
                 m_textField.LeadingAnchor.ConstraintEqualTo(m_well.LeadingAnchor, textPadding),
                 m_textField.TrailingAnchor.ConstraintEqualTo(m_well.TrailingAnchor, -textPadding),
-                m_textField.TopAnchor.ConstraintEqualTo(m_well.TopAnchor, wellInset),
-                m_textField.BottomAnchor.ConstraintEqualTo(m_well.BottomAnchor, -wellInset),
+                m_textField.TopAnchor.ConstraintEqualTo(m_well.TopAnchor, kTextVerticalPadding),
+                m_textField.BottomAnchor.ConstraintEqualTo(m_well.BottomAnchor, -kTextVerticalPadding),
             });
 
             this.ApplyPlaceholder();
@@ -167,6 +185,7 @@ namespace AJut.UX.Controls
             {
                 this.UnhookTextField();
                 this.ClosePickers();
+                this.HideErrorBubble();
             }
         }
 
@@ -175,6 +194,7 @@ namespace AJut.UX.Controls
             if (disposing)
             {
                 this.UnhookTextField();
+                this.HideErrorBubble();
                 m_openPickers?.Release();
                 m_openPickers = null;
             }
@@ -197,6 +217,24 @@ namespace AJut.UX.Controls
         {
             m_controller.CommitText();
             this.SetNeedsLayout();
+        }
+
+        // The recognizer is on the glyph, deep in the control, so the control is found up the glyph's superviews
+        private static void OnWarningGlyphLongPress (UILongPressGestureRecognizer recognizer)
+        {
+            if (recognizer.State != UIGestureRecognizerState.Began)
+            {
+                return;
+            }
+
+            for (UIView view = recognizer.View?.Superview; view != null; view = view.Superview)
+            {
+                if (view is DateTimeEditIngressControl owner)
+                {
+                    owner.ShowErrorBubble();
+                    return;
+                }
+            }
         }
 
         private bool TextField_OnShouldReturn (UITextField field)
@@ -374,6 +412,12 @@ namespace AJut.UX.Controls
             m_openPickers = new PickerController(this, m_controller.ShowsDate, m_controller.ShowsTime, m_controller.IsReadOnly, m_controller.UsesTwelveHourClock);
             m_openPickers.ShowValue(m_controller.Value);
             m_openPickers.ModalPresentationStyle = UIModalPresentationStyle.Popover;
+
+            // In a horizontally compact width (an iPhone), UIKit adapts a popover to a full screen presentation unless
+            //  its delegate says otherwise, and a full screen presentation has no tap outside or swipe down to close it.
+            //  The pickers have no button of their own to close with, so the delegate keeps them a popover there too
+            //  (GetAdaptivePresentationStyle), anchored on the button, closed by a tap outside it the same as on iPad.
+            // https://developer.apple.com/documentation/uikit/uiadaptivepresentationcontrollerdelegate/adaptivepresentationstyle(for:traitcollection:)
             UIPopoverPresentationController popover = m_openPickers.PopoverPresentationController;
             if (popover != null)
             {
@@ -486,6 +530,7 @@ namespace AJut.UX.Controls
             m_warningGlyph.Hidden = m_controller.IsTextValid;
             m_warningGlyph.AccessibilityLabel = m_controller.InvalidTextReason;
             m_warningToolTip.DefaultToolTip = m_controller.InvalidTextReason;
+            this.HideErrorBubble();
             this.AccessibilityHint = m_controller.CurrentToolTip;
             this.SetNeedsLayout();
         }
@@ -496,6 +541,19 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        private void ShowErrorBubble ()
+        {
+            this.HideErrorBubble();
+            string reason = m_controller.IsTextValid ? null : m_controller.InvalidTextReason;
+            m_errorBubble = ErrorBubble.ShowOver(m_warningGlyph, reason);
+        }
+
+        private void HideErrorBubble ()
+        {
+            m_errorBubble?.RemoveFromSuperview();
+            m_errorBubble = null;
+        }
+
         private void HookTextField ()
         {
             if (m_isFieldHooked)
@@ -843,6 +901,23 @@ namespace AJut.UX.Controls
             }
 
             public void Release () => m_owner = null;
+
+            /// <summary>Keeps the pickers a popover in a compact width, where UIKit would make them full screen</summary>
+            public override UIModalPresentationStyle GetAdaptivePresentationStyle (
+                UIPresentationController controller,
+                UITraitCollection traitCollection
+            )
+            {
+                return UIModalPresentationStyle.None;
+            }
+
+            /// <summary>Keeps the pickers a popover in a compact width, where UIKit would make them full screen</summary>
+            public override UIModalPresentationStyle GetAdaptivePresentationStyle (
+                UIPresentationController forPresentationController
+            )
+            {
+                return UIModalPresentationStyle.None;
+            }
 
             public override void DidDismiss (UIPresentationController presentationController)
             {

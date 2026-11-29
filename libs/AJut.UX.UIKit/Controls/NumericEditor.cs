@@ -574,36 +574,11 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
-        // The bubble goes in the window, over everything, above the glyph (below it when there's no room above), and is
-        // kept inside the safe area. It takes no touches, so a touch under it carries on as usual.
+        // The bubble is ErrorBubble's, which DateTimeEditIngressControl shows the same way
         private void ShowErrorBubble ()
         {
-            const float kScreenMargin = 8f;
-
             this.HideErrorBubble();
-            UIWindow window = this.Window;
-            if ((window == null) || (this.ErrorMessage == null))
-            {
-                return;
-            }
-
-            var bubble = new ErrorBubble(this.ErrorMessage, this.TraitCollection);
-            CGSize size = bubble.Fit(MobileLook.NumericEditor.ErrorBubbleMaxWidth);
-            CGRect glyph = m_warningGlyph.ConvertRectToView(m_warningGlyph.Bounds, window);
-            CGRect safe = window.SafeAreaLayoutGuide.LayoutFrame;
-
-            nfloat x = glyph.GetMidX() - (size.Width / 2f);
-            x = (nfloat)Math.Max((double)(safe.Left + kScreenMargin), Math.Min((double)x, (double)(safe.Right - kScreenMargin - size.Width)));
-            nfloat y = glyph.Top - MobileLook.NumericEditor.ErrorBubbleGap - size.Height;
-            if (y < safe.Top + kScreenMargin)
-            {
-                y = glyph.Bottom + MobileLook.NumericEditor.ErrorBubbleGap;
-            }
-
-            bubble.Frame = new CGRect(x, y, size.Width, size.Height);
-            window.AddSubview(bubble);
-            m_errorBubble = bubble;
-            bubble.StartExpiry();
+            m_errorBubble = ErrorBubble.ShowOver(m_warningGlyph, this.ErrorMessage);
         }
 
         private void HideErrorBubble ()
@@ -663,70 +638,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]===================================
-        // The error message on a long press: the text in a rounded, outlined fill, in the tooltip keys. It takes no
-        // touches, VoiceOver skips it (the glyph already reads the message), and it takes itself away after
-        // ErrorBubbleDuration. The border is a CGColor, resolved for the appearance it is shown in, which it lives too
-        // briefly to see change.
-        private sealed class ErrorBubble : UIView
-        {
-            private readonly UILabel m_text;
-
-            public ErrorBubble (string message, UITraitCollection traits) : base(CGRect.Empty)
-            {
-                this.UserInteractionEnabled = false;
-                this.AccessibilityElementsHidden = true;
-                this.BackgroundColor = ThemedColors.Get(MobileLook.NumericEditor.ErrorBubbleBackground) ?? UIColor.SecondarySystemBackground;
-                this.Layer.CornerRadius = MobileLook.NumericEditor.ErrorBubbleCornerRadius;
-                this.Layer.BorderWidth = MobileLook.NumericEditor.BorderThickness;
-                this.Layer.BorderColor = (ThemedColors.Get(MobileLook.NumericEditor.ErrorBubbleBorder) ?? UIColor.Separator).GetResolvedColor(traits).CGColor;
-
-                m_text = new UILabel
-                {
-                    Text = message,
-                    Lines = 0,
-                    Font = UIFont.PreferredFootnote,
-                    TextColor = ThemedColors.Get(MobileLook.NumericEditor.ErrorBubbleText) ?? UIColor.Label,
-                };
-
-                this.AddSubview(m_text);
-            }
-
-            /// <summary>Wraps the text within <paramref name="maxWidth"/> and returns the bubble's size around it</summary>
-            public CGSize Fit (nfloat maxWidth)
-            {
-                nfloat padding = MobileLook.NumericEditor.ErrorBubblePadding;
-                CGSize text = m_text.SizeThatFits(new CGSize(maxWidth - (2f * padding), nfloat.MaxValue));
-                m_text.Frame = new CGRect(padding, padding, text.Width, text.Height);
-                return new CGSize(text.Width + (2f * padding), text.Height + (2f * padding));
-            }
-
-            /// <summary>Takes the bubble away once its time is up</summary>
-            public void StartExpiry ()
-            {
-                NSTimer.CreateScheduledTimer(MobileLook.NumericEditor.ErrorBubbleDuration, new BubbleExpiry(this).Expire);
-            }
-        }
-
-        // Removes a bubble when its time is up. It holds the bubble weakly, so the timer pins nothing, and a bubble
-        // already hidden or replaced is only removed again, which does nothing.
-        private sealed class BubbleExpiry
-        {
-            private readonly WeakReference<UIView> m_bubble;
-
-            public BubbleExpiry (UIView bubble)
-            {
-                m_bubble = new WeakReference<UIView>(bubble);
-            }
-
-            public void Expire (NSTimer timer)
-            {
-                if (m_bubble.TryGetTarget(out UIView bubble))
-                {
-                    bubble.RemoveFromSuperview();
-                }
-            }
-        }
-
         // A nudge button that steps once when pressed and keeps stepping while held, the way WinUI3's RepeatButton
         // does. It remembers the keyboard modifiers held when the press began, so Shift or Command picks the step.
         // It holds its editor weakly: the editor keeps the button alive natively as a subview, so a strong

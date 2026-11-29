@@ -59,8 +59,8 @@ namespace AJut.UX.Theming
             /// <summary>The picker button's glyph, square.</summary>
             public const float PickerGlyphSize = 18f;
 
-            /// <summary>How far the well sits in from the frame, inside its border.</summary>
-            public const float WellInset = 3f;
+            /// <summary>How far the well sits in from the frame's leading edge, top and bottom, inside its border.</summary>
+            public const float WellInset = 5f;
 
             /// <summary>The space between the well's edges and the text.</summary>
             public const float WellTextPadding = 6f;

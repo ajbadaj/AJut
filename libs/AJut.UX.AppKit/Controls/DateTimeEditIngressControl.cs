@@ -166,12 +166,16 @@ namespace AJut.UX.Controls
 
             // 6. The pickers, in a popover made once and reused across opens: the Mac's graphical calendar, and a time
             //    field with a stepper. Only the ones what is edited asks for are shown; a stack view leaves a hidden one out.
+            //    The popover makes the calendar its first responder as it opens, and a graphical NSDatePicker with focus
+            //    draws the square key focus ring around its whole rect, which the popover's rounded corners cut off. The
+            //    calendar's own selected day already shows where the keyboard is, so the ring is turned off.
             m_calendar = new NSDatePicker
             {
                 DatePickerStyle = NSDatePickerStyle.ClockAndCalendar,
                 DatePickerElements = NSDatePickerElementFlags.YearMonthDateDay,
                 Bezeled = false,
                 DrawsBackground = false,
+                FocusRingType = NSFocusRingType.None,
             };
             m_timePicker = new NSDatePicker
             {
@@ -193,7 +197,16 @@ namespace AJut.UX.Controls
             pickers.Orientation = NSUserInterfaceLayoutOrientation.Vertical;
             pickers.Alignment = NSLayoutAttribute.CenterX;
             pickers.Spacing = (nfloat)MobileLook.DateTimeEditIngressControl.PickerSpacing;
-            pickers.EdgeInsets = new NSEdgeInsets((nfloat)kPopoverPadding, (nfloat)kPopoverPadding, (nfloat)kPopoverPadding, (nfloat)kPopoverPadding);
+
+            // The top gets more room than the other sides, so the calendar's month header sits clear of the popover's
+            //  rounded top corners
+            const double kPopoverTopExtraPadding = 10.0;
+            pickers.EdgeInsets = new NSEdgeInsets(
+                (nfloat)(kPopoverPadding + kPopoverTopExtraPadding),
+                (nfloat)kPopoverPadding,
+                (nfloat)kPopoverPadding,
+                (nfloat)kPopoverPadding
+            );
 
             m_popoverDelegate = new PopoverDelegate(this);
             m_popover = new NSPopover
