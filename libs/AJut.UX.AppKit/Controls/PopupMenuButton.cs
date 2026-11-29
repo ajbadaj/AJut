@@ -8,29 +8,33 @@ namespace AJut.UX.Controls
     using CoreGraphics;
     using Foundation;
     using ObjCRuntime;
+    using eButtonSlotRole = AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole;
 
     // ===========[ PopupMenuButton ]============================================
     // A button that drops a menu of MenuItems when pressed, and shows itself checked while the menu
-    // is open, as WinUI3's PopupMenuButton does. The menu is AppKit's own NSMenu, built from the items
-    // each time it opens: a separator divides groups, an item with Items of its own opens a submenu
-    // (as deep as they go), and a checkable item shows its check. So it is a menu like every other
-    // one on the Mac, and only the button takes the AJut look: the ToggleButton keys WinUI3's button
-    // takes, through ThemedColorKeys, with macOS control colors when no theme is loaded.
+    // is open, as WinUI3's PopupMenuButton does: it is an AJutToggleButton whose IsChecked is
+    // whether the menu is open, so it takes every AJut button's slots, IsGhost and accent. The
+    // menu is AppKit's own NSMenu, built from the items each time it opens: a separator divides
+    // groups, an item with Items of its own opens a submenu (as deep as they go), and a checkable
+    // item shows its check. So it is a menu like every other one on the Mac, and only the button
+    // takes the AJut look: the ToggleButton keys WinUI3's button takes, through ThemedColorKeys,
+    // with macOS control colors when no theme is loaded.
     //
     // The menu opens on the press, as a Mac pull-down button's does, and from there the press is the
     // menu's: holding, dragging to an item and letting go picks it. NSMenu.PopUpMenu runs the menu's
     // own tracking loop and only returns once the menu has closed, so the open look, FlyoutOpened and
     // FlyoutClosed all sit around that one call. Space or Return opens it from the keyboard, and so
-    // does VoiceOver's press. Setting IsOpen opens it a turn of the run loop later, so the setter
-    // does not wait out the menu.
+    // does VoiceOver's press. Setting IsOpen, or IsChecked, opens it a turn of the run loop later, so
+    // the setter does not wait out the menu.
     //
     // Nothing a menu holds leads back to the button: every item's action goes to one static target,
     // and each item finds its PopupMenuItem through a weak reference it carries. Keep the items, as
     // MenuItems does.
-    public class PopupMenuButton : ManagedButton
+    public class PopupMenuButton : AJutToggleButton
     {
         // WinUI3's PART_Button and chevron glyph, as are the corner and padding where they are used
         private const double kBorderThickness = 1.0;
+        private const double kCornerRadius = 2.0;
         private const double kChevronSpacing = 4.0;
 
         /// <summary>The chevron's width; it is half as tall</summary>
@@ -38,15 +42,16 @@ namespace AJut.UX.Controls
 
         private static readonly MenuPickTarget g_pickTarget = new MenuPickTarget();
 
-        private string m_buttonContent = String.Empty;
-        private NSFont m_font = NSFont.SystemFontOfSize(NSFont.SystemFontSize);
         private NSMenu m_openMenu;
         private bool m_isOpen;
+        private bool m_isSyncingCheck;
         private int m_openRequestRevision;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public PopupMenuButton ()
         {
+            this.CornerRadius = kCornerRadius;
+            this.BorderThickness = kBorderThickness;
         }
 
         /// <summary>
@@ -66,36 +71,26 @@ namespace AJut.UX.Controls
         public event EventHandler<EventArgs> FlyoutClosed;
 
         // ===========[ Properties ]============================================
-        /// <summary>The button's text, as WinUI3's ButtonContent shows it</summary>
+        /// <summary>The button's text, as WinUI3's ButtonContent shows it. The same text as the button's Title.</summary>
         public string ButtonContent
         {
-            get => m_buttonContent;
-            set
-            {
-                m_buttonContent = value ?? String.Empty;
-                this.InvalidateIntrinsicContentSize();
-                this.NeedsDisplay = true;
-            }
+            get => this.Title;
+            set => this.Title = value;
         }
 
-        /// <summary>The text's font, and the menu's, the system font at its regular size by default</summary>
+        /// <summary>The text's font, and the menu's, the system font at its regular size by default. The same font as TitleFont.</summary>
         public override NSFont Font
         {
-            get => m_font;
-            set
-            {
-                m_font = value ?? NSFont.SystemFontOfSize(NSFont.SystemFontSize);
-                this.InvalidateIntrinsicContentSize();
-                this.NeedsDisplay = true;
-            }
+            get => this.TitleFont;
+            set => this.TitleFont = value;
         }
 
         /// <summary>The menu's entries, read each time it opens, so a change while it is closed shows the next time</summary>
         public ObservableCollection<PopupMenuItem> MenuItems { get; } = new ObservableCollection<PopupMenuItem>();
 
         /// <summary>
-        /// Whether the menu is open. Setting it false closes the menu. Setting it true opens the menu a turn of the run loop
-        /// later, if the button is enabled and in a window then.
+        /// Whether the menu is open, the same as IsChecked. Setting it false closes the menu. Setting it true opens the menu
+        /// a turn of the run loop later, if the button is enabled and in a window then.
         /// </summary>
         public bool IsOpen
         {
@@ -106,6 +101,7 @@ namespace AJut.UX.Controls
                 ++m_openRequestRevision;
                 if (!value)
                 {
+                    // The menu's tracking loop returns once it has closed, and the check follows it there
                     m_openMenu?.CancelTracking();
                     return;
                 }
@@ -126,13 +122,19 @@ namespace AJut.UX.Controls
                     {
                         button.OpenMenu();
                     }
+
+                    // A request that could not open (disabled, or out of a window by then) leaves the check as the menu is
+                    if (owner.TryGetTarget(out PopupMenuButton stillThere))
+                    {
+                        stillThere.SyncCheck(stillThere.m_isOpen);
+                    }
                 });
             }
         }
 
         public override string AccessibilityRole => NSAccessibilityRoles.MenuButtonRole;
-
-        protected override string DefaultAccessibilityLabel => m_buttonContent;
+        public override string AccessibilitySubrole => null;
+        public override NSObject AccessibilityValue => null;
 
         public override CGSize IntrinsicContentSize
         {
@@ -141,10 +143,11 @@ namespace AJut.UX.Controls
                 const double kPaddingHorizontal = 6.0;
                 const double kPaddingVertical = 4.0;
 
-                double titleWidth = (m_buttonContent.Length > 0) ? Math.Ceiling((double)this.MakeTitle(NSColor.Black).Size.Width) + kChevronSpacing : 0.0;
+                string text = this.Title;
+                double titleWidth = (text.Length > 0) ? Math.Ceiling((double)this.MakeText(NSColor.Black).Size.Width) + kChevronSpacing : 0.0;
                 return new CGSize(
-                    (nfloat)(titleWidth + kChevronWidth + (2.0 * (kPaddingHorizontal + kBorderThickness))),
-                    (nfloat)(this.LineHeight() + (2.0 * (kPaddingVertical + kBorderThickness)))
+                    (nfloat)(titleWidth + kChevronWidth + (2.0 * (kPaddingHorizontal + this.BorderThickness))),
+                    (nfloat)(this.LineHeight() + (2.0 * (kPaddingVertical + this.BorderThickness)))
                 );
             }
         }
@@ -192,7 +195,7 @@ namespace AJut.UX.Controls
         public override bool AccessibilityPerformShowMenu () => this.OpenMenuFromAccessibility();
 
         // The menu opens on the press and takes the mouse from there, so the release and any drag between belong to it.
-        //  Nothing is passed to ManagedButton, which would track the press as a click.
+        //  Nothing is passed to ManagedButton, which would track the press as a click and flip the check.
         public override void MouseDown (NSEvent theEvent)
         {
             this.OpenMenu();
@@ -206,26 +209,14 @@ namespace AJut.UX.Controls
         {
         }
 
-        public override void DrawRect (CGRect dirtyRect)
+        // ===========[ Helper Methods ]========================================
+        /// <summary>The text and the chevron after it, centered together, as WinUI3's button centers its content</summary>
+        internal override void DrawContent (CGRect bounds, NSColor foreground)
         {
-            const double kCornerRadius = 2.0;
             const double kChevronThickness = 1.5;
 
-            Look look = this.GetLook();
-            CGRect bounds = this.Bounds;
-
-            // 1. The surface. The border is stroked on the rect's edge, half in and half out, so the rect is inset by half
-            //  the thickness to keep all of it inside the bounds.
-            nfloat halfBorder = (nfloat)(kBorderThickness / 2.0);
-            NSBezierPath surface = NSBezierPath.FromRoundedRect(bounds.Inset(halfBorder, halfBorder), (nfloat)kCornerRadius, (nfloat)kCornerRadius);
-            look.Background.SetFill();
-            surface.Fill();
-            surface.LineWidth = (nfloat)kBorderThickness;
-            look.Border.SetStroke();
-            surface.Stroke();
-
-            // 2. The text and the chevron after it, centered together, as WinUI3's button centers its content
-            NSAttributedString title = (m_buttonContent.Length > 0) ? this.MakeTitle(look.Foreground) : null;
+            string text = this.Title;
+            NSAttributedString title = (text.Length > 0) ? this.MakeText(foreground) : null;
             double titleWidth = (title != null) ? Math.Ceiling((double)title.Size.Width) : 0.0;
             double contentWidth = titleWidth + ((title != null) ? kChevronSpacing : 0.0) + kChevronWidth;
             double left = ((double)bounds.Width - contentWidth) / 2.0;
@@ -235,7 +226,7 @@ namespace AJut.UX.Controls
                 title.DrawAtPoint(new CGPoint(left, centerY - ((double)title.Size.Height / 2.0)));
             }
 
-            // 3. A downward chevron. This view is flipped, so a smaller y is higher up.
+            // A downward chevron. This view is flipped, so a smaller y is higher up.
             double chevronLeft = left + contentWidth - kChevronWidth;
             double chevronHalfHeight = kChevronWidth / 4.0;
             var chevron = new NSBezierPath
@@ -251,7 +242,65 @@ namespace AJut.UX.Controls
             chevron.Stroke();
         }
 
-        // ===========[ Helper Methods ]========================================
+        /// <summary>
+        /// The PopupMenuButton keys, which alias the ToggleButton keys WinUI3's button takes. Open is the checked set. The
+        /// menu takes the press as it opens, so pressed draws as pointer over, the look it showed a moment before. A
+        /// symbol colored or custom shaped one takes the family's keys.
+        /// </summary>
+        internal override string ThemeKeyFor (eAJutButtonLook look, eManagedButtonState state, bool isCheckedSet, eButtonSlotRole role)
+        {
+            if (look != eAJutButtonLook.Standard)
+            {
+                return base.ThemeKeyFor(look, state, isCheckedSet, role);
+            }
+
+            if (state == eManagedButtonState.Disabled)
+            {
+                return role switch
+                {
+                    eButtonSlotRole.Background => ThemedColorKeys.PopupMenuButton_DisabledBackground,
+                    eButtonSlotRole.Foreground => ThemedColorKeys.PopupMenuButton_DisabledForeground,
+                    _ => ThemedColorKeys.PopupMenuButton_DisabledBorder,
+                };
+            }
+
+            if (isCheckedSet)
+            {
+                return role switch
+                {
+                    eButtonSlotRole.Background => ThemedColorKeys.PopupMenuButton_OpenBackground,
+                    eButtonSlotRole.Foreground => ThemedColorKeys.PopupMenuButton_OpenForeground,
+                    _ => ThemedColorKeys.PopupMenuButton_OpenBorder,
+                };
+            }
+
+            if (state == eManagedButtonState.Normal)
+            {
+                return role switch
+                {
+                    eButtonSlotRole.Background => ThemedColorKeys.PopupMenuButton_NormalBackground,
+                    eButtonSlotRole.Foreground => ThemedColorKeys.PopupMenuButton_NormalForeground,
+                    _ => ThemedColorKeys.PopupMenuButton_NormalBorder,
+                };
+            }
+
+            return role switch
+            {
+                eButtonSlotRole.Background => ThemedColorKeys.PopupMenuButton_PointerOverBackground,
+                eButtonSlotRole.Foreground => ThemedColorKeys.PopupMenuButton_PointerOverForeground,
+                _ => ThemedColorKeys.PopupMenuButton_PointerOverBorder,
+            };
+        }
+
+        /// <summary>IsChecked set from code opens or closes the menu, so it and IsOpen stay one value</summary>
+        internal override void OnIsCheckedChanged ()
+        {
+            if (!m_isSyncingCheck)
+            {
+                this.IsOpen = this.IsChecked;
+            }
+        }
+
         private static NSMenuItem CreateMenuItem (PopupMenuItem item)
         {
             var menuItem = new NSMenuItem(item.Text ?? String.Empty);
@@ -288,7 +337,7 @@ namespace AJut.UX.Controls
             // At least as wide as the button, as a Mac pull-down menu is
             NSMenu menu = CreateMenu(this.MenuItems);
             menu.MinimumWidth = this.Bounds.Width;
-            menu.Font = m_font;
+            menu.Font = this.TitleFont;
 
             m_openMenu = menu;
             this.SetOpen(true);
@@ -326,6 +375,7 @@ namespace AJut.UX.Controls
         private void SetOpen (bool isOpen)
         {
             m_isOpen = isOpen;
+            this.SyncCheck(isOpen);
             this.NeedsDisplay = true;
 
             // The menu's tracking loop is about to run, so the open look is drawn now rather than whenever AppKit next
@@ -336,48 +386,32 @@ namespace AJut.UX.Controls
             }
         }
 
-        private double LineHeight () => Math.Ceiling((double)(m_font.Ascender - m_font.Descender + m_font.Leading));
-
-        private NSAttributedString MakeTitle (NSColor foreground)
+        // The check follows the menu, without the check's own change asking the menu to open or close again
+        private void SyncCheck (bool isOpen)
         {
-            return new NSAttributedString(m_buttonContent, new NSStringAttributes { Font = m_font, ForegroundColor = foreground });
+            m_isSyncingCheck = true;
+            try
+            {
+                this.IsChecked = isOpen;
+            }
+            finally
+            {
+                m_isSyncingCheck = false;
+            }
         }
 
-        // The keys for the state the button is in. Each is a dynamic color, so a light or dark switch, or the theme coming
-        //  or going, repaints it with nothing more done here.
-        private Look GetLook ()
+        private double LineHeight ()
         {
-            if (!this.Enabled)
-            {
-                return new Look(ThemedColorKeys.PopupMenuButton_DisabledBackground, ThemedColorKeys.PopupMenuButton_DisabledForeground, ThemedColorKeys.PopupMenuButton_DisabledBorder);
-            }
+            NSFont font = this.TitleFont;
+            return Math.Ceiling((double)(font.Ascender - font.Descender + font.Leading));
+        }
 
-            if (m_isOpen)
-            {
-                return new Look(ThemedColorKeys.PopupMenuButton_OpenBackground, ThemedColorKeys.PopupMenuButton_OpenForeground, ThemedColorKeys.PopupMenuButton_OpenBorder);
-            }
-
-            return (this.CurrentState == eManagedButtonState.PointerOver)
-                ? new Look(ThemedColorKeys.PopupMenuButton_PointerOverBackground, ThemedColorKeys.PopupMenuButton_PointerOverForeground, ThemedColorKeys.PopupMenuButton_PointerOverBorder)
-                : new Look(ThemedColorKeys.PopupMenuButton_NormalBackground, ThemedColorKeys.PopupMenuButton_NormalForeground, ThemedColorKeys.PopupMenuButton_NormalBorder);
+        private NSAttributedString MakeText (NSColor foreground)
+        {
+            return new NSAttributedString(this.Title, new NSStringAttributes { Font = this.TitleFont, ForegroundColor = foreground });
         }
 
         // ===========[ Subclasses/structs ]====================================
-        /// <summary>The three colors the button draws a state in</summary>
-        private readonly struct Look
-        {
-            public Look (string backgroundKey, string foregroundKey, string borderKey)
-            {
-                this.Background = ThemedColors.Get(backgroundKey);
-                this.Foreground = ThemedColors.Get(foregroundKey);
-                this.Border = ThemedColors.Get(borderKey);
-            }
-
-            public NSColor Background { get; }
-            public NSColor Foreground { get; }
-            public NSColor Border { get; }
-        }
-
         // The one target every menu item's action goes to. It holds nothing, and lives as long as the app, so a menu item,
         //  which holds its target weakly, always finds it.
         private sealed class MenuPickTarget : NSObject

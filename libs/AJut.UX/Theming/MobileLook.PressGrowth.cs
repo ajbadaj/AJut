@@ -4,7 +4,7 @@ namespace AJut.UX.Theming
     {
         // ===========[ Subclasses/structs ]===================================
         /// <summary>
-        /// How AJut's buttons answer a press on UIKit (BrushButton, AutoBrushButton and GeometryButton): they grow a
+        /// How AJut's buttons answer a press on UIKit (AJutButton and the rest of the family): they grow a
         /// little while held and spring back when let go, as iOS's own buttons do, on top of the pressed colors. Android
         /// shows a press with its colors and ripple, so it takes none of this.
         /// </summary>

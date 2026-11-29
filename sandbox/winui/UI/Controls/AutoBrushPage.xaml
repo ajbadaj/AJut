@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AJutShowRoomWinUI.UI.Controls.AutoBrushPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ajut="using:AJut.UX.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    x:Name="Self">
+
+    <ScrollViewer VerticalScrollMode="Enabled" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="16">
+        <StackPanel Spacing="20">
+
+            <TextBlock Text="Auto Brush" FontSize="24" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="Everything here comes from one color. The derivation is in AJut.UX, toolkit free: InteractiveSurfaceColors.BuildFromAccent derives every state from one accent, AJutColorHelper holds the color math under it (PickReadableForeground, Lighten, Darken, AdjustLightness, IsDark, GetContrastRatio), and AutoBrushBorderRules.TryDerive is the resting look AutoBrushBorder takes. On WinUI3, the Color extensions in AJut.UX (PickReadableForeground, Lighten, Darken, IsDark) wrap the same math. An AJut button runs the same derivation through its PropagatedAccentColor, shown on the AJutButton page."/>
+
+            <!-- ====[ AutoBrushBorder ]==== -->
+            <TextBlock Text="AutoBrushBorder" FontSize="18" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="A border that derives its border brush and its content's text color from its Background, for pills and badges. Any text or icon inside takes the derived color; a gradient derives from the average of its stops."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ajut:AutoBrushBorder Content="Default"/>
+                <ajut:AutoBrushBorder Content="Dark Red" Background="DarkRed"/>
+                <ajut:AutoBrushBorder Content="Gold" Background="Gold"/>
+                <ajut:AutoBrushBorder Background="#186E11">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE73E;" FontSize="12"/>
+                        <TextBlock Text="Icon and text"/>
+                    </StackPanel>
+                </ajut:AutoBrushBorder>
+                <ajut:AutoBrushBorder Content="Gradient">
+                    <ajut:AutoBrushBorder.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#2C3E50" Offset="0"/>
+                            <GradientStop Color="#4CA1AF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </ajut:AutoBrushBorder.Background>
+                </ajut:AutoBrushBorder>
+                <ajut:AutoBrushBorder Content="Live" Background="{x:Bind Path=DemoAccentBrush, Mode=OneWay}"/>
+            </StackPanel>
+
+            <!-- ====[ Live accent ]==== -->
+            <TextBlock Text="Live accent" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7"
+                       Text="One picked color drives the buttons here, through their PropagatedAccentColor, and the Live AutoBrushBorder above."/>
+            <StackPanel Orientation="Horizontal" Spacing="20">
+                <ColorPicker Color="{x:Bind Path=DemoAccent, Mode=TwoWay}" IsAlphaEnabled="False" IsMoreButtonVisible="False"/>
+                <StackPanel Spacing="12" VerticalAlignment="Center">
+                    <ajut:AJutButton Content="Pick my color" PropagatedAccentColor="{x:Bind Path=DemoAccent, Mode=OneWay}" Padding="20,10"/>
+                    <ajut:AJutButton Content="Shape in my color" PropagatedAccentColor="{x:Bind Path=DemoAccent, Mode=OneWay}"
+                                     CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"/>
+                    <ajut:AJutButton Content="Disabled too" PropagatedAccentColor="{x:Bind Path=DemoAccent, Mode=OneWay}" Padding="20,10" IsEnabled="False"/>
+                    <ajut:AJutHyperlinkButton Content="Link in my color" PropagatedAccentColor="{x:Bind Path=DemoAccent, Mode=OneWay}"/>
+                </StackPanel>
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

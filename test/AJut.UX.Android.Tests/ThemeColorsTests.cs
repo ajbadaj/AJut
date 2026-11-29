@@ -85,6 +85,8 @@ namespace AJut.UX.Tests
             Assert.AreEqual(isDark ? kButtonBackground.Dark : kButtonBackground.Light, ThemeColors.Resolve(TestHost.RequiredContext, kButtonBackground));
         }
 
+        // The obsolete AutoBrushButton keeps the default accent it shipped with
+#pragma warning disable CS0618
         [TestMethod]
         public void Themed_AutoBrushButtonWithNoAccent_DerivesFromTheThemesAccent ()
         {
@@ -123,5 +125,6 @@ namespace AJut.UX.Tests
             var button = new AutoBrushButton(context);
             Assert.AreEqual(systemAccent, button.PropagatedAccentColor.ToArgb());
         }
+#pragma warning restore CS0618
     }
 }

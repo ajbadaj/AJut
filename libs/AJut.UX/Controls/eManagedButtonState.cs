@@ -1,6 +1,6 @@
 namespace AJut.UX.Controls
 {
-    /// <summary>The interaction state a managed button (BrushButton, AutoBrushButton and the rest) draws</summary>
+    /// <summary>The look state an AJut button (AJutButton, AJutToggleButton, AJutRepeatButton and the rest) draws</summary>
     public enum eManagedButtonState
     {
         /// <summary>Enabled, with no pointer over it and not pressed</summary>

@@ -35,14 +35,26 @@
     <Compile Update="Controls\ColorValueEditControl.cs">
       <DependentUpon>ColorValueEditControl.xaml</DependentUpon>
     </Compile>
-    <Compile Update="Controls\_ManagedBrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+    <Compile Update="Controls\AJutButton.cs">
+      <DependentUpon>AJutButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutButtonCore.cs">
+      <DependentUpon>AJutButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToggleButton.cs">
+      <DependentUpon>AJutButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutRepeatButton.cs">
+      <DependentUpon>AJutButton.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\BrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+      <DependentUpon>AJutButton.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\AutoBrushButton.cs">
-      <DependentUpon>ManagedBrushButtons.xaml</DependentUpon>
+      <DependentUpon>AJutButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AutoBrushBorder.cs">
+      <DependentUpon>AutoBrushBorder.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\DockingElements\DefaultDockTearoffWindow.cs">
       <DependentUpon>DefaultDockTearoffWindow.xaml</DependentUpon>
@@ -108,7 +120,7 @@
       <DependentUpon>PathFollowingContentDisplayer.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\PopupMenuButton.cs">
-      <DependentUpon>PopupMenuButton.xaml</DependentUpon>
+      <DependentUpon>AJutButton.xaml</DependentUpon>
     </Compile>
     <Compile Update="Controls\PropertyGrid.cs">
       <DependentUpon>PropertyGrid.xaml</DependentUpon>

@@ -22,10 +22,12 @@ namespace AJut.UX.Tests
     {
         private static readonly Size kMeasureSize = new Size(600, 600);
 
+#pragma warning disable CS0618 // AutoBrushButton and BrushButton are obsolete, and still themed, so they stay on the list
         // Every AJut control a user can tab to or click into, so every one that can show a keyboard focus visual
         private static readonly Type[] kFocusableAJutControls =
         [
-            typeof(AutoBrushButton), typeof(BrushButton), typeof(BumpStack), typeof(BusyWait), typeof(ColorEditIngressControl),
+            typeof(AJutButton), typeof(AJutRepeatButton), typeof(AJutToggleButton), typeof(AutoBrushButton), typeof(BrushButton),
+            typeof(BumpStack), typeof(BusyWait), typeof(ColorEditIngressControl),
             typeof(ColorValueEditControl), typeof(DateTimeEditIngressControl), typeof(DateValueEditControl), typeof(DockDropInsertionDriverWidget), typeof(DockPanelAddButton),
             typeof(DockPanelAddRemoveToolbar), typeof(DockPanelShowHideToggleButton), typeof(DockWholeWindowDragStartControl),
             typeof(DockZone), typeof(DockZoneSelectedHeaderControl), typeof(DockZoneTabHeadersControl), typeof(EditableTextBlock),
@@ -36,6 +38,7 @@ namespace AJut.UX.Tests
             typeof(StackNavDisplay), typeof(StackNavPopoverOverlay), typeof(Svg), typeof(TimeValueEditControl), typeof(ToggleStrip), typeof(ToggleSwitchButton),
             typeof(UIElementRepeater), typeof(WindowChromeButtonStrip),
         ];
+#pragma warning restore CS0618
 
         // The stock controls the AJut theme styles that can take keyboard focus. TextBox and PasswordBox are left out: they
         // show focus with their caret and border, and stock WPF gives them no focus visual either.
@@ -47,11 +50,12 @@ namespace AJut.UX.Tests
 
         // AJut controls a user never focuses: a window has no focus visual of its own, the sibling split spanner has no
         // look at all (no default style, nothing uses it), the eyedropper's magnifier only shows during a pick from screen,
-        // in a window that never takes focus, and a PageStack's dots leave the keyboard to the PageStack
+        // in a window that never takes focus, a PageStack's dots leave the keyboard to the PageStack, and an AutoBrushBorder
+        // is a decoration that takes no focus
         private static readonly Type[] kAJutControlsNeverFocused =
         [
             typeof(DefaultDockTearoffWindow), typeof(DockDropSiblingSplitSpannerWidget), typeof(ScreenColorPickMagnifier),
-            typeof(PageStackDot),
+            typeof(PageStackDot), typeof(AutoBrushBorder),
         ];
 
         // ===========[ PathSelectionControl ]===================================

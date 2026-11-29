@@ -48,13 +48,15 @@ namespace AJut.UX.Tests
         // which it takes from legacy system colors that many other stock templates share.
         private static readonly string[] kStockKeysAJutControlsRead =
         [
-            // Button: WinUI3's GeometryButton and brush button templates, and the stock Button in NullableEditor,
+            // Button: the AJut buttons on every stack (through AJutButtonKeys), and the stock Button in NullableEditor,
             // PathSelectionControl, the PropertyGrid row, list editor and [PGButton] rows, and ToggleStrip's overflow
-            // chevron; the outline WinUI3's PageStack page buttons start from; the brush and geometry buttons on AppKit,
-            // UIKit and Android, and AppKit's NumericEditor spinner
+            // chevron; the outline WinUI3's PageStack page buttons start from; and AppKit's NumericEditor spinner
             "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled",
             "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed", "ButtonForegroundDisabled",
             "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
+
+            // HyperlinkButton: the link text AJutHyperlinkButton rests in, as its own Foreground
+            "HyperlinkButtonForeground",
 
             // AutoBrushButton's default accent, on every stack
             "SystemAccentColor",
@@ -63,7 +65,7 @@ namespace AJut.UX.Tests
             // WinUI3's ToggleStrip, EnumToggleStrip, PopupMenuButton, BumpStack, PageStack and FlatTreeListControl start from
             "ControlFillColorDefaultBrush", "ControlStrokeColorDefaultBrush", "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush",
 
-            // ToggleButton: PopupMenuButton's stock ToggleButton, ColorPicker's More button, and UIKit's ToggleStrip
+            // ToggleButton: AJutToggleButton (and PopupMenuButton on it), ColorPicker's More button, and UIKit's ToggleStrip
             "ToggleButtonBackground", "ToggleButtonBackgroundPointerOver", "ToggleButtonBackgroundPressed", "ToggleButtonBackgroundDisabled",
             "ToggleButtonBackgroundChecked", "ToggleButtonBackgroundCheckedPointerOver", "ToggleButtonBackgroundCheckedPressed", "ToggleButtonBackgroundCheckedDisabled",
             "ToggleButtonForeground", "ToggleButtonForegroundPointerOver", "ToggleButtonForegroundPressed", "ToggleButtonForegroundDisabled",
@@ -142,6 +144,7 @@ namespace AJut.UX.Tests
             // window's close button
             "WindowCaptionBackground", "WindowCaptionForeground", "WindowCaptionButtonBackgroundPointerOver",
             "WindowCaptionButtonBackgroundPressed", "WindowCaptionButtonStrokePressed", "TitleBarCaptionButtonInactiveForegroundColor",
+
         ];
 
         // Every stock key the stock controls an app uses beside AJut's read, for the families no AJut control hosts, in every
@@ -256,6 +259,11 @@ namespace AJut.UX.Tests
             "TabViewItemHeaderPressedCloseButtonBackground", "TabViewItemHeaderPressedCloseButtonForeground",
             "TabViewItemHeaderSelectedCloseButtonBackground", "TabViewItemHeaderSelectedCloseButtonForeground",
             "TabViewItemHeaderDisabledCloseButtonBackground", "TabViewItemHeaderDisabledCloseButtonForeground",
+
+            // HyperlinkButton: link colored text, at rest, pointer over, pressed and disabled
+            "HyperlinkButtonForegroundPointerOver", "HyperlinkButtonForegroundPressed", "HyperlinkButtonForegroundDisabled",
+            "HyperlinkButtonBackground", "HyperlinkButtonBackgroundPointerOver", "HyperlinkButtonBackgroundPressed", "HyperlinkButtonBackgroundDisabled",
+            "HyperlinkButtonBorderBrush", "HyperlinkButtonBorderBrushPointerOver", "HyperlinkButtonBorderBrushPressed", "HyperlinkButtonBorderBrushDisabled",
         ];
 
         // Stock keys the Windows App SDK's templates read where only a Color will do: ToggleSwitch animates its track and
@@ -702,6 +710,72 @@ namespace AJut.UX.Tests
             }
 
             AssertNoGaps(gaps, "GeometryButton traces that do not show");
+        }
+
+        /// <summary>
+        /// The AJut buttons look their theme defaults up by name from code, through <see cref="AJutButtonKeys"/>, where the
+        /// template scans above cannot see them. Every key that table hands out has to be a stock key the theme maps, or an
+        /// AJut key with a themed alias and an unthemed default in every WinUI3 theme dictionary, or the slot draws nothing.
+        /// </summary>
+        [TestMethod]
+        public void AJutButtonKeys_EveryFallbackKey_IsDefinedThemedAndUnthemed ()
+        {
+            string controlsFolder = ResourcesRoot(Path.Combine("libs", "AJut.UX.WinUI3", "Controls"));
+            string[] unthemedFiles =
+            [
+                "AJutCustomControlStylingDefaults_Light.xaml",
+                "AJutCustomControlStylingDefaults_Dark.xaml",
+                "AJutCustomControlStylingDefaults_HighContrast.xaml",
+            ];
+            Dictionary<string, HashSet<string>> unthemedKeys = unthemedFiles.ToDictionary(f => f, f => DefinedKeys(Path.Combine(controlsFolder, f)));
+            var stockKeys = new HashSet<string>(kStockKeysAJutControlsRead);
+            var themedKeys = new HashSet<string>(AJutThemeKeys.All);
+
+            var gaps = new List<string>();
+            foreach (string key in AllAJutButtonFallbackKeys().Distinct())
+            {
+                if (!key.StartsWith("AJut_", StringComparison.Ordinal))
+                {
+                    if (!stockKeys.Contains(key))
+                    {
+                        gaps.Add($"{key}: a stock key the theme is not held to");
+                    }
+
+                    continue;
+                }
+
+                if (!themedKeys.Contains(key))
+                {
+                    gaps.Add($"{key}: no themed alias");
+                }
+
+                foreach (string file in unthemedFiles.Where(f => !unthemedKeys[f].Contains(key)))
+                {
+                    gaps.Add($"{key}: no unthemed default in {file}");
+                }
+            }
+
+            AssertNoGaps(gaps, "AJut button fallback keys the theme does not define");
+
+            static IEnumerable<string> AllAJutButtonFallbackKeys ()
+            {
+                foreach (eAJutButtonLook look in Enum.GetValues<eAJutButtonLook>())
+                {
+                    foreach (bool isToggle in new[] { false, true })
+                    {
+                        foreach (bool isCheckedSet in isToggle ? new[] { false, true } : new[] { false })
+                        {
+                            foreach (AJut.UX.Controls.eManagedButtonState state in Enum.GetValues<AJut.UX.Controls.eManagedButtonState>())
+                            {
+                                foreach (AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole role in Enum.GetValues<AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole>())
+                                {
+                                    yield return AJutButtonKeys.For(look, isToggle, state, isCheckedSet, role);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         [TestMethod]

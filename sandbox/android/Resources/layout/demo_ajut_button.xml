@@ -1,0 +1,519 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- ====[ AJutButton ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="AJutButton"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="Every state's background, text and border color is a plain property, and a layout attribute. Every slot left unset paints the standard button color, so an untouched button behaves normally and you override only the slots you want." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Default" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Custom red"
+            app:ajutNormalBackground="#C0392B"
+            app:ajutNormalForeground="#FFFFFF"
+            app:ajutPressedBackground="#96281B"
+            app:ajutPressedForeground="#FFFFFF" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Border only"
+            app:ajutBorderThickness="2dp"
+            app:ajutNormalBorder="#2ECC71"
+            app:ajutPressedBorder="#1E8449" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="Disabled" />
+    </LinearLayout>
+
+    <!-- ====[ AJutToggleButton ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="AJutToggleButton"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="An Android ToggleButton that keeps its own text, with a second set of slots (ajutChecked...) for while it is checked. A toggle's accent colors only its checked look, so checked and unchecked can still be told apart." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutToggleButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Toggle" />
+
+        <ajut.ux.controls.AJutToggleButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:checked="true"
+            android:text="Dark red"
+            app:ajutPropagatedAccentColor="#8B0000" />
+
+        <ajut.ux.controls.AJutToggleButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:enabled="false"
+            android:text="Disabled" />
+    </LinearLayout>
+
+    <!-- ====[ AJutRepeatButton ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="AJutRepeatButton"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="Clicks on the press, again after the key repeat delay, then steadily until it is let go. Sliding off pauses it, and sliding back goes on. A held keyboard Space repeats too; Enter clicks once." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutRepeatButton
+            android:id="@+id/demo_repeat_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="Hold me" />
+
+        <TextView
+            android:id="@+id/demo_repeat_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Clicks: 0" />
+    </LinearLayout>
+
+    <!-- ====[ PopupMenuButton ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="PopupMenuButton"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="An AJutToggleButton that opens a menu, checked while the menu is open, so it takes everything below too. Its menus, submenus and checkable items are on the PopupMenuButton page." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.PopupMenuButton
+            android:id="@+id/demo_menu_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Menu" />
+
+        <ajut.ux.controls.PopupMenuButton
+            android:id="@+id/demo_ghost_menu_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Ghosted, accented"
+            app:ajutIsGhost="true"
+            app:ajutPropagatedAccentColor="#8B0000" />
+    </LinearLayout>
+
+    <!-- ====[ Ghost ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Ghost"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutIsGhost: no background and no border until it is pressed, then its pressed look. Accented, it rests in the standard text color, since the accent's text was picked to read on an accent it no longer has behind it." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Ghost"
+            app:ajutIsGhost="true" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Ghost dark red"
+            app:ajutIsGhost="true"
+            app:ajutPropagatedAccentColor="#8B0000" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="Disabled"
+            app:ajutIsGhost="true" />
+    </LinearLayout>
+
+    <!-- ====[ Symbol colored ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Symbol colored"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutIsSymbolColored: the symbol button colors for every slot left unset. Only the content shows at rest; the highlight fills it pressed, and the dark highlight while a toggle is checked." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="+"
+            android:textSize="22sp"
+            app:ajutIsSymbolColored="true" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="-"
+            android:textSize="22sp"
+            app:ajutIsSymbolColored="true" />
+
+        <ajut.ux.controls.AJutToggleButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:checked="true"
+            android:text="B"
+            android:textSize="22sp"
+            app:ajutIsSymbolColored="true" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="x"
+            android:textSize="22sp"
+            app:ajutIsSymbolColored="true" />
+    </LinearLayout>
+
+    <!-- ====[ Custom shape ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Custom shape"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutCustomShape takes path markup, the same as a XAML Path's Data. The background slots fill it, the border slots outline it, and the text sits over it. The first is unsized: wrap_content measures it to its shape in dp, plus its outline." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Unsized"
+            app:ajutCustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="Dark red accent"
+            app:ajutPropagatedAccentColor="#8B0000"
+            app:ajutCustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
+        android:text="A shape takes touches inside itself when it can hold a 48dp square, the smallest touch target Android gives; the thin wedge cannot, so its whole box does. A toggle, a repeat button and a ghost all take shapes too." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutToggleButton
+            android:layout_width="90dp"
+            android:layout_height="90dp"
+            android:text="Toggle"
+            app:ajutPropagatedAccentColor="#8B0000"
+            app:ajutCustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z"
+            app:ajutCustomShapeStretch="uniform"
+            app:ajutCustomShapeOutlineThickness="2dp" />
+
+        <ajut.ux.controls.AJutRepeatButton
+            android:layout_width="110dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="12dp"
+            android:text="Hold me"
+            app:ajutCustomShape="M 0,0 L 80,0 100,25 80,50 0,50 Z"
+            app:ajutCustomShapeStretch="fill" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="Ghost"
+            app:ajutIsGhost="true"
+            app:ajutCustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="110dp"
+            android:layout_height="110dp"
+            android:text="Uniform"
+            app:ajutCustomShape="M 50,0 A 50,50 0 1 1 49.99,0 Z"
+            app:ajutCustomShapeStretch="uniform"
+            app:ajutCustomShapeOutlineThickness="2dp" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="160dp"
+            android:layout_height="110dp"
+            android:layout_marginStart="12dp"
+            android:text="Fill"
+            app:ajutCustomShape="M 0,20 C 30,-10 70,50 100,20 L 100,80 C 70,110 30,50 0,80 Z"
+            app:ajutCustomShapeStretch="fill"
+            app:ajutCustomShapeOutlineThickness="2dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="160dp"
+            android:layout_height="60dp"
+            android:text="Thin wedge"
+            app:ajutCustomShape="M 0,45 L 100,0 100,10 Z"
+            app:ajutCustomShapeStretch="fill" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="160dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="12dp"
+            android:enabled="false"
+            android:text="Disabled"
+            app:ajutCustomShape="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
+            app:ajutCustomShapeStretch="fill" />
+    </LinearLayout>
+
+    <!-- ====[ Accent ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="One accent"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutPropagatedAccentColor: one color in, a coherent readable palette out, a contrasting foreground, a visible border, and the pressed and disabled variants. A slot set by hand still wins over it. The Auto Brush page has the color math behind it, and AutoBrushBorder, which uses it too." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Dark red"
+            app:ajutPropagatedAccentColor="#8B0000" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Blue"
+            app:ajutPropagatedAccentColor="#0D83D8" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Gold"
+            app:ajutPropagatedAccentColor="#FFD700" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Gold, white text"
+            app:ajutPropagatedAccentColor="#FFD700"
+            app:ajutNormalForeground="#FFFFFF" />
+
+        <ajut.ux.controls.AJutButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="Disabled"
+            app:ajutPropagatedAccentColor="#8B0000" />
+    </LinearLayout>
+
+    <!-- ====[ Deprecated ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Deprecated"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="BrushButton, AutoBrushButton and GeometryButton are obsolete AJutButtons, kept so existing layouts work as they did until the next major version: AutoBrushButton with no accent takes the theme's or the device's, and GeometryButton draws no trace until given one. Use AJutButton, with ajutPropagatedAccentColor for AutoBrushButton and ajutCustomShape for GeometryButton." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.BrushButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="BrushButton"
+            app:ajutNormalBackground="#C0392B"
+            app:ajutNormalForeground="#FFFFFF" />
+
+        <ajut.ux.controls.AutoBrushButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="AutoBrushButton" />
+
+        <ajut.ux.controls.GeometryButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Geometry"
+            app:ajutBackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z"
+            app:ajutTraceThickness="1dp" />
+    </LinearLayout>
+</LinearLayout>

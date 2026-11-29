@@ -140,7 +140,7 @@ namespace AJut.UX.Controls
                     const double kRemoveButtonOpacity = 0.7;
                     const double kRemoveButtonMinSize = 20.0;
 
-                    BrushButton remove = CreateGlyphButton("-", "Remove", kRemoveButtonMinSize);
+                    AJutButton remove = CreateGlyphButton("-", "Remove", kRemoveButtonMinSize);
                     remove.AlphaValue = (nfloat)kRemoveButtonOpacity;
                     m_bindings.BindCommand(remove, m_target.ListElementRemoveCommand);
                     row.Add(remove, alignment: eFillStackCrossAlignment.Center);
@@ -423,8 +423,8 @@ namespace AJut.UX.Controls
             private readonly PropertyEditTarget m_proxy;
             private readonly NSView m_innerEditor;
             private readonly ThemedView m_nullShade;
-            private readonly BrushButton m_set;
-            private readonly BrushButton m_unset;
+            private readonly AJutButton m_set;
+            private readonly AJutButton m_unset;
 
             [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = PropertyGridTrimming.kSourceCarriesTheWarning)]
             [UnconditionalSuppressMessage("AOT", "IL3050", Justification = PropertyGridTrimming.kSourceCarriesTheWarning)]

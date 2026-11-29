@@ -95,6 +95,26 @@ namespace AJut.UX.Helpers
             }
         }
 
+        /// <summary>
+        /// The size a shape asks for when nothing constrains it, in the path's own units, not counting any stroke. Stretched,
+        /// it is scaled to whatever it is given, so it asks for its bounds' own size; unstretched, it draws at its own
+        /// coordinates, so it reaches out to the bounds' far edge. Empty bounds ask for nothing.
+        /// </summary>
+        public static PathSize NaturalSize (PathBounds bounds, ePathStretch stretch)
+        {
+            if (bounds.IsEmpty)
+            {
+                return new PathSize(0.0, 0.0);
+            }
+
+            if (stretch == ePathStretch.None)
+            {
+                return new PathSize(Math.Max(0.0, bounds.Right), Math.Max(0.0, bounds.Bottom));
+            }
+
+            return new PathSize(bounds.Width, bounds.Height);
+        }
+
         /// <summary>Where a path point lands once fitted</summary>
         public PathPoint Apply (PathPoint point) => new PathPoint((point.X * this.ScaleX) + this.OffsetX, (point.Y * this.ScaleY) + this.OffsetY);
     }

@@ -49,7 +49,7 @@
             android:alpha="0.7"
             android:text="AJut paints the AJut palette, the same one the WinUI3 showroom uses. Off, the controls paint plain defaults that follow light and dark." />
 
-        <ajut.ux.controls.AutoBrushButton
+        <ajut.ux.controls.AJutButton
             android:id="@+id/home_controls"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -63,7 +63,7 @@
             android:layout_marginTop="4dp"
             android:text="The standalone controls, one page each." />
 
-        <ajut.ux.controls.AutoBrushButton
+        <ajut.ux.controls.AJutButton
             android:id="@+id/home_debug"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -232,6 +232,22 @@
     <StaticResource x:Key="RepeatButtonBorderBrushPressed" ResourceKey="AJut_Brush_ButtonBorder"/>
     <StaticResource x:Key="RepeatButtonBorderBrushDisabled" ResourceKey="AJut_Brush_ButtonBorder"/>
 
+    <!-- ===[ HyperlinkButton ]=== -->
+    <!-- See-through with link colored text in every state, as WPF's themed Hyperlink is: the pointer and a press only
+         turn the text the hover link color -->
+    <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="AJut_Brush_HyperLinkNormal"/>
+    <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="AJut_Brush_HyperLinkHover"/>
+    <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="AJut_Brush_HyperLinkHover"/>
+    <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="{ThemeResource AJut_Color_UnderstatedText}"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBackground" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBackgroundDisabled" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBorderBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPointerOver" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPressed" Color="Transparent"/>
+    <SolidColorBrush x:Key="HyperlinkButtonBorderBrushDisabled" Color="Transparent"/>
+
     <!-- ===[ ComboBox ]=== -->
     <StaticResource x:Key="ComboBoxBackground" ResourceKey="AJut_Brush_PopOutControlBackground"/>
     <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="AJut_Brush_ControlBackgroundHover"/>

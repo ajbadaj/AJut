@@ -33,4 +33,24 @@
     <SolidColorBrush x:Key="AJut_GeometryButton_TracePressed"     Color="{ThemeResource SystemColorHighlightTextColor}"/>
     <SolidColorBrush x:Key="AJut_GeometryButton_TraceDisabled"    Color="{ThemeResource SystemColorGrayTextColor}"/>
 
+    <!-- ===========[ Symbol colored AJut buttons ]========================== -->
+    <!-- IsSymbolColored: only the content shows at rest; the high contrast highlight fills it pointed at, pressed and checked, with the highlight text over it -->
+    <SolidColorBrush x:Key="AJut_SymbolButton_Background"                    Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPointerOver"         Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPressed"             Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundDisabled"            Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_Foreground"                    Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPointerOver"         Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPressed"             Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundDisabled"            Color="{ThemeResource SystemColorGrayTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BorderBrush"                   Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundChecked"             Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPointerOver"  Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPressed"      Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedDisabled"     Color="{ThemeResource SystemColorGrayTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundChecked"             Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPointerOver"  Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPressed"      Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedDisabled"     Color="{ThemeResource SystemColorGrayTextColor}"/>
+
 </ResourceDictionary>

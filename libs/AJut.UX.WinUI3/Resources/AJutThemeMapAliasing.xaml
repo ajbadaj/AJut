@@ -174,6 +174,27 @@
     <SolidColorBrush x:Key="AJut_GeometryButton_TracePressed"     Color="{ThemeResource AJut_Color_BorderCommon}"/>
     <SolidColorBrush x:Key="AJut_GeometryButton_TraceDisabled"    Color="{ThemeResource AJut_Color_BorderCommon}"/>
 
+    <!-- ===========[ Symbol colored AJut buttons ]========================== -->
+    <!-- IsSymbolColored: the WPF symbol button look. Only the content shows at rest; pointed at and pressed it fills with the
+         primary highlight, and checked with the dark highlight. Disabled, it fades. -->
+    <SolidColorBrush x:Key="AJut_SymbolButton_Background"                    Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPointerOver"         Color="{ThemeResource AJut_Color_PrimaryHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundPressed"             Color="{ThemeResource AJut_Color_PrimaryHighlightBright}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundDisabled"            Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_Foreground"                    Color="{ThemeResource AJut_Color_SymbolForeground}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPointerOver"         Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundPressed"             Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundDisabled"            Color="{ThemeResource AJut_Color_SymbolForeground}" Opacity="0.3"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BorderBrush"                   Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundChecked"             Color="{ThemeResource AJut_Color_PrimaryHighlightDark}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPointerOver"  Color="{ThemeResource AJut_Color_PrimaryHighlightDark}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedPressed"      Color="{ThemeResource AJut_Color_PrimaryHighlightDark}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_BackgroundCheckedDisabled"     Color="{ThemeResource AJut_Color_PrimaryHighlightDark}" Opacity="0.3"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundChecked"             Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPointerOver"  Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPressed"      Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}"/>
+    <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedDisabled"     Color="{ThemeResource AJut_Color_SymbolForegroundHighlight}" Opacity="0.3"/>
+
     <!-- ===========[ ToggleStripButton ]==================================== -->
     <!-- A selected item is pushed in under a shade along its top and tinted with the primary highlight below it, and keeps
          the strip's text. Hover and press, selected or not, are the primary highlight's solid fills, with the light text

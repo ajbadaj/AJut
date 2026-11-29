@@ -23,7 +23,7 @@ namespace AJut.UX.Tests
                 try
                 {
                     Assert.IsTrue(button.IsOpen);
-                    Assert.IsTrue(button.Activated, "The button shows itself checked while the menu is open");
+                    Assert.IsTrue(button.Checked, "The button is checked while the menu is open");
                     IMenu menu = button.ShownMenu!.Menu!;
                     Assert.AreEqual(3, menu.Size(), "The separator is a divider between groups, not an item");
                     Assert.AreEqual("Open", menu.GetItem(0)!.TitleFormatted!.ToString());
@@ -112,7 +112,7 @@ namespace AJut.UX.Tests
 
                 button.IsOpen = false;
                 Assert.IsFalse(button.IsOpen);
-                Assert.IsFalse(button.Activated);
+                Assert.IsFalse(button.Checked, "Closing the menu unchecks it");
                 Assert.AreEqual(1, closed);
                 Assert.IsNull(button.ShownMenu);
             }

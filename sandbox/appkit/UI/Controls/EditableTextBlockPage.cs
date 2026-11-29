@@ -15,7 +15,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly BindingSet m_bindings = new BindingSet();
         private readonly EditableTextBlock m_bound = new EditableTextBlock();
         private readonly EditableTextBlock m_manual = new EditableTextBlock { Text = "Only code starts this one", EditTextInstigatorAction = eEditTextInstigator.Manually };
-        private readonly BrushButton m_editFromCode;
+        private readonly AJutButton m_editFromCode;
 
         public EditableTextBlockPage ()
             : base("EditableTextBlock", "Text that reads as a label until it is double-clicked, then edits in place. Return keeps the edit, Escape puts back what was there, and the edit follows into the model as it is typed. Giving up focus, with Tab or a click into something else, ends the edit the LostFocusEditClose way.")
@@ -63,7 +63,7 @@ bindings.BindText(
             this.AddLabeledDemo("Wrapping", Sized(new EditableTextBlock { Text = "A longer name that wraps onto a second line when the control is narrower than the text", IsTextWrapping = true }));
 
             this.AddLabeledDemo("Manually", Sized(m_manual));
-            m_editFromCode = new BrushButton { Title = "IsEditing = true" };
+            m_editFromCode = new AJutButton { Title = "IsEditing = true" };
             m_editFromCode.Activated += this.OnEditFromCodeActivated;
             this.AddLabeledDemo("Start it from code", m_editFromCode);
         }

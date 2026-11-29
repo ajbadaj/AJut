@@ -24,7 +24,9 @@
             <NavigationViewItem Content="Docking Framework" Tag="AJutShowRoomWinUI.UI.ContentFlows.DockingFrameworkPage"/>
         </NavigationView.MenuItems>
         <NavigationView.PaneFooter>
-            <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Text="WPF only, shown in the WPF showroom: Stack Nav. On WinUI3 the showroom itself navigates with NavigationView and Frame, which is the platform's own stack."/>
+            <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Opacity="0.6" FontSize="12"
+                       ToolTipService.ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"
+                       Text="WPF only, shown in the WPF showroom: Stack Nav. On WinUI3 the showroom itself navigates with NavigationView and Frame, which is the platform's own stack."/>
         </NavigationView.PaneFooter>
         <Frame x:Name="AreaFrame"/>
     </NavigationView>

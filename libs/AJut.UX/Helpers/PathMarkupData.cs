@@ -52,6 +52,9 @@ namespace AJut.UX.Helpers
         public static PathCommand Close () => new PathCommand(ePathCommand.Close, default, default, default);
     }
 
+    /// <summary>A width and height in path units</summary>
+    public readonly record struct PathSize (double Width, double Height);
+
     /// <summary>An axis-aligned rectangle in path coordinates</summary>
     public readonly record struct PathBounds (double X, double Y, double Width, double Height)
     {

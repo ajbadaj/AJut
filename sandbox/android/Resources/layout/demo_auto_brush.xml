@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.7"
+        android:text="Everything here comes from one color. The derivation is in AJut.UX, toolkit free: InteractiveSurfaceColors.BuildFromAccent derives every state from one accent, AJutColorHelper holds the color math under it (PickReadableForeground, Lighten, Darken, AdjustLightness, IsDark, GetContrastRatio), and AutoBrushBorderRules.TryDerive is the resting look AutoBrushBorder takes. An AJut button runs the same derivation through its ajutPropagatedAccentColor, shown on the AJutButton page." />
+
+    <!-- ====[ AutoBrushBorder ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="AutoBrushBorder"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="A pill that colors itself from its surface color: its border, and the text and icons inside it, are derived the way an accented button derives its resting look. With no surface color set it uses the accent." />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.AutoBrushBorder
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Default" />
+
+        <ajut.ux.controls.AutoBrushBorder
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Dark red"
+            app:ajutSurfaceColor="#8B0000" />
+
+        <ajut.ux.controls.AutoBrushBorder
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="Gold"
+            app:ajutSurfaceColor="#FFD700" />
+
+        <ajut.ux.controls.AutoBrushBorder
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:ajutSurfaceColor="#2E7D32">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:scaleType="fitCenter"
+                    android:src="@android:drawable/star_big_on" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="Starred" />
+            </LinearLayout>
+        </ajut.ux.controls.AutoBrushBorder>
+    </LinearLayout>
+</LinearLayout>

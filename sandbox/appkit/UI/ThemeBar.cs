@@ -20,7 +20,7 @@ namespace AJutShowRoomAppKit.UI
         private readonly ToggleStrip m_themeStrip;
         private readonly ThemedCheckBox m_useThemesCheck;
         private readonly ThemedCheckBox m_touchCheck;
-        private readonly BrushButton m_readoutButton;
+        private readonly AJutButton m_readoutButton;
         private bool m_touchChoice;
 
         // ===========[ Setup/Construction/Teardown ]===========================
@@ -45,7 +45,7 @@ namespace AJutShowRoomAppKit.UI
             m_touchCheck = new ThemedCheckBox { Title = "Touch", ToolTip = "The touch palette: lifted button surfaces and no button borders, for touch with no hover" };
             m_touchCheck.Activated += this.OnTouchActivated;
 
-            m_readoutButton = new BrushButton { Title = "Copy theme readout", ToolTip = "Copies what every themed surface in this window resolves and paints, as text to paste into a report" };
+            m_readoutButton = new AJutButton { Title = "Copy theme readout", ToolTip = "Copies what every themed surface in this window resolves and paints, as text to paste into a report" };
             m_readoutButton.Activated += this.OnReadoutActivated;
 
             var row = new FillStack(NSUserInterfaceLayoutOrientation.Horizontal, spacing: 14.0)

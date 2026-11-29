@@ -48,7 +48,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="24">
                             <ajut:NumericEditor Width="110" Value="42" VerticalAlignment="Center"/>
                             <ajut:ToggleStrip x:Name="TasteStrip" VerticalAlignment="Center"/>
-                            <ajut:GeometryButton Content="Geometry button" BackgroundGeometry="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" TraceThickness="1" VerticalAlignment="Center"/>
+                            <ajut:AJutButton Content="Shaped button" CustomShape="M 0,0 20,20 40,0 150,0 150,100 100,90 0,100 Z" VerticalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

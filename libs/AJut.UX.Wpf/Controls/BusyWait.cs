@@ -10,7 +10,7 @@
     using DPUtils = AJut.UX.DPUtils<BusyWait>;
 
     // ===========[ BusyWait ]======================================================
-    // WinUI3 port: pending.
+    // WinUI3 port: not applicable - WinUI3 provides ProgressRing as a platform control.
     public class BusyWait : ContentControl
     {
         static BusyWait ()

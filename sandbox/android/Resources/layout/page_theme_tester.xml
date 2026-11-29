@@ -25,10 +25,10 @@
             style="@style/ThemeTesterNote"
             android:text="Hovered and pressed samples are held in that state for display, so they do not respond to taps. Focused is the page's one real focus." />
 
-        <!-- ====[ BrushButton ]==== -->
+        <!-- ====[ AJutButton ]==== -->
         <TextView
             style="@style/ThemeTesterSection"
-            android:text="BrushButton" />
+            android:text="AJutButton" />
 
         <TextView
             style="@style/ThemeTesterNote"
@@ -36,71 +36,141 @@
 
         <LinearLayout style="@style/ThemeTesterRow">
 
-            <ajut.ux.controls.BrushButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:text="Rest" />
 
-            <ajut.ux.controls.BrushButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:tag="hovered"
                 android:text="Hovered" />
 
-            <ajut.ux.controls.BrushButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:tag="pressed"
                 android:text="Pressed" />
 
-            <ajut.ux.controls.BrushButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:enabled="false"
                 android:text="Disabled" />
         </LinearLayout>
 
-        <!-- ====[ GeometryButton ]==== -->
+        <!-- ====[ AJutButton, custom shape ]==== -->
         <TextView
             style="@style/ThemeTesterSection"
-            android:text="GeometryButton" />
+            android:text="AJutButton, custom shape" />
 
         <TextView
             style="@style/ThemeTesterNote"
-            android:text="The button colors fill the shape, and the GeometryButton trace keys (the common border) draw around it, so the trace stays on touch." />
+            android:text="The button colors fill the shape, and the GeometryButton trace keys (the common border) outline it, so the outline stays on touch. Pressed, the outline is the bright highlight." />
 
         <LinearLayout style="@style/ThemeTesterRow">
 
-            <ajut.ux.controls.GeometryButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:layout_height="52dp"
                 android:text="Rest"
-                app:ajutBackgroundGeometry="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
-                app:ajutGeometryStretch="fill"
-                app:ajutTraceThickness="2dp" />
+                app:ajutCustomShape="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
+                app:ajutCustomShapeStretch="fill"
+                app:ajutCustomShapeOutlineThickness="2dp" />
 
-            <ajut.ux.controls.GeometryButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:layout_height="52dp"
                 android:tag="hovered"
                 android:text="Hovered"
-                app:ajutBackgroundGeometry="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
-                app:ajutGeometryStretch="fill"
-                app:ajutTraceThickness="2dp" />
+                app:ajutCustomShape="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
+                app:ajutCustomShapeStretch="fill"
+                app:ajutCustomShapeOutlineThickness="2dp" />
 
-            <ajut.ux.controls.GeometryButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:layout_height="52dp"
                 android:tag="pressed"
                 android:text="Pressed"
-                app:ajutBackgroundGeometry="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
-                app:ajutGeometryStretch="fill"
-                app:ajutTraceThickness="2dp" />
+                app:ajutCustomShape="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
+                app:ajutCustomShapeStretch="fill"
+                app:ajutCustomShapeOutlineThickness="2dp" />
 
-            <ajut.ux.controls.GeometryButton
+            <ajut.ux.controls.AJutButton
                 style="@style/ThemeTesterSample"
                 android:layout_height="52dp"
                 android:enabled="false"
                 android:text="Disabled"
-                app:ajutBackgroundGeometry="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
-                app:ajutGeometryStretch="fill"
-                app:ajutTraceThickness="2dp" />
+                app:ajutCustomShape="M 10,0 H 90 L 100,10 V 40 L 90,50 H 10 L 0,40 V 10 Z"
+                app:ajutCustomShapeStretch="fill"
+                app:ajutCustomShapeOutlineThickness="2dp" />
+        </LinearLayout>
+
+        <!-- ====[ AJutButton, symbol colored ]==== -->
+        <TextView
+            style="@style/ThemeTesterSection"
+            android:text="AJutButton, symbol colored" />
+
+        <TextView
+            style="@style/ThemeTesterNote"
+            android:text="The AJut_SymbolButton keys: only the content shows at rest, the highlight fills it hovered and pressed, and disabled it fades." />
+
+        <LinearLayout style="@style/ThemeTesterRow">
+
+            <ajut.ux.controls.AJutButton
+                style="@style/ThemeTesterSample"
+                android:text="Rest"
+                app:ajutIsSymbolColored="true" />
+
+            <ajut.ux.controls.AJutButton
+                style="@style/ThemeTesterSample"
+                android:tag="hovered"
+                android:text="Hovered"
+                app:ajutIsSymbolColored="true" />
+
+            <ajut.ux.controls.AJutButton
+                style="@style/ThemeTesterSample"
+                android:tag="pressed"
+                android:text="Pressed"
+                app:ajutIsSymbolColored="true" />
+
+            <ajut.ux.controls.AJutButton
+                style="@style/ThemeTesterSample"
+                android:enabled="false"
+                android:text="Disabled"
+                app:ajutIsSymbolColored="true" />
+        </LinearLayout>
+
+        <!-- ====[ AJutToggleButton, checked ]==== -->
+        <TextView
+            style="@style/ThemeTesterSection"
+            android:text="AJutToggleButton, checked" />
+
+        <TextView
+            style="@style/ThemeTesterNote"
+            android:text="Checked, the stock checked toggle keys (ToggleButtonBackgroundChecked and the rest) in each state; unchecked it is the AJutButton row above." />
+
+        <LinearLayout style="@style/ThemeTesterRow">
+
+            <ajut.ux.controls.AJutToggleButton
+                style="@style/ThemeTesterSample"
+                android:text="Rest"
+                android:checked="true" />
+
+            <ajut.ux.controls.AJutToggleButton
+                style="@style/ThemeTesterSample"
+                android:tag="hovered"
+                android:text="Hovered"
+                android:checked="true" />
+
+            <ajut.ux.controls.AJutToggleButton
+                style="@style/ThemeTesterSample"
+                android:tag="pressed"
+                android:text="Pressed"
+                android:checked="true" />
+
+            <ajut.ux.controls.AJutToggleButton
+                style="@style/ThemeTesterSample"
+                android:enabled="false"
+                android:text="Disabled"
+                android:checked="true" />
         </LinearLayout>
 
         <!-- ====[ AutoBrushButton ]==== -->
@@ -110,7 +180,7 @@
 
         <TextView
             style="@style/ThemeTesterNote"
-            android:text="Every state derived from one accent. With none set, as here, that is the theme's accent (SystemAccentColor), or the device's accent with the AJut theme off. An accent set on the button wins over both." />
+            android:text="The obsolete AutoBrushButton: every state derived from one accent. With none set, as here, that is the theme's accent (SystemAccentColor), or the device's accent with the AJut theme off. An AJutButton with ajutPropagatedAccentColor set derives the same way from the color it is given." />
 
         <LinearLayout style="@style/ThemeTesterRow">
 

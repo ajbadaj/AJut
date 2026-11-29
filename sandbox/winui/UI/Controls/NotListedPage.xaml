@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AJutShowRoomWinUI.UI.Controls.NotListedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollMode="Enabled" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="16">
+        <StackPanel Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+
+            <TextBlock Text="Not listed" FontSize="24" FontWeight="Bold"/>
+            <TextBlock TextWrapping="Wrap"
+                       Text="WPF is like WinUI3, but WinUI3 has a few more baked in controls, making some AJut controls not needed, and in other cases not work the same. Others may just not be converted yet. These controls are known, and not present on purpose. Each one is in the WPF showroom."/>
+
+            <!-- ====[ Not needed on WinUI3 ]==== -->
+            <TextBlock Text="Not needed on WinUI3" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="ToggleSwitchButton" FontWeight="SemiBold"/><Run Text=" - a toggle with its on and off labels on either side. WinUI3 ships ToggleSwitch as a platform control."/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="WindowChromeButtonStrip" FontWeight="SemiBold"/><Run Text=" - the minimize, maximize, fullscreen and close buttons for a custom window chrome. On WinUI3, ThemedWindowRootControl draws the window's chrome instead."/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="BusyWait" FontWeight="SemiBold"/><Run Text=" - a busy indicator. WinUI3 ships ProgressRing."/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="ColorValueEditControl" FontWeight="SemiBold"/><Run Text=" - ARGB channel and hex entry for a color. On WinUI3, ColorEditIngressControl opens the platform ColorPicker instead."/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="Svg" FontWeight="SemiBold"/><Run Text=" - draws an SVG file through AJut's own SVG parsing. On WinUI3, an Image with an SvgImageSource shows one."/>
+            </TextBlock>
+
+            <!-- ====[ Not converted yet ]==== -->
+            <TextBlock Text="Not converted yet" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="AutoGrid" FontWeight="SemiBold"/><Run Text=" - a grid you fill by adding children, each taking the next cell. It is on WPF, Android, UIKit and AppKit, all on one set of rules in AJut.UX."/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="EditableTextBlock" FontWeight="SemiBold"/><Run Text=" - a text label that turns into a text box to edit. On WinUI3, a TextBox with a transparent background and no border does the job."/>
+            </TextBlock>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

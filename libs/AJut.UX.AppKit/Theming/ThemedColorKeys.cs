@@ -97,6 +97,34 @@ namespace AJut.UX.Theming
         /// <summary>The title while disabled</summary>
         public const string GeometryButton_ForegroundDisabled = "AJut_GeometryButton_ForegroundDisabled";
 
+        // A toggling GeometryButton, checked: AppKit only, each aliased to the ToggleButton*Checked* key the WinUI3
+        // GeometryButton's checked slots take. Unthemed, the fill is the control accent and the title the text that reads
+        // on it. The checked trace keeps the unchecked state's trace keys, since the fill already says it is checked.
+
+        /// <summary>The shape's fill while checked</summary>
+        public const string GeometryButton_FillChecked = "AJut_GeometryButton_FillChecked";
+
+        /// <summary>The shape's fill while checked, with the pointer over it</summary>
+        public const string GeometryButton_FillCheckedPointerOver = "AJut_GeometryButton_FillCheckedPointerOver";
+
+        /// <summary>The shape's fill while checked and pressed</summary>
+        public const string GeometryButton_FillCheckedPressed = "AJut_GeometryButton_FillCheckedPressed";
+
+        /// <summary>The shape's fill while checked and disabled</summary>
+        public const string GeometryButton_FillCheckedDisabled = "AJut_GeometryButton_FillCheckedDisabled";
+
+        /// <summary>The title while checked</summary>
+        public const string GeometryButton_ForegroundChecked = "AJut_GeometryButton_ForegroundChecked";
+
+        /// <summary>The title while checked, with the pointer over it</summary>
+        public const string GeometryButton_ForegroundCheckedPointerOver = "AJut_GeometryButton_ForegroundCheckedPointerOver";
+
+        /// <summary>The title while checked and pressed</summary>
+        public const string GeometryButton_ForegroundCheckedPressed = "AJut_GeometryButton_ForegroundCheckedPressed";
+
+        /// <summary>The title while checked and disabled</summary>
+        public const string GeometryButton_ForegroundCheckedDisabled = "AJut_GeometryButton_ForegroundCheckedDisabled";
+
         // ===========[ BrushButton ]===========================================
         // AppKit only, each aliased to the Button* key the WinUI3 BrushButton's default style uses
         // for that part and state. Unthemed, they are macOS control colors, with translucent label
@@ -114,6 +142,45 @@ namespace AJut.UX.Theming
         public const string BrushButton_DisabledBackground = "AJut_BrushButton_DisabledBackground";
         public const string BrushButton_DisabledForeground = "AJut_BrushButton_DisabledForeground";
         public const string BrushButton_DisabledBorder = "AJut_BrushButton_DisabledBorder";
+
+        // ===========[ AJutToggleButton ]======================================
+        // AppKit only, each aliased to the ToggleButton*Checked* key WinUI3's stock ToggleButton takes for that part and
+        // state: an AJutToggleButton's checked set, as a plain box. Its unchecked set is the BrushButton keys above.
+        // Unthemed, checked is the control accent, outlined in it, with the text that reads on it.
+        public const string ToggleButton_CheckedBackground = "AJut_ToggleButton_CheckedBackground";
+        public const string ToggleButton_CheckedPointerOverBackground = "AJut_ToggleButton_CheckedPointerOverBackground";
+        public const string ToggleButton_CheckedPressedBackground = "AJut_ToggleButton_CheckedPressedBackground";
+        public const string ToggleButton_CheckedDisabledBackground = "AJut_ToggleButton_CheckedDisabledBackground";
+        public const string ToggleButton_CheckedForeground = "AJut_ToggleButton_CheckedForeground";
+        public const string ToggleButton_CheckedPointerOverForeground = "AJut_ToggleButton_CheckedPointerOverForeground";
+        public const string ToggleButton_CheckedPressedForeground = "AJut_ToggleButton_CheckedPressedForeground";
+        public const string ToggleButton_CheckedDisabledForeground = "AJut_ToggleButton_CheckedDisabledForeground";
+        public const string ToggleButton_CheckedBorder = "AJut_ToggleButton_CheckedBorder";
+        public const string ToggleButton_CheckedPointerOverBorder = "AJut_ToggleButton_CheckedPointerOverBorder";
+        public const string ToggleButton_CheckedPressedBorder = "AJut_ToggleButton_CheckedPressedBorder";
+        public const string ToggleButton_CheckedDisabledBorder = "AJut_ToggleButton_CheckedDisabledBorder";
+
+        // ===========[ Symbol colored buttons ]================================
+        // Shared keys, the WinUI3 ones: an AJutButton with IsSymbolColored, the look of WPF's symbol buttons. Only the
+        // content shows at rest; pointed at and pressed it fills with the primary highlight, and checked with the dark
+        // highlight. No border.
+        public const string SymbolButton_Background = AJutThemeKeys.SymbolButton_Background;
+        public const string SymbolButton_BackgroundPointerOver = AJutThemeKeys.SymbolButton_BackgroundPointerOver;
+        public const string SymbolButton_BackgroundPressed = AJutThemeKeys.SymbolButton_BackgroundPressed;
+        public const string SymbolButton_BackgroundDisabled = AJutThemeKeys.SymbolButton_BackgroundDisabled;
+        public const string SymbolButton_Foreground = AJutThemeKeys.SymbolButton_Foreground;
+        public const string SymbolButton_ForegroundPointerOver = AJutThemeKeys.SymbolButton_ForegroundPointerOver;
+        public const string SymbolButton_ForegroundPressed = AJutThemeKeys.SymbolButton_ForegroundPressed;
+        public const string SymbolButton_ForegroundDisabled = AJutThemeKeys.SymbolButton_ForegroundDisabled;
+        public const string SymbolButton_BorderBrush = AJutThemeKeys.SymbolButton_BorderBrush;
+        public const string SymbolButton_BackgroundChecked = AJutThemeKeys.SymbolButton_BackgroundChecked;
+        public const string SymbolButton_BackgroundCheckedPointerOver = AJutThemeKeys.SymbolButton_BackgroundCheckedPointerOver;
+        public const string SymbolButton_BackgroundCheckedPressed = AJutThemeKeys.SymbolButton_BackgroundCheckedPressed;
+        public const string SymbolButton_BackgroundCheckedDisabled = AJutThemeKeys.SymbolButton_BackgroundCheckedDisabled;
+        public const string SymbolButton_ForegroundChecked = AJutThemeKeys.SymbolButton_ForegroundChecked;
+        public const string SymbolButton_ForegroundCheckedPointerOver = AJutThemeKeys.SymbolButton_ForegroundCheckedPointerOver;
+        public const string SymbolButton_ForegroundCheckedPressed = AJutThemeKeys.SymbolButton_ForegroundCheckedPressed;
+        public const string SymbolButton_ForegroundCheckedDisabled = AJutThemeKeys.SymbolButton_ForegroundCheckedDisabled;
 
         // ===========[ AutoBrushButton ]=======================================
         /// <summary>
@@ -693,6 +760,14 @@ namespace AJut.UX.Theming
             ThemedColors.SetUnthemedDefault(GeometryButton_TracePointerOver, NSColor.SecondaryLabel);
             ThemedColors.SetUnthemedDefault(GeometryButton_TracePressed, NSColor.ControlAccent);
             ThemedColors.SetUnthemedDefault(GeometryButton_TraceDisabled, NSColor.QuaternaryLabel);
+            RegisterAppKitOnly(GeometryButton_FillChecked, NSColor.ControlAccent, "ToggleButtonBackgroundChecked");
+            RegisterAppKitOnly(GeometryButton_FillCheckedPointerOver, NSColor.ControlAccent, "ToggleButtonBackgroundCheckedPointerOver");
+            RegisterAppKitOnly(GeometryButton_FillCheckedPressed, NSColor.ControlAccent, "ToggleButtonBackgroundCheckedPressed");
+            RegisterAppKitOnly(GeometryButton_FillCheckedDisabled, NSColor.TertiaryLabel, "ToggleButtonBackgroundCheckedDisabled");
+            RegisterAppKitOnly(GeometryButton_ForegroundChecked, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundChecked");
+            RegisterAppKitOnly(GeometryButton_ForegroundCheckedPointerOver, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundCheckedPointerOver");
+            RegisterAppKitOnly(GeometryButton_ForegroundCheckedPressed, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundCheckedPressed");
+            RegisterAppKitOnly(GeometryButton_ForegroundCheckedDisabled, NSColor.WindowBackground, "ToggleButtonForegroundCheckedDisabled");
 
             // 5. BrushButton, AppKit only
             RegisterAppKitOnly(BrushButton_NormalBackground, NSColor.Control, "ButtonBackground");
@@ -988,6 +1063,44 @@ namespace AJut.UX.Theming
             //     The rim lights are WinUI3's literals, and stay so themed: with no alias, themed falls back to these
             ThemedColors.SetUnthemedDefault(DateTimeEdit_FocusRimBright, Srgb(0x55FFFFFF));
             ThemedColors.SetUnthemedDefault(DateTimeEdit_FocusRimDark, Srgb(0x88000000));
+
+            // 28. AJutToggleButton's checked set, AppKit only
+            RegisterAppKitOnly(ToggleButton_CheckedBackground, NSColor.ControlAccent, "ToggleButtonBackgroundChecked");
+            RegisterAppKitOnly(ToggleButton_CheckedPointerOverBackground, NSColor.ControlAccent, "ToggleButtonBackgroundCheckedPointerOver");
+            RegisterAppKitOnly(ToggleButton_CheckedPressedBackground, NSColor.ControlAccent, "ToggleButtonBackgroundCheckedPressed");
+            RegisterAppKitOnly(ToggleButton_CheckedDisabledBackground, NSColor.TertiaryLabel, "ToggleButtonBackgroundCheckedDisabled");
+            RegisterAppKitOnly(ToggleButton_CheckedForeground, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundChecked");
+            RegisterAppKitOnly(ToggleButton_CheckedPointerOverForeground, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundCheckedPointerOver");
+            RegisterAppKitOnly(ToggleButton_CheckedPressedForeground, NSColor.AlternateSelectedControlText, "ToggleButtonForegroundCheckedPressed");
+            RegisterAppKitOnly(ToggleButton_CheckedDisabledForeground, NSColor.DisabledControlText, "ToggleButtonForegroundCheckedDisabled");
+            RegisterAppKitOnly(ToggleButton_CheckedBorder, NSColor.ControlAccent, "ToggleButtonBorderBrushChecked");
+            RegisterAppKitOnly(ToggleButton_CheckedPointerOverBorder, NSColor.ControlAccent, "ToggleButtonBorderBrushCheckedPointerOver");
+            RegisterAppKitOnly(ToggleButton_CheckedPressedBorder, NSColor.ControlAccent, "ToggleButtonBorderBrushCheckedPressed");
+            RegisterAppKitOnly(ToggleButton_CheckedDisabledBorder, NSColor.QuaternaryLabel, "ToggleButtonBorderBrushCheckedDisabled");
+
+            // 29. Symbol colored buttons, shared keys. Unthemed, the accent fills it pointed at and pressed, and a lighter
+            //     take on it while checked, with the text that reads on the accent over it; disabled, it fades.
+            const double kSymbolPressedOpacity = 0.85;
+            const double kSymbolCheckedOpacity = 0.7;
+            const double kSymbolCheckedDisabledOpacity = 0.25;
+            NSColor symbolChecked = NSColor.ControlAccent.ColorWithAlphaComponent((nfloat)kSymbolCheckedOpacity);
+            ThemedColors.SetUnthemedDefault(SymbolButton_Background, NSColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundPointerOver, NSColor.ControlAccent);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundPressed, NSColor.ControlAccent.ColorWithAlphaComponent((nfloat)kSymbolPressedOpacity));
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundDisabled, NSColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_Foreground, NSColor.SecondaryLabel);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundPointerOver, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundPressed, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundDisabled, NSColor.QuaternaryLabel);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BorderBrush, NSColor.Clear);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundChecked, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedPointerOver, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedPressed, symbolChecked);
+            ThemedColors.SetUnthemedDefault(SymbolButton_BackgroundCheckedDisabled, NSColor.ControlAccent.ColorWithAlphaComponent((nfloat)kSymbolCheckedDisabledOpacity));
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundChecked, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedPointerOver, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedPressed, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(SymbolButton_ForegroundCheckedDisabled, NSColor.DisabledControlText);
         }
 
         /// <summary>

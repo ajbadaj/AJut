@@ -43,6 +43,7 @@
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
 
             TypeXT.RegisterSpecialDouble<GridLength>(gl => gl.Value);
+            SetPlatformDefaults();
 
             // Static-event subs below are intentionally app-lifetime. The g_isSetup guard
             // prevents re-entry, and these handlers exist precisely to outlive everything
@@ -144,6 +145,22 @@
             {
                 PurgeAllLogsOlderThan(age, logsDir);
             }
+        }
+
+        /// <summary>
+        /// Sets the shared defaults AJut's controls follow to WinUI3's own: an AJutRepeatButton with no Delay or Interval of
+        /// its own repeats on the stock RepeatButton's timing, 250 ms then every 250 ms (the Windows App SDK documents both
+        /// defaults as 250). Called from <see cref="RunOnetimeSetup"/>; an app that wants its own timing calls
+        /// <see cref="AJut.UX.Controls.RepeatClickSchedule.SetDefaults"/> after that.
+        /// </summary>
+        internal static void SetPlatformDefaults ()
+        {
+            const int kStockRepeatButtonDelayMilliseconds = 250;
+            const int kStockRepeatButtonIntervalMilliseconds = 250;
+            AJut.UX.Controls.RepeatClickSchedule.SetDefaults(
+                TimeSpan.FromMilliseconds(kStockRepeatButtonDelayMilliseconds),
+                TimeSpan.FromMilliseconds(kStockRepeatButtonIntervalMilliseconds)
+            );
         }
 
         /// <summary>

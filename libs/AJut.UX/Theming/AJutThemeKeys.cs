@@ -146,6 +146,26 @@ namespace AJut.UX.Theming
         public const string GeometryButton_TracePressed = "AJut_GeometryButton_TracePressed";
         public const string GeometryButton_TraceDisabled = "AJut_GeometryButton_TraceDisabled";
 
+        // A symbol colored AJut button (IsSymbolColored): the look of the WPF symbol buttons. Only its content shows at rest;
+        // under the pointer and pressed it fills with the primary highlight, and checked with the dark highlight. No border.
+        public const string SymbolButton_Background = "AJut_SymbolButton_Background";
+        public const string SymbolButton_BackgroundPointerOver = "AJut_SymbolButton_BackgroundPointerOver";
+        public const string SymbolButton_BackgroundPressed = "AJut_SymbolButton_BackgroundPressed";
+        public const string SymbolButton_BackgroundDisabled = "AJut_SymbolButton_BackgroundDisabled";
+        public const string SymbolButton_Foreground = "AJut_SymbolButton_Foreground";
+        public const string SymbolButton_ForegroundPointerOver = "AJut_SymbolButton_ForegroundPointerOver";
+        public const string SymbolButton_ForegroundPressed = "AJut_SymbolButton_ForegroundPressed";
+        public const string SymbolButton_ForegroundDisabled = "AJut_SymbolButton_ForegroundDisabled";
+        public const string SymbolButton_BorderBrush = "AJut_SymbolButton_BorderBrush";
+        public const string SymbolButton_BackgroundChecked = "AJut_SymbolButton_BackgroundChecked";
+        public const string SymbolButton_BackgroundCheckedPointerOver = "AJut_SymbolButton_BackgroundCheckedPointerOver";
+        public const string SymbolButton_BackgroundCheckedPressed = "AJut_SymbolButton_BackgroundCheckedPressed";
+        public const string SymbolButton_BackgroundCheckedDisabled = "AJut_SymbolButton_BackgroundCheckedDisabled";
+        public const string SymbolButton_ForegroundChecked = "AJut_SymbolButton_ForegroundChecked";
+        public const string SymbolButton_ForegroundCheckedPointerOver = "AJut_SymbolButton_ForegroundCheckedPointerOver";
+        public const string SymbolButton_ForegroundCheckedPressed = "AJut_SymbolButton_ForegroundCheckedPressed";
+        public const string SymbolButton_ForegroundCheckedDisabled = "AJut_SymbolButton_ForegroundCheckedDisabled";
+
         public const string ToggleStripButton_PointerOverBackground = "AJut_ToggleStripButton_PointerOverBackground";
         public const string ToggleStripButton_PressedBackground = "AJut_ToggleStripButton_PressedBackground";
         public const string ToggleStripButton_CheckedBackground = "AJut_ToggleStripButton_CheckedBackground";
@@ -296,6 +316,23 @@ namespace AJut.UX.Theming
                 { "AJut_GeometryButton_TracePointerOver", Alias("AJut_Color_BorderCommonHover") },
                 { "AJut_GeometryButton_TracePressed", Alias("AJut_Color_BorderCommon") },
                 { "AJut_GeometryButton_TraceDisabled", Alias("AJut_Color_BorderCommon") },
+                { "AJut_SymbolButton_Background", Solid(0x00FFFFFF) },
+                { "AJut_SymbolButton_BackgroundPointerOver", Alias("AJut_Color_PrimaryHighlight") },
+                { "AJut_SymbolButton_BackgroundPressed", Alias("AJut_Color_PrimaryHighlightBright") },
+                { "AJut_SymbolButton_BackgroundDisabled", Solid(0x00FFFFFF) },
+                { "AJut_SymbolButton_Foreground", Alias("AJut_Color_SymbolForeground") },
+                { "AJut_SymbolButton_ForegroundPointerOver", Alias("AJut_Color_SymbolForegroundHighlight") },
+                { "AJut_SymbolButton_ForegroundPressed", Alias("AJut_Color_SymbolForegroundHighlight") },
+                { "AJut_SymbolButton_ForegroundDisabled", Alias("AJut_Color_SymbolForeground", 0.3) },
+                { "AJut_SymbolButton_BorderBrush", Solid(0x00FFFFFF) },
+                { "AJut_SymbolButton_BackgroundChecked", Alias("AJut_Color_PrimaryHighlightDark") },
+                { "AJut_SymbolButton_BackgroundCheckedPointerOver", Alias("AJut_Color_PrimaryHighlightDark") },
+                { "AJut_SymbolButton_BackgroundCheckedPressed", Alias("AJut_Color_PrimaryHighlightDark") },
+                { "AJut_SymbolButton_BackgroundCheckedDisabled", Alias("AJut_Color_PrimaryHighlightDark", 0.3) },
+                { "AJut_SymbolButton_ForegroundChecked", Alias("AJut_Color_SymbolForegroundHighlight") },
+                { "AJut_SymbolButton_ForegroundCheckedPointerOver", Alias("AJut_Color_SymbolForegroundHighlight") },
+                { "AJut_SymbolButton_ForegroundCheckedPressed", Alias("AJut_Color_SymbolForegroundHighlight") },
+                { "AJut_SymbolButton_ForegroundCheckedDisabled", Alias("AJut_Color_SymbolForegroundHighlight", 0.3) },
                 { "AJut_ToggleStripButton_PointerOverBackground", Alias("AJut_Color_PrimaryHighlight") },
                 { "AJut_ToggleStripButton_PressedBackground", Alias("AJut_Color_PrimaryHighlightDark") },
                 { "AJut_ToggleStripButton_CheckedBackground", Gradient(Stop(0.0, 0xCC000000), Stop(0.2, "AJut_Color_PrimaryHighlightTint"), Stop(1.0, "AJut_Color_PrimaryHighlightTint")) },
@@ -502,6 +539,18 @@ namespace AJut.UX.Theming
                 { "RepeatButtonBorderBrushPointerOver", Alias("AJut_Brush_ButtonBorderHover") },
                 { "RepeatButtonBorderBrushPressed", Alias("AJut_Brush_ButtonBorder") },
                 { "RepeatButtonBorderBrushDisabled", Alias("AJut_Brush_ButtonBorder") },
+                { "HyperlinkButtonForeground", Alias("AJut_Brush_HyperLinkNormal") },
+                { "HyperlinkButtonForegroundPointerOver", Alias("AJut_Brush_HyperLinkHover") },
+                { "HyperlinkButtonForegroundPressed", Alias("AJut_Brush_HyperLinkHover") },
+                { "HyperlinkButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "HyperlinkButtonBackground", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBackgroundPointerOver", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBackgroundPressed", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBackgroundDisabled", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBorderBrush", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBorderBrushPointerOver", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBorderBrushPressed", Solid(0x00FFFFFF) },
+                { "HyperlinkButtonBorderBrushDisabled", Solid(0x00FFFFFF) },
                 { "ComboBoxBackground", Alias("AJut_Brush_PopOutControlBackground") },
                 { "ComboBoxBackgroundPointerOver", Alias("AJut_Brush_ControlBackgroundHover") },
                 { "ComboBoxBackgroundPressed", Alias("AJut_Brush_ButtonBackgroundPressed") },

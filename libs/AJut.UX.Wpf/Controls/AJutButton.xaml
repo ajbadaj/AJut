@@ -1,0 +1,316 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:AJut.UX.Controls"
+                    xmlns:ajut="clr-namespace:AJut.UX"
+                    xmlns:ap="clr-namespace:AJut.UX.AttachedProperties">
+
+    <!--
+        The AJut button family's default styles: sane light literals only, NO theme brushes. The AJut theme's brushes live in
+        Resources/ThemedControlStylesBase.xaml and layer on top of these when an app loads the theme.
+
+        The control works out the brushes for its state and publishes them on its read only Effective* properties; the
+        template binds the box (PART_Box) or the custom shape (PART_Shape) and the content to those, so the visual
+        assignment stays in XAML. The content sits inside the box, inset by its BorderThickness. With a CustomShape set, the
+        box is emptied of its fill, border and thickness, and the shape drawn behind it; the root Grid has no background, so
+        hits land on the shape (and the content) only.
+
+        Every slot's theme default is a setter here, so a Style counts as a default and an accent wins over it. The style
+        triggers switch the defaults: a custom shape outlines in the common border, and the symbol look shows only its
+        content at rest. A slot set by hand wins over both.
+    -->
+    <ControlTemplate x:Key="AJut_AJutButtonTemplate" TargetType="{x:Type local:AJutButton}">
+        <Grid x:Name="PART_Root">
+            <Path x:Name="PART_Shape" Visibility="Collapsed"
+                  Fill="{TemplateBinding EffectiveBackground}"
+                  Stroke="{TemplateBinding EffectiveBorderBrush}"
+                  StrokeThickness="{TemplateBinding EffectiveCustomShapeOutlineThickness}"
+                  Data="{TemplateBinding CustomShape}"
+                  Stretch="{TemplateBinding CustomShapeStretch}"/>
+            <Border x:Name="PART_Box"
+                    Background="{TemplateBinding EffectiveBackground}"
+                    BorderBrush="{TemplateBinding EffectiveBorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    SnapsToDevicePixels="True">
+                <ContentPresenter x:Name="PART_ContentPresenter"
+                                  Margin="{TemplateBinding Padding}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  TextElement.Foreground="{TemplateBinding EffectiveForeground}"
+                                  RecognizesAccessKey="True"
+                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+            </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <!-- The box stays, empty and borderless, so the content keeps its layout; with no fill it takes no hits, and the
+                 shape behind it takes them -->
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter TargetName="PART_Box" Property="Background" Value="{x:Null}"/>
+                <Setter TargetName="PART_Box" Property="BorderBrush" Value="{x:Null}"/>
+                <Setter TargetName="PART_Box" Property="BorderThickness" Value="0"/>
+                <Setter TargetName="PART_Shape" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:AJutButton}">
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Foreground" Value="#1A1A1A"/>
+        <Setter Property="NormalBackground" Value="#E6E6E6"/>
+        <Setter Property="NormalForeground" Value="#1A1A1A"/>
+        <Setter Property="NormalBorderBrush" Value="#8A8A8A"/>
+        <Setter Property="PointerOverBackground" Value="#F0F0F0"/>
+        <Setter Property="PointerOverForeground" Value="#000000"/>
+        <Setter Property="PointerOverBorderBrush" Value="#555555"/>
+        <Setter Property="PressedBackground" Value="#CFCFCF"/>
+        <Setter Property="PressedForeground" Value="#000000"/>
+        <Setter Property="PressedBorderBrush" Value="#333333"/>
+        <Setter Property="DisabledBackground" Value="#E6E6E6"/>
+        <Setter Property="DisabledForeground" Value="#9A9A9A"/>
+        <Setter Property="DisabledBorderBrush" Value="#C8C8C8"/>
+        <Setter Property="Template" Value="{StaticResource AJut_AJutButtonTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter Property="NormalBorderBrush" Value="#8A8A8A"/>
+                <Setter Property="PointerOverBorderBrush" Value="#555555"/>
+                <Setter Property="PressedBorderBrush" Value="#333333"/>
+                <Setter Property="DisabledBorderBrush" Value="#C8C8C8"/>
+            </Trigger>
+            <!-- After the shape trigger, so a symbol colored shape takes the symbol look, with no outline -->
+            <Trigger Property="IsSymbolColored" Value="True">
+                <Setter Property="NormalBackground" Value="#00FFFFFF"/>
+                <Setter Property="NormalForeground" Value="#1A1A1A"/>
+                <Setter Property="NormalBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="PointerOverBackground" Value="#0D83D8"/>
+                <Setter Property="PointerOverForeground" Value="#FFFFFF"/>
+                <Setter Property="PointerOverBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="PressedBackground" Value="#2A93DE"/>
+                <Setter Property="PressedForeground" Value="#FFFFFF"/>
+                <Setter Property="PressedBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="DisabledBackground" Value="#00FFFFFF"/>
+                <Setter Property="DisabledForeground" Value="#9A9A9A"/>
+                <Setter Property="DisabledBorderBrush" Value="#00FFFFFF"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A repeat button clicks on the press; the repeats that follow are its own -->
+    <Style TargetType="{x:Type local:AJutRepeatButton}" BasedOn="{StaticResource {x:Type local:AJutButton}}">
+        <Setter Property="ClickMode" Value="Press"/>
+    </Style>
+
+    <!-- Kept for existing markup: BrushButton is an AJutButton, so it takes AJutButton's look -->
+    <Style TargetType="{x:Type local:BrushButton}" BasedOn="{StaticResource {x:Type local:AJutButton}}"/>
+
+    <!-- Kept for existing markup: an AutoBrushButton is an AJutButton with the light theme accent; the Foreground is what a
+         ghosted one's text takes at rest, where no accent sits behind it -->
+    <Style TargetType="{x:Type local:AutoBrushButton}" BasedOn="{StaticResource {x:Type local:AJutButton}}">
+        <Setter Property="PropagatedAccentColor" Value="#0D83D8"/>
+    </Style>
+
+    <!-- ====[ AJutToggleButton ]==== -->
+    <!-- Unchecked, the AJutButton literals; checked, a literal light theme accent, and a custom shape keeps its unchecked
+         outline -->
+    <ControlTemplate x:Key="AJut_AJutToggleButtonTemplate" TargetType="{x:Type local:AJutToggleButton}">
+        <Grid x:Name="PART_Root">
+            <Path x:Name="PART_Shape" Visibility="Collapsed"
+                  Fill="{TemplateBinding EffectiveBackground}"
+                  Stroke="{TemplateBinding EffectiveBorderBrush}"
+                  StrokeThickness="{TemplateBinding EffectiveCustomShapeOutlineThickness}"
+                  Data="{TemplateBinding CustomShape}"
+                  Stretch="{TemplateBinding CustomShapeStretch}"/>
+            <Border x:Name="PART_Box"
+                    Background="{TemplateBinding EffectiveBackground}"
+                    BorderBrush="{TemplateBinding EffectiveBorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    SnapsToDevicePixels="True">
+                <ContentPresenter x:Name="PART_ContentPresenter"
+                                  Margin="{TemplateBinding Padding}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  TextElement.Foreground="{TemplateBinding EffectiveForeground}"
+                                  RecognizesAccessKey="True"
+                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+            </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <!-- The box stays, empty and borderless, so the content keeps its layout; with no fill it takes no hits, and the
+                 shape behind it takes them -->
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter TargetName="PART_Box" Property="Background" Value="{x:Null}"/>
+                <Setter TargetName="PART_Box" Property="BorderBrush" Value="{x:Null}"/>
+                <Setter TargetName="PART_Box" Property="BorderThickness" Value="0"/>
+                <Setter TargetName="PART_Shape" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:AJutToggleButton}">
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Foreground" Value="#1A1A1A"/>
+        <Setter Property="NormalBackground" Value="#E6E6E6"/>
+        <Setter Property="NormalForeground" Value="#1A1A1A"/>
+        <Setter Property="NormalBorderBrush" Value="#8A8A8A"/>
+        <Setter Property="PointerOverBackground" Value="#F0F0F0"/>
+        <Setter Property="PointerOverForeground" Value="#000000"/>
+        <Setter Property="PointerOverBorderBrush" Value="#555555"/>
+        <Setter Property="PressedBackground" Value="#CFCFCF"/>
+        <Setter Property="PressedForeground" Value="#000000"/>
+        <Setter Property="PressedBorderBrush" Value="#333333"/>
+        <Setter Property="DisabledBackground" Value="#E6E6E6"/>
+        <Setter Property="DisabledForeground" Value="#9A9A9A"/>
+        <Setter Property="DisabledBorderBrush" Value="#C8C8C8"/>
+        <Setter Property="CheckedBackground" Value="#0D83D8"/>
+        <Setter Property="CheckedForeground" Value="#FFFFFF"/>
+        <Setter Property="CheckedBorderBrush" Value="#0A69AD"/>
+        <Setter Property="CheckedPointerOverBackground" Value="#2A93DE"/>
+        <Setter Property="CheckedPointerOverForeground" Value="#FFFFFF"/>
+        <Setter Property="CheckedPointerOverBorderBrush" Value="#0A69AD"/>
+        <Setter Property="CheckedPressedBackground" Value="#0A69AD"/>
+        <Setter Property="CheckedPressedForeground" Value="#FFFFFF"/>
+        <Setter Property="CheckedPressedBorderBrush" Value="#08548A"/>
+        <Setter Property="CheckedDisabledBackground" Value="#9CC7E6"/>
+        <Setter Property="CheckedDisabledForeground" Value="#F0F0F0"/>
+        <Setter Property="CheckedDisabledBorderBrush" Value="#9CC7E6"/>
+        <Setter Property="Template" Value="{StaticResource AJut_AJutToggleButtonTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="HasCustomShape" Value="True">
+                <Setter Property="NormalBorderBrush" Value="#8A8A8A"/>
+                <Setter Property="PointerOverBorderBrush" Value="#555555"/>
+                <Setter Property="PressedBorderBrush" Value="#333333"/>
+                <Setter Property="DisabledBorderBrush" Value="#C8C8C8"/>
+                <Setter Property="CheckedBorderBrush" Value="#8A8A8A"/>
+                <Setter Property="CheckedPointerOverBorderBrush" Value="#555555"/>
+                <Setter Property="CheckedPressedBorderBrush" Value="#333333"/>
+                <Setter Property="CheckedDisabledBorderBrush" Value="#C8C8C8"/>
+            </Trigger>
+            <!-- After the shape trigger, so a symbol colored shape takes the symbol look, with no outline -->
+            <Trigger Property="IsSymbolColored" Value="True">
+                <Setter Property="NormalBackground" Value="#00FFFFFF"/>
+                <Setter Property="NormalForeground" Value="#1A1A1A"/>
+                <Setter Property="NormalBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="PointerOverBackground" Value="#0D83D8"/>
+                <Setter Property="PointerOverForeground" Value="#FFFFFF"/>
+                <Setter Property="PointerOverBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="PressedBackground" Value="#2A93DE"/>
+                <Setter Property="PressedForeground" Value="#FFFFFF"/>
+                <Setter Property="PressedBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="DisabledBackground" Value="#00FFFFFF"/>
+                <Setter Property="DisabledForeground" Value="#9A9A9A"/>
+                <Setter Property="DisabledBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="CheckedBackground" Value="#0A69AD"/>
+                <Setter Property="CheckedForeground" Value="#FFFFFF"/>
+                <Setter Property="CheckedBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="CheckedPointerOverBackground" Value="#0A69AD"/>
+                <Setter Property="CheckedPointerOverForeground" Value="#FFFFFF"/>
+                <Setter Property="CheckedPointerOverBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="CheckedPressedBackground" Value="#0A69AD"/>
+                <Setter Property="CheckedPressedForeground" Value="#FFFFFF"/>
+                <Setter Property="CheckedPressedBorderBrush" Value="#00FFFFFF"/>
+                <Setter Property="CheckedDisabledBackground" Value="#9CC7E6"/>
+                <Setter Property="CheckedDisabledForeground" Value="#F0F0F0"/>
+                <Setter Property="CheckedDisabledBorderBrush" Value="#00FFFFFF"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ====[ PopupMenuButton ]==== -->
+    <!--
+        A PopupMenuButton is an AJutToggleButton, so its slots and the triggers that switch them for a custom shape and the
+        symbol look come from the AJutToggleButton style; its menu is open while it is checked. Background, BorderBrush,
+        BorderThickness, Padding and the BorderXTA corner radius style the open menu's frame, as they always have, so the
+        face draws a one pixel border, a custom shape's outline is one pixel to match, and the face takes its padding from
+        ButtonPadding.
+    -->
+    <Style TargetType="{x:Type local:PopupMenuButton}" BasedOn="{StaticResource {x:Type local:AJutToggleButton}}">
+        <Setter Property="BorderBrush" Value="Black"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="Background" Value="#FFF0F0F0"/>
+        <Setter Property="MenuBackground" Value="Transparent"/>
+        <Setter Property="ap:BorderXTA.CornerRadius" Value="4"/>
+        <Setter Property="CustomShapeOutlineThickness" Value="1"/>
+        <Setter Property="PropagatedAccentColor" Value="#0D83D8"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:PopupMenuButton}">
+                    <Grid>
+                        <Grid x:Name="PART_Root">
+                            <Path x:Name="PART_Shape" Visibility="Collapsed"
+                                  Fill="{TemplateBinding EffectiveBackground}"
+                                  Stroke="{TemplateBinding EffectiveBorderBrush}"
+                                  StrokeThickness="{TemplateBinding EffectiveCustomShapeOutlineThickness}"
+                                  Data="{TemplateBinding CustomShape}"
+                                  Stretch="{TemplateBinding CustomShapeStretch}"/>
+                            <Border x:Name="PART_Box"
+                                    Background="{TemplateBinding EffectiveBackground}"
+                                    BorderBrush="{TemplateBinding EffectiveBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter x:Name="PART_ContentPresenter"
+                                                  Margin="{TemplateBinding ButtonPadding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  TextElement.Foreground="{TemplateBinding EffectiveForeground}"
+                                                  RecognizesAccessKey="True"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                            </Border>
+                        </Grid>
+                        <Popup x:Name="PART_Popup" PopupAnimation="{TemplateBinding MenuPopupAnimation}"
+                               IsOpen="{Binding Path=IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                               ap:PopupXTA.StaysOpenUnlessClickAway="True" AllowsTransparency="True">
+                            <Grid MinWidth="{Binding ElementName=PART_Root, Path=ActualWidth}">
+                                <Border HorizontalAlignment="{TemplateBinding MenuPopupAlignment}"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius)}"
+                                        Margin="0,0,0,15">
+                                    <Border.Effect>
+                                        <DropShadowEffect ShadowDepth="6" Direction="300"
+                                                          Opacity="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=MenuShadowOpacity}"
+                                                          Color="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=MenuShadowColor}"/>
+                                    </Border.Effect>
+                                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" Margin="{TemplateBinding Padding}">
+                                        <Menu ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuItems, Mode=OneWay}"
+                                              Background="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuBackground, Mode=OneWay}">
+                                            <Menu.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel />
+                                                </ItemsPanelTemplate>
+                                            </Menu.ItemsPanel>
+                                        </Menu>
+                                    </ScrollViewer>
+                                </Border>
+                            </Grid>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- The box stays, empty and borderless, so the content keeps its layout; with no fill it takes no hits, and the
+                             shape behind it takes them -->
+                        <Trigger Property="HasCustomShape" Value="True">
+                            <Setter TargetName="PART_Box" Property="Background" Value="{x:Null}"/>
+                            <Setter TargetName="PART_Box" Property="BorderBrush" Value="{x:Null}"/>
+                            <Setter TargetName="PART_Box" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="PART_Shape" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

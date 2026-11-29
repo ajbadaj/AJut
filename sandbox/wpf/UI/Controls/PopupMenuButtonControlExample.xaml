@@ -20,12 +20,19 @@
         </DockPanel>
 
         <TextBlock Text="Popup Button:" Margin="0,15,0,0"/>
-        <ajut:PopupMenuButton ButtonContent="Click to open context menu" VerticalAlignment="Top" HorizontalAlignment="Left" Width="200"
+        <ajut:PopupMenuButton Content="Click to open context menu" VerticalAlignment="Top" HorizontalAlignment="Left" Width="200"
                               MenuPopupAlignment="{Binding ElementName=PopupButtonController_Alignment, Path=SelectedItem, Mode=OneWay}"
                               MenuPopupAnimation="{Binding ElementName=PopupButtonController_Animation, Path=SelectedItem, Mode=OneWay}">
             <MenuItem Header="_Test 1" Click="Test1_OnClick"/>
             <MenuItem Header="Test 2 (disabled)" IsEnabled="False"/>
             <MenuItem Header="Test 3 (does nothing)"/>
+        </ajut:PopupMenuButton>
+
+        <TextBlock Text="Ghosted, Dark Red accent:" Margin="0,15,0,0"/>
+        <TextBlock Text="PopupMenuButton is an AJutToggleButton, checked while its menu is open: IsGhost leaves it see-through until pointed at, and it fills with its PropagatedAccentColor while the menu is open." TextWrapping="Wrap" Opacity="0.7"/>
+        <ajut:PopupMenuButton Content="November 2026" IsGhost="True" PropagatedAccentColor="DarkRed" VerticalAlignment="Top" HorizontalAlignment="Left">
+            <MenuItem Header="This month"/>
+            <MenuItem Header="Pick a month..."/>
         </ajut:PopupMenuButton>
 
         <Expander Header="Compared to other Menu types" Margin="0,15,0,0">

@@ -13,15 +13,15 @@
         <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
             <TextBlock Text="PopupMenuButton" FontSize="20" FontWeight="SemiBold"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.8"
-                       Text="A ToggleButton that opens a MenuFlyout. Button stays 'checked' (accent) while flyout is open."/>
+                       Text="An AJutToggleButton that opens a MenuFlyout. It stays checked while the flyout is open, drawn in its PropagatedAccentColor, and IsGhost leaves it see-through until pointed at."/>
 
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
                     <TextBlock Text="Simple menu" FontSize="11" Opacity="0.7"/>
                     <ajut:PopupMenuButton>
-                        <ajut:PopupMenuButton.ButtonContent>
+                        <ajut:PopupMenuButton.Content>
                             <TextBlock Text="Actions" VerticalAlignment="Center"/>
-                        </ajut:PopupMenuButton.ButtonContent>
+                        </ajut:PopupMenuButton.Content>
                         <ajut:PopupMenuButton.MenuItems>
                             <MenuFlyoutItem Text="New File"/>
                             <MenuFlyoutItem Text="Open..."/>
@@ -33,15 +33,27 @@
                 <StackPanel Spacing="4">
                     <TextBlock Text="Edit menu" FontSize="11" Opacity="0.7"/>
                     <ajut:PopupMenuButton>
-                        <ajut:PopupMenuButton.ButtonContent>
+                        <ajut:PopupMenuButton.Content>
                             <TextBlock Text="Edit" VerticalAlignment="Center"/>
-                        </ajut:PopupMenuButton.ButtonContent>
+                        </ajut:PopupMenuButton.Content>
                         <ajut:PopupMenuButton.MenuItems>
                             <MenuFlyoutItem Text="Cut"/>
                             <MenuFlyoutItem Text="Copy"/>
                             <MenuFlyoutItem Text="Paste"/>
                             <MenuFlyoutSeparator/>
                             <MenuFlyoutItem Text="Select All"/>
+                        </ajut:PopupMenuButton.MenuItems>
+                    </ajut:PopupMenuButton>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Ghosted, Dark Red accent" FontSize="11" Opacity="0.7"/>
+                    <ajut:PopupMenuButton IsGhost="True" PropagatedAccentColor="DarkRed">
+                        <ajut:PopupMenuButton.Content>
+                            <TextBlock Text="November 2026" VerticalAlignment="Center"/>
+                        </ajut:PopupMenuButton.Content>
+                        <ajut:PopupMenuButton.MenuItems>
+                            <MenuFlyoutItem Text="This month"/>
+                            <MenuFlyoutItem Text="Pick a month..."/>
                         </ajut:PopupMenuButton.MenuItems>
                     </ajut:PopupMenuButton>
                 </StackPanel>

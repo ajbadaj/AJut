@@ -13,9 +13,9 @@ namespace AJutShowRoomWinUI.UI.Controls
         }
 
         public string DemoCode { get; } = @"<ajut:PopupMenuButton>
-    <ajut:PopupMenuButton.ButtonContent>
+    <ajut:PopupMenuButton.Content>
         <TextBlock Text=""Actions"" VerticalAlignment=""Center""/>
-    </ajut:PopupMenuButton.ButtonContent>
+    </ajut:PopupMenuButton.Content>
     <ajut:PopupMenuButton.MenuItems>
         <MenuFlyoutItem Text=""New File""/>
         <MenuFlyoutItem Text=""Open...""/>

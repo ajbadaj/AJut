@@ -21,14 +21,14 @@
             </StackPanel>
         </NavigationView.PaneHeader>
         <NavigationView.MenuItems>
-            <NavigationViewItem Content="BrushButton" Tag="AJutShowRoomWinUI.UI.Controls.BrushButtonPage"/>
+            <NavigationViewItem Content="AJutButton" Tag="AJutShowRoomWinUI.UI.Controls.AJutButtonPage"/>
+            <NavigationViewItem Content="Auto Brush" Tag="AJutShowRoomWinUI.UI.Controls.AutoBrushPage"/>
             <NavigationViewItem Content="BumpStack" Tag="AJutShowRoomWinUI.UI.Controls.BumpStackPage"/>
             <NavigationViewItem Content="ColorEditIngressControl" Tag="AJutShowRoomWinUI.UI.Controls.ColorEditIngressControlPage"/>
             <NavigationViewItem Content="DateTimeEditIngressControl" Tag="AJutShowRoomWinUI.UI.Controls.DateTimeEditIngressControlPage"/>
             <NavigationViewItem Content="EnumComboBox" Tag="AJutShowRoomWinUI.UI.Controls.EnumComboBoxPage"/>
             <NavigationViewItem Content="EnumToggleStrip" Tag="AJutShowRoomWinUI.UI.Controls.EnumToggleStripPage"/>
             <NavigationViewItem Content="FlatTreeListControl" Tag="AJutShowRoomWinUI.UI.Controls.FlatTreeListControlPage"/>
-            <NavigationViewItem Content="GeometryButton (WinUI3 only)" Tag="AJutShowRoomWinUI.UI.Controls.GeometryButtonPage"/>
             <NavigationViewItem Content="GridSplitter (WinUI3 only)" Tag="AJutShowRoomWinUI.UI.Controls.GridSplitterPage"/>
             <NavigationViewItem Content="NumericEditor" Tag="AJutShowRoomWinUI.UI.Controls.NumericEditorPage"/>
             <NavigationViewItem Content="PageStack" Tag="AJutShowRoomWinUI.UI.Controls.PageStackPage"/>
@@ -37,10 +37,8 @@
             <NavigationViewItem Content="PropertyGrid" Tag="AJutShowRoomWinUI.UI.Controls.PropertyGridPage"/>
             <NavigationViewItem Content="SimpleWrapPanel (WinUI3 only)" Tag="AJutShowRoomWinUI.UI.Controls.SimpleWrapPanelPage"/>
             <NavigationViewItem Content="ToggleStrip" Tag="AJutShowRoomWinUI.UI.Controls.ToggleStripPage"/>
+            <NavigationViewItem Content="[ Not Listed ]" Tag="AJutShowRoomWinUI.UI.Controls.NotListedPage"/>
         </NavigationView.MenuItems>
-        <NavigationView.PaneFooter>
-            <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Text="WPF only, shown in the WPF showroom: AutoGrid, BusyWait, ColorValueEditControl, EditableTextBlock, Svg, ToggleSwitchButton, WindowChromeButtonStrip."/>
-        </NavigationView.PaneFooter>
         <Frame x:Name="AreaFrame"/>
     </NavigationView>
 </Page>

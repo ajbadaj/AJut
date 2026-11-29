@@ -26,7 +26,8 @@ namespace AJut.UX.Helpers
         // light/dark crossover does not flip the text color. Sized to cover the lightness shifts above.
         private const double kForegroundHysteresis = 0.12;
         private const byte kDisabledBackgroundAlpha = 0x40;
-        private const byte kDisabledForegroundAlpha = 0x80;
+        /// <summary>The alpha a disabled surface's foreground takes, so it reads as unavailable</summary>
+        public const byte kDisabledForegroundAlpha = 0x80;
         private const byte kDisabledBorderAlpha = 0x40;
 
         /// <summary>Derives a coherent interaction palette from a single accent (background) color.</summary>

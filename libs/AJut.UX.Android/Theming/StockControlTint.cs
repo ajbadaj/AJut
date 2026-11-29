@@ -214,9 +214,9 @@ namespace AJut.UX.Theming
             }
 
             /// <summary>
-            /// Gives a plain button an AJut button face for each state, as BrushButton paints one: the stock background is
+            /// Gives a plain button an AJut button face for each state, as AJutButton paints one: the stock background is
             /// the platform's gray raised surface, which reads as a panel next to AJut's buttons rather than as a button.
-            /// Like BrushButton, it shows a press with color rather than the stock lift, and keeps the padding the stock
+            /// Like AJutButton, it shows a press with color rather than the stock lift, and keeps the padding the stock
             /// background carried. A drawable holds its state, so each button gets its own.
             /// </summary>
             public void RestyleButton (Button button)
@@ -236,7 +236,7 @@ namespace AJut.UX.Theming
                 button.StateListAnimator = null;
                 button.SetTextColor(this.ButtonText);
 
-                // The stock background carried the platform's focus look, so the AJut one takes its place, as on BrushButton
+                // The stock background carried the platform's focus look, so the AJut one takes its place, as on AJutButton
                 FocusVisual.Apply(button);
             }
 

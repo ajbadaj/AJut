@@ -1,33 +1,33 @@
 namespace AJut.UX.Controls
 {
+    using System;
     using AJut.UX.Theming;
-    using AppKit;
     using ObjCRuntime;
+    using eButtonSlotRole = AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole;
 
     // ===========[ BrushButton ]================================================
-    // A button whose background, foreground and border colors are set per state: twelve colors,
-    // the same twelve as WinUI3's BrushButton. Each starts as the themed color for that part and
-    // state (the Button* keys when themed, macOS control colors when not), so a BrushButton with
-    // nothing set looks like an AJut button; set any of them to restyle just that part, or to
-    // null to draw nothing for it.
-    public class BrushButton : ManagedBrushButton
+    // The shipped per state colored button, kept so existing code builds and looks the same: an
+    // AJutButton whose twelve slots start as their themed colors, as they always have, so reading
+    // one gives that color, and setting one to null draws nothing for that part, as it always has.
+    // AJutButton is the same button with every slot left to its theme key until set.
+    [Obsolete("BrushButton is now AJutButton, which takes the same per state colors. BrushButton is removed at the next major version.")]
+    public class BrushButton : AJutButton
     {
-        private NSColor m_normalBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalBackground);
-        private NSColor m_normalForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalForeground);
-        private NSColor m_normalBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalBorder);
-        private NSColor m_pointerOverBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverBackground);
-        private NSColor m_pointerOverForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverForeground);
-        private NSColor m_pointerOverBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverBorder);
-        private NSColor m_pressedBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedBackground);
-        private NSColor m_pressedForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedForeground);
-        private NSColor m_pressedBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedBorder);
-        private NSColor m_disabledBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledBackground);
-        private NSColor m_disabledForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledForeground);
-        private NSColor m_disabledBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledBorder);
-
         // ===========[ Setup/Construction/Teardown ]===========================
         public BrushButton ()
         {
+            this.NormalBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalBackground);
+            this.NormalForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalForeground);
+            this.NormalBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_NormalBorder);
+            this.PointerOverBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverBackground);
+            this.PointerOverForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverForeground);
+            this.PointerOverBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_PointerOverBorder);
+            this.PressedBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedBackground);
+            this.PressedForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedForeground);
+            this.PressedBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_PressedBorder);
+            this.DisabledBackground = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledBackground);
+            this.DisabledForeground = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledForeground);
+            this.DisabledBorder = ThemedColors.Get(ThemedColorKeys.BrushButton_DisabledBorder);
         }
 
         /// <summary>
@@ -39,36 +39,6 @@ namespace AJut.UX.Controls
         {
         }
 
-        // ===========[ Properties ]============================================
-        public NSColor NormalBackground { get => m_normalBackground; set => this.Set(ref m_normalBackground, value); }
-        public NSColor NormalForeground { get => m_normalForeground; set => this.Set(ref m_normalForeground, value); }
-        public NSColor NormalBorder { get => m_normalBorder; set => this.Set(ref m_normalBorder, value); }
-        public NSColor PointerOverBackground { get => m_pointerOverBackground; set => this.Set(ref m_pointerOverBackground, value); }
-        public NSColor PointerOverForeground { get => m_pointerOverForeground; set => this.Set(ref m_pointerOverForeground, value); }
-        public NSColor PointerOverBorder { get => m_pointerOverBorder; set => this.Set(ref m_pointerOverBorder, value); }
-        public NSColor PressedBackground { get => m_pressedBackground; set => this.Set(ref m_pressedBackground, value); }
-        public NSColor PressedForeground { get => m_pressedForeground; set => this.Set(ref m_pressedForeground, value); }
-        public NSColor PressedBorder { get => m_pressedBorder; set => this.Set(ref m_pressedBorder, value); }
-        public NSColor DisabledBackground { get => m_disabledBackground; set => this.Set(ref m_disabledBackground, value); }
-        public NSColor DisabledForeground { get => m_disabledForeground; set => this.Set(ref m_disabledForeground, value); }
-        public NSColor DisabledBorder { get => m_disabledBorder; set => this.Set(ref m_disabledBorder, value); }
-
-        // ===========[ Helper Methods ]========================================
-        protected override SurfaceColors GetColorsForState (eManagedButtonState state)
-        {
-            switch (state)
-            {
-                case eManagedButtonState.PointerOver: return new SurfaceColors(m_pointerOverBackground, m_pointerOverForeground, m_pointerOverBorder);
-                case eManagedButtonState.Pressed: return new SurfaceColors(m_pressedBackground, m_pressedForeground, m_pressedBorder);
-                case eManagedButtonState.Disabled: return new SurfaceColors(m_disabledBackground, m_disabledForeground, m_disabledBorder);
-                default: return new SurfaceColors(m_normalBackground, m_normalForeground, m_normalBorder);
-            }
-        }
-
-        private void Set (ref NSColor field, NSColor value)
-        {
-            field = value;
-            this.NeedsDisplay = true;
-        }
+        internal override bool NullSlotMeansNoPaint => true;
     }
 }

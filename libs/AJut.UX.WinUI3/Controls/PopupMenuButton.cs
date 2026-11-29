@@ -6,165 +6,58 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Controls.Primitives;
+    using Microsoft.UI.Xaml.Media;
     using DPUtils = AJut.UX.DPUtils<PopupMenuButton>;
 
-    // ===========[ PopupMenuButton ]============================================
-    // A button that opens a MenuFlyout when clicked. The button displays its
-    // "checked" (active) visual state while the flyout is open and returns to
-    // its unchecked state when the flyout closes.
-    //
-    // Populate MenuItems with MenuFlyoutItemBase-derived objects (MenuFlyoutItem,
-    // MenuFlyoutSeparator, MenuFlyoutSubItem, etc.).
-    //
-    // Template parts:
-    //   PART_Button  - ToggleButton that triggers and reflects the flyout state
-    //
-    // WinUI3 vs WPF platform differences:
-    //   - WinUI3 (this file): uses ToggleButton (PART_Button) + MenuFlyout. The
-    //     flyout manages its own dismiss lifecycle; this class syncs PART_Button
-    //     .IsChecked to the flyout state via Flyout.Opened/Closed events.
-    //     MenuItems are MenuFlyoutItemBase subtypes (MenuFlyoutItem, etc.).
-    //   - WPF counterpart: uses a raw Popup control (PART_Popup) whose IsOpen is
-    //     set directly on button click. MenuItems are WPF MenuItem objects.
-    //     IDisposable is needed for window-reference cleanup.
-
-    [TemplatePart(Name = nameof(PART_Button), Type = typeof(ToggleButton))]
-    public class PopupMenuButton : Control
+    /// <summary>
+    /// A toggle that opens a MenuFlyout of <see cref="MenuItems"/> (MenuFlyoutItem, MenuFlyoutSeparator,
+    /// MenuFlyoutSubItem and the rest) below itself. It is an <see cref="AJutToggleButton"/>, checked while its menu is
+    /// open, so it draws its checked look then, and every AJut button member (per state brushes, the accent, IsGhost,
+    /// IsSymbolColored) works on it. <see cref="IsOpen"/> stays in step with IsChecked.
+    /// </summary>
+    /// <remarks>
+    /// The flyout manages its own dismissal: opening and closing it, from a click, from IsOpen or from the flyout's own
+    /// light dismiss, sets IsChecked and IsOpen to match. Its default style starts the accent on the system accent, which
+    /// drives the open (checked) look, as it always has.
+    ///
+    /// It was a Control hosting a toggle before the AJut button family; ButtonContent and ButtonContentTemplate stay, as
+    /// Content and ContentTemplate under their old names, and BorderBrush is still its resting border (the unchecked
+    /// NormalBorderBrush), which the AJut theme's style sets, unless NormalBorderBrush is set directly.
+    /// </remarks>
+    public class PopupMenuButton : AJutToggleButton
     {
-        // ===========[ Instance fields ]==========================================
-        private ToggleButton PART_Button;
         private MenuFlyout m_flyout;
         private bool m_blockReentrancy;
 
-        // ===========[ Construction ]=============================================
+        // The brush last copied from BorderBrush onto NormalBorderBrush, so a NormalBorderBrush set directly since (any
+        //  other value) is told apart from the copy and left alone
+        private Brush m_mappedBorderBrush;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
         public PopupMenuButton ()
         {
             this.DefaultStyleKey = typeof(PopupMenuButton);
             this.MenuItems = new ObservableCollection<MenuFlyoutItemBase>();
+
+            // Its own collection and properties, so all of them live exactly as long as the button and need no unsubscribe
             this.MenuItems.CollectionChanged += this.MenuItems_OnCollectionChanged;
-        }
-
-        // ===========[ Events ]===================================================
-        public event EventHandler FlyoutOpened;
-        public event EventHandler FlyoutClosed;
-
-        // ===========[ Dependency Properties ]====================================
-        public static readonly DependencyProperty ButtonContentProperty = DPUtils.Register(_ => _.ButtonContent);
-        public object ButtonContent
-        {
-            get => this.GetValue(ButtonContentProperty);
-            set => this.SetValue(ButtonContentProperty, value);
-        }
-
-        public static readonly DependencyProperty ButtonContentTemplateProperty = DPUtils.Register(_ => _.ButtonContentTemplate);
-        public DataTemplate ButtonContentTemplate
-        {
-            get => (DataTemplate)this.GetValue(ButtonContentTemplateProperty);
-            set => this.SetValue(ButtonContentTemplateProperty, value);
-        }
-
-        public static readonly DependencyProperty IsOpenProperty = DPUtils.Register(_ => _.IsOpen, (d, e) => d.OnIsOpenChanged(e.NewValue));
-        public bool IsOpen
-        {
-            get => (bool)this.GetValue(IsOpenProperty);
-            set => this.SetValue(IsOpenProperty, value);
-        }
-
-        // ===========[ Properties ]===============================================
-        public ObservableCollection<MenuFlyoutItemBase> MenuItems { get; }
-
-        // ===========[ Template application ]=====================================
-        protected override void OnApplyTemplate ()
-        {
-            base.OnApplyTemplate();
-
-            if (this.PART_Button != null)
-            {
-                this.PART_Button.Checked -= this.Button_OnChecked;
-                this.PART_Button.Unchecked -= this.Button_OnUnchecked;
-            }
-
-            this.PART_Button = this.GetTemplateChild(nameof(PART_Button)) as ToggleButton;
-            if (this.PART_Button != null)
-            {
-                this.PART_Button.Checked += this.Button_OnChecked;
-                this.PART_Button.Unchecked += this.Button_OnUnchecked;
-            }
-
+            this.RegisterPropertyChangedCallback(IsCheckedProperty, this.OnIsCheckedChanged);
+            this.RegisterPropertyChangedCallback(BorderBrushProperty, this.OnBorderBrushChanged);
             this.RebuildFlyout();
         }
 
-        // ===========[ Events ]===================================================
-        private void Button_OnChecked (object sender, RoutedEventArgs e)
-        {
-            if (!m_blockReentrancy)
-            {
-                this.OpenFlyout();
-            }
-        }
+        // ===========[ Events ]===================================
+        public event EventHandler FlyoutOpened;
+        public event EventHandler FlyoutClosed;
 
-        private void Button_OnUnchecked (object sender, RoutedEventArgs e)
-        {
-            if (!m_blockReentrancy)
-            {
-                this.CloseFlyout();
-            }
-        }
-
-        private void Flyout_OnOpened (object sender, object e)
-        {
-            if (!m_blockReentrancy)
-            {
-                m_blockReentrancy = true;
-                try
-                {
-                    this.IsOpen = true;
-                    if (this.PART_Button != null)
-                    {
-                        this.PART_Button.IsChecked = true;
-                    }
-                }
-                finally
-                {
-                    m_blockReentrancy = false;
-                }
-            }
-
-            this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
-        }
-
-        private void Flyout_OnClosed (object sender, object e)
-        {
-            m_blockReentrancy = true;
-            try
-            {
-                this.IsOpen = false;
-                if (this.PART_Button != null)
-                {
-                    this.PART_Button.IsChecked = false;
-                }
-            }
-            finally
-            {
-                m_blockReentrancy = false;
-            }
-
-            this.FlyoutClosed?.Invoke(this, EventArgs.Empty);
-        }
-
-        private void MenuItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.RebuildFlyout();
-
-        private void MenuItem_OnClick (object sender, RoutedEventArgs e) => this.CloseFlyout();
-
-        // ===========[ Property change handlers ]=================================
-        private void OnIsOpenChanged (bool newValue)
+        private void OnIsCheckedChanged (DependencyObject sender, DependencyProperty property)
         {
             if (m_blockReentrancy)
             {
                 return;
             }
 
-            if (newValue)
+            if (this.IsChecked == true)
             {
                 this.OpenFlyout();
             }
@@ -174,19 +67,122 @@ namespace AJut.UX.Controls
             }
         }
 
-        // ===========[ Helpers ]==================================================
-        private void OpenFlyout ()
+        private void OnIsOpenChanged (bool isOpen)
         {
-            if (m_flyout != null && this.PART_Button != null)
+            if (m_blockReentrancy)
             {
-                m_flyout.ShowAt(this.PART_Button);
+                return;
+            }
+
+            if (isOpen)
+            {
+                this.OpenFlyout();
+            }
+            else
+            {
+                this.CloseFlyout();
             }
         }
 
-        private void CloseFlyout ()
+        // Shipped, BorderBrush was the hosted toggle's resting border, and the AJut theme's PopupMenuButton style still sets
+        //  it, so it is copied onto that slot. A NormalBorderBrush set directly, which is anything but the last copy, is
+        //  left alone.
+        private void OnBorderBrushChanged (DependencyObject sender, DependencyProperty property)
         {
-            m_flyout?.Hide();
+            object current = this.ReadLocalValue(NormalBorderBrushProperty);
+            bool isSetDirectly = (current != DependencyProperty.UnsetValue) && !ReferenceEquals(current, m_mappedBorderBrush);
+            if (isSetDirectly)
+            {
+                return;
+            }
+
+            m_mappedBorderBrush = this.BorderBrush;
+            if (m_mappedBorderBrush == null)
+            {
+                this.ClearValue(NormalBorderBrushProperty);
+                return;
+            }
+
+            this.NormalBorderBrush = m_mappedBorderBrush;
         }
+
+        private void Flyout_OnOpened (object sender, object e)
+        {
+            this.SyncOpenState(true);
+            this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void Flyout_OnClosed (object sender, object e)
+        {
+            this.SyncOpenState(false);
+            this.FlyoutClosed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void MenuItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.RebuildFlyout();
+
+        private void MenuItem_OnClick (object sender, RoutedEventArgs e) => this.CloseFlyout();
+
+        // ===========[ Dependency Properties ]===================================
+        [Obsolete("PopupMenuButton is a toggle itself now: use Content.")]
+        public static readonly DependencyProperty ButtonContentProperty = ContentProperty;
+        /// <summary>The button's content. Content under its name from before PopupMenuButton was a toggle itself.</summary>
+        [Obsolete("PopupMenuButton is a toggle itself now: use Content.")]
+        public object ButtonContent
+        {
+            get => this.Content;
+            set => this.Content = value;
+        }
+
+        [Obsolete("PopupMenuButton is a toggle itself now: use ContentTemplate.")]
+        public static readonly DependencyProperty ButtonContentTemplateProperty = ContentTemplateProperty;
+        /// <summary>The template for the button's content. ContentTemplate under its name from before PopupMenuButton was a toggle itself.</summary>
+        [Obsolete("PopupMenuButton is a toggle itself now: use ContentTemplate.")]
+        public DataTemplate ButtonContentTemplate
+        {
+            get => this.ContentTemplate;
+            set => this.ContentTemplate = value;
+        }
+
+        public static readonly DependencyProperty IsOpenProperty = DPUtils.Register(_ => _.IsOpen, (d, e) => d.OnIsOpenChanged(e.NewValue));
+        /// <summary>Whether the menu is open, in step with IsChecked. Set it to open or close the menu from code.</summary>
+        public bool IsOpen
+        {
+            get => (bool)this.GetValue(IsOpenProperty);
+            set => this.SetValue(IsOpenProperty, value);
+        }
+
+        // ===========[ Properties ]===================================
+        /// <summary>The menu's items, in order</summary>
+        public ObservableCollection<MenuFlyoutItemBase> MenuItems { get; }
+
+        // ===========[ Public Interface Methods ]===================================
+        private void SyncOpenState (bool isOpen)
+        {
+            m_blockReentrancy = true;
+            try
+            {
+                this.IsOpen = isOpen;
+                this.IsChecked = isOpen;
+            }
+            finally
+            {
+                m_blockReentrancy = false;
+            }
+        }
+
+        private void OpenFlyout ()
+        {
+            if (this.XamlRoot == null)
+            {
+                // Not in a tree yet, so there is nowhere to show it; stay closed
+                this.SyncOpenState(false);
+                return;
+            }
+
+            m_flyout.ShowAt(this);
+        }
+
+        private void CloseFlyout () => m_flyout.Hide();
 
         // The items outlive each flyout made for them, so every rebuild unhooks the items the last flyout held (a removed
         //  item included) and empties it, before the new flyout takes the current items. Without that each rebuild left
@@ -216,7 +212,7 @@ namespace AJut.UX.Controls
             {
                 m_flyout.Items.Add(item);
 
-                // Auto-close the flyout when a leaf item is clicked.
+                // A leaf item closes the menu when it is clicked
                 if (item is MenuFlyoutItem flyoutItem)
                 {
                     flyoutItem.Click -= this.MenuItem_OnClick;

@@ -7,8 +7,10 @@
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
+    using System.Windows.Input;
     using System.Windows.Markup;
     using System.Windows.Media;
+    using AJut.UX.AttachedProperties;
     using DPUtils = AJut.UX.DPUtils<PopupMenuButton>;
 
     // ===========[ PopupMenuButton ]============================================
@@ -17,61 +19,59 @@
     //
     // WPF vs WinUI3 platform differences:
     //   - WPF (this file): uses a raw Popup control (PART_Popup) whose IsOpen is
-    //     set directly on button click. MenuItems are WPF MenuItem objects.
+    //     bound two way to IsChecked. MenuItems are WPF MenuItem objects.
     //     IDisposable handles window-reference cleanup.
-    //   - WinUI3 counterpart: uses ToggleButton (PART_Button) + MenuFlyout. The
-    //     flyout manages its own dismiss lifecycle; IsOpen state is tracked via
-    //     Flyout.Opened/Closed events. MenuItems are MenuFlyoutItemBase subtypes.
+    //   - WinUI3 counterpart: uses a MenuFlyout, which manages its own dismiss
+    //     lifecycle; IsChecked follows its Opened and Closed events. MenuItems are
+    //     MenuFlyoutItemBase subtypes.
     /// <summary>
-    /// A button which shows a menu, the <see cref="MenuItem"/>s of which are expressed as the content of this control
+    /// A toggle button that shows a menu while it is checked, the <see cref="MenuItem"/>s of which are expressed as the
+    /// content of this control. It is an <see cref="AJutToggleButton"/>, so its own Content is what the button shows, and
+    /// its slots, accent and IsGhost style the button directly: the accent drives the checked, menu open, look.
     /// </summary>
-    [ContentProperty("MenuItems")]
+    /// <remarks>
+    /// Background, BorderBrush, BorderThickness, Padding and the BorderXTA corner radius style the open menu's frame, as
+    /// they always have, so the button face draws a one pixel border (a custom shape's outline is one pixel by default to
+    /// match) and takes its padding from <see cref="ButtonPadding"/>.
+    /// </remarks>
+    [ContentProperty(nameof(MenuItems))]
     [TemplatePart(Name = nameof(PART_Popup), Type = typeof(Popup))]
-    public class PopupMenuButton : Control, IDisposable
+    public class PopupMenuButton : AJutToggleButton, IDisposable
     {
         private Window m_currWindow;
 
-        // ========================[Construction & Destruction]==============================
+        // ===========[ Setup/Construction/Teardown ]===================================
         static PopupMenuButton ()
         {
             DefaultStyleKeyProperty.OverrideMetadata(typeof(PopupMenuButton), new FrameworkPropertyMetadata(typeof(PopupMenuButton)));
         }
 
-        public PopupMenuButton()
+        public PopupMenuButton ()
         {
-            this.AddHandler(Button.ClickEvent, new RoutedEventHandler(_HandleClick));
+            // The button's own collection and events, so these live exactly as long as it does and need no unsubscribe
             this.MenuItems.CollectionChanged += this.OnMenuItemsChanged;
-            this.Loaded += this.PopupMenuButton_OnLoaded;
-
-            void _HandleClick (object _sender, RoutedEventArgs _e)
-            {
-                if (this.PART_Popup != null)
-                {
-                    this.PART_Popup.IsOpen = true;
-                }
-            }
+            this.Loaded += this.OnPopupMenuButtonLoaded;
+            this.Unloaded += this.OnPopupMenuButtonUnloaded;
         }
 
         public override void OnApplyTemplate ()
         {
             if (this.PART_Popup != null)
             {
-                this.PART_Popup.IsOpen = false;
                 this.PART_Popup.Opened -= this.OnPopupOpened;
             }
 
             base.OnApplyTemplate();
-            this.PART_Popup = (Popup)this.GetTemplateChild(nameof(PART_Popup));
-            this.PART_Popup.Opened += this.OnPopupOpened;
+            this.PART_Popup = this.GetTemplateChild(nameof(PART_Popup)) as Popup;
+            if (this.PART_Popup != null)
+            {
+                this.PART_Popup.Opened += this.OnPopupOpened;
+            }
         }
 
         public void Dispose ()
         {
-            if (this.PART_Popup != null)
-            {
-                this.PART_Popup.IsOpen = false;
-            }
-
+            this.CloseMenu();
             this.ClearWindowRef();
         }
 
@@ -84,34 +84,46 @@
             }
         }
 
-        // =================[Simple Properties]===================
+        // ===========[ Events ]===================================
         public event EventHandler<EventArgs<Popup>> MenuPopupOpened;
 
-        // =================[Simple Properties]===================
-        private Popup PART_Popup { get; set; }
-
-        public ObservableCollection<Control> MenuItems { get; } = new ObservableCollection<Control>();
-
-        // =================[Core Dependency Properties]===================
+        // ===========[ Dependency Properties ]===================================
+        [Obsolete("PopupMenuButton is the button now: style it directly. ButtonStyle has no effect and is removed in the next major version.")]
         public static readonly DependencyProperty ButtonStyleProperty = DPUtils.Register(_ => _.ButtonStyle);
+        /// <summary>No longer has an effect: the PopupMenuButton is the button now, so style it directly</summary>
+        [Obsolete("PopupMenuButton is the button now: style it directly. ButtonStyle has no effect and is removed in the next major version.")]
         public Style ButtonStyle
         {
             get => (Style)this.GetValue(ButtonStyleProperty);
             set => this.SetValue(ButtonStyleProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonContentProperty = DPUtils.Register(_ => _.ButtonContent);
+        [Obsolete("Use Content, which ButtonContent forwards to. ButtonContent is removed in the next major version.")]
+        public static readonly DependencyProperty ButtonContentProperty = DPUtils.Register(_ => _.ButtonContent, (d, e) => d.Content = e.NewValue);
+        /// <summary>The button's content, the same as <see cref="ContentControl.Content"/>, which it forwards to</summary>
+        [Obsolete("Use Content, which ButtonContent forwards to. ButtonContent is removed in the next major version.")]
         public object ButtonContent
         {
             get => this.GetValue(ButtonContentProperty);
             set => this.SetValue(ButtonContentProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonContentTemplateProperty = DPUtils.Register(_ => _.ButtonContentTemplate);
+        [Obsolete("Use ContentTemplate, which ButtonContentTemplate forwards to. ButtonContentTemplate is removed in the next major version.")]
+        public static readonly DependencyProperty ButtonContentTemplateProperty = DPUtils.Register(_ => _.ButtonContentTemplate, (d, e) => d.ContentTemplate = e.NewValue);
+        /// <summary>The button's content template, the same as <see cref="ContentControl.ContentTemplate"/>, which it forwards to</summary>
+        [Obsolete("Use ContentTemplate, which ButtonContentTemplate forwards to. ButtonContentTemplate is removed in the next major version.")]
         public DataTemplate ButtonContentTemplate
         {
             get => (DataTemplate)this.GetValue(ButtonContentTemplateProperty);
             set => this.SetValue(ButtonContentTemplateProperty, value);
+        }
+
+        public static readonly DependencyProperty ButtonPaddingProperty = DPUtils.Register(_ => _.ButtonPadding, new Thickness(8, 4, 8, 4));
+        /// <summary>The padding inside the button face, since <see cref="Control.Padding"/> is the open menu's</summary>
+        public Thickness ButtonPadding
+        {
+            get => (Thickness)this.GetValue(ButtonPaddingProperty);
+            set => this.SetValue(ButtonPaddingProperty, value);
         }
 
         public static readonly DependencyProperty MenuBackgroundProperty = DPUtils.Register(_ => _.MenuBackground);
@@ -141,7 +153,6 @@
             set => this.SetValue(MenuShadowOpacityProperty, value);
         }
 
-        // ===================[Display Dependency Properties]===================
         public static readonly DependencyProperty MenuPopupAlignmentProperty = DPUtils.Register(_ => _.MenuPopupAlignment, HorizontalAlignment.Left);
         public HorizontalAlignment MenuPopupAlignment
         {
@@ -156,9 +167,43 @@
             set => this.SetValue(MenuPopupAnimationProperty, value);
         }
 
-        // ============================[Methods]================================
-        
-        private void PopupMenuButton_OnLoaded (object sender, RoutedEventArgs e)
+        // ===========[ Properties ]===================================
+        private Popup PART_Popup { get; set; }
+
+        public ObservableCollection<Control> MenuItems { get; } = new ObservableCollection<Control>();
+
+        // ===========[ Public Interface Methods ]===================================
+        // The menu's Popup is in this button's template, so a press anywhere in the open menu that nothing in it handles (its
+        //  frame, padding or empty space, a Separator, a disabled item) bubbles up here. ButtonBase would take that as a
+        //  press on the button: it takes capture and focus, and on release clicks, which unchecks the button and closes the
+        //  menu. A press inside the menu is the menu's, so ButtonBase never sees it.
+        protected override void OnMouseLeftButtonDown (MouseButtonEventArgs e)
+        {
+            if (!this.IsWithinMenu(e))
+            {
+                base.OnMouseLeftButtonDown(e);
+            }
+        }
+
+        protected override void OnMouseLeftButtonUp (MouseButtonEventArgs e)
+        {
+            if (!this.IsWithinMenu(e))
+            {
+                base.OnMouseLeftButtonUp(e);
+            }
+        }
+
+        private bool IsWithinMenu (RoutedEventArgs e)
+        {
+            return (this.PART_Popup?.Child != null)
+                && (e.OriginalSource is DependencyObject source)
+                && PopupXTA.IsWithin(source, this.PART_Popup);
+        }
+
+        // SetCurrentValue rather than a local value, so a binding on IsChecked survives the menu closing
+        private void CloseMenu () => this.SetCurrentValue(IsCheckedProperty, false);
+
+        private void OnPopupMenuButtonLoaded (object sender, RoutedEventArgs e)
         {
             this.ClearWindowRef();
             try
@@ -172,12 +217,15 @@
             }
         }
 
+        // The window outlives a button taken out of it, so the button lets go of the window's event when it leaves
+        private void OnPopupMenuButtonUnloaded (object sender, RoutedEventArgs e)
+        {
+            this.ClearWindowRef();
+        }
+
         private void OnCurrWindowMoved (object sender, EventArgs e)
         {
-            if (this.PART_Popup != null)
-            {
-                this.PART_Popup.IsOpen = false;
-            }
+            this.CloseMenu();
         }
 
         private void OnMenuItemsChanged (object sender, NotifyCollectionChangedEventArgs e)
@@ -186,7 +234,7 @@
             {
                 foreach (MenuItem item in e.OldItems.OfType<MenuItem>())
                 {
-                    item.Click -= _OnItemClicked;
+                    item.Click -= this.OnMenuItemClicked;
                 }
             }
 
@@ -194,15 +242,15 @@
             {
                 foreach (MenuItem item in e.NewItems.OfType<MenuItem>())
                 {
-                    item.Click -= _OnItemClicked;
-                    item.Click += _OnItemClicked;
+                    item.Click -= this.OnMenuItemClicked;
+                    item.Click += this.OnMenuItemClicked;
                 }
             }
+        }
 
-            void _OnItemClicked (object sender, RoutedEventArgs e)
-            {
-                this.PART_Popup.IsOpen = false;
-            }
+        private void OnMenuItemClicked (object sender, RoutedEventArgs e)
+        {
+            this.CloseMenu();
         }
 
         private void OnPopupOpened (object sender, EventArgs e)

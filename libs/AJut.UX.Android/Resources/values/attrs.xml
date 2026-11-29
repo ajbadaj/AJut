@@ -2,13 +2,77 @@
 <!-- The XML attributes AJut's Android controls take, so a layout can configure them the way XAML would.
      Every name carries an "ajut" prefix: attribute names share one namespace across an app and all its libraries. -->
 <resources>
-  <declare-styleable name="AJutManagedBrushButton">
+  <!-- AJutButton and AJutToggleButton, and the obsolete BrushButton, AutoBrushButton and GeometryButton that sit on
+       AJutButton. android:text is read again by the toggle, since ToggleButton's own constructor writes its textOff over it. -->
+  <declare-styleable name="AJutButton">
+    <attr name="android:text" />
     <attr name="ajutCornerRadius" format="dimension" />
     <attr name="ajutBorderThickness" format="dimension" />
+    <attr name="ajutIsGhost" format="boolean" />
+    <attr name="ajutIsSymbolColored" format="boolean" />
+    <attr name="ajutPropagatedAccentColor" />
+    <!-- Path markup, the same mini language a XAML Path's Data takes -->
+    <attr name="ajutCustomShape" format="string" />
+    <!-- The values match AJut.UX's ePathStretch -->
+    <attr name="ajutCustomShapeStretch" format="enum">
+      <enum name="none" value="0" />
+      <enum name="fill" value="1" />
+      <enum name="uniform" value="2" />
+      <enum name="uniformToFill" value="3" />
+    </attr>
+    <attr name="ajutCustomShapeOutlineThickness" format="dimension" />
+    <!-- The per state slots, shared with AJutBrushButton below, and the checked set a toggle draws -->
+    <attr name="ajutNormalBackground" />
+    <attr name="ajutNormalForeground" />
+    <attr name="ajutNormalBorder" />
+    <attr name="ajutPointerOverBackground" />
+    <attr name="ajutPointerOverForeground" />
+    <attr name="ajutPointerOverBorder" />
+    <attr name="ajutPressedBackground" />
+    <attr name="ajutPressedForeground" />
+    <attr name="ajutPressedBorder" />
+    <attr name="ajutDisabledBackground" />
+    <attr name="ajutDisabledForeground" />
+    <attr name="ajutDisabledBorder" />
+    <attr name="ajutCheckedBackground" format="color" />
+    <attr name="ajutCheckedForeground" format="color" />
+    <attr name="ajutCheckedBorder" format="color" />
+    <attr name="ajutCheckedPointerOverBackground" format="color" />
+    <attr name="ajutCheckedPointerOverForeground" format="color" />
+    <attr name="ajutCheckedPointerOverBorder" format="color" />
+    <attr name="ajutCheckedPressedBackground" format="color" />
+    <attr name="ajutCheckedPressedForeground" format="color" />
+    <attr name="ajutCheckedPressedBorder" format="color" />
+    <attr name="ajutCheckedDisabledBackground" format="color" />
+    <attr name="ajutCheckedDisabledForeground" format="color" />
+    <attr name="ajutCheckedDisabledBorder" format="color" />
+  </declare-styleable>
+
+  <declare-styleable name="AJutRepeatButton">
+    <!-- Milliseconds; left out, the shared defaults RunOnetimeSetup sets from Android's key repeat timing -->
+    <attr name="ajutRepeatDelay" format="integer" />
+    <attr name="ajutRepeatInterval" format="integer" />
   </declare-styleable>
 
   <declare-styleable name="AJutAutoBrushButton">
     <attr name="ajutPropagatedAccentColor" format="color" />
+  </declare-styleable>
+
+  <declare-styleable name="AJutAutoBrushBorder">
+    <attr name="android:text" />
+    <attr name="ajutSurfaceColor" format="color" />
+    <attr name="ajutCornerRadius" />
+    <attr name="ajutBorderThickness" />
+    <!-- The framework's own padding attributes, read only to tell whether the layout gave any padding at all -->
+    <attr name="android:padding" />
+    <attr name="android:paddingHorizontal" />
+    <attr name="android:paddingVertical" />
+    <attr name="android:paddingLeft" />
+    <attr name="android:paddingTop" />
+    <attr name="android:paddingRight" />
+    <attr name="android:paddingBottom" />
+    <attr name="android:paddingStart" />
+    <attr name="android:paddingEnd" />
   </declare-styleable>
 
   <declare-styleable name="AJutBusyWait">
@@ -72,6 +136,7 @@
     </attr>
   </declare-styleable>
 
+  <!-- The obsolete GeometryButton's own three, which it maps onto AJutButton's custom shape -->
   <declare-styleable name="AJutGeometryButton">
     <attr name="ajutBackgroundGeometry" format="string" />
     <attr name="ajutTraceThickness" format="dimension" />

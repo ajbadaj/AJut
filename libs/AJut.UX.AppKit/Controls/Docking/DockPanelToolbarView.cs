@@ -8,6 +8,7 @@ namespace AJut.UX.Controls
     using CoreGraphics;
     using Foundation;
     using ObjCRuntime;
+    using eButtonSlotRole = AJut.UX.Controls.ManagedButtonRules.eButtonSlotRole;
 
     // ===========[ DockPanelToolbarView ]=======================================
     // A row of buttons for adding and showing docked panels, the AppKit counterpart of WinUI3's
@@ -23,7 +24,7 @@ namespace AJut.UX.Controls
     {
         private readonly DockPanelToolbarController m_controller;
         private readonly FillStack m_row;
-        private readonly List<ManagedBrushButton> m_buttonViews = new List<ManagedBrushButton>();
+        private readonly List<AJutButton> m_buttonViews = new List<AJutButton>();
         private IReadOnlyList<DockPanelToolbarController.Button> m_buttons = Array.Empty<DockPanelToolbarController.Button>();
 
         // ===========[ Setup/Construction/Teardown ]===========================
@@ -87,7 +88,7 @@ namespace AJut.UX.Controls
 
         private void OnButtonViewActivated (object sender, EventArgs e)
         {
-            int index = m_buttonViews.IndexOf((ManagedBrushButton)sender);
+            int index = m_buttonViews.IndexOf((AJutButton)sender);
             if (index >= 0 && index < m_buttons.Count)
             {
                 m_controller.OnButtonActivated(m_buttons[index]);
@@ -109,7 +110,7 @@ namespace AJut.UX.Controls
             m_buttons = buttons;
             foreach (DockPanelToolbarController.Button button in buttons)
             {
-                ManagedBrushButton view = button.IsToggle
+                AJutButton view = button.IsToggle
                     ? new DockPanelShowHideToggleButton { IsChecked = button.IsChecked }
                     : new DockPanelAddButton();
 
@@ -135,7 +136,7 @@ namespace AJut.UX.Controls
         // ===========[ Helper Methods ]========================================
         private void ClearButtonViews ()
         {
-            foreach (ManagedBrushButton view in m_buttonViews)
+            foreach (AJutButton view in m_buttonViews)
             {
                 view.Activated -= this.OnButtonViewActivated;
             }
@@ -185,15 +186,29 @@ namespace AJut.UX.Controls
             ));
         }
 
-        protected override SurfaceColors GetColorsForState (eManagedButtonState state)
+        // The WinUI3 add button's own keys: the fill and text change pointed at and pressed, and the border holds
+        internal override string ThemeKeyFor (eAJutButtonLook look, eManagedButtonState state, bool isCheckedSet, eButtonSlotRole role)
         {
-            NSColor foreground = ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_NormalForeground);
-            NSColor border = ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_NormalBorder);
-            switch (state)
+            if (look != eAJutButtonLook.Standard)
             {
-                case eManagedButtonState.PointerOver: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_PointerOverBackground), foreground, border);
-                case eManagedButtonState.Pressed: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_PressedBackground), ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_PressedForeground), border);
-                default: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelAddButton_NormalBackground), foreground, border);
+                return base.ThemeKeyFor(look, state, isCheckedSet, role);
+            }
+
+            switch (role)
+            {
+                case eButtonSlotRole.Border:
+                    return ThemedColorKeys.DockPanelAddButton_NormalBorder;
+
+                case eButtonSlotRole.Foreground:
+                    return state == eManagedButtonState.Pressed ? ThemedColorKeys.DockPanelAddButton_PressedForeground : ThemedColorKeys.DockPanelAddButton_NormalForeground;
+
+                default:
+                    return state switch
+                    {
+                        eManagedButtonState.PointerOver => ThemedColorKeys.DockPanelAddButton_PointerOverBackground,
+                        eManagedButtonState.Pressed => ThemedColorKeys.DockPanelAddButton_PressedBackground,
+                        _ => ThemedColorKeys.DockPanelAddButton_NormalBackground,
+                    };
             }
         }
     }
@@ -243,50 +258,58 @@ namespace AJut.UX.Controls
         public override string AccessibilitySubrole => NSAccessibilitySubroles.ToggleSubrole;
         public override NSObject AccessibilityValue => NSNumber.FromInt32(m_isChecked ? 1 : 0);
 
-        protected override SurfaceColors GetColorsForState (eManagedButtonState state)
+        // The toolbar sets the check, not a click, so this is an AJutButton that draws a checked set rather than a toggle
+        internal override bool IsToggleForLook => true;
+        internal override bool IsCheckedForLook => m_isChecked;
+
+        // The WinUI3 show and hide toggle's own keys, checked and not
+        internal override string ThemeKeyFor (eAJutButtonLook look, eManagedButtonState state, bool isCheckedSet, eButtonSlotRole role)
         {
-            if (m_isChecked)
+            if (look != eAJutButtonLook.Standard)
             {
-                switch (state)
-                {
-                    case eManagedButtonState.PointerOver:
-                        return new SurfaceColors(
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverBackground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverForeground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverBorder)
-                        );
-
-                    case eManagedButtonState.Pressed:
-                        return new SurfaceColors(
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPressedBackground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPressedForeground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedPressedBorder)
-                        );
-
-                    default:
-                        return new SurfaceColors(
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedBackground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedForeground),
-                            ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_CheckedBorder)
-                        );
-                }
+                return base.ThemeKeyFor(look, state, isCheckedSet, role);
             }
 
-            NSColor foreground = ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_NormalForeground);
-            NSColor border = ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_NormalBorder);
-            switch (state)
+            if (isCheckedSet)
             {
-                case eManagedButtonState.PointerOver: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_PointerOverBackground), foreground, border);
-                case eManagedButtonState.Pressed: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_PressedBackground), ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_PressedForeground), border);
-                default: return new SurfaceColors(ThemedColors.Get(ThemedColorKeys.DockPanelToggleButton_NormalBackground), foreground, border);
+                return (state, role) switch
+                {
+                    (eManagedButtonState.PointerOver, eButtonSlotRole.Background) => ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverBackground,
+                    (eManagedButtonState.PointerOver, eButtonSlotRole.Foreground) => ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverForeground,
+                    (eManagedButtonState.PointerOver, _) => ThemedColorKeys.DockPanelToggleButton_CheckedPointerOverBorder,
+                    (eManagedButtonState.Pressed, eButtonSlotRole.Background) => ThemedColorKeys.DockPanelToggleButton_CheckedPressedBackground,
+                    (eManagedButtonState.Pressed, eButtonSlotRole.Foreground) => ThemedColorKeys.DockPanelToggleButton_CheckedPressedForeground,
+                    (eManagedButtonState.Pressed, _) => ThemedColorKeys.DockPanelToggleButton_CheckedPressedBorder,
+                    (_, eButtonSlotRole.Background) => ThemedColorKeys.DockPanelToggleButton_CheckedBackground,
+                    (_, eButtonSlotRole.Foreground) => ThemedColorKeys.DockPanelToggleButton_CheckedForeground,
+                    _ => ThemedColorKeys.DockPanelToggleButton_CheckedBorder,
+                };
+            }
+
+            switch (role)
+            {
+                case eButtonSlotRole.Border:
+                    return ThemedColorKeys.DockPanelToggleButton_NormalBorder;
+
+                case eButtonSlotRole.Foreground:
+                    return state == eManagedButtonState.Pressed ? ThemedColorKeys.DockPanelToggleButton_PressedForeground : ThemedColorKeys.DockPanelToggleButton_NormalForeground;
+
+                default:
+                    return state switch
+                    {
+                        eManagedButtonState.PointerOver => ThemedColorKeys.DockPanelToggleButton_PointerOverBackground,
+                        eManagedButtonState.Pressed => ThemedColorKeys.DockPanelToggleButton_PressedBackground,
+                        _ => ThemedColorKeys.DockPanelToggleButton_NormalBackground,
+                    };
             }
         }
     }
 
     // ===========[ DockPanelToolbarButton ]=====================================
     // What the two toolbar buttons share: WinUI3's size, padding and corners, at least 28 points
-    // square so a short label still makes a comfortable target
-    public abstract class DockPanelToolbarButton : ManagedBrushButton
+    // square so a short label still makes a comfortable target. Each is an AJutButton that answers
+    // its theme keys with the WinUI3 docking toolbar's own.
+    public abstract class DockPanelToolbarButton : AJutButton
     {
         private const double kMinimumSize = 28.0;
 
