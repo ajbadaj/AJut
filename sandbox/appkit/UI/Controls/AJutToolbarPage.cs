@@ -40,10 +40,14 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly AJutToolbar m_verticalToolbar;
         private readonly NSView m_toolbarHost;
         private readonly NSSlider m_width;
+        private readonly AJutToolbar m_iconsToolbar;
+        private readonly NSView m_iconsHost;
+        private readonly NSSlider m_iconsWidth;
         private readonly NSSlider m_verticalWidth;
         private readonly NSSlider m_verticalHeight;
         private readonly NSTextField m_value;
         private NSLayoutConstraint m_widthConstraint;
+        private NSLayoutConstraint m_iconsWidthConstraint;
         private NSLayoutConstraint m_verticalWidthConstraint;
         private NSLayoutConstraint m_verticalHeightConstraint;
         private int m_zoom = kStartingZoom;
@@ -78,21 +82,13 @@ namespace AJutShowRoomAppKit.UI.Controls
             m_toolbar.Items.Add(new AJutToolbarSeparator());
             m_toolbar.Items.Add(this.Button(null, "Labeled only", 0));
 
-            m_toolbarHost = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
-            m_toolbar.TranslatesAutoresizingMaskIntoConstraints = false;
-            m_toolbarHost.AddSubview(m_toolbar);
-            NSLayoutConstraint.ActivateConstraints(new[]
-            {
-                m_toolbar.LeadingAnchor.ConstraintEqualTo(m_toolbarHost.LeadingAnchor),
-                m_toolbar.TopAnchor.ConstraintEqualTo(m_toolbarHost.TopAnchor),
-                m_toolbarHost.BottomAnchor.ConstraintEqualTo(m_toolbar.BottomAnchor),
-            });
+            m_toolbarHost = Host(m_toolbar);
             this.AddDemo(m_toolbarHost);
 
             m_width = Slider();
             m_width.Activated += this.OnWidthChanged;
             this.AddLabeledDemo("Width", m_width);
-            this.ApplyWidth();
+            m_widthConstraint = ShareWidth(m_widthConstraint, m_toolbar, m_toolbarHost, m_width);
 
             m_value = ShowroomStyle.Understated("Nothing picked yet.");
             this.AddDemo(m_value);
@@ -144,8 +140,9 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 3. Every kind of icon an item takes
             this.AddHeading("Icons");
-            this.AddText("An icon is path markup, filled in the item's text color, or an NSImage: a template image (a system symbol, say) takes the text color too, and any other image draws as it is. An item with no icon keeps its label.");
+            this.AddText("An icon is path markup, filled in the item's text color, or an NSImage: a template image (a system symbol, say) takes the text color too, and any other image draws as it is. An item with no icon keeps its label. Narrow the bar with its slider to push each kind into the overflow menu, and compare how it draws there.");
             var icons = this.Track(new AJutToolbar());
+            m_iconsToolbar = icons;
             icons.Items.Add(this.Button(kSaveIcon, "Path markup", 0));
             icons.Items.Add(this.ImageButton(NSImage.GetSystemSymbol("star", "Star"), "Symbol"));
             icons.Items.Add(this.ImageButton(NSApplication.SharedApplication.ApplicationIconImage, "Full color"));
@@ -153,7 +150,13 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
             var disabled = this.ImageButton(NSApplication.SharedApplication.ApplicationIconImage, "Disabled");
             disabled.Enabled = false;
             icons.Items.Add(disabled);
-            this.AddDemo(icons, eFillStackCrossAlignment.Start);
+            m_iconsHost = Host(icons);
+            this.AddDemo(m_iconsHost);
+
+            m_iconsWidth = Slider();
+            m_iconsWidth.Activated += this.OnWidthChanged;
+            this.AddLabeledDemo("Width", m_iconsWidth);
+            m_iconsWidthConstraint = ShareWidth(m_iconsWidthConstraint, icons, m_iconsHost, m_iconsWidth);
 
             this.AddCode(
 @"new AJutToolbarButton { Icon = PathMarkup.Parse(""M2,2 L12,2 L14,4 L14,14 L2,14 Z""), Label = ""Path markup"" };
@@ -196,6 +199,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             }
 
             m_width.Activated -= this.OnWidthChanged;
+            m_iconsWidth.Activated -= this.OnWidthChanged;
             m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
             m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
             m_insertItems.Clear();
@@ -227,7 +231,17 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             this.ShowValue(toolbar.HiddenItems.Count == 0 ? $"{which} hides nothing." : $"{which} hides {toolbar.HiddenItems.Count}.");
         }
 
-        private void OnWidthChanged (object sender, EventArgs e) => this.ApplyWidth();
+        private void OnWidthChanged (object sender, EventArgs e)
+        {
+            if (sender == m_iconsWidth)
+            {
+                m_iconsWidthConstraint = ShareWidth(m_iconsWidthConstraint, m_iconsToolbar, m_iconsHost, m_iconsWidth);
+            }
+            else
+            {
+                m_widthConstraint = ShareWidth(m_widthConstraint, m_toolbar, m_toolbarHost, m_width);
+            }
+        }
 
         private void OnVerticalSizeChanged (object sender, EventArgs e)
         {
@@ -269,16 +283,33 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             return resized;
         }
 
-        // Full is the page's width; anything less is that share of it
-        private void ApplyWidth ()
+        // A bar in a host as wide as the page and as tall as the bar, which a slider narrows the bar inside
+        private static NSView Host (AJutToolbar toolbar)
         {
-            if (m_widthConstraint != null)
+            var host = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
+            toolbar.TranslatesAutoresizingMaskIntoConstraints = false;
+            host.AddSubview(toolbar);
+            NSLayoutConstraint.ActivateConstraints(new[]
             {
-                m_widthConstraint.Active = false;
+                toolbar.LeadingAnchor.ConstraintEqualTo(host.LeadingAnchor),
+                toolbar.TopAnchor.ConstraintEqualTo(host.TopAnchor),
+                host.BottomAnchor.ConstraintEqualTo(toolbar.BottomAnchor),
+            });
+
+            return host;
+        }
+
+        // Full is the page's width; anything less is that share of it
+        private static NSLayoutConstraint ShareWidth (NSLayoutConstraint current, AJutToolbar toolbar, NSView host, NSSlider slider)
+        {
+            if (current != null)
+            {
+                current.Active = false;
             }
 
-            m_widthConstraint = m_toolbar.WidthAnchor.ConstraintEqualTo(m_toolbarHost.WidthAnchor, (nfloat)(Math.Max(kSmallestShare, m_width.DoubleValue) / kFullShare));
-            m_widthConstraint.Active = true;
+            NSLayoutConstraint shared = toolbar.WidthAnchor.ConstraintEqualTo(host.WidthAnchor, (nfloat)(Math.Max(kSmallestShare, slider.DoubleValue) / kFullShare));
+            shared.Active = true;
+            return shared;
         }
 
         private AJutToolbar Track (AJutToolbar toolbar)
