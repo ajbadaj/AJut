@@ -1,0 +1,286 @@
+namespace AJutShowRoomAppKit.UI.Controls
+{
+    using System;
+    using System.Collections.Generic;
+    using AJut.UX.Controls;
+    using AJut.UX.Helpers;
+    using AppKit;
+
+    // The AJutToolbar demo: a horizontal bar of buttons, toggles, a drop down and separators,
+    // narrowed by a slider, a vertical bar sized by two, and a bar of every kind of icon, with a
+    // line saying what was picked and what each bar has hidden.
+    public sealed class AJutToolbarPage : ShowroomPage
+    {
+        private const double kFullShare = 100.0;
+        private const double kSmallestShare = 5.0;
+        private const double kVerticalHostWidth = 260.0;
+        private const double kVerticalHostHeight = 320.0;
+
+        private const string kNewIcon = "M7,2 L9,2 L9,7 L14,7 L14,9 L9,9 L9,14 L7,14 L7,9 L2,9 L2,7 L7,7 Z";
+        private const string kOpenIcon = "M1,4 L6,4 L8,6 L15,6 L15,13 L1,13 Z";
+        private const string kSaveIcon = "M2,2 L12,2 L14,4 L14,14 L2,14 Z M5,2 L5,6 L11,6 L11,2 Z";
+        private const string kCutIcon = "M3,2 L8,7 L13,2 L14,3 L9,8 L14,13 L13,14 L8,9 L3,14 L2,13 L7,8 L2,3 Z";
+        private const string kCopyIcon = "M5,1 L14,1 L14,11 L12,11 L12,3 L5,3 Z M2,5 L11,5 L11,15 L2,15 Z";
+        private const string kPasteIcon = "M3,3 L13,3 L13,15 L3,15 Z M6,1 L10,1 L10,4 L6,4 Z";
+        private const string kBoldIcon = "M4,2 L10,2 L12,4 L12,7 L10,8 L13,10 L13,13 L11,15 L4,15 Z";
+        private const string kItalicIcon = "M7,2 L13,2 L13,4 L11,4 L8,12 L10,12 L10,14 L4,14 L4,12 L6,12 L9,4 L7,4 Z";
+        private const string kSelectIcon = "M3,1 L13,10 L8,10 L10,15 L8,16 L6,11 L3,14 Z";
+        private const string kDrawIcon = "M11,1 L15,5 L6,14 L2,15 L1,14 L2,10 Z";
+        private const string kZoomOutIcon = "M2,7 L14,7 L14,9 L2,9 Z";
+
+        private readonly List<AJutToolbar> m_toolbars = new List<AJutToolbar>();
+        private readonly List<AJutToolbarButton> m_buttons = new List<AJutToolbarButton>();
+        private readonly List<AJutToolbarToggleButton> m_toggles = new List<AJutToolbarToggleButton>();
+        private readonly List<PopupMenuItem> m_insertItems = new List<PopupMenuItem>();
+        private readonly AJutToolbar m_toolbar;
+        private readonly AJutToolbar m_verticalToolbar;
+        private readonly NSView m_toolbarHost;
+        private readonly NSSlider m_width;
+        private readonly NSSlider m_verticalWidth;
+        private readonly NSSlider m_verticalHeight;
+        private readonly NSTextField m_value;
+        private NSLayoutConstraint m_widthConstraint;
+        private NSLayoutConstraint m_verticalWidthConstraint;
+        private NSLayoutConstraint m_verticalHeightConstraint;
+
+        public AJutToolbarPage ()
+            : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest.")
+        {
+            // 1. The horizontal bar, in a host it is narrowed inside
+            m_toolbar = this.Track(new AJutToolbar());
+            m_toolbar.Items.Add(this.Button(kNewIcon, "New", 2));
+            m_toolbar.Items.Add(this.Button(kOpenIcon, "Open", 0));
+            m_toolbar.Items.Add(this.Button(kSaveIcon, "Save", 2));
+            m_toolbar.Items.Add(new AJutToolbarSeparator());
+            m_toolbar.Items.Add(this.Button(kCutIcon, "Cut", 0));
+            m_toolbar.Items.Add(this.Button(kCopyIcon, "Copy", 0));
+            m_toolbar.Items.Add(this.Button(kPasteIcon, "Paste", 0));
+            m_toolbar.Items.Add(new AJutToolbarSeparator());
+            m_toolbar.Items.Add(this.Toggle(kBoldIcon, "Bold", 2));
+            m_toolbar.Items.Add(this.Toggle(kItalicIcon, "Italic", 0));
+
+            // The drop down's items are added in code, as PopupMenuItems
+            var insert = new AJutToolbarDropDownButton { Icon = PathMarkup.Parse(kNewIcon), Label = "Insert" };
+            foreach (string text in new[] { "Table", "Image", "Link" })
+            {
+                var item = new PopupMenuItem(text);
+                item.Click += this.OnInsertItemClick;
+                m_insertItems.Add(item);
+                insert.MenuItems.Add(item);
+            }
+
+            m_toolbar.Items.Add(insert);
+            m_toolbar.Items.Add(new AJutToolbarSeparator());
+            m_toolbar.Items.Add(this.Button(null, "Labeled only", 0));
+
+            m_toolbarHost = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
+            m_toolbar.TranslatesAutoresizingMaskIntoConstraints = false;
+            m_toolbarHost.AddSubview(m_toolbar);
+            NSLayoutConstraint.ActivateConstraints(new[]
+            {
+                m_toolbar.LeadingAnchor.ConstraintEqualTo(m_toolbarHost.LeadingAnchor),
+                m_toolbar.TopAnchor.ConstraintEqualTo(m_toolbarHost.TopAnchor),
+                m_toolbarHost.BottomAnchor.ConstraintEqualTo(m_toolbar.BottomAnchor),
+            });
+            this.AddDemo(m_toolbarHost);
+
+            m_width = Slider();
+            m_width.Activated += this.OnWidthChanged;
+            this.AddLabeledDemo("Width", m_width);
+            this.ApplyWidth();
+
+            m_value = ShowroomStyle.Understated("Nothing picked yet.");
+            this.AddDemo(m_value);
+
+            this.AddCode(
+@"var toolbar = new AJutToolbar();
+toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Label = ""New"", Priority = 2 });
+toolbar.Items.Add(new AJutToolbarSeparator());
+toolbar.Items.Add(new AJutToolbarToggleButton { Icon = boldImage, Label = ""Bold"" });
+
+var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
+insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
+toolbar.Items.Add(insert);
+
+// What is hidden, for an app that lists it in its own menu
+toolbar.ShowOverflowButton = false;
+toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
+            );
+
+            // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
+            this.AddHeading("Vertical");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height.");
+            m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
+            m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
+            m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
+            m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
+            m_verticalToolbar.Items.Add(this.Button(kNewIcon, "Zoom in", 0));
+            m_verticalToolbar.Items.Add(this.Button(kZoomOutIcon, "Zoom out", 0));
+
+            var verticalHost = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
+            m_verticalToolbar.TranslatesAutoresizingMaskIntoConstraints = false;
+            verticalHost.AddSubview(m_verticalToolbar);
+            NSLayoutConstraint.ActivateConstraints(new[]
+            {
+                verticalHost.WidthAnchor.ConstraintEqualTo((nfloat)kVerticalHostWidth),
+                verticalHost.HeightAnchor.ConstraintEqualTo((nfloat)kVerticalHostHeight),
+                m_verticalToolbar.LeadingAnchor.ConstraintEqualTo(verticalHost.LeadingAnchor),
+                m_verticalToolbar.TopAnchor.ConstraintEqualTo(verticalHost.TopAnchor),
+            });
+
+            m_verticalWidth = Slider();
+            m_verticalWidth.Activated += this.OnVerticalSizeChanged;
+            this.AddLabeledDemo("Width", m_verticalWidth);
+            m_verticalHeight = Slider();
+            m_verticalHeight.Activated += this.OnVerticalSizeChanged;
+            this.AddLabeledDemo("Height", m_verticalHeight);
+            this.AddDemo(verticalHost, eFillStackCrossAlignment.Start);
+
+            // 3. Every kind of icon an item takes
+            this.AddHeading("Icons");
+            this.AddText("An icon is path markup, filled in the item's text color, or an NSImage: a template image (a system symbol, say) takes the text color too, and any other image draws as it is. An item with no icon keeps its label.");
+            var icons = this.Track(new AJutToolbar());
+            icons.Items.Add(this.Button(kSaveIcon, "Path markup", 0));
+            icons.Items.Add(this.ImageButton(NSImage.GetSystemSymbol("star", "Star"), "Symbol"));
+            icons.Items.Add(this.ImageButton(NSApplication.SharedApplication.ApplicationIconImage, "Full color"));
+            icons.Items.Add(this.Button(null, "No icon", 0));
+            var disabled = this.ImageButton(NSApplication.SharedApplication.ApplicationIconImage, "Disabled");
+            disabled.Enabled = false;
+            icons.Items.Add(disabled);
+            this.AddDemo(icons, eFillStackCrossAlignment.Start);
+
+            this.AddCode(
+@"new AJutToolbarButton { Icon = PathMarkup.Parse(""M2,2 L12,2 L14,4 L14,14 L2,14 Z""), Label = ""Path markup"" };
+new AJutToolbarButton { Icon = NSImage.GetSystemSymbol(""star"", ""Star""), Label = ""Symbol"" };
+new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconImage, Label = ""Full color"" };"
+            );
+
+            foreach (AJutToolbar toolbar in m_toolbars)
+            {
+                toolbar.HiddenItemsChanged += this.OnHiddenItemsChanged;
+            }
+        }
+
+        protected override void OnTeardown ()
+        {
+            foreach (PopupMenuItem item in m_insertItems)
+            {
+                item.Click -= this.OnInsertItemClick;
+            }
+
+            foreach (AJutToolbarButton button in m_buttons)
+            {
+                button.Activated -= this.OnButtonActivated;
+            }
+
+            foreach (AJutToolbarToggleButton toggle in m_toggles)
+            {
+                toggle.IsCheckedChanged -= this.OnToggleCheckedChanged;
+            }
+
+            foreach (AJutToolbar toolbar in m_toolbars)
+            {
+                toolbar.HiddenItemsChanged -= this.OnHiddenItemsChanged;
+            }
+
+            m_width.Activated -= this.OnWidthChanged;
+            m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
+            m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
+            m_insertItems.Clear();
+            m_buttons.Clear();
+            m_toggles.Clear();
+            m_toolbars.Clear();
+        }
+
+        // ===========[ Events ]================================================
+        private void OnButtonActivated (object sender, EventArgs e) => this.ShowValue($"Picked {((AJutToolbarButton)sender).Label}.");
+
+        private void OnToggleCheckedChanged (object sender, EventArgs e)
+        {
+            var toggle = (AJutToolbarToggleButton)sender;
+            this.ShowValue($"{toggle.Label} is {(toggle.IsChecked ? "on" : "off")}.");
+        }
+
+        private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");
+
+        private void OnHiddenItemsChanged (object sender, EventArgs e)
+        {
+            var toolbar = (AJutToolbar)sender;
+            string which = toolbar == m_verticalToolbar ? "The vertical bar" : (toolbar == m_toolbar ? "The bar" : "The icons bar");
+            this.ShowValue(toolbar.HiddenItems.Count == 0 ? $"{which} hides nothing." : $"{which} hides {toolbar.HiddenItems.Count}.");
+        }
+
+        private void OnWidthChanged (object sender, EventArgs e) => this.ApplyWidth();
+
+        private void OnVerticalSizeChanged (object sender, EventArgs e)
+        {
+            m_verticalWidthConstraint = Resize(m_verticalWidthConstraint, m_verticalToolbar.WidthAnchor, kVerticalHostWidth, m_verticalWidth.DoubleValue);
+            m_verticalHeightConstraint = Resize(m_verticalHeightConstraint, m_verticalToolbar.HeightAnchor, kVerticalHostHeight, m_verticalHeight.DoubleValue);
+        }
+
+        // ===========[ Helper Methods ]========================================
+        private static NSSlider Slider () => new NSSlider { MinValue = kSmallestShare, MaxValue = kFullShare, DoubleValue = kFullShare, Continuous = true };
+
+        // Full is the bar's own size; anything less is that share of the space it sits in
+        private static NSLayoutConstraint Resize (NSLayoutConstraint current, NSLayoutDimension dimension, double full, double share)
+        {
+            if (current != null)
+            {
+                current.Active = false;
+            }
+
+            if (share >= kFullShare)
+            {
+                return null;
+            }
+
+            NSLayoutConstraint resized = dimension.ConstraintEqualTo((nfloat)(full * share / kFullShare));
+            resized.Active = true;
+            return resized;
+        }
+
+        // Full is the page's width; anything less is that share of it
+        private void ApplyWidth ()
+        {
+            if (m_widthConstraint != null)
+            {
+                m_widthConstraint.Active = false;
+            }
+
+            m_widthConstraint = m_toolbar.WidthAnchor.ConstraintEqualTo(m_toolbarHost.WidthAnchor, (nfloat)(Math.Max(kSmallestShare, m_width.DoubleValue) / kFullShare));
+            m_widthConstraint.Active = true;
+        }
+
+        private AJutToolbar Track (AJutToolbar toolbar)
+        {
+            m_toolbars.Add(toolbar);
+            return toolbar;
+        }
+
+        private AJutToolbarButton Button (string icon, string label, int priority)
+        {
+            var button = new AJutToolbarButton { Icon = (icon != null) ? PathMarkup.Parse(icon) : null, Label = label, Priority = priority };
+            button.Activated += this.OnButtonActivated;
+            m_buttons.Add(button);
+            return button;
+        }
+
+        private AJutToolbarButton ImageButton (NSImage icon, string label)
+        {
+            var button = new AJutToolbarButton { Icon = icon, Label = label };
+            button.Activated += this.OnButtonActivated;
+            m_buttons.Add(button);
+            return button;
+        }
+
+        private AJutToolbarToggleButton Toggle (string icon, string label, int priority)
+        {
+            var toggle = new AJutToolbarToggleButton { Icon = PathMarkup.Parse(icon), Label = label, Priority = priority };
+            toggle.IsCheckedChanged += this.OnToggleCheckedChanged;
+            m_toggles.Add(toggle);
+            return toggle;
+        }
+
+        private void ShowValue (string text) => m_value.StringValue = text;
+    }
+}

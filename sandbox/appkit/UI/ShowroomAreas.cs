@@ -50,6 +50,7 @@ namespace AJutShowRoomAppKit.UI
                 "The standalone controls, one page each.",
                 "On WinUI3: GridSplitter.",
                 new ShowroomPageEntry("AJutButton", CreateAJutButtonPage),
+                new ShowroomPageEntry("AJutToolbar", CreateAJutToolbarPage),
                 new ShowroomPageEntry("Auto Brush", CreateAutoBrushPage),
                 new ShowroomPageEntry("AutoGrid", CreateAutoGridPage),
                 new ShowroomPageEntry("BumpStack", CreateBumpStackPage),
@@ -112,6 +113,7 @@ namespace AJutShowRoomAppKit.UI
         private static NSView CreatePropertyGridPage () => new Controls.PropertyGridPage();
         private static NSView CreateColorEditIngressControlPage () => new Controls.ColorEditIngressControlPage();
         private static NSView CreateFlatTreeListControlPage () => new Controls.FlatTreeListControlPage();
+        private static NSView CreateAJutToolbarPage () => new Controls.AJutToolbarPage();
         private static NSView CreateBusyWaitPage () => new Controls.BusyWaitPage();
         private static NSView CreateEditableTextBlockPage () => new Controls.EditableTextBlockPage();
         private static NSView CreatePopupMenuButtonPage () => new Controls.PopupMenuButtonPage();

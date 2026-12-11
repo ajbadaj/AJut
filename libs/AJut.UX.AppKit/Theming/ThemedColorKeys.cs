@@ -45,6 +45,20 @@ namespace AJut.UX.Theming
         /// <summary>The divider between split panes. Its WinUI3 counterpart is GridSplitter's background.</summary>
         public const string Splitter_Divider = "AJut_ThemedSplitView_DividerBrush";
 
+        // ===========[ AJutToolbar ]===========================================
+        // AppKit only, each aliased to its MobileLook.AJutToolbar palette key. Unthemed, the bar draws
+        // nothing of its own (only a border color set on it shows), and its separators take macOS's
+        // separator color.
+
+        /// <summary>The bar's fill</summary>
+        public const string AJutToolbar_Surface = "AJut_AJutToolbar_Surface";
+
+        /// <summary>The bar's border</summary>
+        public const string AJutToolbar_Border = "AJut_AJutToolbar_Border";
+
+        /// <summary>The line a separator draws across the bar</summary>
+        public const string AJutToolbar_Separator = "AJut_AJutToolbar_Separator";
+
         // ===========[ AutoGrid ]==============================================
         /// <summary>The border around an AutoGrid given a BorderThickness: the common border color, as WPF's other borders take</summary>
         public const string AutoGrid_Border = "AJut_AutoGrid_BorderBrush";
@@ -743,9 +757,12 @@ namespace AJut.UX.Theming
             RegisterAppKitOnly(ThemedWindow_TitleForeground, NSColor.Label, "AJut_Brush_TitleBarForeground");
             RegisterAppKitOnly(ThemedWindow_Background, NSColor.WindowBackground, "AJut_Brush_RootPanelBackground");
 
-            // 3. ThemedSplitView, AppKit only
+            // 3. ThemedSplitView, AutoGrid and AJutToolbar, AppKit only
             RegisterAppKitOnly(Splitter_Divider, NSColor.Separator, "AJut_Brush_BorderCommon");
             RegisterAppKitOnly(AutoGrid_Border, NSColor.Separator, "AJut_Brush_BorderCommon");
+            RegisterAppKitOnly(AJutToolbar_Surface, NSColor.Clear, MobileLook.AJutToolbar.Surface);
+            RegisterAppKitOnly(AJutToolbar_Border, NSColor.Clear, MobileLook.AJutToolbar.Border);
+            RegisterAppKitOnly(AJutToolbar_Separator, NSColor.Separator, MobileLook.AJutToolbar.Separator);
 
             // 4. GeometryButton, AppKit only fills and shared traces
             RegisterAppKitOnly(GeometryButton_Fill, NSColor.SecondaryLabel, "ButtonBackground");
