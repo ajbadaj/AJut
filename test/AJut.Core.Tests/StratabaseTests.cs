@@ -1668,6 +1668,79 @@ namespace AJut.Core.UnitTests
             Assert.AreSame(child, castedChild);
         }
 
+        [TestMethod]
+        public void Stratabase_TypedRead_OfAWronglyTypedValue_ReturnsFalse ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Value", "five");
+            sb.SetOverridePropertyValue(0, id, "Value", "five");
+
+            Assert.IsFalse(sb.TryGetBaselinePropertyValue(id, "Value", out int baselineValue));
+            Assert.AreEqual(0, baselineValue);
+            Assert.IsFalse(sb.TryGetOverridePropertyValue(0, id, "Value", out int overrideValue));
+            Assert.AreEqual(0, overrideValue);
+            Assert.AreEqual(-1, sb.GetElementCountInBaseline(id, "Value"), "a value that is not a list has no element count");
+        }
+
+        [TestMethod]
+        public void Stratabase_TypedRead_OfAStoredNull_SucceedsOnlyWhereTCanHoldNull ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Value", null);
+
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Value", out string asString));
+            Assert.IsNull(asString);
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Value", out int? asNullableInt));
+            Assert.IsNull(asNullableInt);
+            Assert.IsFalse(sb.TryGetBaselinePropertyValue(id, "Value", out int asInt));
+            Assert.AreEqual(0, asInt);
+        }
+
+        [TestMethod]
+        public void Stratabase_TypedElementRead_OfAWronglyTypedElement_ReturnsFalse ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Values", 0, 5));
+            Assert.IsTrue(sb.InsertElementIntoOverrideList(0, id, "Values", 0, 5));
+
+            Assert.IsFalse(sb.TryGetBaselineElementValue(id, "Values", 0, out string baselineElement));
+            Assert.IsNull(baselineElement);
+            Assert.IsFalse(sb.TryGetOverridePropertyElementValue(0, id, "Values", 0, out string overrideElement));
+            Assert.IsNull(overrideElement);
+        }
+
+        [TestMethod]
+        public void Stratabase_ElementRead_OutsideTheList_ReturnsFalse ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Values", 0, 5));
+
+            Assert.IsFalse(sb.TryGetBaselineElementValue(id, "Values", 1, out int pastTheEnd));
+            Assert.AreEqual(0, pastTheEnd);
+            Assert.IsFalse(sb.TryGetBaselineElementValue(id, "Values", -1, out int beforeTheStart));
+            Assert.AreEqual(0, beforeTheStart);
+        }
+
+        [TestMethod]
+        public void Stratabase_AccessOverAWronglyTypedValue_ReadsItAsUnset ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Value", 5);
+            sb.SetOverridePropertyValue(0, id, "Value", "five");
+            using StrataPropertyValueAccess<int> access = sb.GeneratePropertyAccess<int>(id, "Value");
+
+            Assert.IsTrue(access.TryGetBaselineValue(out int baselineValue));
+            Assert.AreEqual(5, baselineValue);
+            Assert.IsFalse(access.TryGetOverrideValue(0, out int overrideValue));
+            Assert.AreEqual(0, overrideValue);
+            Assert.AreEqual(0, access.GetValue(), "a wrongly typed value in the active layer read as a lower layer's value");
+        }
+
         /// <summary>
         /// How many access managers the store holds, read from its private map so the count needs nothing added to the store itself
         /// </summary>

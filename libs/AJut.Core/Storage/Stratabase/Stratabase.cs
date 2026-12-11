@@ -733,12 +733,32 @@
             if (this.TryGetStoredBag(layer, id, out PseudoPropertyBag propertyBag)
                 && propertyBag.TryGetValue(property, out object storedValue))
             {
-                value = (T)storedValue;
-                return true;
+                return TryReadStoredAs(storedValue, out value);
             }
 
             value = default;
             return false;
+        }
+
+        /// <summary>
+        /// Reads a stored value as a <typeparamref name="T"/>, returning false (with <paramref name="value"/> left default) when it is
+        /// not one, rather than throwing
+        /// </summary>
+        private static bool TryReadStoredAs<T> (object storedValue, out T value)
+        {
+            // Every typed read lands here. A store holds plain objects, so nothing stops one caller writing a string under a key
+            //  another reads as an int, and a hard cast would throw InvalidCastException out of a Try read and into whatever drew
+            //  or bound through it. A Try read of the wrong type is a failed read, the same as an unset one.
+            if (storedValue is T typedValue)
+            {
+                value = typedValue;
+                return true;
+            }
+
+            // A stored null is still a held value (writing null is not clearing), but "is T" never matches null. It reads as
+            //  any T that can hold null (a class, an interface, a Nullable<>), and fails a value type, which cannot.
+            value = default;
+            return storedValue is null && value is null;
         }
 
         private bool TryReadStoredElement<T> (int layer, Guid id, string property, int elementIndex, out T value)
@@ -1261,22 +1281,14 @@
 
             public bool SearchForFirstSetValue<T> (int layerStartIndex, string property, out T value)
             {
-                int layer = layerStartIndex;
-                while (layer >= 0)
+                // Only the first layer holding the property is read, since that is the effective value. One that is not a T
+                //  reads as unset, rather than letting a lower layer's value show through from under it.
+                if (this.SearchForFirstOverrideLayerIndexSet(layerStartIndex, property, out int overrideLayerIndex))
                 {
-                    if (this.TryGetOverrideValue(layer--, property, out value))
-                    {
-                        return true;
-                    }
+                    return this.TryGetOverrideValue(overrideLayerIndex, property, out value);
                 }
 
-                if (this.TryGetBaselineValue(property, out value))
-                {
-                    return true;
-                }
-
-                value = default;
-                return false;
+                return this.TryGetBaselineValue(property, out value);
             }
 
             public bool SearchForFirstOverrideLayerIndexSet (int layerStartIndex, string property, out int overrideLayerIndex)
@@ -1299,15 +1311,7 @@
 
             public bool TryGetOverrideValue<T> (int layerIndex, string property, out T value)
             {
-                if (this.SB.m_overrideStorageLayers[layerIndex].TryGetValue(this.Id, out PseudoPropertyBag propertyBag)
-                    && propertyBag.TryGetValue(property, out object v))
-                {
-                    value = (T)v;
-                    return true;
-                }
-
-                value = default;
-                return false;
+                return this.SB.TryReadStored(layerIndex, this.Id, property, out value);
             }
 
             public bool HasBaselineValueSet (string property)
@@ -1334,14 +1338,7 @@
 
             public bool TryGetOverrideElementValue<T> (int layerIndex, string property, int elementIndex, out T value)
             {
-                if (this.SB.m_overrideStorageLayers[layerIndex].TryGetValue(this.Id, out PseudoPropertyBag propertyBag)
-                    && propertyBag.TryGetElementValue(property, elementIndex, out value))
-                {
-                    return true;
-                }
-
-                value = default;
-                return false;
+                return this.SB.TryReadStoredElement(layerIndex, this.Id, property, elementIndex, out value);
             }
 
             public bool HasOverrideValueSet (int layerIndex, string property)
@@ -1428,8 +1425,7 @@
             {
                 if (this.TryGetValue(propertyName, out object objValue))
                 {
-                    value = (T)objValue;
-                    return true;
+                    return TryReadStoredAs(objValue, out value);
                 }
 
                 value = default;
@@ -1438,22 +1434,17 @@
 
             public bool TryGetElementValue (string propertyName, int elementIndex, out object value)
             {
-                if (m_storage.TryGetValue(propertyName, out object listObj) && listObj is IList list)
-                {
-                    value = list[elementIndex];
-                    return true;
-                }
-
-                value = null;
-                return false;
+                return this.TryGetElementValue<object>(propertyName, elementIndex, out value);
             }
 
             public bool TryGetElementValue<T> (string propertyName, int elementIndex, out T value)
             {
-                if (m_storage.TryGetValue(propertyName, out object listObj) && listObj is IList list)
+                if (m_storage.TryGetValue(propertyName, out object listObj)
+                    && listObj is IList list
+                    && elementIndex >= 0
+                    && elementIndex < list.Count)
                 {
-                    value = (T)list[elementIndex];
-                    return true;
+                    return TryReadStoredAs(list[elementIndex], out value);
                 }
 
                 value = default;
