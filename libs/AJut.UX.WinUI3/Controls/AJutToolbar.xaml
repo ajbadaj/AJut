@@ -18,8 +18,10 @@
     <!-- ====[ Item icons ]==== -->
     <!-- Each look an item's Icon can take, picked by what the icon is. Each sits in the item's 16 px icon box and takes
          the color the item paints its content with, which text and icon elements inherit; an image keeps its own colors.
-         An item's IconTemplate takes over from all of these. -->
+         An item's IconTemplate takes over from all of these. Items bind their Icon through AJut_AJutToolbarIconConverter,
+         which hands a Uri over as the image it names (AJutToolbarIconConverter says why). -->
     <ajut_conv:UriToImageSourceConverter x:Key="AJut_AJutToolbarIconUriConverter" />
+    <local:AJutToolbarIconConverter x:Key="AJut_AJutToolbarIconConverter" />
     <local:AJutToolbarIconTemplateSelector x:Key="AJut_AJutToolbarIconTemplateSelector">
         <local:AJutToolbarIconTemplateSelector.IconSourceTemplate>
             <DataTemplate>
@@ -358,7 +360,7 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon, Converter={StaticResource AJut_AJutToolbarIconConverter}}"
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
@@ -434,7 +436,7 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon, Converter={StaticResource AJut_AJutToolbarIconConverter}}"
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
@@ -509,7 +511,7 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon, Converter={StaticResource AJut_AJutToolbarIconConverter}}"
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>

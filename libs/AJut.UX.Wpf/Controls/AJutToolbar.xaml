@@ -112,11 +112,15 @@
                                     </DataTemplate>
                                 </local:PopupMenuButton.ContentTemplate>
                                 <local:PopupMenuButton.Resources>
-                                    <!-- An overflow entry's icon: the hidden item's Icon, drawn as the item draws it -->
+                                    <!-- An overflow entry's icon: the hidden item's Icon, drawn as the item draws it. Both
+                                         bindings read the Viewbox's DataContext, never the ContentPresenter's own: a
+                                         ContentPresenter takes its Content as its DataContext, so once Content is the Icon,
+                                         a plain IconTemplate binding looks for IconTemplate on the Icon, fails, and the
+                                         Icon is drawn by the selector instead (a templated icon's value drawn as text). -->
                                     <DataTemplate x:Key="AJut_AJutToolbarOverflowEntryIconTemplate">
-                                        <Viewbox Width="16" Height="16">
-                                            <ContentPresenter Content="{Binding Path=Icon}"
-                                                              ContentTemplate="{Binding Path=IconTemplate}"
+                                        <Viewbox x:Name="IconBox" Width="16" Height="16">
+                                            <ContentPresenter Content="{Binding ElementName=IconBox, Path=DataContext.Icon}"
+                                                              ContentTemplate="{Binding ElementName=IconBox, Path=DataContext.IconTemplate}"
                                                               ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}"/>
                                         </Viewbox>
                                     </DataTemplate>
