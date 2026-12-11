@@ -1,0 +1,384 @@
+namespace AJut.UX.Controls
+{
+    using System;
+    using AJut.UX.Helpers;
+    using AJut.UX.Theming;
+    using CoreGraphics;
+    using Foundation;
+    using UIKit;
+
+    /// <summary>
+    /// What an <see cref="AJutToolbar"/> needs from each of its items, whatever AJut button the item is built on
+    /// </summary>
+    internal interface IAJutToolbarItem
+    {
+        /// <summary>The bar the item is on, or null</summary>
+        AJutToolbar Toolbar { get; set; }
+
+        /// <summary>Higher stays on the bar longer; always 0 for a separator</summary>
+        int Priority { get; }
+
+        /// <summary>True for a separator, which has no small look</summary>
+        bool IsSeparator { get; }
+
+        /// <summary>Whether the bar has made the item small, set by the bar</summary>
+        bool IsSmall { get; set; }
+
+        /// <summary>The item's width with its label and when small, and its height, which is the same either way</summary>
+        AJutToolbarItemSizes MeasureSizes ();
+    }
+
+    /// <summary>An AJutToolbar item's natural size, in points: its width with its label and when small (icon only), and its height, which is the same either way</summary>
+    internal readonly record struct AJutToolbarItemSizes (double FullWidth, double SmallWidth, double Height);
+
+    /// <summary>
+    /// The part of an AJutToolbar item every button kind shares: the bar it is on, its icon, label and priority, which
+    /// look it shows (icon and label, icon only, or label only), its natural sizes in each look, and the label standing in
+    /// as its tooltip and accessibility label.
+    /// </summary>
+    /// <remarks>
+    /// The item shows its content in views of its own over the button (an image view for the icon, a label, and an image
+    /// view for a drop down's chevron) rather than through its UIButtonConfiguration, which has room for one image only. So
+    /// both looks' sizes are worked out from the icon size and the label's text width, with nothing switched to measure:
+    /// switching a button's configuration to measure the other look asks UIKit for another layout pass, and a bar that did
+    /// that for every item on every pass would lay itself out forever (the trap Android's MeasureSizes avoids). The views
+    /// take the button's foreground color, which AJutButton works out per state, each time the button updates its
+    /// configuration, and none of them takes touches, so the button under them does.
+    ///
+    /// The bar is held weakly. The item is the bar's subview, so UIKit holds it natively for as long as it is on the bar,
+    /// which keeps its managed peer alive too; a strong reference from there back to the bar would tie the two into a
+    /// cycle the GC never breaks.
+    /// </remarks>
+    internal sealed class AJutToolbarItemCore
+    {
+        // How a full color image shows while its item is disabled, as a disabled UIKit button dims its own
+        private const float kDisabledImageOpacity = 0.5f;
+
+        // The content views draw over the configuration's own background, whatever order UIKit adds that in
+        private const float kOverBackground = 1f;
+
+        private readonly AJutButton m_owner;
+        private readonly UIImageView m_iconView;
+        private readonly UILabel m_labelView;
+        private readonly UIImageView m_chevronView;
+        private WeakReference<AJutToolbar> m_toolbar;
+        private object m_icon;
+        private string m_label;
+        private int m_priority;
+        private bool m_isSmall;
+
+        // The tooltip and accessibility label this core set, so values the app set are told apart and left alone
+        private string m_appliedToolTip;
+        private string m_appliedAccessibilityLabel;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
+        /// <param name="owner">The item: an AJutToolbarButton, AJutToolbarToggleButton or AJutToolbarDropDownButton, or the bar's overflow button</param>
+        /// <param name="hasChevron">True for a drop down, which shows a chevron after its label</param>
+        public AJutToolbarItemCore (AJutButton owner, bool hasChevron)
+        {
+            m_owner = owner;
+            owner.IsGhost = true;
+            owner.IsSymbolColored = true;
+
+            // The configuration shows nothing of its own: a PopupMenuButton's chevron and title are this core's to show
+            UIButtonConfiguration configuration = owner.Configuration;
+            if (configuration != null)
+            {
+                configuration.Title = null;
+                configuration.Image = null;
+                configuration.ImageColorTransformer = null;
+                owner.Configuration = configuration;
+            }
+
+            m_iconView = new UIImageView
+            {
+                ContentMode = UIViewContentMode.ScaleAspectFit,
+                UserInteractionEnabled = false,
+                Hidden = true,
+            };
+            m_labelView = new UILabel
+            {
+                Font = UIFont.GetPreferredFontForTextStyle(UIFontTextStyle.Body),
+                Lines = 1,
+                UserInteractionEnabled = false,
+                Hidden = true,
+            };
+
+            if (hasChevron)
+            {
+                var chevronSymbol = UIImageSymbolConfiguration.Create(MobileLook.PopupMenuButton.ChevronWidth, UIImageSymbolWeight.Semibold);
+                m_chevronView = new UIImageView(UIImage.GetSystemImage("chevron.down", chevronSymbol))
+                {
+                    ContentMode = UIViewContentMode.Center,
+                    UserInteractionEnabled = false,
+                };
+            }
+
+            foreach (UIView part in new UIView[] { m_iconView, m_labelView, m_chevronView })
+            {
+                if (part != null)
+                {
+                    part.Layer.ZPosition = kOverBackground;
+                    owner.AddSubview(part);
+                }
+            }
+        }
+
+        // ===========[ Properties ]===================================
+        /// <summary>The bar the item is on, or null</summary>
+        public AJutToolbar Toolbar
+        {
+            get => (m_toolbar != null) && m_toolbar.TryGetTarget(out AJutToolbar toolbar) ? toolbar : null;
+            set => m_toolbar = (value != null) ? new WeakReference<AJutToolbar>(value) : null;
+        }
+
+        /// <summary>The icon as it was given: a UIImage, a PathMarkupData, or null</summary>
+        public object Icon
+        {
+            get => m_icon;
+            set
+            {
+                m_icon = value;
+                m_iconView.Image = value switch
+                {
+                    null => null,
+                    UIImage image => image,
+                    PathMarkupData path => path.ToTemplateImage(MobileLook.AJutToolbar.IconSize),
+                    _ => null,
+                };
+
+                if ((value != null) && !(value is UIImage) && !(value is PathMarkupData))
+                {
+                    Logger.LogError($"{m_owner.GetType().Name} cannot show a {value.GetType().Name} as its icon: an icon is a UIImage or a PathMarkupData");
+                }
+
+                this.OnLookChanged();
+            }
+        }
+
+        public string Label
+        {
+            get => m_label;
+            set
+            {
+                m_label = value;
+                m_labelView.Text = value;
+                this.OnLookChanged();
+            }
+        }
+
+        public int Priority
+        {
+            get => m_priority;
+            set
+            {
+                m_priority = value;
+                this.NotifyLayoutChanged();
+            }
+        }
+
+        public bool IsSmall
+        {
+            get => m_isSmall;
+            set
+            {
+                if (m_isSmall != value)
+                {
+                    m_isSmall = value;
+                    this.UpdateStandIns();
+                    m_owner.InvalidateIntrinsicContentSize();
+                    m_owner.SetNeedsLayout();
+                }
+            }
+        }
+
+        /// <summary>The item's size in the look it shows now</summary>
+        public CGSize IntrinsicSize
+        {
+            get
+            {
+                AJutToolbarItemSizes sizes = this.MeasureSizes();
+                return new CGSize((nfloat)(m_isSmall ? sizes.SmallWidth : sizes.FullWidth), (nfloat)sizes.Height);
+            }
+        }
+
+        private bool HasIcon => m_iconView.Image != null;
+
+        private bool HasLabel => !String.IsNullOrEmpty(m_label);
+
+        private bool ShowsLabel => this.HasLabel && (!this.HasIcon || !m_isSmall);
+
+        // ===========[ Public Interface Methods ]===================================
+        /// <summary>
+        /// The item's widths with its label and small, and its height, from the icon size and the label's text width.
+        /// Small is icon only; an item with no icon keeps its label, so its two widths are the same.
+        /// </summary>
+        public AJutToolbarItemSizes MeasureSizes ()
+        {
+            double inset = 2.0 * MobileLook.AJutToolbar.ItemPaddingHorizontal;
+            double fullWidth = inset + this.ContentWidth(showsLabel: this.HasLabel);
+            double smallWidth = inset + this.ContentWidth(showsLabel: this.HasLabel && !this.HasIcon);
+
+            // The height is the same in either look, so the bar never changes height as its labels go
+            double contentHeight = this.HasIcon ? MobileLook.AJutToolbar.IconSize : 0.0;
+            if (this.HasLabel || !this.HasIcon)
+            {
+                contentHeight = Math.Max(contentHeight, Math.Ceiling((double)m_labelView.Font.LineHeight));
+            }
+
+            if (m_chevronView != null)
+            {
+                contentHeight = Math.Max(contentHeight, (double)m_chevronView.Image.Size.Height);
+            }
+
+            return new AJutToolbarItemSizes(fullWidth, smallWidth, (2.0 * MobileLook.AJutToolbar.ItemPaddingVertical) + contentHeight);
+        }
+
+        /// <summary>Tells the bar the item's size or priority may have changed, whether or not the item is on the bar now</summary>
+        public void NotifyLayoutChanged ()
+        {
+            AJutToolbar toolbar = this.Toolbar;
+            if (toolbar != null)
+            {
+                toolbar.InvalidateIntrinsicContentSize();
+                toolbar.SetNeedsLayout();
+            }
+        }
+
+        /// <summary>Places the icon, the label unless small, and a drop down's chevron, from the item's leading edge, centered top to bottom</summary>
+        public void LayOutContent (CGRect bounds)
+        {
+            bool showsIcon = this.HasIcon;
+            bool showsLabel = this.ShowsLabel;
+            bool isRightToLeft = m_owner.EffectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirection.RightToLeft;
+            double width = (double)bounds.Width;
+            double centerY = (double)bounds.Height / 2.0;
+            double offset = MobileLook.AJutToolbar.ItemPaddingHorizontal;
+
+            m_iconView.Hidden = !showsIcon;
+            if (showsIcon)
+            {
+                double iconSize = MobileLook.AJutToolbar.IconSize;
+                m_iconView.Frame = _Place(iconSize, iconSize);
+                offset += iconSize;
+            }
+
+            m_labelView.Hidden = !showsLabel;
+            if (showsLabel)
+            {
+                if (showsIcon)
+                {
+                    offset += MobileLook.AJutToolbar.IconLabelGap;
+                }
+
+                double labelWidth = this.LabelWidth();
+                m_labelView.Frame = _Place(labelWidth, Math.Ceiling((double)m_labelView.Font.LineHeight));
+                offset += labelWidth;
+            }
+
+            if (m_chevronView != null)
+            {
+                if (showsIcon || showsLabel)
+                {
+                    offset += MobileLook.AJutToolbar.IconLabelGap;
+                }
+
+                CGSize chevronSize = m_chevronView.Image.Size;
+                m_chevronView.Frame = _Place((double)chevronSize.Width, (double)chevronSize.Height);
+            }
+
+            CGRect _Place (double partWidth, double partHeight)
+            {
+                double left = isRightToLeft ? width - offset - partWidth : offset;
+                return new CGRect(left, centerY - (partHeight / 2.0), partWidth, partHeight);
+            }
+        }
+
+        /// <summary>
+        /// Shows the content in the button's current foreground: the label, path markup and any template image (a system
+        /// symbol, say) take it; any other image shows as it is, dimmed while the item is disabled
+        /// </summary>
+        public void ApplyForeground (UIColor foreground)
+        {
+            UIColor color = foreground ?? UIColor.Label;
+            m_labelView.TextColor = color;
+            m_iconView.TintColor = color;
+            if (m_chevronView != null)
+            {
+                m_chevronView.TintColor = color;
+            }
+
+            UIImage image = m_iconView.Image;
+            bool isTinted = (image != null)
+                && ((image.RenderingMode == UIImageRenderingMode.AlwaysTemplate)
+                    || ((image.RenderingMode == UIImageRenderingMode.Automatic) && image.SymbolImage));
+            m_iconView.Alpha = (m_owner.Enabled || isTinted) ? 1f : kDisabledImageOpacity;
+        }
+
+        // ===========[ Helper Methods ]===================================
+        // The icon, the label and the chevron, with a gap between each two that show
+        private double ContentWidth (bool showsLabel)
+        {
+            double width = 0.0;
+            int parts = 0;
+            if (this.HasIcon)
+            {
+                width += MobileLook.AJutToolbar.IconSize;
+                ++parts;
+            }
+
+            if (showsLabel)
+            {
+                width += this.LabelWidth();
+                ++parts;
+            }
+
+            if (m_chevronView != null)
+            {
+                width += (double)m_chevronView.Image.Size.Width;
+                ++parts;
+            }
+
+            return width + (Math.Max(0, parts - 1) * MobileLook.AJutToolbar.IconLabelGap);
+        }
+
+        private double LabelWidth ()
+        {
+            if (!this.HasLabel)
+            {
+                return 0.0;
+            }
+
+            CGSize size = new NSString(m_label).GetSizeUsingAttributes(new UIStringAttributes { Font = m_labelView.Font });
+            return Math.Ceiling((double)size.Width);
+        }
+
+        private void OnLookChanged ()
+        {
+            this.UpdateStandIns();
+            m_owner.InvalidateIntrinsicContentSize();
+            m_owner.SetNeedsLayout();
+            this.NotifyLayoutChanged();
+        }
+
+        // While the label is hidden it is the item's tooltip (shown under a pointer), and it is always its accessibility
+        //  label, since an item showing only its icon has no text for VoiceOver; either is left alone when the app set its own
+        private void UpdateStandIns ()
+        {
+            string currentToolTip = m_owner.ToolTip;
+            if (String.IsNullOrEmpty(currentToolTip) || (currentToolTip == m_appliedToolTip))
+            {
+                bool isLabelHidden = m_isSmall && this.HasIcon && this.HasLabel;
+                m_appliedToolTip = isLabelHidden ? m_label : null;
+                m_owner.ToolTip = m_appliedToolTip;
+            }
+
+            string currentLabel = m_owner.AccessibilityLabel;
+            if (String.IsNullOrEmpty(currentLabel) || (currentLabel == m_appliedAccessibilityLabel))
+            {
+                m_appliedAccessibilityLabel = this.HasLabel ? m_label : null;
+                m_owner.AccessibilityLabel = m_appliedAccessibilityLabel;
+            }
+        }
+    }
+}

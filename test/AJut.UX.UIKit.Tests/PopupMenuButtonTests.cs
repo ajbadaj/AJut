@@ -2,6 +2,7 @@ namespace AJut.UX.Tests
 {
     using System.Linq;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using UIKit;
 
@@ -54,6 +55,29 @@ namespace AJut.UX.Tests
             Assert.AreEqual("first.txt", ((UIMenu)elements[3]).Children.Single().Title, "An item with items of its own is a submenu");
             Assert.IsInstanceOfType(elements[4], typeof(UIAction), "A disabled submenu shows as a disabled action, since a UIMenu has no disabled state");
             Assert.IsTrue(((UIAction)elements[4]).Attributes.HasFlag(UIMenuElementAttributes.Disabled));
+        }
+
+        [TestMethod]
+        public void CreateMenuElements_ItemIcons_ShowAnImageOrPathMarkup_AndNothingForAnythingElse ()
+        {
+            UIImage image = UIImage.GetSystemImage("star");
+            var recent = new PopupMenuItem("Recent") { Icon = PathMarkup.Parse("M0,0 L10,0 L10,10 Z") };
+            recent.Items.Add(new PopupMenuItem("first.txt"));
+
+            UIMenuElement[] elements = PopupMenuButton.CreateMenuElements(new[]
+            {
+                new PopupMenuItem("Open") { Icon = image },
+                new PopupMenuItem("Save") { Icon = PathMarkup.Parse("M2,2 L12,2 L14,4 L14,14 L2,14 Z") },
+                new PopupMenuItem("Odd") { Icon = "not an icon" },
+                new PopupMenuItem("Plain"),
+                recent,
+            });
+
+            Assert.AreSame(image, elements[0].Image);
+            Assert.AreEqual(UIImageRenderingMode.AlwaysTemplate, elements[1].Image?.RenderingMode, "Path markup is a template image, so the menu tints it for its state");
+            Assert.IsNull(elements[2].Image, "Anything else is no icon");
+            Assert.IsNull(elements[3].Image);
+            Assert.IsNotNull(elements[4].Image, "A submenu shows its icon too");
         }
     }
 }

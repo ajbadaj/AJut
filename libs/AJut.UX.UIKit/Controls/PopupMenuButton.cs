@@ -3,6 +3,7 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using ObjCRuntime;
     using UIKit;
@@ -12,8 +13,9 @@ namespace AJut.UX.Controls
     /// as WinUI3's PopupMenuButton does: it is an AJutToggleButton whose IsChecked is whether the menu is open, so it takes
     /// every AJut button's slots, IsGhost and accent, and its look is the stock toggle keys (MobileLook.PopupMenuButton's),
     /// which Android's PopupMenuButton draws too. The menu is UIKit's own pull-down menu, built from the items each time it
-    /// opens: a separator divides groups, an item with Items of its own opens a submenu, and a checkable item shows its
-    /// check. The menu itself is the system's whether the AJut theme is loaded or not.
+    /// opens: a separator divides groups, an item with Items of its own opens a submenu, a checkable item shows its check,
+    /// and an item's Icon shows beside its text (a UIImage, or path markup as a template image the menu tints). The menu
+    /// itself is the system's whether the AJut theme is loaded or not.
     /// </summary>
     public class PopupMenuButton : AJutToggleButton
     {
@@ -132,9 +134,10 @@ namespace AJut.UX.Controls
         /// <summary>
         /// UIKit menu elements for <paramref name="items"/>, the way this button's menu shows them: each group between
         /// separators drawn inline with a divider, an item with Items of its own as a submenu, a checkable item with its
-        /// check, and an item that cannot be picked disabled. Picking one calls its <see cref="PopupMenuItem.Invoke"/>. For
-        /// building any other UIKit menu (a bar button item's, say) from the same items. The actions hold their items
-        /// weakly, so that a menu kept natively ties nothing into a cycle: keep the items, as this button's MenuItems does.
+        /// check, an item that cannot be picked disabled, and an item's Icon beside its text. Picking one calls its
+        /// <see cref="PopupMenuItem.Invoke"/>. For building any other UIKit menu (a bar button item's, say) from the same
+        /// items. The actions hold their items weakly, so that a menu kept natively ties nothing into a cycle: keep the
+        /// items, as this button's MenuItems does.
         /// </summary>
         public static UIMenuElement[] CreateMenuElements (IEnumerable<PopupMenuItem> items)
         {
@@ -166,12 +169,13 @@ namespace AJut.UX.Controls
             // A UIMenu has no disabled state, so a disabled item with a submenu shows as a disabled action instead
             static UIMenuElement _ElementFor (PopupMenuItem item)
             {
+                UIImage icon = CreateMenuIcon(item);
                 if (item.HasSubmenu && item.IsEnabled)
                 {
-                    return UIMenu.Create(item.Text, CreateMenuElements(item.Items));
+                    return UIMenu.Create(item.Text, icon, UIMenuIdentifier.None, (UIMenuOptions)0, CreateMenuElements(item.Items));
                 }
 
-                UIAction action = UIAction.Create(item.Text, null, null, new PickTarget(item).Run);
+                UIAction action = UIAction.Create(item.Text, icon, null, new PickTarget(item).Run);
                 if (!item.CanInvoke || item.HasSubmenu)
                 {
                     action.Attributes = UIMenuElementAttributes.Disabled;
@@ -184,6 +188,13 @@ namespace AJut.UX.Controls
 
                 return action;
             }
+        }
+
+        /// <summary>What the menu shows as it opens: <see cref="MenuItems"/> as they are then, after OnMenuOpening has had its chance to fill them</summary>
+        internal UIMenuElement[] ProvideMenuElements ()
+        {
+            this.OnMenuOpening();
+            return CreateMenuElements(this.MenuItems);
         }
 
         // The menu's interaction tells the button, its delegate, as the menu opens and closes; the check and IsOpen follow it
@@ -204,6 +215,37 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        /// <summary>
+        /// Runs as the menu is about to be built, before <see cref="MenuItems"/> is read, for a button in the library that
+        /// fills its menu as it opens (the toolbar's overflow button)
+        /// </summary>
+        private protected virtual void OnMenuOpening ()
+        {
+        }
+
+        // An item's icon as its menu entry shows it. A UIImage goes in as it is, and the menu tints it or not by its own
+        //  rendering mode, as it does a system symbol. Path markup becomes a template image, so the menu draws it in the
+        //  entry's text color for its state, drawn at the touch icon size MobileLook.AJutToolbar gives, so a toolbar's
+        //  overflow entries show their icons the size the bar does. Anything else is no icon, and is logged.
+        private static UIImage CreateMenuIcon (PopupMenuItem item)
+        {
+            switch (item.Icon)
+            {
+                case null:
+                    return null;
+
+                case UIImage image:
+                    return image;
+
+                case PathMarkupData path:
+                    return path.ToTemplateImage(MobileLook.AJutToolbar.IconSize);
+
+                default:
+                    Logger.LogError($"PopupMenuButton cannot show a {item.Icon.GetType().Name} as the icon of '{item.Text}': an icon is a UIImage or a PathMarkupData");
+                    return null;
+            }
+        }
+
         /// <summary>IsChecked set from code opens or closes the menu, so it and IsOpen stay one value</summary>
         internal override void OnIsCheckedChanged ()
         {
@@ -241,7 +283,7 @@ namespace AJut.UX.Controls
 
             public void Provide (UIDeferredMenuElementCompletionHandler completion)
             {
-                completion(m_owner.TryGetTarget(out PopupMenuButton owner) ? CreateMenuElements(owner.MenuItems) : Array.Empty<UIMenuElement>());
+                completion(m_owner.TryGetTarget(out PopupMenuButton owner) ? owner.ProvideMenuElements() : Array.Empty<UIMenuElement>());
             }
         }
 

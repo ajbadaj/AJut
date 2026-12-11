@@ -21,6 +21,7 @@ namespace AJutShowRoomUIKit.UI
             new ShowroomEntry("Home", static () => new HomePage()),
             Area("Controls",
                 new ShowroomEntry("AJutButton", static () => new AJutButtonPage()),
+                new ShowroomEntry("AJutToolbar", static () => new AJutToolbarPage()),
                 new ShowroomEntry("Auto Brush", static () => new AutoBrushPage()),
                 new ShowroomEntry("AutoGrid", static () => new AutoGridPage()),
                 new ShowroomEntry("BusyWait", static () => new BusyWaitPage()),
