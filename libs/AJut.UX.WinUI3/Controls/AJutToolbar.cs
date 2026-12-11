@@ -14,6 +14,7 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Xaml.Markup;
     using Microsoft.UI.Xaml.Media;
     using Windows.Foundation;
+    using APUtils = AJut.UX.APUtils<AJutToolbar>;
     using DPUtils = AJut.UX.DPUtils<AJutToolbar>;
 
     /// <summary>
@@ -51,6 +52,10 @@ namespace AJut.UX.Controls
         private const string kOverflowToggleEntryStyleKey = "AJut_AJutToolbarOverflowToggleEntryStyle";
         private const string kStockCheckColumnKey = "MenuFlyoutItemPlaceholderThemeThickness";
         private const string kStockCheckAndIconColumnsKey = "MenuFlyoutItemDoublePlaceholderThemeThickness";
+
+        // The overflow button's resources holding the entry styles for an item and a submenu showing a templated icon
+        private const string kOverflowEntryStyleKey = "AJut_AJutToolbarOverflowEntryStyle";
+        private const string kOverflowSubmenuEntryStyleKey = "AJut_AJutToolbarOverflowSubmenuEntryStyle";
 
         // The items on this bar, in bar order: every one of Items that is a toolbar item
         private readonly List<FrameworkElement> m_attachedItems = new List<FrameworkElement>();
@@ -144,6 +149,20 @@ namespace AJut.UX.Controls
             get => (bool)this.GetValue(ShowOverflowButtonProperty);
             set => this.SetValue(ShowOverflowButtonProperty, value);
         }
+
+        public static readonly DependencyProperty OverflowEntryIconProperty = APUtils.Register(GetOverflowEntryIcon, SetOverflowEntryIcon);
+        /// <summary>
+        /// On an overflow menu entry the bar builds, an icon a menu entry's own Icon cannot hold: a templated icon, drawn
+        /// by <see cref="OverflowEntryIconTemplateProperty"/>. The bar sets it, and its entry templates (AJutToolbar.xaml)
+        /// draw it in the entry's icon slot.
+        /// </summary>
+        public static object GetOverflowEntryIcon (DependencyObject obj) => obj.GetValue(OverflowEntryIconProperty);
+        public static void SetOverflowEntryIcon (DependencyObject obj, object value) => obj.SetValue(OverflowEntryIconProperty, value);
+
+        public static readonly DependencyProperty OverflowEntryIconTemplateProperty = APUtils.Register(GetOverflowEntryIconTemplate, SetOverflowEntryIconTemplate);
+        /// <summary>On an overflow menu entry the bar builds, the IconTemplate its <see cref="OverflowEntryIconProperty"/> is drawn with</summary>
+        public static DataTemplate GetOverflowEntryIconTemplate (DependencyObject obj) => (DataTemplate)obj.GetValue(OverflowEntryIconTemplateProperty);
+        public static void SetOverflowEntryIconTemplate (DependencyObject obj, DataTemplate value) => obj.SetValue(OverflowEntryIconTemplateProperty, value);
 
         // ===========[ Properties ]===================================
         /// <summary>The bar's items, in bar order</summary>
@@ -338,27 +357,43 @@ namespace AJut.UX.Controls
 
                     case AJutToolbarButton button:
                         entries.Add(this.TrackOverflowEntry(
-                            new MenuFlyoutItem { Text = button.Label, Icon = BuildMenuIcon(button.Icon, button.IconTemplate), IsEnabled = button.IsEnabled },
+                            WithTemplatedIcon(
+                                new MenuFlyoutItem { Text = button.Label, Icon = BuildMenuIcon(button.Icon, button.IconTemplate), IsEnabled = button.IsEnabled },
+                                button.Icon,
+                                button.IconTemplate
+                            ),
                             button
                         ));
                         break;
 
                     case AJutToolbarRepeatButton repeatButton:
                         entries.Add(this.TrackOverflowEntry(
-                            new MenuFlyoutItem { Text = repeatButton.Label, Icon = BuildMenuIcon(repeatButton.Icon, repeatButton.IconTemplate), IsEnabled = repeatButton.IsEnabled },
+                            WithTemplatedIcon(
+                                new MenuFlyoutItem { Text = repeatButton.Label, Icon = BuildMenuIcon(repeatButton.Icon, repeatButton.IconTemplate), IsEnabled = repeatButton.IsEnabled },
+                                repeatButton.Icon,
+                                repeatButton.IconTemplate
+                            ),
                             repeatButton
                         ));
                         break;
 
                     case AJutToolbarToggleButton toggle:
                         entries.Add(this.TrackOverflowEntry(
-                            new ToggleMenuFlyoutItem { Text = toggle.Label, Icon = BuildMenuIcon(toggle.Icon, toggle.IconTemplate), IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
+                            WithTemplatedIcon(
+                                new ToggleMenuFlyoutItem { Text = toggle.Label, Icon = BuildMenuIcon(toggle.Icon, toggle.IconTemplate), IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
+                                toggle.Icon,
+                                toggle.IconTemplate
+                            ),
                             toggle
                         ));
                         break;
 
                     case AJutToolbarDropDownButton dropDown:
-                        var submenu = new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon, dropDown.IconTemplate), IsEnabled = dropDown.IsEnabled };
+                        MenuFlyoutSubItem submenu = WithTemplatedIcon(
+                            new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon, dropDown.IconTemplate), IsEnabled = dropDown.IsEnabled },
+                            dropDown.Icon,
+                            dropDown.IconTemplate
+                        );
                         this.AddMenuItemCopies(submenu.Items, dropDown.MenuItems);
                         entries.Add(submenu);
                         break;
@@ -550,6 +585,7 @@ namespace AJut.UX.Controls
             this.PART_OverflowButton.MenuItems.Clear();
             List<MenuFlyoutItemBase> entries = this.BuildOverflowMenu();
             this.NarrowCheckColumn(entries);
+            this.StyleTemplatedIconEntries(entries);
             foreach (MenuFlyoutItemBase entry in entries)
             {
                 this.PART_OverflowButton.MenuItems.Add(entry);
@@ -597,6 +633,30 @@ namespace AJut.UX.Controls
             }
         }
 
+        // The stock entry templates' icon slot holds only an icon element, so an entry showing a templated icon takes the
+        //  bar's entry style for its kind, a copy of the stock one whose icon slot also draws OverflowEntryIcon with its
+        //  template. Every other entry keeps the stock look. A toggle entry already has the overflow toggle style, which has
+        //  the same slot (NarrowCheckColumn gives it to every toggle, since a toggle's level always holds a toggle).
+        private void StyleTemplatedIconEntries (IEnumerable<MenuFlyoutItemBase> entries)
+        {
+            ResourceDictionary looks = this.PART_OverflowButton.Resources;
+            foreach (MenuFlyoutItemBase entry in entries.Where(entry => GetOverflowEntryIconTemplate(entry) != null))
+            {
+                string styleKey = entry switch
+                {
+                    ToggleMenuFlyoutItem => null,
+                    MenuFlyoutSubItem => kOverflowSubmenuEntryStyleKey,
+                    MenuFlyoutItem => kOverflowEntryStyleKey,
+                    _ => null,
+                };
+
+                if (styleKey != null && looks.TryGetValue(styleKey, out object style))
+                {
+                    entry.Style = (Style)style;
+                }
+            }
+        }
+
         private MenuFlyoutItem TrackOverflowEntry (MenuFlyoutItem entry, FrameworkElement item)
         {
             m_overflowEntryItems[entry] = item;
@@ -605,22 +665,27 @@ namespace AJut.UX.Controls
             return entry;
         }
 
-        // The menu entry's icon, for each kind of item icon a menu can show. A menu item takes only an icon element, and
-        //  an element sits in one place at a time, so each entry gets its own, made from what the item shows: an icon
-        //  source or an image source can back any number of elements, and text becomes a FontIcon in the font the item
-        //  draws it in. A Geometry is left off, since it cannot be shared either and has no copy to make from it, and so is
-        //  a templated icon, which a menu has no way to draw.
+        // The menu entry's icon, for every kind of item icon. A menu item takes only an icon element, and an element sits in
+        //  one place at a time, so each entry gets its own, made from what the item shows: an icon source or an image source
+        //  can back any number of elements, text becomes a FontIcon in the font the item draws it in, and a Geometry, which
+        //  can back only one element and is already the bar's, becomes a PathIcon over a copy of it.
+        //
+        //  A templated icon has no icon element to be, since IconElement cannot be subclassed. Its entry gets a collapsed
+        //  placeholder instead, and WithTemplatedIcon hands the icon and its template to the bar's entry templates, whose
+        //  icon slot draws any content. The placeholder matters: the menu reserves its icon column, for every entry of a
+        //  level, only where an entry's Icon is set, and an entry shows its icon slot only then.
         private static IconElement BuildMenuIcon (object icon, DataTemplate iconTemplate)
         {
             if (iconTemplate != null)
             {
-                return null;
+                return new PathIcon { Visibility = Visibility.Collapsed };
             }
 
             return icon switch
             {
                 IconSource iconSource => new IconSourceElement { IconSource = iconSource },
                 ImageSource image => new ImageIcon { Source = image },
+                Geometry geometry => geometry.Duplicate() is Geometry copy ? new PathIcon { Data = copy } : null,
                 Uri uri => new ImageIcon { Source = UriToImageSourceConverter.ImageSourceFor(uri) },
                 string text when text.Length > 0 => IconText.Classify(text) switch
                 {
@@ -630,6 +695,27 @@ namespace AJut.UX.Controls
                 },
                 _ => null,
             };
+        }
+
+        // Hands a templated icon to the entry, for the bar's entry templates to draw (BuildMenuIcon gave it the placeholder).
+        //  The icon goes as the item's own template takes it on the bar: a Uri as the image it names, since a binding into
+        //  the slot's Content would hand on a Uri as text (AJutToolbarIconConverter says why), and a Geometry as a copy,
+        //  since the bar's item already holds the original.
+        private static TEntry WithTemplatedIcon<TEntry> (TEntry entry, object icon, DataTemplate iconTemplate) where TEntry : MenuFlyoutItemBase
+        {
+            if (iconTemplate == null)
+            {
+                return entry;
+            }
+
+            SetOverflowEntryIcon(entry, icon switch
+            {
+                Uri uri => UriToImageSourceConverter.ImageSourceFor(uri),
+                Geometry geometry => geometry.Duplicate(),
+                _ => icon,
+            });
+            SetOverflowEntryIconTemplate(entry, iconTemplate);
+            return entry;
         }
 
         // A hidden drop down's submenu holds copies of its items, never the items themselves. A menu item sits in one menu
@@ -701,11 +787,12 @@ namespace AJut.UX.Controls
         }
 
         // An icon element also sits in one place at a time, so a copy gets its own, made from what the original shows. A
-        //  PathIcon is left off, since its Geometry cannot be shared either and has no copy to make from it.
+        //  PathIcon's Geometry cannot be shared either, so its copy draws a copy of the Geometry.
         private static IconElement CopyMenuIcon (IconElement icon)
         {
             return icon switch
             {
+                PathIcon path => path.Data?.Duplicate() is Geometry copy ? new PathIcon { Data = copy } : null,
                 SymbolIcon symbol => new SymbolIcon(symbol.Symbol),
                 FontIcon font => new FontIcon { Glyph = font.Glyph, FontFamily = font.FontFamily },
                 BitmapIcon bitmap => new BitmapIcon { UriSource = bitmap.UriSource, ShowAsMonochrome = bitmap.ShowAsMonochrome },

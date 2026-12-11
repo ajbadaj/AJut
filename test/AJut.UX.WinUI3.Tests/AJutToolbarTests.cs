@@ -16,6 +16,7 @@ namespace AJut.UX.WinUI3.Tests
     using Microsoft.UI.Xaml.Media;
     using Microsoft.UI.Xaml.Media.Imaging;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
+    using Windows.Foundation;
 
     /// <summary>
     /// What an <see cref="AJutToolbar"/> does with a layout: which items it reports hidden and when, what its overflow menu
@@ -244,20 +245,27 @@ namespace AJut.UX.WinUI3.Tests
         [TestMethod]
         public void BuildOverflowMenu_EachKindOfIcon_GetsAMenuIconItCanShow ()
         {
-            MenuOutcome outcome = RunOnXamlThread(() =>
+            IconKindsOutcome outcome = RunOnXamlThread(() =>
             {
+                var geometry = new RectangleGeometry { Rect = new Rect(1, 2, 3, 4) };
                 AJutToolbar toolbar = BuildToolbar(
                     new AJutToolbarButton { Label = "Symbol source", Icon = new SymbolIconSource { Symbol = Symbol.Copy } },
                     new AJutToolbarButton { Label = "Glyph", Icon = "" },
                     new AJutToolbarButton { Label = "Emoji", Icon = "\U0001F3A8" },
                     new AJutToolbarButton { Label = "Word", Icon = "B" },
                     new AJutToolbarButton { Label = "Svg", Icon = new Uri("ms-appx:///Assets/Icon.svg") },
-                    new AJutToolbarButton { Label = "Geometry", Icon = new RectangleGeometry() },
+                    new AJutToolbarButton { Label = "Geometry", Icon = geometry },
                     new AJutToolbarButton { Label = "Templated", Icon = "B", IconTemplate = new DataTemplate() }
                 );
 
                 LayOutButtons(toolbar, 0.0);
-                return new MenuOutcome(toolbar.BuildOverflowMenu().Cast<MenuFlyoutItem>().Select(entry => $"{entry.Text}: {DescribeIcon(entry.Icon)}").ToArray());
+                List<MenuFlyoutItemBase> entries = toolbar.BuildOverflowMenu();
+                Geometry menuGeometry = ((PathIcon)((MenuFlyoutItem)entries[5]).Icon).Data;
+                return new IconKindsOutcome(
+                    entries.Cast<MenuFlyoutItem>().Select(entry => $"{entry.Text}: {DescribeIcon(entry.Icon)}{DescribeTemplatedIcon(entry)}").ToArray(),
+                    ReferenceEquals(menuGeometry, geometry),
+                    (menuGeometry as RectangleGeometry)?.Rect ?? Rect.Empty
+                );
             });
 
             CollectionAssert.AreEqual(
@@ -268,11 +276,73 @@ namespace AJut.UX.WinUI3.Tests
                     "Emoji: FontIcon Segoe UI Emoji",
                     "Word: FontIcon Segoe UI Variable, Segoe UI",
                     "Svg: ImageIcon SvgImageSource",
-                    "Geometry: none",
-                    "Templated: none",
+                    "Geometry: PathIcon RectangleGeometry",
+                    "Templated: collapsed placeholder, templated String B",
                 },
                 outcome.Entries
             );
+            Assert.IsFalse(outcome.IsMenuGeometryTheItems, "A Geometry backs one element, and the item's own icon already has it");
+            Assert.AreEqual(new Rect(1, 2, 3, 4), outcome.MenuGeometryRect);
+        }
+
+        [TestMethod]
+        public void BuildOverflowMenu_TemplatedIconOnEachKindOfItem_HandsEachEntryTheIconAndTemplate ()
+        {
+            TemplatedOutcome outcome = RunOnXamlThread(() =>
+            {
+                var template = new DataTemplate();
+                var geometry = new EllipseGeometry { RadiusX = 3, RadiusY = 2 };
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert", Icon = new Uri("ms-appx:///Assets/Icon.png"), IconTemplate = template };
+                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Row" });
+                AJutToolbar toolbar = BuildToolbar(
+                    new AJutToolbarButton { Label = "Button", Icon = "anything", IconTemplate = template },
+                    new AJutToolbarRepeatButton { Label = "Repeat", Icon = 4, IconTemplate = template },
+                    new AJutToolbarToggleButton { Label = "Toggle", Icon = geometry, IconTemplate = template },
+                    dropDown
+                );
+
+                LayOutButtons(toolbar, 0.0);
+                List<MenuFlyoutItemBase> entries = toolbar.BuildOverflowMenu();
+                return new TemplatedOutcome(
+                    entries.Select(entry => $"{DescribeMenu([entry]).Entries[0]}: {DescribeIcon(EntryIcon(entry))}{DescribeTemplatedIcon(entry)}").ToArray(),
+                    entries.All(entry => ReferenceEquals(AJutToolbar.GetOverflowEntryIconTemplate(entry), template)),
+                    ReferenceEquals(AJutToolbar.GetOverflowEntryIcon(entries[2]), geometry)
+                );
+            });
+
+            // A Uri goes as the image it names, as the bar's own templates take it, since a binding would hand a Uri on as text
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "item Button: collapsed placeholder, templated String anything",
+                    "item Repeat: collapsed placeholder, templated Int32 4",
+                    "toggle Toggle: collapsed placeholder, templated EllipseGeometry",
+                    "submenu Insert [Row]: collapsed placeholder, templated BitmapImage",
+                },
+                outcome.Entries
+            );
+            Assert.IsTrue(outcome.IsEachTemplateTheItems);
+            Assert.IsFalse(outcome.IsToggleGeometryTheItems, "A templated Geometry goes to the menu as a copy, since the bar's item holds the original");
+        }
+
+        [TestMethod]
+        public void BuildOverflowMenu_HiddenDropDownsPathIcon_CopiesItsGeometry ()
+        {
+            CopiedPathOutcome outcome = RunOnXamlThread(() =>
+            {
+                var geometry = new EllipseGeometry { Center = new Point(8, 8), RadiusX = 7, RadiusY = 5 };
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert" };
+                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Row", Icon = new PathIcon { Data = geometry } });
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                var copy = (MenuFlyoutItem)toolbar.BuildOverflowMenu().OfType<MenuFlyoutSubItem>().Single().Items.Single();
+                var copiedGeometry = (EllipseGeometry)((PathIcon)copy.Icon).Data;
+                return new CopiedPathOutcome(ReferenceEquals(copiedGeometry, geometry), $"{copiedGeometry.Center} {copiedGeometry.RadiusX} {copiedGeometry.RadiusY}");
+            });
+
+            Assert.IsFalse(outcome.IsTheOriginal);
+            Assert.AreEqual("8,8 7 5", outcome.Shape);
         }
 
         [TestMethod]
@@ -478,7 +548,31 @@ namespace AJut.UX.WinUI3.Tests
                 FontIcon font when font.ReadLocalValue(FontIcon.FontFamilyProperty) == DependencyProperty.UnsetValue => "FontIcon symbol font",
                 FontIcon font => $"FontIcon {font.FontFamily.Source}",
                 ImageIcon image => $"ImageIcon {image.Source?.GetType().Name}",
+                PathIcon path when path.Data == null && path.Visibility == Visibility.Collapsed => "collapsed placeholder",
+                PathIcon path => $"PathIcon {path.Data?.GetType().Name}",
                 _ => icon.GetType().Name,
+            };
+        }
+
+        // What an entry hands its icon slot for a templated icon, if anything
+        private static string DescribeTemplatedIcon (MenuFlyoutItemBase entry)
+        {
+            if (AJutToolbar.GetOverflowEntryIconTemplate(entry) == null)
+            {
+                return string.Empty;
+            }
+
+            object icon = AJutToolbar.GetOverflowEntryIcon(entry);
+            return icon is string or int ? $", templated {icon.GetType().Name} {icon}" : $", templated {icon?.GetType().Name}";
+        }
+
+        private static IconElement EntryIcon (MenuFlyoutItemBase entry)
+        {
+            return entry switch
+            {
+                MenuFlyoutItem item => item.Icon,
+                MenuFlyoutSubItem submenu => submenu.Icon,
+                _ => null,
             };
         }
 
@@ -525,6 +619,9 @@ namespace AJut.UX.WinUI3.Tests
         // ===========[ Subclasses/structs ]===================================
         private sealed record HiddenOutcome (string[] HiddenNames, int HiddenItemsChangedCount, bool IsKeptItemSmall);
         private sealed record MenuOutcome (string[] Entries);
+        private sealed record IconKindsOutcome (string[] Entries, bool IsMenuGeometryTheItems, Rect MenuGeometryRect);
+        private sealed record TemplatedOutcome (string[] Entries, bool IsEachTemplateTheItems, bool IsToggleGeometryTheItems);
+        private sealed record CopiedPathOutcome (bool IsTheOriginal, string Shape);
         private sealed record PickedOutcome (string[] Picked);
         private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
         private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);

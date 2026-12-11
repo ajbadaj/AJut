@@ -33,8 +33,8 @@ namespace AJut.UX.Controls
         /// The icon, shown at full size and when small: an IconSource (a SymbolIconSource for the Segoe symbols), an
         /// ImageSource (an SvgImageSource for an SVG), a Geometry (drawn in the item's text color), a Uri (an SVG when it ends
         /// in .svg, otherwise a bitmap), or text (a symbol font glyph, an emoji or a word, each drawn in its own font, see
-        /// IconText). Anything else is drawn by <see cref="IconTemplate"/>. The overflow menu shows every kind but a Geometry
-        /// and a templated icon, which it lists by label alone.
+        /// IconText). Anything else is drawn by <see cref="IconTemplate"/>. The overflow menu shows every
+        /// kind as well, a templated icon drawn by its IconTemplate.
         /// </summary>
         public object Icon
         {

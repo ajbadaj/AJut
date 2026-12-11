@@ -126,7 +126,7 @@
 
             <!-- ====[ Icon kinds ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
-                       Text="Icon kinds: an IconSource, a Segoe symbol glyph given as text, an emoji given as text, a word, a Geometry, an SVG, a bitmap by Uri, and an IconTemplate. Shorten the bar to see each in the overflow menu, where a Geometry and a templated icon show their label alone."/>
+                       Text="Icon kinds: an IconSource, a Segoe symbol glyph given as text, an emoji given as text, a word, a Geometry, an SVG, a bitmap by Uri, and an IconTemplate. Shorten the bar to see each in the overflow menu."/>
             <Slider x:Name="IconKindsLengthSlider" Width="320" HorizontalAlignment="Left" Minimum="40" Maximum="900" Value="900"/>
             <ajut:AJutToolbar Width="{x:Bind IconKindsLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left">
                 <ajut:AJutToolbarButton Label="Source" Click="Item_OnClick">
