@@ -22,6 +22,7 @@ namespace AJutShowRoomAndroid
         private readonly List<PopupMenuItem> m_insertItems = new List<PopupMenuItem>();
         private AJutToolbar? m_toolbar;
         private AJutToolbar? m_verticalToolbar;
+        private View? m_toolbarHost;
         private View? m_verticalHost;
         private SeekBar? m_width;
         private SeekBar? m_verticalWidth;
@@ -74,6 +75,15 @@ namespace AJutShowRoomAndroid
             m_width.ProgressChanged += this.OnWidthChanged;
             m_verticalWidth.ProgressChanged += this.OnVerticalSizeChanged;
             m_verticalHeight.ProgressChanged += this.OnVerticalSizeChanged;
+
+            // The sliders size the bars as a share of what holds them, which is only known once that has been laid out
+            m_toolbarHost = m_toolbar.Parent as View;
+            if (m_toolbarHost != null)
+            {
+                m_toolbarHost.LayoutChange += this.OnToolbarHostLayoutChange;
+            }
+
+            m_verticalHost.LayoutChange += this.OnVerticalHostLayoutChange;
         }
 
         public override void Unbind ()
@@ -116,11 +126,22 @@ namespace AJutShowRoomAndroid
                 m_verticalHeight.ProgressChanged -= this.OnVerticalSizeChanged;
             }
 
+            if (m_toolbarHost != null)
+            {
+                m_toolbarHost.LayoutChange -= this.OnToolbarHostLayoutChange;
+            }
+
+            if (m_verticalHost != null)
+            {
+                m_verticalHost.LayoutChange -= this.OnVerticalHostLayoutChange;
+            }
+
             m_insertItems.Clear();
             m_buttons.Clear();
             m_toggles.Clear();
             m_toolbar = null;
             m_verticalToolbar = null;
+            m_toolbarHost = null;
             m_verticalHost = null;
             m_width = null;
             m_verticalWidth = null;
@@ -150,25 +171,55 @@ namespace AJutShowRoomAndroid
             this.ShowValue(toolbar.HiddenItems.Count == 0 ? $"{which} hides nothing." : $"{which} hides {toolbar.HiddenItems.Count}.");
         }
 
-        // Full is the width the layout gives the bar; anything less is that share of it
-        private void OnWidthChanged (object? sender, SeekBar.ProgressChangedEventArgs e)
+        private void OnWidthChanged (object? sender, SeekBar.ProgressChangedEventArgs e) => this.ApplyToolbarWidth();
+
+        private void OnVerticalSizeChanged (object? sender, SeekBar.ProgressChangedEventArgs e) => this.ApplyVerticalSize();
+
+        // A theme switch recreates the activity, and each slider then restores its position before anything is laid out,
+        //  when a share of the bar's host is a share of nothing. So a size is applied again once the host has its own.
+        private void OnToolbarHostLayoutChange (object? sender, View.LayoutChangeEventArgs e)
         {
-            if ((m_toolbar?.Parent is not View parent) || (m_toolbar.LayoutParameters == null))
+            if ((e.Right - e.Left) != (e.OldRight - e.OldLeft))
+            {
+                this.ApplyToolbarWidth();
+            }
+        }
+
+        private void OnVerticalHostLayoutChange (object? sender, View.LayoutChangeEventArgs e)
+        {
+            if (((e.Right - e.Left) != (e.OldRight - e.OldLeft)) || ((e.Bottom - e.Top) != (e.OldBottom - e.OldTop)))
+            {
+                this.ApplyVerticalSize();
+            }
+        }
+
+        // Full is the width the layout gives the bar; anything less is that share of it. Until the host is laid out it has
+        //  no width to share, and its layout applies this.
+        private void ApplyToolbarWidth ()
+        {
+            if ((m_toolbarHost == null)
+                || (m_toolbar?.LayoutParameters == null)
+                || (m_width == null)
+                || (m_toolbarHost.Width == 0))
             {
                 return;
             }
 
-            int available = parent.Width - parent.PaddingLeft - parent.PaddingRight;
-            m_toolbar.LayoutParameters.Width = e.Progress >= kFullProgress
+            int available = m_toolbarHost.Width - m_toolbarHost.PaddingLeft - m_toolbarHost.PaddingRight;
+            m_toolbar.LayoutParameters.Width = m_width.Progress >= kFullProgress
                 ? ViewGroup.LayoutParams.MatchParent
-                : available * Math.Max(kSmallestProgress, e.Progress) / kFullProgress;
+                : available * Math.Max(kSmallestProgress, m_width.Progress) / kFullProgress;
             m_toolbar.RequestLayout();
         }
 
-        // Full is the bar's own size; anything less is that share of the area it sits in
-        private void OnVerticalSizeChanged (object? sender, SeekBar.ProgressChangedEventArgs e)
+        // Full is the bar's own size; anything less is that share of the area it sits in, once that area is laid out
+        private void ApplyVerticalSize ()
         {
-            if ((m_verticalToolbar?.LayoutParameters == null) || (m_verticalHost == null) || (m_verticalWidth == null) || (m_verticalHeight == null))
+            if ((m_verticalToolbar?.LayoutParameters == null)
+                || (m_verticalHost == null)
+                || (m_verticalWidth == null)
+                || (m_verticalHeight == null)
+                || (m_verticalHost.Width == 0))
             {
                 return;
             }

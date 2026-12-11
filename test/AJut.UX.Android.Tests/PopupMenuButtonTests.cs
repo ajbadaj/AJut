@@ -6,12 +6,16 @@ namespace AJut.UX.Tests
     using AJut.UX.Helpers;
     using Android.Graphics;
     using Android.Graphics.Drawables;
+    using Android.Text;
+    using Android.Text.Style;
     using Android.Views;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     [TestClass]
     public class PopupMenuButtonTests
     {
+        private const int kOpaque = 255;
+
         [TestMethod]
         public void Tap_OpensTheMenuFromTheItems_InOrderWithGroupsAndChecks ()
         {
@@ -82,28 +86,32 @@ namespace AJut.UX.Tests
             button.MenuItems.Add(new PopupMenuItem("Close") { Icon = "not an icon" });
             button.MenuItems.Add(new PopupMenuItem("Quit"));
             button.MenuItems.Add(recent);
+            button.MenuItems.Add(new PopupMenuItem("Print") { Icon = image, IsEnabled = false });
             using (TestHost.Attach(button))
             {
                 button.PerformClick();
                 try
                 {
                     IMenu menu = button.ShownMenu!.Menu!;
-                    Drawable openIcon = menu.GetItem(0)!.Icon!;
-                    Drawable saveIcon = menu.GetItem(1)!.Icon!;
+                    Drawable openIcon = LeadingIcon(menu.GetItem(0)!)!;
+                    Drawable saveIcon = LeadingIcon(menu.GetItem(1)!)!;
                     Assert.IsNotNull(openIcon);
                     Assert.IsNotNull(saveIcon);
-                    Assert.IsNull(menu.GetItem(2)!.Icon, "Anything but a Drawable or path markup is no icon");
-                    Assert.IsNull(menu.GetItem(3)!.Icon);
-                    Assert.IsNotNull(menu.GetItem(4)!.Icon, "A submenu's entry shows its icon too");
+                    Assert.IsNull(LeadingIcon(menu.GetItem(2)!), "Anything but a Drawable or path markup is no icon");
+                    Assert.IsNull(LeadingIcon(menu.GetItem(3)!));
+                    Assert.IsNotNull(LeadingIcon(menu.GetItem(4)!), "A submenu's entry shows its icon too");
 
-                    // The menu's icon view sizes itself to the icon, so every icon must have a size: a ColorDrawable and a
-                    //  path have none of their own
-                    Assert.IsTrue(openIcon.IntrinsicWidth > 0);
-                    Assert.AreEqual(openIcon.IntrinsicWidth, saveIcon.IntrinsicWidth);
-                    Assert.AreEqual(openIcon.IntrinsicHeight, saveIcon.IntrinsicHeight);
-
-                    openIcon.SetBounds(0, 0, 40, 40);
+                    // Every icon is drawn at the menu icon size: a ColorDrawable and a path have none of their own
+                    Assert.IsTrue(openIcon.Bounds.Width() > 0);
+                    Assert.AreEqual(openIcon.Bounds.Width(), saveIcon.Bounds.Width());
+                    Assert.AreEqual(openIcon.Bounds.Height(), saveIcon.Bounds.Height());
                     Assert.AreEqual(3, image.Bounds.Width(), "The menu sizes its own copy, not the Drawable it was given");
+
+                    // Labels line up: an entry with no icon keeps the icon's room, and says its plain text to a screen reader
+                    Assert.AreEqual(LabelStart(menu.GetItem(0)!), LabelStart(menu.GetItem(3)!));
+                    Assert.AreEqual("Quit", menu.GetItem(3)!.ContentDescriptionFormatted!.ToString());
+
+                    Assert.IsTrue(LeadingIcon(menu.GetItem(5)!)!.Alpha < kOpaque, "A disabled entry's image is dimmed with its text");
                 }
                 finally
                 {
@@ -189,6 +197,45 @@ namespace AJut.UX.Tests
             attached.Dispose();
             Assert.IsFalse(button.IsOpen);
             Assert.IsNull(button.ShownMenu);
+        }
+
+        // ===========[ Helpers ]===================================
+        // An entry's icon leads its title as an image span; an entry with none at a level that has one leads with a blank
+        //  span instead, which is no icon
+        private static Drawable? LeadingIcon (IMenuItem entry)
+        {
+            Drawable? leading = TitleSpans(entry).Length > 0 ? TitleSpans(entry)[0].Drawable : null;
+            return (leading is ColorDrawable blank && (blank.Color.A == 0)) ? null : leading;
+        }
+
+        // Where an entry's label starts: after every span leading its title
+        private static int LabelStart (IMenuItem entry)
+        {
+            int start = 0;
+            foreach (ImageSpan span in TitleSpans(entry))
+            {
+                start += span.Drawable!.Bounds.Width();
+            }
+
+            return start;
+        }
+
+        private static ImageSpan[] TitleSpans (IMenuItem entry)
+        {
+            if (entry.TitleFormatted is not ISpanned title)
+            {
+                return Array.Empty<ImageSpan>();
+            }
+
+            Java.Lang.Object[] spans = title.GetSpans(0, title.Length(), Java.Lang.Class.FromType(typeof(ImageSpan)))!;
+            var imageSpans = new ImageSpan[spans.Length];
+            for (int index = 0; index < spans.Length; ++index)
+            {
+                imageSpans[index] = (ImageSpan)spans[index];
+            }
+
+            Array.Sort(imageSpans, (left, right) => title.GetSpanStart(left).CompareTo(title.GetSpanStart(right)));
+            return imageSpans;
         }
     }
 }

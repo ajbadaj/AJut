@@ -10,6 +10,8 @@ namespace AJut.UX.Controls
     using Android.Graphics;
     using Android.Graphics.Drawables;
     using Android.Runtime;
+    using Android.Text;
+    using Android.Text.Style;
     using Android.Util;
     using Android.Views;
     using Android.Widget;
@@ -19,8 +21,8 @@ namespace AJut.UX.Controls
     /// A button that opens a menu of <see cref="MenuItems"/> when tapped, as WinUI3's PopupMenuButton does. It is an
     /// <see cref="AJutToggleButton"/>, checked while its menu is open: a tap opens the menu (or closes it), and Checked
     /// follows it. The menu is the SDK's PopupMenu, built from the items each time it opens: a separator divides groups, an
-    /// item with Items of its own opens a submenu, a checkable item shows its check, and an item's Icon shows beside its
-    /// text from Android 10 (API 29) on: a Drawable as it is, or path markup filled in the menu's text color. Every slot
+    /// item with Items of its own opens a submenu, a checkable item shows its check, and an item's Icon leads its text: a
+    /// Drawable as it is, or path markup filled in the menu's text color, either dimmed with a disabled item. Every slot
     /// left unset takes MobileLook.PopupMenuButton's look, which UIKit's PopupMenuButton draws too, from the AJut palette
     /// with the theme loaded and its literal light and dark colors without it; the slots, IsGhost and the accent work as on
     /// any AJut toggle. The menu itself is the platform's.
@@ -225,14 +227,6 @@ namespace AJut.UX.Controls
             m_shownItems.Clear();
             m_nextGroupId = 0;
             this.AddItems(menu.Menu!, this.MenuItems, isInSubmenu: false, this.ResolveMenuTextColors());
-
-            // A popup menu hides its icons unless told to show them, and showing them saves room for one beside every
-            //  entry, so only a menu with an icon in it shows them. A submenu decides for itself the same way.
-            if (OperatingSystem.IsAndroidVersionAtLeast(29))
-            {
-                menu.SetForceShowIcon(HasAnyIcon(menu.Menu!));
-            }
-
             menu.MenuItemClick += this.OnMenuItemClick;
             menu.DismissEvent += this.OnMenuDismissed;
             m_shownMenu = menu;
@@ -250,7 +244,10 @@ namespace AJut.UX.Controls
                 menu.SetGroupDividerEnabled(true);
             }
 
-            foreach (IReadOnlyList<PopupMenuItem> group in PopupMenuItem.GroupBySeparators(items))
+            // Labels line up when any entry at this level has an icon, so the ones without keep its room
+            List<PopupMenuItem> levelItems = new List<PopupMenuItem>(items);
+            bool reservesIconRoom = levelItems.Exists(IsDrawableIcon);
+            foreach (IReadOnlyList<PopupMenuItem> group in PopupMenuItem.GroupBySeparators(levelItems))
             {
                 int groupId = ++m_nextGroupId;
                 foreach (PopupMenuItem item in group)
@@ -259,25 +256,26 @@ namespace AJut.UX.Controls
                     int id = m_shownItems.Count;
                     if (item.HasSubmenu && !isInSubmenu)
                     {
-                        ISubMenu submenu = menu.AddSubMenu(groupId, id, id, item.Text)!;
+                        Java.Lang.ICharSequence title = this.BuildTitle(item, item.IsEnabled, reservesIconRoom, textColors);
+                        ISubMenu submenu = menu.AddSubMenu(groupId, id, id, title)!;
                         submenu.Item!.SetEnabled(item.IsEnabled);
-                        submenu.Item.SetIcon(this.CreateMenuIcon(item, item.IsEnabled, textColors));
+                        submenu.Item.SetContentDescription(item.Text);
                         this.AddItems(submenu, item.Items, isInSubmenu: true, textColors);
                     }
                     else if (item.HasSubmenu)
                     {
                         // Android menus go one submenu deep, so a submenu inside a submenu shows its title, then its items
                         //  as a group of their own
-                        IMenuItem title = menu.Add(groupId, id, id, item.Text)!;
+                        IMenuItem title = menu.Add(groupId, id, id, this.BuildTitle(item, isEnabled: false, reservesIconRoom, textColors))!;
                         title.SetEnabled(false);
-                        title.SetIcon(this.CreateMenuIcon(item, isEnabled: false, textColors));
+                        title.SetContentDescription(item.Text);
                         this.AddItems(menu, item.Items, isInSubmenu: true, textColors);
                     }
                     else
                     {
-                        IMenuItem entry = menu.Add(groupId, id, id, item.Text)!;
+                        IMenuItem entry = menu.Add(groupId, id, id, this.BuildTitle(item, item.CanInvoke, reservesIconRoom, textColors))!;
                         entry.SetEnabled(item.CanInvoke);
-                        entry.SetIcon(this.CreateMenuIcon(item, item.CanInvoke, textColors));
+                        entry.SetContentDescription(item.Text);
                         if (item.IsCheckable)
                         {
                             entry.SetCheckable(true);
@@ -288,22 +286,81 @@ namespace AJut.UX.Controls
             }
         }
 
-        // An item's icon as its menu entry shows it: a Drawable, or path markup filled in the menu's text color for the
-        //  item's enabled state, since the menu does not dim an icon it is given. Anything else is no icon, and is logged.
-        private Drawable? CreateMenuIcon (PopupMenuItem item, bool isEnabled, ColorStateList? textColors)
+        // An entry's title: its text, led by its icon when it has one.
+        //
+        // The icon is drawn inside the title, as an image span, rather than in the menu's own icon slot (SetIcon with
+        //  SetForceShowIcon). That slot is laid out by the device maker's menu item layout, and makers size it differently:
+        //  on a Samsung One UI phone (API 37) the slot is narrower than the icon, so each icon drew over the first letters
+        //  of its label, while the stock emulator laid the same menu out cleanly. A span is laid out by the title's own
+        //  text, so the icon and its gap take the room they need on every device, and it works before Android 10, where
+        //  SetForceShowIcon does not exist. Use the icon slot instead only where the platform's own menu look matters more
+        //  than the same look everywhere.
+        //
+        // The span draws the Drawable as it is, outside the text's color, so a disabled entry's icon is dimmed here (path
+        //  markup takes the disabled text color, an image the theme's disabled alpha). An entry with no icon at a level that
+        //  has one gets a blank span of the same width, so every label starts in the same place. The placeholder the spans
+        //  sit on is the object replacement character, which screen readers skip, and each entry's content description is
+        //  its plain text as well.
+        private Java.Lang.ICharSequence BuildTitle (PopupMenuItem item, bool isEnabled, bool reservesIconRoom, ColorStateList? textColors)
+        {
+            const string kSpanPlaceholder = "\uFFFC";
+            const float kIconGap = 12f;
+
+            Drawable? icon = this.CreateMenuIcon(item, isEnabled, textColors);
+            if ((icon == null) && !reservesIconRoom)
+            {
+                return new Java.Lang.String(item.Text ?? string.Empty);
+            }
+
+            float density = this.Resources?.DisplayMetrics?.Density ?? 1f;
+            int iconSize = MenuIconSize(density);
+            int gap = (int)Math.Round(kIconGap * density);
+            Drawable shown = icon ?? new ColorDrawable(Color.Transparent);
+            shown.SetBounds(0, 0, iconSize, iconSize);
+            var spacer = new ColorDrawable(Color.Transparent);
+            spacer.SetBounds(0, 0, gap, 1);
+
+            var title = new SpannableStringBuilder();
+            title.Append(kSpanPlaceholder);
+            title.SetSpan(new ImageSpan(shown, SpanAlignment()), 0, 1, SpanTypes.ExclusiveExclusive);
+            title.Append(kSpanPlaceholder);
+            title.SetSpan(new ImageSpan(spacer, SpanAlignment()), 1, 2, SpanTypes.ExclusiveExclusive);
+            title.Append(item.Text ?? string.Empty);
+            return title;
+        }
+
+        // Centered on the text from Android 10, where spans can center; on the baseline before it
+        private static SpanAlign SpanAlignment () => OperatingSystem.IsAndroidVersionAtLeast(29) ? SpanAlign.Center : SpanAlign.Baseline;
+
+        private static int MenuIconSize (float density)
         {
             const float kMenuIconSize = 24f;
+            return (int)Math.Round(kMenuIconSize * density);
+        }
 
+        private static bool IsDrawableIcon (PopupMenuItem item) => (item.Icon is Drawable) || (item.Icon is PathMarkupData);
+
+        // An item's icon as its menu entry shows it: a Drawable, dimmed by the theme's disabled alpha when the item is
+        //  disabled, or path markup filled in the menu's text color for the item's enabled state. Anything else is no icon,
+        //  and is logged.
+        private Drawable? CreateMenuIcon (PopupMenuItem item, bool isEnabled, ColorStateList? textColors)
+        {
             if (item.Icon == null)
             {
                 return null;
             }
 
-            int size = (int)Math.Round(kMenuIconSize * (this.Resources?.DisplayMetrics?.Density ?? 1f));
+            int size = MenuIconSize(this.Resources?.DisplayMetrics?.Density ?? 1f);
             switch (item.Icon)
             {
                 case Drawable image:
-                    return MenuIconDrawable.ForImage(image, size, this.Resources);
+                    MenuIconDrawable shownImage = MenuIconDrawable.ForImage(image, size, this.Resources);
+                    if (!isEnabled)
+                    {
+                        shownImage.SetAlpha(this.ResolveDisabledAlpha());
+                    }
+
+                    return shownImage;
 
                 case PathMarkupData path:
                     int[] state = isEnabled ? new[] { Android.Resource.Attribute.StateEnabled } : Array.Empty<int>();
@@ -331,17 +388,20 @@ namespace AJut.UX.Controls
                 : ColorStateList.ValueOf(new Color(value.Data));
         }
 
-        private static bool HasAnyIcon (IMenu menu)
+        // The alpha (0 to 255) the theme dims a disabled view by, or half where the theme has none
+        private int ResolveDisabledAlpha ()
         {
-            for (int index = 0; index < menu.Size(); ++index)
+            const float kFallbackDisabledAlpha = 0.5f;
+            const int kOpaque = 255;
+
+            float alpha = kFallbackDisabledAlpha;
+            using var value = new TypedValue();
+            if ((this.Context?.Theme != null) && this.Context.Theme.ResolveAttribute(Android.Resource.Attribute.DisabledAlpha, value, true))
             {
-                if (menu.GetItem(index)?.Icon != null)
-                {
-                    return true;
-                }
+                alpha = value.Float;
             }
 
-            return false;
+            return (int)Math.Round(Math.Clamp(alpha, 0f, 1f) * kOpaque);
         }
 
         // Checked follows the menu; the guard lets this one write through the setter without asking the menu again
@@ -390,8 +450,8 @@ namespace AJut.UX.Controls
         /// filled in one color.
         /// </summary>
         /// <remarks>
-        /// The menu's icon view sizes itself to its icon's own size (wrap_content), so a glyph with no size of its own would
-        /// show nothing, and a large image would show large; this reports the menu icon size whatever it holds. A Drawable
+        /// A glyph has no size of its own, and an image may be any size, so this reports the menu icon size whatever it
+        /// holds, and the entry's title gives it bounds of that size (BuildTitle). A Drawable
         /// can only have one set of bounds, and the one an app gives may be showing somewhere else too (a hidden toolbar
         /// item's icon is the same Drawable), so the menu draws its own copy where the Drawable can make one, and otherwise
         /// draws the shared one into its bounds and puts the old bounds back after.
@@ -433,6 +493,7 @@ namespace AJut.UX.Controls
             public override int IntrinsicWidth => m_size;
             public override int IntrinsicHeight => m_size;
             public override int Opacity => (int)Format.Translucent;
+            public override int Alpha => m_alpha;
 
             public override void Draw (Canvas canvas)
             {
