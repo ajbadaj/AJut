@@ -234,6 +234,13 @@ namespace AJut.UX.Controls
         public IReadOnlyList<View> HiddenItems => m_hiddenItemsView ??= m_hiddenItems.AsReadOnly();
 
         /// <summary>
+        /// The smallest the bar can be, in pixels, as its last measure found it: every item in its smallest look across, only
+        /// the overflow button along, border and padding included. The bar measures at no less, even when its layout asks
+        /// for less, so anything that sizes the bar (a slider, a splitter) stops here.
+        /// </summary>
+        public Size SmallestSize { get; private set; } = new Size(0, 0);
+
+        /// <summary>
         /// The bar's fill. Null (the default) takes <see cref="MobileLook.AJutToolbar"/>'s surface with the AJut theme
         /// loaded, and none without it.
         /// </summary>
@@ -634,6 +641,14 @@ namespace AJut.UX.Controls
             int minimumAlong = ((laidOut.Count > 0) ? (int)Math.Ceiling(overflowButtonLength) : 0) + insetAlong;
             int alongSize = Math.Max(minimumAlong, ResolveSize(alongTotal, isHorizontal ? widthMeasureSpec : heightMeasureSpec));
             this.SetMeasuredDimension(isHorizontal ? alongSize : acrossSize, isHorizontal ? acrossSize : alongSize);
+
+            // 8. The minimum both ways is the bar's SmallestSize, replaced only when it changes
+            int smallestWidth = isHorizontal ? minimumAlong : minimumAcross;
+            int smallestHeight = isHorizontal ? minimumAcross : minimumAlong;
+            if ((this.SmallestSize.Width != smallestWidth) || (this.SmallestSize.Height != smallestHeight))
+            {
+                this.SmallestSize = new Size(smallestWidth, smallestHeight);
+            }
         }
 
         // The items run from the bar's start (its left, its right in a right to left layout, or its top), and the overflow

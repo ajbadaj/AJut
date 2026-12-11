@@ -166,11 +166,18 @@
                                                    Style="{StaticResource AJut_AJutToolbarOverflowButtonStyle}">
                                 <local:PopupMenuButton.Resources>
                                     <!-- The overflow menu's narrower check column, which the bar gives each entry of a menu
-                                         holding a toggle: the check glyph's column, then the check and icon columns
-                                         together, as the stock entries' text and icon margins read them. They match the
-                                         toggle entry's check glyph below, 12 wide with 8 after it. -->
+                                         with a checked toggle: the check glyph's column, then the check and icon columns
+                                         together, as the stock entries' text and icon margins read them, and the toggle
+                                         entry's own room for its check glyph below, 12 wide with 8 after it. A menu whose
+                                         toggles are all unchecked has no check column: its entries take none, then the
+                                         stock icon column alone (MenuFlyoutItemPlaceholderThemeThickness), and its toggles
+                                         no room for a glyph. -->
                                     <Thickness x:Key="AJut_AJutToolbarOverflowCheckColumn">20,0,0,0</Thickness>
                                     <Thickness x:Key="AJut_AJutToolbarOverflowCheckAndIconColumns">48,0,0,0</Thickness>
+                                    <x:Double x:Key="AJut_AJutToolbarOverflowToggleCheckWidth">20</x:Double>
+                                    <Thickness x:Key="AJut_AJutToolbarOverflowNoCheckColumn">0</Thickness>
+                                    <Thickness x:Key="AJut_AJutToolbarOverflowIconColumnOnly">28,0,0,0</Thickness>
+                                    <x:Double x:Key="AJut_AJutToolbarOverflowNoToggleCheckWidth">0</x:Double>
                                     <Style x:Key="AJut_AJutToolbarOverflowToggleEntryStyle" TargetType="ToggleMenuFlyoutItem">
                                         <Setter Property="Background" Value="Transparent" />
                                         <Setter Property="BorderBrush" Value="{ThemeResource MenuFlyoutItemBackgroundBrush}" />
@@ -184,10 +191,11 @@
                                         <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
                                         <Setter Property="Template">
                                             <Setter.Value>
-                                                <!-- The stock toggle menu item's template, with its check glyph's trailing
-                                                     margin narrowed from 16 to 8; the stock one is a literal, so no resource
-                                                     reaches it. Its icon slot also draws a templated icon, as the entry
-                                                     styles below say. -->
+                                                <!-- The stock toggle menu item's template, with its check glyph in a column as
+                                                     wide as the bar gives each toggle (AJut_AJutToolbarOverflowToggleCheckWidth):
+                                                     the glyph's 12 with 8 after it, where the stock template leaves 16 as a
+                                                     literal no resource reaches, or none while nothing at its level is checked.
+                                                     Its icon slot also draws a templated icon, as the entry styles below say. -->
                                                 <ControlTemplate TargetType="ToggleMenuFlyoutItem">
                                                     <Grid x:Name="LayoutRoot"
                                                           Padding="{TemplateBinding Padding}"
@@ -268,9 +276,11 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <FontIcon x:Name="CheckGlyph" Glyph="&#xE73E;" FontSize="12" Opacity="0" Margin="0,0,8,0"
-                                                                  FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                                                  Foreground="{ThemeResource MenuFlyoutSubItemChevron}" />
+                                                        <Grid Width="{ThemeResource AJut_AJutToolbarOverflowToggleCheckWidth}">
+                                                            <FontIcon x:Name="CheckGlyph" Glyph="&#xE73E;" FontSize="12" Opacity="0" HorizontalAlignment="Left"
+                                                                      FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                                      Foreground="{ThemeResource MenuFlyoutSubItemChevron}" />
+                                                        </Grid>
                                                         <Viewbox x:Name="IconRoot" Grid.Column="1" Width="16" Height="16" Visibility="Collapsed"
                                                                  HorizontalAlignment="Left" VerticalAlignment="Center">
                                                             <Grid>

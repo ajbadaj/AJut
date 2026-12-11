@@ -244,9 +244,11 @@ namespace AJut.UX.Controls
                 menu.SetGroupDividerEnabled(true);
             }
 
-            // Labels line up when any entry at this level has an icon, so the ones without keep its room
+            // Labels line up when any entry at this level has an icon, so the ones without keep its room. Checks show only
+            //  while something at this level is checked (ShowsChecks says why).
             List<PopupMenuItem> levelItems = new List<PopupMenuItem>(items);
             bool reservesIconRoom = levelItems.Exists(IsDrawableIcon);
+            bool showsChecks = ShowsChecks(levelItems);
             foreach (IReadOnlyList<PopupMenuItem> group in PopupMenuItem.GroupBySeparators(levelItems))
             {
                 int groupId = ++m_nextGroupId;
@@ -273,10 +275,11 @@ namespace AJut.UX.Controls
                     }
                     else
                     {
-                        IMenuItem entry = menu.Add(groupId, id, id, this.BuildTitle(item, item.CanInvoke, reservesIconRoom, textColors))!;
+                        bool showsCheck = showsChecks && item.IsCheckable;
+                        IMenuItem entry = menu.Add(groupId, id, id, this.BuildTitle(item, item.CanInvoke, reservesIconRoom, textColors, showsCheck))!;
                         entry.SetEnabled(item.CanInvoke);
                         entry.SetContentDescription(item.Text);
-                        if (item.IsCheckable)
+                        if (showsCheck)
                         {
                             entry.SetCheckable(true);
                             entry.SetChecked(item.IsChecked);
@@ -302,17 +305,16 @@ namespace AJut.UX.Controls
         //  sit on is the object replacement character, which screen readers skip, and each entry's content description is
         //  its plain text as well.
         //
-        // The platform draws a checkable entry's check at the entry's end, close against the text, so a checkable entry's
-        //  title ends in a blank span that keeps its text a little further off the check.
-        private Java.Lang.ICharSequence BuildTitle (PopupMenuItem item, bool isEnabled, bool reservesIconRoom, ColorStateList? textColors)
+        // The platform draws a shown check at the entry's end, close against the text, so the title of an entry showing a
+        //  check ends in a blank span that keeps its text a little further off it.
+        private Java.Lang.ICharSequence BuildTitle (PopupMenuItem item, bool isEnabled, bool reservesIconRoom, ColorStateList? textColors, bool showsCheck = false)
         {
             const float kIconGap = 12f;
             const float kCheckGap = 16f;
 
             Drawable? icon = this.CreateMenuIcon(item, isEnabled, textColors);
             bool leadsWithIcon = (icon != null) || reservesIconRoom;
-            bool hasCheck = item.IsCheckable && !item.HasSubmenu;
-            if (!leadsWithIcon && !hasCheck)
+            if (!leadsWithIcon && !showsCheck)
             {
                 return new Java.Lang.String(item.Text ?? string.Empty);
             }
@@ -329,7 +331,7 @@ namespace AJut.UX.Controls
             }
 
             title.Append(item.Text ?? string.Empty);
-            if (hasCheck)
+            if (showsCheck)
             {
                 AppendSpan(title, BlankOfWidth((int)Math.Round(kCheckGap * density)));
             }
@@ -360,6 +362,12 @@ namespace AJut.UX.Controls
         }
 
         private static bool IsDrawableIcon (PopupMenuItem item) => (item.Icon is Drawable) || (item.Icon is PathMarkupData);
+
+        // A menu level shows checks only while one of its items is checked. The platform draws a checkable entry's check
+        //  box whether it is checked or not, so a level of unchecked toggles would show only empty boxes: there, no entry
+        //  is made checkable on the platform, the way a Mac menu leaves out its check column while nothing in it is on.
+        //  Picking such an entry still flips its item, since the item itself stays checkable (OnMenuItemClick).
+        private static bool ShowsChecks (List<PopupMenuItem> level) => level.Exists(item => item.IsCheckable && item.IsChecked);
 
         // An item's icon as its menu entry shows it: a Drawable, dimmed by the theme's disabled alpha when the item is
         //  disabled, or path markup filled in the menu's text color for the item's enabled state. Anything else is no icon,

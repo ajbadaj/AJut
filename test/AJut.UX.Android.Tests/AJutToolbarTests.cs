@@ -492,19 +492,24 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void Measure_HorizontalBarAskedForLess_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
+        public void Measure_HorizontalBarAskedForLess_IsItsSmallestSize_ItsTallestItemAcrossAndItsOverflowButtonAlong ()
         {
             AJutToolbar toolbar = BuildToolbar(Button("Cut"), Button("Paste"));
             toolbar.SetPadding(0, 0, 0, 0);
             toolbar.MinItemSize = TestViews.ToPixels(60);
+            int roomy = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
             int tooSmall = View.MeasureSpec.MakeMeasureSpec(1, MeasureSpecMode.Exactly);
             int border = 2 * toolbar.BorderThickness;
 
+            toolbar.Measure(roomy, roomy);
+            Android.Util.Size smallest = toolbar.SmallestSize;
             toolbar.Measure(tooSmall, tooSmall);
 
             Assert.AreEqual(2, toolbar.HiddenItems.Count);
             Assert.AreEqual(toolbar.MinItemSize + border, toolbar.MeasuredHeight, "As tall as its items, each at least MinItemSize");
             Assert.AreEqual(toolbar.MinItemSize + border, toolbar.MeasuredWidth, "As long as its overflow button, at least MinItemSize, with everything else hidden");
+            Assert.AreEqual(toolbar.MeasuredWidth, smallest.Width, "SmallestSize, known from a roomy measure, is the size the bar keeps when asked for less");
+            Assert.AreEqual(toolbar.MeasuredHeight, smallest.Height);
         }
 
         [TestMethod]

@@ -36,6 +36,15 @@ namespace AJut.UX.WinUI3.Tests
         private const double kOverflowButtonLength = 30.0;
         private const double kVerticalItemHeight = 32.0;
 
+        // The overflow button's resources the bar picks the check column from (AJutToolbar.xaml)
+        private const string kOverflowCheckColumnKey = "AJut_AJutToolbarOverflowCheckColumn";
+        private const string kOverflowCheckAndIconColumnsKey = "AJut_AJutToolbarOverflowCheckAndIconColumns";
+        private const string kOverflowToggleCheckWidthKey = "AJut_AJutToolbarOverflowToggleCheckWidth";
+        private const string kOverflowNoCheckColumnKey = "AJut_AJutToolbarOverflowNoCheckColumn";
+        private const string kOverflowIconColumnOnlyKey = "AJut_AJutToolbarOverflowIconColumnOnly";
+        private const string kOverflowNoToggleCheckWidthKey = "AJut_AJutToolbarOverflowNoToggleCheckWidth";
+        private const string kOverflowToggleEntryStyleKey = "AJut_AJutToolbarOverflowToggleEntryStyle";
+
         [TestMethod]
         public void LayOut_TooShort_HidesLowestPriorityAndReportsHiddenItemsInBarOrder ()
         {
@@ -580,7 +589,71 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual(1, outcome.CommandRuns);
         }
 
+        [TestMethod]
+        public void NarrowCheckColumn_KeepsACheckColumnOnlyAtALevelWithACheckedToggle ()
+        {
+            CheckColumnOutcome outcome = RunOnXamlThread(() =>
+            {
+                // Each look is told apart by its value alone, so the test reads which one an entry was given
+                var looks = new ResourceDictionary
+                {
+                    [kOverflowCheckColumnKey] = new Thickness(1, 0, 0, 0),
+                    [kOverflowCheckAndIconColumnsKey] = new Thickness(2, 0, 0, 0),
+                    [kOverflowToggleCheckWidthKey] = 3.0,
+                    [kOverflowNoCheckColumnKey] = new Thickness(4, 0, 0, 0),
+                    [kOverflowIconColumnOnlyKey] = new Thickness(5, 0, 0, 0),
+                    [kOverflowNoToggleCheckWidthKey] = 6.0,
+                    [kOverflowToggleEntryStyleKey] = new Style(typeof(ToggleMenuFlyoutItem)),
+                };
+
+                // The top level's toggle is unchecked; its submenu's is checked; the last level has no toggle at all
+                var open = new MenuFlyoutItem { Text = "Open" };
+                var wrap = new ToggleMenuFlyoutItem { Text = "Wrap" };
+                var row = new MenuFlyoutItem { Text = "Row" };
+                var bold = new ToggleMenuFlyoutItem { Text = "Bold", IsChecked = true };
+                var cut = new MenuFlyoutItem { Text = "Cut" };
+                var format = new MenuFlyoutSubItem { Text = "Format" };
+                format.Items.Add(row);
+                format.Items.Add(bold);
+                var edit = new MenuFlyoutSubItem { Text = "Edit" };
+                edit.Items.Add(cut);
+                var topLevel = new List<MenuFlyoutItemBase> { open, wrap, format, edit };
+
+                AJutToolbar.NarrowCheckColumn(topLevel, looks);
+                return new CheckColumnOutcome(
+                    Columns(open),
+                    Columns(format),
+                    ToggleCheckWidth(wrap),
+                    Columns(row),
+                    ToggleCheckWidth(bold),
+                    Columns(cut)
+                );
+            });
+
+            Assert.AreEqual("4 5", outcome.UncheckedLevelEntry, "Nothing checked: no check column, then the icon column alone");
+            Assert.AreEqual("4 5", outcome.UncheckedLevelSubmenu);
+            Assert.AreEqual(6.0, outcome.UncheckedLevelToggleCheckWidth);
+            Assert.AreEqual("1 2", outcome.CheckedLevelEntry, "A checked toggle: the check column, then the icons after it");
+            Assert.AreEqual(3.0, outcome.CheckedLevelToggleCheckWidth);
+            // An element's Resources answers with the stock value where nothing was set on it
+            Assert.IsFalse(outcome.ToggleFreeLevelEntry is "1 2" or "4 5", "A level with no toggle keeps the stock columns");
+        }
+
         // ===========[ Helpers ]===================================
+        // The check and icon columns an entry has, through the two stock resources its template reads them from
+        private static string Columns (MenuFlyoutItemBase entry)
+        {
+            return entry.Resources.TryGetValue("MenuFlyoutItemPlaceholderThemeThickness", out object check)
+                && entry.Resources.TryGetValue("MenuFlyoutItemDoublePlaceholderThemeThickness", out object checkAndIcon)
+                    ? $"{((Thickness)check).Left} {((Thickness)checkAndIcon).Left}"
+                    : string.Empty;
+        }
+
+        // The width of the check column a toggle entry was given
+        private static double ToggleCheckWidth (ToggleMenuFlyoutItem toggle)
+        {
+            return toggle.Resources.TryGetValue(kOverflowToggleCheckWidthKey, out object width) ? (double)width : double.NaN;
+        }
         private static AJutToolbar BuildToolbar (params FrameworkElement[] items)
         {
             // An enum dependency property's default is boxed by the first XAML thread that reads it, and reads back wrong on
@@ -721,6 +794,7 @@ namespace AJut.UX.WinUI3.Tests
         // ===========[ Subclasses/structs ]===================================
         private sealed record HiddenOutcome (string[] HiddenNames, int HiddenItemsChangedCount, bool IsKeptItemSmall);
         private sealed record MenuOutcome (string[] Entries);
+        private sealed record CheckColumnOutcome (string UncheckedLevelEntry, string UncheckedLevelSubmenu, double UncheckedLevelToggleCheckWidth, string CheckedLevelEntry, double CheckedLevelToggleCheckWidth, string ToggleFreeLevelEntry);
         private sealed record IconKindsOutcome (string[] Entries, bool IsMenuGeometryTheItems, Rect MenuGeometryRect);
         private sealed record TemplatedOutcome (string[] Entries, bool IsEachTemplateTheItems, bool IsToggleGeometryTheItems);
         private sealed record CopiedPathOutcome (bool IsTheOriginal, string Shape);

@@ -10,7 +10,7 @@ namespace TheAJutShowRoom.UI.Controls
             this.InitializeComponent();
         }
 
-        private void Test1_OnClick (object sender, RoutedEventArgs e)
+        private void Item_OnClick (object sender, RoutedEventArgs e)
         {
             MessageBox.Show("Got it!");
         }

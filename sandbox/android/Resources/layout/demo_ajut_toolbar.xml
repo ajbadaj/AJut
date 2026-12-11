@@ -17,7 +17,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:alpha="0.7"
-        android:text="A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the label only shrink switch under the slider says. Below its smallest look the bar keeps that size." />
+        android:text="A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the label only shrink switch under the slider says. The slider stops at the bar's SmallestSize, its smallest look." />
 
     <ajut.ux.controls.AJutToolbar
         android:id="@+id/demo_toolbar"
@@ -141,7 +141,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:alpha="0.7"
-        android:text="A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so at full size it keeps an empty icon slot and its label lines up with the others. Small, it shrinks its label into the icon column as the label only shrink switch above the bar says: its initials, its label trimmed with an ellipsis, or its label cut off. Below its smallest look the bar keeps that size." />
+        android:text="A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so at full size it keeps an empty icon slot and its label lines up with the others. Small, it shrinks its label into the icon column as the label only shrink switch above the bar says: its initials, its label trimmed with an ellipsis, or its label cut off. The sliders stop at the bar's SmallestSize, its smallest look." />
 
     <SeekBar
         android:id="@+id/demo_toolbar_vertical_width"

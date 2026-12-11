@@ -49,10 +49,15 @@ namespace AJut.UX.Controls
         private const string kEmojiFontFamily = "Segoe UI Emoji";
         private const string kTextFontFamily = "Segoe UI Variable, Segoe UI";
 
-        // The overflow menu's narrower check column: the overflow button's resources holding it (AJutToolbar.xaml), and the
-        //  stock resources a menu entry's template reads its check and icon columns from
+        // The overflow menu's narrower check column, or none while nothing is checked: the overflow button's resources
+        //  holding each (AJutToolbar.xaml), the one the toggle entry's template reads its check column from, and the stock
+        //  resources a menu entry's template reads its check and icon columns from
         private const string kOverflowCheckColumnKey = "AJut_AJutToolbarOverflowCheckColumn";
         private const string kOverflowCheckAndIconColumnsKey = "AJut_AJutToolbarOverflowCheckAndIconColumns";
+        private const string kOverflowToggleCheckWidthKey = "AJut_AJutToolbarOverflowToggleCheckWidth";
+        private const string kOverflowNoCheckColumnKey = "AJut_AJutToolbarOverflowNoCheckColumn";
+        private const string kOverflowIconColumnOnlyKey = "AJut_AJutToolbarOverflowIconColumnOnly";
+        private const string kOverflowNoToggleCheckWidthKey = "AJut_AJutToolbarOverflowNoToggleCheckWidth";
         private const string kOverflowToggleEntryStyleKey = "AJut_AJutToolbarOverflowToggleEntryStyle";
         private const string kStockCheckColumnKey = "MenuFlyoutItemPlaceholderThemeThickness";
         private const string kStockCheckAndIconColumnsKey = "MenuFlyoutItemDoublePlaceholderThemeThickness";
@@ -179,6 +184,18 @@ namespace AJut.UX.Controls
             set => this.SetValue(LabelOnlyShrinkEffectProperty, value);
         }
 
+        public static readonly DependencyProperty SmallestSizeProperty = DPUtils.Register(_ => _.SmallestSize);
+        /// <summary>
+        /// The smallest the bar can be, as its last measure found it: every item in its smallest look across, only the
+        /// overflow button along, border and padding included. The bar never asks for less, and a Width or Height below it
+        /// cuts the bar off, so anything that sizes the bar (a slider, a splitter) stops here. Set by the bar.
+        /// </summary>
+        public Size SmallestSize
+        {
+            get => (Size)this.GetValue(SmallestSizeProperty);
+            private set => this.SetValue(SmallestSizeProperty, value);
+        }
+
         public static readonly DependencyProperty OverflowEntryIconProperty = APUtils.Register(GetOverflowEntryIcon, SetOverflowEntryIcon);
         /// <summary>
         /// On an overflow menu entry the bar builds, an icon a menu entry's own Icon cannot hold: a templated icon, drawn
@@ -202,12 +219,6 @@ namespace AJut.UX.Controls
 
         /// <summary>The bar's overflow button, at its end; null until the bar's template is applied</summary>
         public PopupMenuButton OverflowButton => this.PART_OverflowButton;
-
-        /// <summary>
-        /// The smallest the bar can be, as its last measure found it: its smallest look, border and padding included
-        /// (see MinimumSize)
-        /// </summary>
-        internal Size MeasuredMinimumSize { get; private set; }
 
         private StackPanel PART_ItemsPanel { get; set; }
         private PopupMenuButton PART_OverflowButton { get; set; }
@@ -595,7 +606,8 @@ namespace AJut.UX.Controls
         //  items. The bar leaves the app's MinWidth and MinHeight alone, so it cannot take more room than an app-set Width
         //  or Height gives it: the framework clamps what an element asks for to its Width and Height before its container
         //  sees it, and only MinWidth beats Width. Below such a size, or in a slot smaller than this, the bar keeps its
-        //  minimum and is cut off at the smaller size, as any element is whose content outgrows its Width.
+        //  minimum and is cut off at the smaller size, as any element is whose content outgrows its Width. It is kept as
+        //  SmallestSize, set only when it changes, so whatever sets such a size can stop at it.
         private Size MinimumSize (bool hasItems, double thickestSmallItem, Size overflowButtonSize)
         {
             double across = thickestSmallItem;
@@ -610,10 +622,15 @@ namespace AJut.UX.Controls
             Thickness padding = this.Padding;
             double insetsWide = border.Left + border.Right + padding.Left + padding.Right;
             double insetsTall = border.Top + border.Bottom + padding.Top + padding.Bottom;
-            this.MeasuredMinimumSize = this.Orientation == Orientation.Horizontal
+            Size minimum = this.Orientation == Orientation.Horizontal
                 ? new Size(along + insetsWide, across + insetsTall)
                 : new Size(across + insetsWide, along + insetsTall);
-            return this.MeasuredMinimumSize;
+            if (minimum != this.SmallestSize)
+            {
+                this.SmallestSize = minimum;
+            }
+
+            return minimum;
         }
 
         // Takes what left the bar off the panel and puts what returns back in bar order, touching only the items whose
@@ -671,7 +688,7 @@ namespace AJut.UX.Controls
             m_copiedMenuItems.Clear();
             this.PART_OverflowButton.MenuItems.Clear();
             List<MenuFlyoutItemBase> entries = this.BuildOverflowMenu();
-            this.NarrowCheckColumn(entries);
+            NarrowCheckColumn(entries, this.PART_OverflowButton.Resources);
             this.StyleTemplatedIconEntries(entries);
             foreach (MenuFlyoutItemBase entry in entries)
             {
@@ -679,25 +696,36 @@ namespace AJut.UX.Controls
             }
         }
 
-        // The stock menu leaves a wide column for a toggle's check, and every entry of a menu holding one pays for it. The
-        //  overflow menu narrows it, a menu level at a time, since each submenu decides its own columns:
-        //  - A toggle entry takes the overflow toggle style, whose check glyph has less room after it. The stock template
-        //    sets that room as a literal, so no resource reaches it.
-        //  - Every other entry of a level holding a toggle takes the narrower widths for the two stock resources its
-        //    template reads the check and icon columns from, as lightweight styling through the entry's own Resources. A
-        //    level with no toggle is left alone, since there the first of those resources is the icon's column instead.
-        //  The widths and the toggle style are the overflow button's resources in AJutToolbar.xaml, so the look stays there.
-        private void NarrowCheckColumn (IList<MenuFlyoutItemBase> level)
+        /// <summary>
+        /// Sets the overflow menu's check column, a menu level at a time, since each submenu decides its own columns. The
+        /// stock menu leaves a wide column for a toggle's check in every entry of a level holding one, checked or not. The
+        /// overflow menu narrows that column, and keeps it only while a toggle at that level is checked: with nothing
+        /// checked there is no empty check column.
+        /// <list type="bullet">
+        /// <item>A toggle entry takes the overflow toggle style, whose check glyph has less room after it (the stock template
+        /// sets that room as a literal, so no resource reaches it), and the width of its check column, or none.</item>
+        /// <item>Every other entry of a level holding a toggle takes the widths for the two stock resources its template reads
+        /// the check and icon columns from, as lightweight styling through the entry's own Resources: the narrower check
+        /// column while a toggle is checked, and otherwise none, leaving the icon column alone. A level with no toggle is
+        /// left alone, since there the first of those resources is the icon's column instead.</item>
+        /// </list>
+        /// The widths and the toggle style are the overflow button's resources in AJutToolbar.xaml, so the look stays there.
+        /// </summary>
+        /// <param name="level">One menu level's entries; its submenus' levels are set in turn</param>
+        /// <param name="looks">The overflow button's resources, which hold the widths and the toggle style</param>
+        internal static void NarrowCheckColumn (IList<MenuFlyoutItemBase> level, ResourceDictionary looks)
         {
-            ResourceDictionary looks = this.PART_OverflowButton.Resources;
-            if (!level.OfType<ToggleMenuFlyoutItem>().Any()
-                || !looks.TryGetValue(kOverflowCheckColumnKey, out object checkColumn)
-                || !looks.TryGetValue(kOverflowCheckAndIconColumnsKey, out object checkAndIconColumns)
+            List<ToggleMenuFlyoutItem> toggles = level.OfType<ToggleMenuFlyoutItem>().ToList();
+            bool hasCheckColumn = toggles.Any(toggle => toggle.IsChecked);
+            if (toggles.Count == 0
+                || !looks.TryGetValue(hasCheckColumn ? kOverflowCheckColumnKey : kOverflowNoCheckColumnKey, out object checkColumn)
+                || !looks.TryGetValue(hasCheckColumn ? kOverflowCheckAndIconColumnsKey : kOverflowIconColumnOnlyKey, out object checkAndIconColumns)
+                || !looks.TryGetValue(hasCheckColumn ? kOverflowToggleCheckWidthKey : kOverflowNoToggleCheckWidthKey, out object toggleCheckWidth)
                 || !looks.TryGetValue(kOverflowToggleEntryStyleKey, out object toggleStyle))
             {
                 foreach (MenuFlyoutSubItem submenu in level.OfType<MenuFlyoutSubItem>())
                 {
-                    this.NarrowCheckColumn(submenu.Items);
+                    NarrowCheckColumn(submenu.Items, looks);
                 }
 
                 return;
@@ -707,6 +735,7 @@ namespace AJut.UX.Controls
             {
                 if (entry is ToggleMenuFlyoutItem toggle)
                 {
+                    toggle.Resources[kOverflowToggleCheckWidthKey] = toggleCheckWidth;
                     toggle.Style = (Style)toggleStyle;
                     continue;
                 }
@@ -715,7 +744,7 @@ namespace AJut.UX.Controls
                 entry.Resources[kStockCheckAndIconColumnsKey] = checkAndIconColumns;
                 if (entry is MenuFlyoutSubItem submenu)
                 {
-                    this.NarrowCheckColumn(submenu.Items);
+                    NarrowCheckColumn(submenu.Items, looks);
                 }
             }
         }

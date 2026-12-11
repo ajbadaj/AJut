@@ -17,7 +17,6 @@ namespace AJutShowRoomAndroid
     public sealed class AJutToolbarPage : ShowroomPage
     {
         private const int kFullProgress = 100;
-        private const int kSmallestProgress = 5;
 
         // The zoom the repeat buttons step, in percent: each click is one step, kept between the smallest and largest
         private const int kZoomStep = 10;
@@ -43,6 +42,11 @@ namespace AJutShowRoomAndroid
         private AJutToolbarRepeatButton? m_zoomOut;
         private AJutToolbarButton? m_zoomReset;
         private int m_zoomPercent = kStartingZoom;
+
+        // Each bar's SmallestSize when its slider last sized it
+        private int m_appliedSmallestWidth;
+        private int m_appliedVerticalSmallestWidth;
+        private int m_appliedVerticalSmallestHeight;
 
         public override string Title => "AJutToolbar";
 
@@ -116,6 +120,8 @@ namespace AJutShowRoomAndroid
             }
 
             m_verticalHost.LayoutChange += this.OnVerticalHostLayoutChange;
+            m_toolbar.LayoutChange += this.OnToolbarLayoutChange;
+            m_verticalToolbar.LayoutChange += this.OnVerticalToolbarLayoutChange;
         }
 
         public override void Unbind ()
@@ -156,6 +162,16 @@ namespace AJutShowRoomAndroid
                 {
                     toolbar.HiddenItemsChanged -= this.OnHiddenItemsChanged;
                 }
+            }
+
+            if (m_toolbar != null)
+            {
+                m_toolbar.LayoutChange -= this.OnToolbarLayoutChange;
+            }
+
+            if (m_verticalToolbar != null)
+            {
+                m_verticalToolbar.LayoutChange -= this.OnVerticalToolbarLayoutChange;
             }
 
             if (m_width != null)
@@ -279,8 +295,28 @@ namespace AJutShowRoomAndroid
             }
         }
 
-        // Full is the width the layout gives the bar; anything less is that share of it. Until the host is laid out it has
-        //  no width to share, and its layout applies this.
+        // A bar's smallest size changes with its settings (the label only shrink switch, for one), and the sliders run from
+        //  it, so a bar that comes out of a layout with a new one is sized again
+        private void OnToolbarLayoutChange (object? sender, View.LayoutChangeEventArgs e)
+        {
+            if ((m_toolbar != null) && (m_toolbar.SmallestSize.Width != m_appliedSmallestWidth))
+            {
+                this.ApplyToolbarWidth();
+            }
+        }
+
+        private void OnVerticalToolbarLayoutChange (object? sender, View.LayoutChangeEventArgs e)
+        {
+            if ((m_verticalToolbar != null)
+                && ((m_verticalToolbar.SmallestSize.Width != m_appliedVerticalSmallestWidth)
+                    || (m_verticalToolbar.SmallestSize.Height != m_appliedVerticalSmallestHeight)))
+            {
+                this.ApplyVerticalSize();
+            }
+        }
+
+        // Full is the width the layout gives the bar, and the slider's least is the bar's SmallestSize, so it never asks
+        //  for less than the bar can be. Until the host is laid out it has no width to share, and its layout applies this.
         private void ApplyToolbarWidth ()
         {
             if ((m_toolbarHost == null)
@@ -292,13 +328,15 @@ namespace AJutShowRoomAndroid
             }
 
             int available = m_toolbarHost.Width - m_toolbarHost.PaddingLeft - m_toolbarHost.PaddingRight;
+            m_appliedSmallestWidth = m_toolbar.SmallestSize.Width;
             m_toolbar.LayoutParameters.Width = m_width.Progress >= kFullProgress
                 ? ViewGroup.LayoutParams.MatchParent
-                : available * Math.Max(kSmallestProgress, m_width.Progress) / kFullProgress;
+                : Between(m_appliedSmallestWidth, available, m_width.Progress);
             m_toolbar.RequestLayout();
         }
 
-        // Full is the bar's own size; anything less is that share of the area it sits in, once that area is laid out
+        // Full is the bar's own size, and anything less runs from its SmallestSize up to the area it sits in, once that
+        //  area is laid out
         private void ApplyVerticalSize ()
         {
             if ((m_verticalToolbar?.LayoutParameters == null)
@@ -310,16 +348,25 @@ namespace AJutShowRoomAndroid
                 return;
             }
 
-            m_verticalToolbar.LayoutParameters.Width = _Share(m_verticalWidth.Progress, m_verticalHost.Width);
-            m_verticalToolbar.LayoutParameters.Height = _Share(m_verticalHeight.Progress, m_verticalHost.Height);
+            m_appliedVerticalSmallestWidth = m_verticalToolbar.SmallestSize.Width;
+            m_appliedVerticalSmallestHeight = m_verticalToolbar.SmallestSize.Height;
+            m_verticalToolbar.LayoutParameters.Width = _Size(m_verticalWidth.Progress, m_appliedVerticalSmallestWidth, m_verticalHost.Width);
+            m_verticalToolbar.LayoutParameters.Height = _Size(m_verticalHeight.Progress, m_appliedVerticalSmallestHeight, m_verticalHost.Height);
             m_verticalToolbar.RequestLayout();
 
-            static int _Share (int progress, int full)
+            static int _Size (int progress, int smallest, int full)
             {
                 return progress >= kFullProgress
                     ? ViewGroup.LayoutParams.WrapContent
-                    : full * Math.Max(kSmallestProgress, progress) / kFullProgress;
+                    : Between(smallest, full, progress);
             }
+        }
+
+        // A slider's progress as a size: the bar's smallest at none, and full at all of it
+        private static int Between (int smallest, int full, int progress)
+        {
+            int least = Math.Min(smallest, full);
+            return least + ((full - least) * progress / kFullProgress);
         }
 
         private void ShowValue (string text)

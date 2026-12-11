@@ -180,6 +180,19 @@ namespace AJut.UX.Controls
             set => this.SetValue(CornerRadiusProperty, value);
         }
 
+        private static readonly DependencyPropertyKey SmallestSizePropertyKey = DPUtils.RegisterReadOnly(_ => _.SmallestSize);
+        public static readonly DependencyProperty SmallestSizeProperty = SmallestSizePropertyKey.DependencyProperty;
+        /// <summary>
+        /// The smallest the bar can be, as its last measure found it: every item in its smallest look across, only the
+        /// overflow button along, border and padding included. The bar never asks for less, and a Width or Height below it
+        /// cuts the bar off, so anything that sizes the bar (a slider, a splitter) stops here.
+        /// </summary>
+        public Size SmallestSize
+        {
+            get => (Size)this.GetValue(SmallestSizeProperty);
+            private set => this.SetValue(SmallestSizePropertyKey, value);
+        }
+
         // ===========[ Properties ]===================================
         /// <summary>The bar's items, in bar order</summary>
         public ObservableCollection<FrameworkElement> Items { get; }
@@ -189,12 +202,6 @@ namespace AJut.UX.Controls
 
         /// <summary>The bar's overflow button, at its end; null until the bar's template is applied</summary>
         public PopupMenuButton OverflowButton => this.PART_OverflowButton;
-
-        /// <summary>
-        /// The smallest the bar can be, as its last measure found it: its smallest look, border and padding included
-        /// (see MinimumSize)
-        /// </summary>
-        internal Size MeasuredMinimumSize { get; private set; }
 
         /// <summary>The bar's attached items, on the bar or hidden: it is their logical parent, as a panel is its children's</summary>
         protected override IEnumerator LogicalChildren => m_attachedItems.GetEnumerator();
@@ -460,7 +467,8 @@ namespace AJut.UX.Controls
         //  items. The bar leaves the app's MinWidth and MinHeight alone, so it cannot take more room than an app-set Width
         //  or Height gives it: FrameworkElement.MeasureCore clamps what an element asks for to its Width and Height before
         //  its container sees it, and only MinWidth beats Width. Below such a size, or in a slot smaller than this, the bar
-        //  keeps its minimum and is clipped to the smaller size, as any element is whose content outgrows its Width.
+        //  keeps its minimum and is clipped to the smaller size, as any element is whose content outgrows its Width. It is
+        //  kept as SmallestSize, so whatever sets such a size can stop at it.
         private Size MinimumSize (bool hasItems, double thickestSmallItem, Size overflowButtonSize)
         {
             double across = thickestSmallItem;
@@ -475,10 +483,10 @@ namespace AJut.UX.Controls
             Thickness padding = this.Padding;
             double insetsWide = border.Left + border.Right + padding.Left + padding.Right;
             double insetsTall = border.Top + border.Bottom + padding.Top + padding.Bottom;
-            this.MeasuredMinimumSize = this.Orientation == Orientation.Horizontal
+            this.SmallestSize = this.Orientation == Orientation.Horizontal
                 ? new Size(along + insetsWide, across + insetsTall)
                 : new Size(across + insetsWide, along + insetsTall);
-            return this.MeasuredMinimumSize;
+            return this.SmallestSize;
         }
 
         // Matches the attached items to Items: new toolbar items join (on the bar, so they are templated before the next

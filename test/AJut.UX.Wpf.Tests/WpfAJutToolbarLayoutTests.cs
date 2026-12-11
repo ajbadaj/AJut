@@ -131,7 +131,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void WpfMeasuredMinimumSize_VerticalBar_IsItsSmallestLook_NotALabelOnlyItemsFullLabel ()
+        public void WpfSmallestSize_VerticalBar_IsItsSmallestLook_NotALabelOnlyItemsFullLabel ()
         {
             StaTestThread.Run(() =>
             {
@@ -141,13 +141,13 @@ namespace AJut.UX.Tests
                 LayOut(toolbar, kRoomy, kRoomy);
 
                 double widestSmall = toolbar.Items.Max(item => Core(item).SmallThickness);
-                Assert.AreEqual(widestSmall + Insets(toolbar).Width, toolbar.MeasuredMinimumSize.Width, 0.001);
-                Assert.IsTrue(toolbar.MeasuredMinimumSize.Width < Core(resetZoom).FullWidth, "The bar can narrow past a label-only item's whole label, which shrinks");
+                Assert.AreEqual(widestSmall + Insets(toolbar).Width, toolbar.SmallestSize.Width, 0.001);
+                Assert.IsTrue(toolbar.SmallestSize.Width < Core(resetZoom).FullWidth, "The bar can narrow past a label-only item's whole label, which shrinks");
             });
         }
 
         [TestMethod]
-        public void WpfMeasuredMinimumSize_HorizontalBar_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
+        public void WpfSmallestSize_HorizontalBar_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
         {
             StaTestThread.Run(() =>
             {
@@ -155,10 +155,10 @@ namespace AJut.UX.Tests
                 LayOut(toolbar, kRoomy, kRoomy);
 
                 double tallest = toolbar.Items.Max(item => Core(item).SmallThickness);
-                Assert.AreEqual(tallest + Insets(toolbar).Height, toolbar.MeasuredMinimumSize.Height, 0.001, "As tall as its tallest item");
+                Assert.AreEqual(tallest + Insets(toolbar).Height, toolbar.SmallestSize.Height, 0.001, "As tall as its tallest item");
                 Assert.IsTrue(tallest >= toolbar.MinItemSize);
                 // Along, only the overflow button is left once everything hides, and it is at least MinItemSize too
-                double along = toolbar.MeasuredMinimumSize.Width - Insets(toolbar).Width;
+                double along = toolbar.SmallestSize.Width - Insets(toolbar).Width;
                 Assert.IsTrue(along >= toolbar.MinItemSize, "The overflow button is at least MinItemSize");
                 Assert.IsTrue(along < toolbar.Items.Sum(item => Core(item).SmallLength), "As long as its overflow button, everything else hidden");
             });

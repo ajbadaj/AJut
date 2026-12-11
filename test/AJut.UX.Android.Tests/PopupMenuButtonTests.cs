@@ -49,6 +49,40 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void Tap_ChecksShowOnlyAtALevelWithACheckedItem ()
+        {
+            var wrap = new PopupMenuItem("Word wrap") { IsCheckable = true };
+            var numbers = new PopupMenuItem("Line numbers") { IsCheckable = true };
+            var button = new PopupMenuButton(TestHost.RequiredContext);
+            button.MenuItems.Add(new PopupMenuItem("Open"));
+            button.MenuItems.Add(wrap);
+            button.MenuItems.Add(numbers);
+            using (TestHost.Attach(button))
+            {
+                bool[] uncheckedLevel = _OpenAndReadCheckable();
+                wrap.IsChecked = true;
+                bool[] checkedLevel = _OpenAndReadCheckable();
+
+                CollectionAssert.AreEqual(new[] { false, false, false }, uncheckedLevel, "Nothing checked: no entry shows an empty check");
+                CollectionAssert.AreEqual(new[] { false, true, true }, checkedLevel, "One checked: every checkable entry shows its check");
+            }
+
+            bool[] _OpenAndReadCheckable ()
+            {
+                button.PerformClick();
+                try
+                {
+                    IMenu menu = button.ShownMenu!.Menu!;
+                    return new[] { menu.GetItem(0)!.IsCheckable, menu.GetItem(1)!.IsCheckable, menu.GetItem(2)!.IsCheckable };
+                }
+                finally
+                {
+                    button.IsOpen = false;
+                }
+            }
+        }
+
+        [TestMethod]
         public void Tap_ItemWithItemsOfItsOwn_IsASubmenu ()
         {
             var recent = new PopupMenuItem("Recent");

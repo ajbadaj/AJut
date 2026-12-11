@@ -2580,13 +2580,13 @@
         <Border x:Name="SubmenuItemBorder" BorderThickness="{Binding RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}, Path=BorderThickness}" BorderBrush="Transparent">
             <Grid x:Name="SubmenuItemGridRoot" Background="Transparent" MinHeight="28">
                 <Grid>
-                    <!-- As on WinUI3, a menu makes room for checks and for icons only when one of its items has one. The
-                         check column and the icon column are each shared by every item in the menu (the menu is a shared
-                         size scope), and only a checkable item, or an item with an icon, gives its column width: a menu
-                         with no checkable item has no check column, just icon then name, and a menu with one gives every
-                         item the same check column, so all the icons line up after it. With neither, the name starts 12
-                         in. The last column keeps the name or shortcut off the menu's right edge, the width a sub menu's
-                         arrow takes. -->
+                    <!-- A menu makes room for checks only while one of its items is checked, and for icons only when one
+                         of its items has one. The check column and the icon column are each shared by every item in the
+                         menu (the menu is a shared size scope), and only a checked item, or an item with an icon, gives
+                         its column width: a menu with nothing checked has no check column, just icon then name, even when
+                         its items are checkable, and a menu with a checked item gives every item the same check column, so
+                         all the icons line up after it. With neither, the name starts 12 in. The last column keeps the name
+                         or shortcut off the menu's right edge, the width a sub menu's arrow takes. -->
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemCheck" />
@@ -2595,12 +2595,11 @@
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut" />
                         <ColumnDefinition Width="13" />
                     </Grid.ColumnDefinitions>
-                    <!-- A checkable item's mark is a check in the item's own text color, as on WinUI3 -->
+                    <!-- A checked item's mark is a check in the item's own text color, as on WinUI3 -->
                     <Grid x:Name="CheckHolder" Grid.Column="1" Visibility="Collapsed" Width="16" Margin="0,0,6,0">
                         <TextBlock x:Name="CheckMark"
                                    Text="{DynamicResource AJut_Symbol_Check}" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Visibility="Hidden"
                                    Foreground="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Foreground}"/>
                     </Grid>
                     <ContentPresenter x:Name="Icon" Grid.Column="2" Margin="0,0,8,0"
@@ -2626,15 +2625,12 @@
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="ButtonBase.Command" Value="{x:Null}" />
-            <!-- An item with no icon, or no check, gives that column no width of its own -->
+            <!-- An item with no icon, or not checked, gives that column no width of its own -->
             <Trigger Property="Icon" Value="{x:Null}">
                 <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
             </Trigger>
-            <Trigger Property="IsCheckable" Value="True">
-                <Setter TargetName="CheckHolder" Property="Visibility" Value="Visible" />
-            </Trigger>
             <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                <Setter TargetName="CheckHolder" Property="Visibility" Value="Visible" />
             </Trigger>
             <!-- Under the pointer, the list selection with the text that reads on it; pressed, the dark primary with the
                  high contrast text. The shortcut text is the item's, faded, so it follows. -->
