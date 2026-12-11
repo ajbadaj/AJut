@@ -76,7 +76,7 @@ namespace AJut.UX.Controls
         private string m_appliedToolTip;
 
         // ===========[ Setup/Construction/Teardown ]===================================
-        /// <param name="owner">The item: an AJutToolbarButton, AJutToolbarToggleButton or AJutToolbarDropDownButton, or the bar's overflow button</param>
+        /// <param name="owner">The item: an AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton or AJutToolbarDropDownButton, or the bar's overflow button</param>
         /// <param name="hasChevron">True for a drop down, which draws a chevron after its label</param>
         public AJutToolbarItemCore (AJutButton owner, bool hasChevron)
         {

@@ -16,6 +16,8 @@ namespace AJutShowRoomUIKit.UI.Controls
         private const float kSmallestShare = 5f;
         private const float kVerticalHostWidth = 220f;
         private const float kVerticalHostHeight = 300f;
+        private const int kZoomStep = 10;
+        private const int kStartingZoom = 100;
 
         private const string kNewIcon = "M7,2 L9,2 L9,7 L14,7 L14,9 L9,9 L9,14 L7,14 L7,9 L2,9 L2,7 L7,7 Z";
         private const string kOpenIcon = "M1,4 L6,4 L8,6 L15,6 L15,13 L1,13 Z";
@@ -39,6 +41,7 @@ namespace AJutShowRoomUIKit.UI.Controls
         private NSLayoutConstraint m_widthConstraint;
         private NSLayoutConstraint m_verticalWidthConstraint;
         private NSLayoutConstraint m_verticalHeightConstraint;
+        private int m_zoom = kStartingZoom;
 
         public AJutToolbarPage () : base("AJutToolbar")
         {
@@ -96,6 +99,7 @@ var toolbar = new AJutToolbar();
 toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Label = ""New"", Priority = 2 });
 toolbar.Items.Add(new AJutToolbarSeparator());
 toolbar.Items.Add(new AJutToolbarToggleButton { Icon = UIImage.GetSystemImage(""bold""), Label = ""Bold"" });
+toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = UIImage.GetSystemImage(""plus.magnifyingglass""), Label = ""Zoom in"" });
 
 var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
 insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
@@ -107,12 +111,12 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;");
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once.");
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
             m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
-            m_verticalToolbar.Items.Add(this.Button(kNewIcon, "Zoom in", 0));
-            m_verticalToolbar.Items.Add(this.Button(kZoomOutIcon, "Zoom out", 0));
+            m_verticalToolbar.Items.Add(this.Repeat(kNewIcon, "Zoom in", this.OnZoomInTap));
+            m_verticalToolbar.Items.Add(this.Repeat(kZoomOutIcon, "Zoom out", this.OnZoomOutTap));
             m_verticalToolbar.HiddenItemsChanged += this.OnHiddenItemsChanged;
 
             var verticalHost = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
@@ -161,6 +165,10 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
             var toggle = (AJutToolbarToggleButton)sender;
             m_value.Text = $"{toggle.Label} is {(toggle.IsChecked ? "on" : "off")}.";
         }
+
+        // Each click of a held repeat button zooms one step
+        private void OnZoomInTap (object sender, EventArgs e) => this.Zoom(kZoomStep);
+        private void OnZoomOutTap (object sender, EventArgs e) => this.Zoom(-kZoomStep);
 
         private void OnInsertItemClick (object sender, EventArgs e) => m_value.Text = $"Inserted a {((PopupMenuItem)sender).Text}.";
 
@@ -224,6 +232,19 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
             var button = new AJutToolbarButton { Icon = icon, Label = label };
             button.TouchUpInside += this.OnButtonTap;
             return button;
+        }
+
+        private AJutToolbarRepeatButton Repeat (string icon, string label, EventHandler onTap)
+        {
+            var repeat = new AJutToolbarRepeatButton { Icon = PathMarkup.Parse(icon), Label = label };
+            repeat.TouchUpInside += onTap;
+            return repeat;
+        }
+
+        private void Zoom (int step)
+        {
+            m_zoom = Math.Max(kZoomStep, m_zoom + step);
+            m_value.Text = $"Zoom {m_zoom}%.";
         }
 
         private AJutToolbarToggleButton Toggle (string icon, string label, int priority)

@@ -3,6 +3,7 @@ namespace AJut.UX.Tests
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading.Tasks;
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
     using CoreGraphics;
@@ -22,6 +23,12 @@ namespace AJut.UX.Tests
         private const double kOverflowButtonLength = 30.0;
         private const double kVerticalItemHeight = 32.0;
         private const string kSquare = "M0,0 L10,0 L10,10 Z";
+
+        // A repeat button's delay and interval, short so a hold repeats quickly, and how long a test waits for repeats
+        //  before calling it a failure: long enough that only a button that never repeats reaches it
+        private static readonly TimeSpan kRepeatTiming = TimeSpan.FromMilliseconds(10);
+        private static readonly TimeSpan kRepeatWaitLimit = TimeSpan.FromSeconds(10);
+        private const int kClicksThatProveARepeat = 3;
 
         [TestMethod]
         public void LayOut_TooShort_HidesLowestPriorityAndReportsHiddenItemsInBarOrder ()
@@ -255,6 +262,57 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public async Task RepeatButton_Held_RepeatsUntilLetGo ()
+        {
+            var nudge = new AJutToolbarRepeatButton { Label = "Nudge", Delay = kRepeatTiming, Interval = kRepeatTiming };
+            int clicks = 0;
+            nudge.TouchUpInside += _OnTap;
+            AJutToolbar toolbar = BuildToolbar(nudge);
+            using (TestHost.Attach(toolbar))
+            {
+                // What UIKit calls as a finger lands on the button and lifts off it
+                var touch = new UITouch();
+                var touchEvent = new UIEvent();
+                nudge.BeginTracking(touch, touchEvent);
+                await WaitUntilAsync(() => clicks >= kClicksThatProveARepeat);
+                nudge.EndTracking(touch, touchEvent);
+                int clicksAtRelease = clicks;
+
+                // Long enough for several more repeats, had the release not stopped them
+                await Task.Delay(kRepeatTiming * 10);
+                nudge.TouchUpInside -= _OnTap;
+
+                Assert.IsTrue(clicksAtRelease >= kClicksThatProveARepeat, "Held, it clicks again and again");
+                Assert.AreEqual(clicksAtRelease, clicks, "Let go, it stops");
+            }
+
+            void _OnTap (object sender, EventArgs e) => ++clicks;
+        }
+
+        [TestMethod]
+        public async Task OverflowButton_HiddenRepeatButton_PickedClicksOnce ()
+        {
+            var nudge = new AJutToolbarRepeatButton { Label = "Nudge", Delay = kRepeatTiming, Interval = kRepeatTiming };
+            int clicks = 0;
+            nudge.TouchUpInside += _OnTap;
+            AJutToolbar toolbar = BuildToolbar(Button("Copy"), nudge);
+
+            // Room for one small item and the overflow button: Nudge, nearest the end, hides
+            LayOutButtons(toolbar, kSmallLength + kOverflowButtonLength);
+            UIMenuElement[] elements = toolbar.OverflowButton.ProvideMenuElements();
+            toolbar.OverflowButton.MenuItems.Single().Invoke();
+
+            // Long enough for several repeats, had the pick started one
+            await Task.Delay(kRepeatTiming * 10);
+            nudge.TouchUpInside -= _OnTap;
+
+            Assert.AreEqual("Nudge", elements.Single().Title);
+            Assert.AreEqual(1, clicks, "A menu pick is one click, with nothing held to repeat");
+
+            void _OnTap (object sender, EventArgs e) => ++clicks;
+        }
+
+        [TestMethod]
         public void OverflowButton_MenuOpening_ListsWhatIsHiddenNow_AndPickingAnEntryTapsItsItem ()
         {
             AJutToolbarButton cut = Button("Cut");
@@ -318,11 +376,28 @@ namespace AJut.UX.Tests
                 {
                     AJutToolbarSeparator => new AJutToolbarItemMeasure(9.0, 9.0, 0, true),
                     AJutToolbarButton button => new AJutToolbarItemMeasure(kFullLength, kSmallLength, button.Priority, false),
+                    AJutToolbarRepeatButton repeatButton => new AJutToolbarItemMeasure(kFullLength, kSmallLength, repeatButton.Priority, false),
                     AJutToolbarToggleButton toggle => new AJutToolbarItemMeasure(kFullLength, kSmallLength, toggle.Priority, false),
                     AJutToolbarDropDownButton dropDown => new AJutToolbarItemMeasure(kFullLength, kSmallLength, dropDown.Priority, false),
                     _ => throw new ArgumentException("Not a toolbar item", nameof(items)),
                 }
             ).ToList();
+        }
+
+        // Waits on the condition itself, giving the main loop its turns (a repeat's timer fires on it), and fails only once
+        //  the generous limit has passed
+        private static async Task WaitUntilAsync (Func<bool> condition)
+        {
+            DateTime giveUpAt = DateTime.UtcNow + kRepeatWaitLimit;
+            while (!condition())
+            {
+                if (DateTime.UtcNow > giveUpAt)
+                {
+                    Assert.Fail($"Not reached within {kRepeatWaitLimit.TotalSeconds} seconds");
+                }
+
+                await Task.Delay(kRepeatTiming);
+            }
         }
 
         private static string[] Labels (IEnumerable<UIView> items) => items.OfType<AJutToolbarButton>().Select(button => button.Label ?? string.Empty).ToArray();

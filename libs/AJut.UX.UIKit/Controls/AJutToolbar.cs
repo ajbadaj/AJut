@@ -18,9 +18,9 @@ namespace AJut.UX.Controls
     /// which <see cref="ShowOverflowButton"/> can turn off.
     /// </summary>
     /// <remarks>
-    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarToggleButton"/>, <see cref="AJutToolbarDropDownButton"/>
-    /// and <see cref="AJutToolbarSeparator"/>, in <see cref="Items"/>; anything else is logged and skipped. An item the app
-    /// hides (Hidden) is neither on the bar nor in the menu. The bar spans its <see cref="Orientation"/>, and its lengths are
+    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarRepeatButton"/>, <see cref="AJutToolbarToggleButton"/>,
+    /// <see cref="AJutToolbarDropDownButton"/> and <see cref="AJutToolbarSeparator"/>, in <see cref="Items"/>; anything else
+    /// is logged and skipped. An item the app hides (Hidden) is neither on the bar nor in the menu. The bar spans its <see cref="Orientation"/>, and its lengths are
     /// along it. It lays its items out by frame itself, so add them to Items, never as subviews. Its intrinsic size is every
     /// item at full size, and it gives way along its length before anything else does (low compression resistance), so a
     /// layout that narrows it removes labels and then hides items rather than clipping them. Across, it is never thinner
@@ -327,9 +327,9 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button as an item, a toggle
-        /// as a checkable item showing its state, a drop down as a submenu of its own menu items, and separators as dividers
-        /// between groups. Each entry shows its item's label, icon and enabled state.
+        /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button or repeat button as
+        /// an item, a toggle as a checkable item showing its state, a drop down as a submenu of its own menu items, and
+        /// separators as dividers between groups. Each entry shows its item's label, icon and enabled state.
         /// </summary>
         /// <remarks>
         /// A drop down's submenu holds the drop down's own <see cref="PopupMenuItem"/>s rather than copies: a PopupMenuItem is
@@ -362,6 +362,13 @@ namespace AJut.UX.Controls
                         entries.Add(this.TrackOverflowEntry(
                             new PopupMenuItem(button.Label ?? string.Empty) { Icon = button.Icon, IsEnabled = button.Enabled },
                             button
+                        ));
+                        break;
+
+                    case AJutToolbarRepeatButton repeatButton:
+                        entries.Add(this.TrackOverflowEntry(
+                            new PopupMenuItem(repeatButton.Label ?? string.Empty) { Icon = repeatButton.Icon, IsEnabled = repeatButton.Enabled },
+                            repeatButton
                         ));
                         break;
 
@@ -416,6 +423,11 @@ namespace AJut.UX.Controls
 
                 case AJutToolbarButton button when button.Enabled:
                     button.SendActionForControlEvents(kTap);
+                    break;
+
+                // A menu pick is one tap: the events go once, and no touch is held for the button to repeat on
+                case AJutToolbarRepeatButton repeatButton when repeatButton.Enabled:
+                    repeatButton.SendActionForControlEvents(kTap);
                     break;
             }
         }
@@ -569,7 +581,7 @@ namespace AJut.UX.Controls
             {
                 if (item is not IAJutToolbarItem toolbarItem)
                 {
-                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
+                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
                     continue;
                 }
 

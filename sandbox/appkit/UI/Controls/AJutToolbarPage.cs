@@ -16,6 +16,8 @@ namespace AJutShowRoomAppKit.UI.Controls
         private const double kVerticalHostWidth = 260.0;
         private const double kVerticalHostHeight = 320.0;
         private const double kSliderWidth = 320.0;
+        private const int kZoomStep = 10;
+        private const int kStartingZoom = 100;
 
         private const string kNewIcon = "M7,2 L9,2 L9,7 L14,7 L14,9 L9,9 L9,14 L7,14 L7,9 L2,9 L2,7 L7,7 Z";
         private const string kOpenIcon = "M1,4 L6,4 L8,6 L15,6 L15,13 L1,13 Z";
@@ -32,6 +34,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly List<AJutToolbar> m_toolbars = new List<AJutToolbar>();
         private readonly List<AJutToolbarButton> m_buttons = new List<AJutToolbarButton>();
         private readonly List<AJutToolbarToggleButton> m_toggles = new List<AJutToolbarToggleButton>();
+        private readonly List<AJutToolbarRepeatButton> m_repeats = new List<AJutToolbarRepeatButton>();
         private readonly List<PopupMenuItem> m_insertItems = new List<PopupMenuItem>();
         private readonly AJutToolbar m_toolbar;
         private readonly AJutToolbar m_verticalToolbar;
@@ -43,6 +46,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private NSLayoutConstraint m_widthConstraint;
         private NSLayoutConstraint m_verticalWidthConstraint;
         private NSLayoutConstraint m_verticalHeightConstraint;
+        private int m_zoom = kStartingZoom;
 
         public AJutToolbarPage ()
             : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest.")
@@ -98,6 +102,7 @@ namespace AJutShowRoomAppKit.UI.Controls
 toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Label = ""New"", Priority = 2 });
 toolbar.Items.Add(new AJutToolbarSeparator());
 toolbar.Items.Add(new AJutToolbarToggleButton { Icon = boldImage, Label = ""Bold"" });
+toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = zoomInImage, Label = ""Zoom in"" });
 
 var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
 insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
@@ -110,13 +115,13 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once.");
             m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
             m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
-            m_verticalToolbar.Items.Add(this.Button(kNewIcon, "Zoom in", 0));
-            m_verticalToolbar.Items.Add(this.Button(kZoomOutIcon, "Zoom out", 0));
+            m_verticalToolbar.Items.Add(this.Repeat(kNewIcon, "Zoom in", this.OnZoomInActivated));
+            m_verticalToolbar.Items.Add(this.Repeat(kZoomOutIcon, "Zoom out", this.OnZoomOutActivated));
 
             var verticalHost = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
             m_verticalToolbar.TranslatesAutoresizingMaskIntoConstraints = false;
@@ -179,6 +184,12 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
                 toggle.IsCheckedChanged -= this.OnToggleCheckedChanged;
             }
 
+            foreach (AJutToolbarRepeatButton repeat in m_repeats)
+            {
+                repeat.Activated -= this.OnZoomInActivated;
+                repeat.Activated -= this.OnZoomOutActivated;
+            }
+
             foreach (AJutToolbar toolbar in m_toolbars)
             {
                 toolbar.HiddenItemsChanged -= this.OnHiddenItemsChanged;
@@ -190,6 +201,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             m_insertItems.Clear();
             m_buttons.Clear();
             m_toggles.Clear();
+            m_repeats.Clear();
             m_toolbars.Clear();
         }
 
@@ -201,6 +213,10 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             var toggle = (AJutToolbarToggleButton)sender;
             this.ShowValue($"{toggle.Label} is {(toggle.IsChecked ? "on" : "off")}.");
         }
+
+        // Each click of a held repeat button zooms one step
+        private void OnZoomInActivated (object sender, EventArgs e) => this.Zoom(kZoomStep);
+        private void OnZoomOutActivated (object sender, EventArgs e) => this.Zoom(-kZoomStep);
 
         private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");
 
@@ -285,6 +301,20 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             button.Activated += this.OnButtonActivated;
             m_buttons.Add(button);
             return button;
+        }
+
+        private AJutToolbarRepeatButton Repeat (string icon, string label, EventHandler onActivated)
+        {
+            var repeat = new AJutToolbarRepeatButton { Icon = PathMarkup.Parse(icon), Label = label };
+            repeat.Activated += onActivated;
+            m_repeats.Add(repeat);
+            return repeat;
+        }
+
+        private void Zoom (int step)
+        {
+            m_zoom = Math.Max(kZoomStep, m_zoom + step);
+            this.ShowValue($"Zoom {m_zoom}%.");
         }
 
         private AJutToolbarToggleButton Toggle (string icon, string label, int priority)
