@@ -322,15 +322,12 @@ namespace AJut.UX.Controls
 
             var title = new SpannableStringBuilder();
             title.Append(kSpanPlaceholder);
-            title.SetSpan(new ImageSpan(shown, SpanAlignment()), 0, 1, SpanTypes.ExclusiveExclusive);
+            title.SetSpan(new CenteredIconSpan(shown), 0, 1, SpanTypes.ExclusiveExclusive);
             title.Append(kSpanPlaceholder);
-            title.SetSpan(new ImageSpan(spacer, SpanAlignment()), 1, 2, SpanTypes.ExclusiveExclusive);
+            title.SetSpan(new CenteredIconSpan(spacer), 1, 2, SpanTypes.ExclusiveExclusive);
             title.Append(item.Text ?? string.Empty);
             return title;
         }
-
-        // Centered on the text from Android 10, where spans can center; on the baseline before it
-        private static SpanAlign SpanAlignment () => OperatingSystem.IsAndroidVersionAtLeast(29) ? SpanAlign.Center : SpanAlign.Baseline;
 
         private static int MenuIconSize (float density)
         {
@@ -444,6 +441,52 @@ namespace AJut.UX.Controls
         // ===========[ Subclasses/structs ]===================================
         /// <summary>The fill, text and border one state draws</summary>
         private readonly record struct FaceColors (ThemedColor Fill, ThemedColor Text, ThemedColor Border);
+
+        /// <summary>
+        /// An image span centered on the text it sits in, with any height it has past the text's split evenly above and
+        /// below it, so the text stays centered in its line beside the icon.
+        /// </summary>
+        /// <remarks>
+        /// A stock ImageSpan, even with ALIGN_CENTER, reports its whole height above the baseline (DynamicDrawableSpan's
+        /// getSize sets the line's ascent to the image's height and leaves its descent alone). An icon taller than the text
+        /// then makes the line taller only above the text, and the menu centers that taller line in the row, so the icon and
+        /// a check sat centered while the label sat low. This one widens the line's ascent and descent by the same amount
+        /// around the text's own middle, and draws the image on that middle.
+        /// </remarks>
+        private sealed class CenteredIconSpan : ImageSpan
+        {
+            public CenteredIconSpan (Drawable drawable) : base(drawable)
+            {
+            }
+
+            public override int GetSize (Android.Graphics.Paint paint, Java.Lang.ICharSequence? text, int start, int end, Android.Graphics.Paint.FontMetricsInt? fm)
+            {
+                Rect bounds = this.Drawable!.Bounds;
+                if (fm != null)
+                {
+                    Android.Graphics.Paint.FontMetricsInt textMetrics = paint.GetFontMetricsInt()!;
+                    int textMiddle = (textMetrics.Ascent + textMetrics.Descent) / 2;
+                    int halfHeight = bounds.Height() / 2;
+                    fm.Ascent = Math.Min(textMetrics.Ascent, textMiddle - halfHeight);
+                    fm.Descent = Math.Max(textMetrics.Descent, textMiddle + halfHeight);
+                    fm.Top = fm.Ascent;
+                    fm.Bottom = fm.Descent;
+                }
+
+                return bounds.Right;
+            }
+
+            public override void Draw (Canvas canvas, Java.Lang.ICharSequence? text, int start, int end, float x, int top, int y, int bottom, Android.Graphics.Paint paint)
+            {
+                Drawable drawable = this.Drawable!;
+                Android.Graphics.Paint.FontMetricsInt textMetrics = paint.GetFontMetricsInt()!;
+                int textMiddle = y + ((textMetrics.Ascent + textMetrics.Descent) / 2);
+                canvas.Save();
+                canvas.Translate(x, textMiddle - (drawable.Bounds.Height() / 2));
+                drawable.Draw(canvas);
+                canvas.Restore();
+            }
+        }
 
         /// <summary>
         /// An icon in the menu, at the size a menu icon takes: a Drawable drawn into it, or path markup fitted into it and
