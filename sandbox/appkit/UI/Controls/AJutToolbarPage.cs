@@ -15,6 +15,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private const double kSmallestShare = 5.0;
         private const double kVerticalHostWidth = 260.0;
         private const double kVerticalHostHeight = 320.0;
+        private const double kSliderWidth = 320.0;
 
         private const string kNewIcon = "M7,2 L9,2 L9,7 L14,7 L14,9 L9,9 L9,14 L7,14 L7,9 L2,9 L2,7 L7,7 Z";
         private const string kOpenIcon = "M1,4 L6,4 L8,6 L15,6 L15,13 L1,13 Z";
@@ -219,7 +220,20 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         }
 
         // ===========[ Helper Methods ]========================================
-        private static NSSlider Slider () => new NSSlider { MinValue = kSmallestShare, MaxValue = kFullShare, DoubleValue = kFullShare, Continuous = true };
+        // A slider has no width of its own, and a labeled row does not stretch its demo, so it is given one
+        private static NSSlider Slider ()
+        {
+            var slider = new NSSlider
+            {
+                MinValue = kSmallestShare,
+                MaxValue = kFullShare,
+                DoubleValue = kFullShare,
+                Continuous = true,
+                TranslatesAutoresizingMaskIntoConstraints = false,
+            };
+            slider.WidthAnchor.ConstraintEqualTo((nfloat)kSliderWidth).Active = true;
+            return slider;
+        }
 
         // Full is the bar's own size; anything less is that share of the space it sits in
         private static NSLayoutConstraint Resize (NSLayoutConstraint current, NSLayoutDimension dimension, double full, double share)

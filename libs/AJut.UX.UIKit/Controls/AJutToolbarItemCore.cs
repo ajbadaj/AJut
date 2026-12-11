@@ -57,6 +57,11 @@ namespace AJut.UX.Controls
         // The content views draw over the configuration's own background, whatever order UIKit adds that in
         private const float kOverBackground = 1f;
 
+        // The configuration's background fills the whole button, so two checked or pressed neighbors would meet edge to
+        //  edge; insetting it a point all round leaves them two points apart, in either orientation, without changing the
+        //  layout. AppKit's items get their gap from drawing their face inset by half the border.
+        private const float kBackgroundInset = 1f;
+
         private readonly AJutButton m_owner;
         private readonly UIImageView m_iconView;
         private readonly UILabel m_labelView;
@@ -87,6 +92,9 @@ namespace AJut.UX.Controls
                 configuration.Title = null;
                 configuration.Image = null;
                 configuration.ImageColorTransformer = null;
+                UIBackgroundConfiguration background = configuration.Background;
+                background.BackgroundInsets = new NSDirectionalEdgeInsets(kBackgroundInset, kBackgroundInset, kBackgroundInset, kBackgroundInset);
+                configuration.Background = background;
                 owner.Configuration = configuration;
             }
 
