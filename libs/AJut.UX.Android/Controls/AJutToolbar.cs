@@ -487,8 +487,11 @@ namespace AJut.UX.Controls
 
             // 5. What is on the bar, at its natural size, decides how thick the bar is across. It is never thinner than its
             //  icons need: a horizontal bar as tall as its tallest item, and a vertical one as wide as its widest item with
-            //  its label removed, so a layout sized to it stops at its icons rather than cutting them. A size the layout
-            //  sets still wins, and clips the bar as it would any view.
+            //  its label removed, so a layout sized to it stops at its icons rather than cutting them. That minimum beats a
+            //  smaller size the layout sets, the way a minimum width beats a width elsewhere: a view may measure larger than
+            //  an exact spec, and its parent lays it out at what it measured, so the bar's surface never ends inside items
+            //  it shows. Along the bar, the minimum is its overflow button (step 7).
+            int minimumAcross = thickestSmallItem + insetAcross;
             int naturalAcross = thickestSmallItem;
             for (int index = 0; index < this.ChildCount; ++index)
             {
@@ -500,7 +503,7 @@ namespace AJut.UX.Controls
                 }
             }
 
-            int acrossSize = ResolveSize(naturalAcross + insetAcross, isHorizontal ? heightMeasureSpec : widthMeasureSpec);
+            int acrossSize = Math.Max(minimumAcross, ResolveSize(naturalAcross + insetAcross, isHorizontal ? heightMeasureSpec : widthMeasureSpec));
 
             // 6. Each item stretches across the bar, at its natural length along it
             int stretched = MeasureSpec.MakeMeasureSpec(Math.Max(0, acrossSize - insetAcross), MeasureSpecMode.Exactly);
@@ -525,7 +528,10 @@ namespace AJut.UX.Controls
                 }
             }
 
-            int alongSize = ResolveSize(alongTotal, isHorizontal ? widthMeasureSpec : heightMeasureSpec);
+            // 7. The bar is never shorter than its overflow button, border and padding included, so when everything hides
+            //  the button still fits; with the button off, only the border and padding
+            int minimumAlong = (int)Math.Ceiling(overflowButtonLength) + insetAlong;
+            int alongSize = Math.Max(minimumAlong, ResolveSize(alongTotal, isHorizontal ? widthMeasureSpec : heightMeasureSpec));
             this.SetMeasuredDimension(isHorizontal ? alongSize : acrossSize, isHorizontal ? acrossSize : alongSize);
         }
 

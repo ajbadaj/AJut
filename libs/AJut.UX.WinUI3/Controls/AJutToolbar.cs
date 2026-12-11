@@ -71,6 +71,14 @@ namespace AJut.UX.Controls
         private readonly Dictionary<MenuFlyoutItem, MenuFlyoutItem> m_copiedMenuItems = new Dictionary<MenuFlyoutItem, MenuFlyoutItem>();
         private double m_overflowButtonLength;
 
+        // The bar's minimum size as the last measure found it and as it holds it (ArrangeOverride), the MinWidth and
+        //  MinHeight the app set, which it holds over, and whether the bar is the one setting them
+        private Size m_measuredMinimumSize;
+        private Size m_heldMinimumSize;
+        private double m_appMinWidth;
+        private double m_appMinHeight;
+        private bool m_isHoldingMinimumSize;
+
         // ===========[ Setup/Construction/Teardown ]===================================
         public AJutToolbar ()
         {
@@ -80,6 +88,10 @@ namespace AJut.UX.Controls
 
             // Its own collection, so the handler lives exactly as long as the bar and needs no unsubscribe
             this.Items.CollectionChanged += this.Items_OnCollectionChanged;
+
+            // Its own properties, so the callbacks live exactly as long as the bar and need no unregister
+            this.RegisterPropertyChangedCallback(MinWidthProperty, this.OnMinSizeChanged);
+            this.RegisterPropertyChangedCallback(MinHeightProperty, this.OnMinSizeChanged);
         }
 
         // ===========[ Events ]===================================
@@ -87,6 +99,26 @@ namespace AJut.UX.Controls
         public event EventHandler HiddenItemsChanged;
 
         private void Items_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.SyncAttachedItems();
+
+        // A MinWidth or MinHeight the app sets is kept, and the bar's own minimum held over it again
+        private void OnMinSizeChanged (DependencyObject sender, DependencyProperty property)
+        {
+            if (m_isHoldingMinimumSize)
+            {
+                return;
+            }
+
+            if (property == MinWidthProperty)
+            {
+                m_appMinWidth = this.MinWidth;
+            }
+            else
+            {
+                m_appMinHeight = this.MinHeight;
+            }
+
+            this.HoldMinimumSize();
+        }
 
         private void OverflowButton_OnFlyoutOpening (object sender, EventArgs e) => this.FillOverflowMenu();
 
@@ -249,17 +281,43 @@ namespace AJut.UX.Controls
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
             Size desired = base.MeasureOverride(availableSize);
 
-            // 5. The bar is never thinner across than its icons need: a horizontal bar as tall as its tallest item, and a
-            //  vertical one as wide as its widest item with its label removed, so a panel sized to it stops at its icons
-            //  rather than cutting them. A size the app sets still wins, and clips the bar as it would any control.
-            if (this.Orientation == Orientation.Horizontal)
+            // 5. The bar's minimum, border and padding included: across, its icons (a horizontal bar as tall as its tallest
+            //  item, a vertical one as wide as its widest item with its label removed); along, its overflow button, so the
+            //  button still fits once everything hides. A panel sized to the bar stops there rather than cutting its icons,
+            //  and a smaller size the app sets loses to it, as Width loses to MinWidth: ArrangeOverride says why it is
+            //  held there.
+            double horizontalInsets = border.Left + border.Right + padding.Left + padding.Right;
+            double verticalInsets = border.Top + border.Bottom + padding.Top + padding.Bottom;
+            m_measuredMinimumSize = this.Orientation == Orientation.Horizontal
+                ? new Size(overflowButtonLength + horizontalInsets, thickestSmallItem + verticalInsets)
+                : new Size(thickestSmallItem + horizontalInsets, overflowButtonLength + verticalInsets);
+            return new Size(
+                Math.Max(desired.Width, m_measuredMinimumSize.Width),
+                Math.Max(desired.Height, m_measuredMinimumSize.Height)
+            );
+        }
+
+        /// <summary>
+        /// Holds the bar at its minimum size, as the measure found it, through MinWidth and MinHeight
+        /// </summary>
+        /// <remarks>
+        /// A Width the app sets caps the bar's measure before MeasureOverride's answer is used (the framework clamps it
+        /// between the min and max sizes), so returning a larger size from MeasureOverride is not enough to beat it.
+        /// MinWidth beats Width, so the minimum goes onto MinWidth and MinHeight. WinUI3 has no coercion, so the bar sets
+        /// them itself, to the larger of its minimum and what the app set on them (OnMinSizeChanged keeps the app's); a
+        /// binding the app puts on either is replaced by that value. The minimum is only known once the items are
+        /// measured, so it is held here, after the measure: the change invalidates the measure, and the layout pass
+        /// measures the bar again before it finishes, at the size it then keeps.
+        /// </remarks>
+        protected override Size ArrangeOverride (Size finalSize)
+        {
+            if (m_measuredMinimumSize != m_heldMinimumSize)
             {
-                double iconsHeight = thickestSmallItem + border.Top + border.Bottom + padding.Top + padding.Bottom;
-                return new Size(desired.Width, Math.Max(desired.Height, iconsHeight));
+                m_heldMinimumSize = m_measuredMinimumSize;
+                this.HoldMinimumSize();
             }
 
-            double iconsWidth = thickestSmallItem + border.Left + border.Right + padding.Left + padding.Right;
-            return new Size(Math.Max(desired.Width, iconsWidth), desired.Height);
+            return base.ArrangeOverride(finalSize);
         }
 
         /// <summary>
@@ -442,6 +500,15 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        // MinWidth and MinHeight become the larger of the bar's held minimum and what the app set on them
+        private void HoldMinimumSize ()
+        {
+            m_isHoldingMinimumSize = true;
+            this.MinWidth = Math.Max(m_appMinWidth, m_heldMinimumSize.Width);
+            this.MinHeight = Math.Max(m_appMinHeight, m_heldMinimumSize.Height);
+            m_isHoldingMinimumSize = false;
+        }
+
         // Matches the attached items to Items: new toolbar items join (on the bar, so they are templated before the next
         //  layout measures them), removed ones leave, and anything that is not a toolbar item is logged and skipped
         private void SyncAttachedItems ()
