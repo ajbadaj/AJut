@@ -33,6 +33,9 @@ namespace AJut.UX.Controls
     // shown items, and only the first of several in a row, so the bar never starts, ends or doubles up on one. The
     // overflow menu lists the hidden items in bar order, with a divider wherever a separator lay between two of them,
     // under the same rule.
+    //
+    // It also gives the smallest a bar can be once everything has given way (ComputeSmallestSize), which every stack
+    // holds in its own layout and reports as its bar's SmallestSize.
     public static class AJutToolbarRules
     {
         // Slack when comparing lengths, so a bar measured to exactly its items' length is not judged short by rounding
@@ -127,6 +130,44 @@ namespace AJut.UX.Controls
             }
 
             return BuildLayout(items, isSmall, isOnBar);
+        }
+
+        /// <summary>
+        /// The smallest a toolbar can be once everything that gives way has, its border and padding included: across, its
+        /// thickest item in its smallest look, no item under <paramref name="minItemSize"/>, or its overflow button; along,
+        /// its overflow button, the one thing left once everything else hides. Each stack measures its own items and
+        /// overflow button, and reports the result as its bar's SmallestSize.
+        /// </summary>
+        /// <param name="items">Every item the bar lays out, in any order, with its <see cref="AJutToolbarItemMeasure.SmallThickness"/></param>
+        /// <param name="minItemSize">The least any item (not separator) is across the bar</param>
+        /// <param name="overflowButtonLength">The overflow button's length along the bar; 0 for a bar with none</param>
+        /// <param name="overflowButtonThickness">The overflow button's size across the bar; 0 for a bar with none</param>
+        /// <param name="insetAlong">The bar's border and padding at both of its ends, added up</param>
+        /// <param name="insetAcross">The bar's border and padding at both of its sides, added up</param>
+        public static BarSize ComputeSmallestSize (IReadOnlyList<AJutToolbarItemMeasure> items, double minItemSize, double overflowButtonLength, double overflowButtonThickness, double insetAlong, double insetAcross)
+        {
+            // 1. Across: the thickest item in its smallest look, and never under MinItemSize. A separator stretches across
+            //  the bar, so it sets nothing.
+            double across = 0.0;
+            foreach (AJutToolbarItemMeasure item in items)
+            {
+                if (!item.IsSeparator)
+                {
+                    across = System.Math.Max(across, System.Math.Max(item.SmallThickness, minItemSize));
+                }
+            }
+
+            // 2. The overflow button, only on a bar with something it could take: once everything hides, it is all the bar
+            //  holds along, and it is as thick as anything across
+            double along = 0.0;
+            if (items.Count > 0)
+            {
+                along = overflowButtonLength;
+                across = System.Math.Max(across, overflowButtonThickness);
+            }
+
+            // 3. The border and padding go around all of it
+            return new BarSize(along + insetAlong, across + insetAcross);
         }
 
         /// <summary>
@@ -373,5 +414,10 @@ namespace AJut.UX.Controls
 
             public bool HasHiddenItems => this.HiddenItemIndices.Count > 0;
         }
+
+        /// <summary>A toolbar's size from <see cref="ComputeSmallestSize"/>, along the bar and across it</summary>
+        /// <param name="Along">The bar's length: its width when horizontal, its height when vertical</param>
+        /// <param name="Across">The bar's thickness: its height when horizontal, its width when vertical</param>
+        public readonly record struct BarSize (double Along, double Across);
     }
 }

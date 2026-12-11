@@ -260,17 +260,14 @@ namespace AJut.UX.Controls
             List<FrameworkElement> laidOut = m_attachedItems.Where(item => item.Visibility != Visibility.Collapsed).ToList();
             this.ApplyItemSettings(laidOut, barWidth);
 
-            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar in its
-            //  smallest look
+            // 3. Each item's length full and small, its thickness across the bar in its smallest look, and the widest
+            //  with its label
             var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
             double widestFullItemWidth = 0.0;
-            double thickestSmallItem = 0.0;
             foreach (FrameworkElement item in laidOut)
             {
                 measures.Add(this.MeasureItem(item));
-                AJutToolbarItemCore core = ((IAJutToolbarItem)item).ToolbarItemCore;
-                widestFullItemWidth = Math.Max(widestFullItemWidth, core.FullWidth);
-                thickestSmallItem = Math.Max(thickestSmallItem, core.SmallThickness);
+                widestFullItemWidth = Math.Max(widestFullItemWidth, ((IAJutToolbarItem)item).ToolbarItemCore.FullWidth);
             }
 
             // 4. The overflow button's length, paid only once something hides
@@ -281,7 +278,7 @@ namespace AJut.UX.Controls
             Size desired = base.MeasureOverride(availableSize);
 
             // 5. The bar never asks for less than its minimum, so a container that sizes to it gives it at least that
-            Size minimum = this.MinimumSize(laidOut.Count > 0, thickestSmallItem, overflowButtonSize);
+            Size minimum = this.MinimumSize(measures, overflowButtonSize);
             return new Size(
                 Math.Max(desired.Width, minimum.Width),
                 Math.Max(desired.Height, minimum.Height)
@@ -469,23 +466,30 @@ namespace AJut.UX.Controls
         //  its container sees it, and only MinWidth beats Width. Below such a size, or in a slot smaller than this, the bar
         //  keeps its minimum and is clipped to the smaller size, as any element is whose content outgrows its Width. It is
         //  kept as SmallestSize, so whatever sets such a size can stop at it.
-        private Size MinimumSize (bool hasItems, double thickestSmallItem, Size overflowButtonSize)
+        //
+        // The arithmetic is AJutToolbarRules.ComputeSmallestSize, shared by every stack; the measuring is the bar's own. An
+        //  overflow button that is off was measured as nothing, so it adds nothing.
+        private Size MinimumSize (List<AJutToolbarItemMeasure> measures, Size overflowButtonSize)
         {
-            double across = thickestSmallItem;
-            double along = 0.0;
-            if (hasItems && this.ShowOverflowButton)
-            {
-                along = this.Along(overflowButtonSize);
-                across = Math.Max(across, this.Across(overflowButtonSize));
-            }
-
             Thickness border = this.BorderThickness;
             Thickness padding = this.Padding;
-            double insetsWide = border.Left + border.Right + padding.Left + padding.Right;
-            double insetsTall = border.Top + border.Bottom + padding.Top + padding.Bottom;
+            var insets = new Size(
+                border.Left + border.Right + padding.Left + padding.Right,
+                border.Top + border.Bottom + padding.Top + padding.Bottom
+            );
+
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(
+                measures,
+                this.MinItemSize,
+                this.Along(overflowButtonSize),
+                this.Across(overflowButtonSize),
+                this.Along(insets),
+                this.Across(insets)
+            );
+
             this.SmallestSize = this.Orientation == Orientation.Horizontal
-                ? new Size(along + insetsWide, across + insetsTall)
-                : new Size(across + insetsWide, along + insetsTall);
+                ? new Size(smallest.Along, smallest.Across)
+                : new Size(smallest.Across, smallest.Along);
             return this.SmallestSize;
         }
 
@@ -571,7 +575,8 @@ namespace AJut.UX.Controls
                     core.FullLength,
                     toolbarItem.IsSeparator ? core.FullLength : core.SmallLength,
                     toolbarItem.Priority,
-                    toolbarItem.IsSeparator
+                    toolbarItem.IsSeparator,
+                    core.SmallThickness
                 );
             }
 
@@ -598,7 +603,7 @@ namespace AJut.UX.Controls
 
             toolbarItem.ShowLook(toolbarItem.IsSmall, false);
             core.RememberLengths(fullLength, smallLength, fullWidth, smallThickness);
-            return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false);
+            return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false, core.SmallThickness);
         }
 
         // Measured shown, since a collapsed button measures to nothing; LayOut then shows or hides it. Its MinWidth and

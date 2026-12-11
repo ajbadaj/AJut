@@ -517,12 +517,11 @@ namespace AJut.UX.Controls
             List<View> laidOut = m_attachedItems.Where(item => item.Visibility != ViewStates.Gone).ToList();
             this.ApplyItemSettings(laidOut);
 
-            // 3. Each item's sizes: its length full and small, the widest with its label, and the thickest across the bar in
-            //  its smallest look (labels removed, a label-only item's label shrunk)
+            // 3. Each item's sizes: its length full and small, its thickness across the bar in its smallest look (labels
+            //  removed, a label-only item's label shrunk), and the widest with its label
             var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
             var sizesByItem = new Dictionary<View, AJutToolbarItemSizes>(laidOut.Count, ReferenceEqualityComparer.Instance);
             int widestFullItemWidth = 0;
-            int thickestSmallItem = 0;
             foreach (View item in laidOut)
             {
                 var toolbarItem = (IAJutToolbarItem)item;
@@ -530,32 +529,43 @@ namespace AJut.UX.Controls
                 sizesByItem[item] = sizes;
                 measures.Add(
                     isHorizontal
-                        ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, toolbarItem.Priority, toolbarItem.IsSeparator)
-                        : new AJutToolbarItemMeasure(sizes.Height, sizes.Height, toolbarItem.Priority, toolbarItem.IsSeparator)
+                        ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, toolbarItem.Priority, toolbarItem.IsSeparator, sizes.Height)
+                        : new AJutToolbarItemMeasure(sizes.Height, sizes.Height, toolbarItem.Priority, toolbarItem.IsSeparator, sizes.SmallWidth)
                 );
 
                 if (!toolbarItem.IsSeparator)
                 {
                     widestFullItemWidth = Math.Max(widestFullItemWidth, sizes.FullWidth);
-                    thickestSmallItem = Math.Max(thickestSmallItem, isHorizontal ? sizes.Height : sizes.SmallWidth);
                 }
             }
 
-            // 4. The overflow button's length, paid only once something hides. While it can show, the bar's smallest look
-            //  across counts it too.
+            // 4. The overflow button's length, paid only once something hides, and its thickness
             int unlimited = MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
             double overflowButtonLength = 0.0;
+            double overflowButtonThickness = 0.0;
             if (m_showOverflowButton && (m_overflowButton != null))
             {
                 m_overflowButton.Measure(unlimited, unlimited);
                 overflowButtonLength = isHorizontal ? m_overflowButton.MeasuredWidth : m_overflowButton.MeasuredHeight;
-                if (laidOut.Count > 0)
-                {
-                    thickestSmallItem = Math.Max(thickestSmallItem, isHorizontal ? m_overflowButton.MeasuredHeight : m_overflowButton.MeasuredWidth);
-                }
+                overflowButtonThickness = isHorizontal ? m_overflowButton.MeasuredHeight : m_overflowButton.MeasuredWidth;
             }
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
+
+            // The smallest the bar can be, both ways (steps 5 and 7 hold it). The arithmetic is shared by every stack, in
+            //  AJutToolbarRules.ComputeSmallestSize: across, the thickest item in its smallest look, none under MinItemSize,
+            //  or the overflow button; along, the overflow button, so when everything hides the button still fits. With the
+            //  button off, or nothing on the bar to hide, only the border and padding are along.
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(
+                measures,
+                m_minItemSize,
+                overflowButtonLength,
+                overflowButtonThickness,
+                insetAlong,
+                insetAcross
+            );
+            int minimumAcross = (int)Math.Ceiling(smallest.Across);
+            int minimumAlong = (int)Math.Ceiling(smallest.Along);
 
             // 5. What is on the bar, at the sizes just decided, sets how thick the bar is across. Those come from step 3, not
             //  from measuring each item with nothing limiting it, which would give a vertical bar's shrunk label-only item
@@ -565,8 +575,7 @@ namespace AJut.UX.Controls
             //  width elsewhere: a view may measure larger than an exact spec, and its parent lays it out at what it measured,
             //  so the bar's surface never ends inside items it shows. Along the bar, the minimum is its overflow button
             //  (step 7).
-            int minimumAcross = thickestSmallItem + insetAcross;
-            int naturalAcross = thickestSmallItem;
+            int naturalAcross = minimumAcross - insetAcross;
             for (int index = 0; index < this.ChildCount; ++index)
             {
                 View child = this.GetChildAt(index)!;
@@ -636,9 +645,7 @@ namespace AJut.UX.Controls
                 }
             }
 
-            // 7. The bar is never shorter than its overflow button, border and padding included, so when everything hides
-            //  the button still fits; with the button off, or nothing on the bar to hide, only the border and padding
-            int minimumAlong = ((laidOut.Count > 0) ? (int)Math.Ceiling(overflowButtonLength) : 0) + insetAlong;
+            // 7. The bar is never shorter than its minimum along
             int alongSize = Math.Max(minimumAlong, ResolveSize(alongTotal, isHorizontal ? widthMeasureSpec : heightMeasureSpec));
             this.SetMeasuredDimension(isHorizontal ? alongSize : acrossSize, isHorizontal ? acrossSize : alongSize);
 

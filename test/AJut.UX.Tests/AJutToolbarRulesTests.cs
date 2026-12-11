@@ -9,8 +9,8 @@ namespace AJut.UX.Tests
 
     /// <summary>
     /// The toolbar layout every stack's AJutToolbar runs: when items lose their labels, horizontally and vertically,
-    /// which hide and in what order, the room the overflow button takes, separators on the bar, and what the overflow menu
-    /// lists.
+    /// which hide and in what order, the room the overflow button takes, separators on the bar, what the overflow menu
+    /// lists, and the smallest the bar can be.
     /// </summary>
     [TestClass]
     public class AJutToolbarRulesTests
@@ -18,6 +18,10 @@ namespace AJut.UX.Tests
         private const double kFull = 50.0;
         private const double kSmall = 20.0;
         private const double kButton = 24.0;
+        private const double kButtonThickness = 30.0;
+        private const double kMinItemSize = 30.0;
+        private const double kInsetAlong = 6.0;
+        private const double kInsetAcross = 12.0;
         private const double kSeparator = 5.0;
         private const double kVerticalItem = 30.0;
         private const double kWidestItem = 120.0;
@@ -321,6 +325,71 @@ namespace AJut.UX.Tests
             Assert.AreEqual("L\u2026", AJutToolbarRules.ShortestEllipsisOf("Labeled only"));
             Assert.AreEqual("E\u0301\u2026", AJutToolbarRules.ShortestEllipsisOf("  E\u0301cole"), "The first letter is a whole text element, after any leading white space");
             Assert.AreEqual(string.Empty, AJutToolbarRules.ShortestEllipsisOf("   "));
+        }
+
+        // ===========[ Smallest size ]===================================
+        [TestMethod]
+        public void SmallestSize_IsTheThickestSmallItemAcross_AndTheOverflowButtonAlong_InsideTheInsets ()
+        {
+            var items = new List<AJutToolbarItemMeasure>
+            {
+                Item(0) with { SmallThickness = 32.0 },
+                Item(0) with { SmallThickness = 40.0 },
+                Sep(),
+            };
+
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(items, kMinItemSize, kButton, kButtonThickness, kInsetAlong, kInsetAcross);
+
+            Assert.AreEqual(kButton + kInsetAlong, smallest.Along);
+            Assert.AreEqual(40.0 + kInsetAcross, smallest.Across);
+        }
+
+        [TestMethod]
+        public void SmallestSize_NoItemIsThinnerThanMinItemSize ()
+        {
+            var items = new List<AJutToolbarItemMeasure> { Item(0) with { SmallThickness = 12.0 } };
+
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(items, kMinItemSize, 0.0, 0.0, 0.0, 0.0);
+
+            Assert.AreEqual(kMinItemSize, smallest.Across);
+        }
+
+        [TestMethod]
+        public void SmallestSize_ASeparatorSetsNothingAcross ()
+        {
+            var items = new List<AJutToolbarItemMeasure> { Item(0) with { SmallThickness = 20.0 }, Sep() with { SmallThickness = 80.0 } };
+
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(items, kMinItemSize, 0.0, 0.0, 0.0, 0.0);
+
+            Assert.AreEqual(kMinItemSize, smallest.Across);
+        }
+
+        [TestMethod]
+        public void SmallestSize_AThickerOverflowButton_SetsTheBarsThickness ()
+        {
+            var items = new List<AJutToolbarItemMeasure> { Item(0) with { SmallThickness = 20.0 } };
+
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(items, 0.0, kButton, 44.0, 0.0, 0.0);
+
+            Assert.AreEqual(44.0, smallest.Across);
+        }
+
+        [TestMethod]
+        public void SmallestSize_WithNoOverflowButton_IsNothingAlongButTheInsets ()
+        {
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(Items(3), kMinItemSize, 0.0, 0.0, kInsetAlong, kInsetAcross);
+
+            Assert.AreEqual(kInsetAlong, smallest.Along);
+            Assert.AreEqual(kMinItemSize + kInsetAcross, smallest.Across);
+        }
+
+        [TestMethod]
+        public void SmallestSize_OfAnEmptyBar_IsItsInsets_WithNoRoomForTheOverflowButton ()
+        {
+            AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(new List<AJutToolbarItemMeasure>(), kMinItemSize, kButton, kButtonThickness, kInsetAlong, kInsetAcross);
+
+            Assert.AreEqual(kInsetAlong, smallest.Along);
+            Assert.AreEqual(kInsetAcross, smallest.Across);
         }
 
         // ===========[ Helper Methods ]===================================
