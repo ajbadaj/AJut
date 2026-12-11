@@ -2823,9 +2823,12 @@
                 </Style.Triggers>
             </Style>
         </Style.Resources>
-        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
-        <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopupBackground}"/>
-        <Setter Property="MenuBackground" Value="{DynamicResource AJut_Brush_ListBackground}"/>
+        <!-- The open menu is the drop-down every menu shares, as on WinUI3: the inner panel color outlined in the common
+             border, with the menu inside it showing through to that one surface, so its separators (the common border)
+             read against it -->
+        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_InnerPanelBackground}"/>
+        <Setter Property="MenuBackground" Value="Transparent"/>
         <Setter Property="MenuShadowColor" Value="{DynamicResource AJut_Color_Shadow}"/>
         <Setter Property="MenuShadowOpacity" Value="{DynamicResource AJut_Double_StandardShadowOpacity}"/>
         <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>

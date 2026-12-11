@@ -80,6 +80,7 @@
             if (m_currWindow != null)
             {
                 m_currWindow.LocationChanged -= this.OnCurrWindowMoved;
+                m_currWindow.Deactivated -= this.OnCurrWindowDeactivated;
                 m_currWindow = null;
             }
         }
@@ -210,10 +211,11 @@
             {
                 m_currWindow = Window.GetWindow(this);
                 m_currWindow.LocationChanged += this.OnCurrWindowMoved;
+                m_currWindow.Deactivated += this.OnCurrWindowDeactivated;
             }
             catch (Exception exc)
             {
-                Logger.LogError($"Failed to handle loaded properly for {nameof(PopupMenuButton)} - likely error in determining current window, this will lead to window move NOT closing the popup.", exc);
+                Logger.LogError($"Failed to handle loaded properly for {nameof(PopupMenuButton)} - likely error in determining current window, this will lead to window move or focus loss NOT closing the popup.", exc);
             }
         }
 
@@ -224,6 +226,16 @@
         }
 
         private void OnCurrWindowMoved (object sender, EventArgs e)
+        {
+            this.CloseMenu();
+        }
+
+        // The menu is a Popup the button opens and closes itself, not a ContextMenu, so nothing closes it when the app
+        //  loses focus: a ContextMenu closes then because it loses mouse capture, and this Popup never takes capture (a
+        //  click away is watched for instead, see PopupXTA.StaysOpenUnlessClickAway). So it closes when its window stops
+        //  being the active one, which is what switching to another app or another of this app's windows does. The Popup's
+        //  own window never takes activation, so a click inside the open menu leaves the button's window active.
+        private void OnCurrWindowDeactivated (object sender, EventArgs e)
         {
             this.CloseMenu();
         }
