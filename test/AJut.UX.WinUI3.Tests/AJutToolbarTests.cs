@@ -11,6 +11,7 @@ namespace AJut.UX.WinUI3.Tests
     using Microsoft.UI.Xaml.Automation.Peers;
     using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Controls.Primitives;
     using Microsoft.UI.Xaml.Hosting;
     using Microsoft.UI.Xaml.Media;
     using Microsoft.UI.Xaml.Media.Imaging;
@@ -154,6 +155,7 @@ namespace AJut.UX.WinUI3.Tests
                 dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Column" });
                 AJutToolbar toolbar = BuildToolbar(
                     new AJutToolbarButton { Label = "Cut", IsEnabled = false },
+                    new AJutToolbarRepeatButton { Label = "Zoom in" },
                     new AJutToolbarSeparator(),
                     new AJutToolbarToggleButton { Label = "Bold", IsChecked = true },
                     dropDown
@@ -164,7 +166,7 @@ namespace AJut.UX.WinUI3.Tests
             });
 
             CollectionAssert.AreEqual(
-                new[] { "item Cut disabled", "separator", "toggle Bold checked", "submenu Insert [Row, Column]" },
+                new[] { "item Cut disabled", "item Zoom in", "separator", "toggle Bold checked", "submenu Insert [Row, Column]" },
                 outcome.Entries
             );
         }
@@ -333,6 +335,46 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual(1, outcome.CommandRuns);
         }
 
+        // WinUI3 sets IsPressed from its own pointer and key handling only, so a hold cannot be made from a test; what a
+        //  hold does is click once per repeat, which this runs, and AJutRepeatButtonTests covers the repeat clicks' route
+        [TestMethod]
+        public void AJutToolbarRepeatButton_EachRepeat_ClicksAndRunsCommand ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var zoomIn = new AJutToolbarRepeatButton { Label = "Zoom in", Command = command };
+                var clicks = new ClickCounter(zoomIn);
+                BuildToolbar(zoomIn);
+
+                zoomIn.RaiseRepeatClick();
+                zoomIn.RaiseRepeatClick();
+                zoomIn.RaiseRepeatClick();
+                return new PickOutcome(clicks.Count, command.Executed, false);
+            });
+
+            Assert.AreEqual(3, outcome.Clicks);
+            Assert.AreEqual(3, outcome.CommandRuns);
+        }
+
+        [TestMethod]
+        public void PickOverflowItem_RepeatButton_ClicksOnceAndRunsCommand ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var zoomIn = new AJutToolbarRepeatButton { Label = "Zoom in", Command = command };
+                var clicks = new ClickCounter(zoomIn);
+                AJutToolbar toolbar = BuildToolbar(zoomIn);
+
+                toolbar.PickOverflowItem(zoomIn);
+                return new PickOutcome(clicks.Count, command.Executed, false);
+            });
+
+            Assert.AreEqual(1, outcome.Clicks);
+            Assert.AreEqual(1, outcome.CommandRuns);
+        }
+
         [TestMethod]
         public void PickOverflowItem_DisabledButton_DoesNothing ()
         {
@@ -401,6 +443,7 @@ namespace AJut.UX.WinUI3.Tests
                 {
                     AJutToolbarSeparator => new AJutToolbarItemMeasure(9.0, 9.0, 0, true),
                     AJutToolbarButton button => new AJutToolbarItemMeasure(kFullLength, kSmallLength, button.Priority, false),
+                    AJutToolbarRepeatButton repeatButton => new AJutToolbarItemMeasure(kFullLength, kSmallLength, repeatButton.Priority, false),
                     AJutToolbarToggleButton toggle => new AJutToolbarItemMeasure(kFullLength, kSmallLength, toggle.Priority, false),
                     AJutToolbarDropDownButton dropDown => new AJutToolbarItemMeasure(kFullLength, kSmallLength, dropDown.Priority, false),
                     _ => throw new ArgumentException("Not a toolbar item", nameof(items)),
@@ -502,7 +545,7 @@ namespace AJut.UX.WinUI3.Tests
 
         private sealed class ClickCounter
         {
-            public ClickCounter (AJutToolbarButton button)
+            public ClickCounter (ButtonBase button)
             {
                 button.Click += this.OnClick;
             }

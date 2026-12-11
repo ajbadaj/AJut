@@ -321,6 +321,60 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void WpfAJutToolbarRepeatButton_Held_ClicksAndRunsItsCommandOnEveryRepeatUntilLetGo ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var zoomIn = new PressableToolbarRepeatButton { Label = "Zoom in", Command = command };
+                var clicks = new ClickCounter(zoomIn);
+                BuildToolbar(zoomIn);
+
+                zoomIn.Hold();
+                zoomIn.OnRepeatTimerElapsed();
+                zoomIn.OnRepeatTimerElapsed();
+                zoomIn.LetGo();
+                zoomIn.OnRepeatTimerElapsed();
+
+                Assert.AreEqual(2, clicks.Count, "Each repeat while held clicks, and none after it is let go");
+                Assert.AreEqual(2, command.Executed);
+            });
+        }
+
+        [TestMethod]
+        public void WpfBuildOverflowMenu_HiddenRepeatButton_ListsItAsAnItem ()
+        {
+            StaTestThread.Run(() =>
+            {
+                AJutToolbar toolbar = BuildToolbar(new AJutToolbarRepeatButton { Label = "Zoom in", Icon = "" });
+
+                LayOutButtons(toolbar, 0.0);
+                List<Control> entries = toolbar.BuildOverflowMenu();
+
+                CollectionAssert.AreEqual(new[] { "item Zoom in" }, DescribeMenu(entries));
+                Assert.IsNotNull(((MenuItem)entries[0]).Icon, "It shows its icon, as a button's entry does");
+            });
+        }
+
+        [TestMethod]
+        public void WpfPickOverflowItem_RepeatButton_ClicksOnceAndRunsCommand ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var zoomIn = new AJutToolbarRepeatButton { Label = "Zoom in", Command = command };
+                var clicks = new ClickCounter(zoomIn);
+                AJutToolbar toolbar = BuildToolbar(zoomIn);
+
+                toolbar.PickOverflowItem(zoomIn);
+
+                Assert.AreEqual(1, clicks.Count);
+                Assert.AreEqual(1, command.Executed);
+                Assert.IsNull(zoomIn.TimeUntilNextRepeat, "A menu entry cannot be held, so no repeat follows the click");
+            });
+        }
+
+        [TestMethod]
         public void WpfPickOverflowItem_Toggle_TogglesClicksAndRunsCommand ()
         {
             StaTestThread.Run(() =>
@@ -362,6 +416,7 @@ namespace AJut.UX.Tests
                 {
                     AJutToolbarSeparator => new AJutToolbarItemMeasure(9.0, 9.0, 0, true),
                     AJutToolbarButton button => new AJutToolbarItemMeasure(kFullLength, kSmallLength, button.Priority, false),
+                    AJutToolbarRepeatButton repeatButton => new AJutToolbarItemMeasure(kFullLength, kSmallLength, repeatButton.Priority, false),
                     AJutToolbarToggleButton toggle => new AJutToolbarItemMeasure(kFullLength, kSmallLength, toggle.Priority, false),
                     AJutToolbarDropDownButton dropDown => new AJutToolbarItemMeasure(kFullLength, kSmallLength, dropDown.Priority, false),
                     _ => throw new ArgumentException("Not a toolbar item", nameof(items)),
@@ -426,6 +481,13 @@ namespace AJut.UX.Tests
             public int Count { get; private set; }
 
             private void OnClick (object sender, RoutedEventArgs e) => ++this.Count;
+        }
+
+        // The press comes in the way ButtonBase gives it, through IsPressed, which only a subclass can set
+        private sealed class PressableToolbarRepeatButton : AJutToolbarRepeatButton
+        {
+            public void Hold () => this.IsPressed = true;
+            public void LetGo () => this.IsPressed = false;
         }
 
         private sealed class CountingCommand : ICommand

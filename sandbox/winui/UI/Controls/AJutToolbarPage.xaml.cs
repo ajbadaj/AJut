@@ -13,11 +13,17 @@ namespace AJutShowRoomWinUI.UI.Controls
     /// </summary>
     public sealed partial class AJutToolbarPage : Page, INotifyPropertyChanged
     {
+        // The zoom the repeat buttons step, in percent: each click is one step, kept between the smallest and largest
+        private const int kZoomStep = 10;
+        private const int kSmallestZoom = 10;
+        private const int kLargestZoom = 800;
+
         private eToolbarShrinkEffect m_horizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow;
         private double m_fixedShrinkWidth = 600.0;
         private bool m_showsOverflowButton = true;
         private string m_hiddenItemsText = "nothing";
         private string m_lastAction = "none yet";
+        private int m_zoomPercent = 100;
 
         public AJutToolbarPage ()
         {
@@ -41,6 +47,11 @@ namespace AJutShowRoomWinUI.UI.Controls
         private void Item_OnClick (object sender, RoutedEventArgs e) => this.LastAction = LabelOf((FrameworkElement)sender);
 
         private void MenuItem_OnClick (object sender, RoutedEventArgs e) => this.LastAction = $"Insert {((MenuFlyoutItem)sender).Text}";
+
+        // Each repeat clicks again, so holding a zoom button keeps stepping the zoom
+        private void ZoomIn_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Min(kLargestZoom, this.ZoomPercent + kZoomStep);
+
+        private void ZoomOut_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Max(kSmallestZoom, this.ZoomPercent - kZoomStep);
 
         private void Toggle_OnCheckChanged (object sender, RoutedEventArgs e)
         {
@@ -81,6 +92,12 @@ namespace AJutShowRoomWinUI.UI.Controls
             private set => this.SetAndNotify(ref m_lastAction, value, nameof(LastAction));
         }
 
+        public int ZoomPercent
+        {
+            get => m_zoomPercent;
+            private set => this.SetAndNotify(ref m_zoomPercent, value, nameof(ZoomPercent));
+        }
+
         public string DemoCode { get; } = @"<ajut:AJutToolbar HorizontalShrinkEffect=""RemoveLabelsOnOverflow"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"">
     <ajut:AJutToolbarButton Label=""New"" Priority=""2"" Click=""New_OnClick"">
         <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol=""Add""/></ajut:AJutToolbarButton.Icon>
@@ -88,6 +105,9 @@ namespace AJutShowRoomWinUI.UI.Controls
     <ajut:AJutToolbarButton Label=""Cut"" Command=""{x:Bind CutCommand}"">
         <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol=""Cut""/></ajut:AJutToolbarButton.Icon>
     </ajut:AJutToolbarButton>
+    <ajut:AJutToolbarRepeatButton Label=""Zoom in"" Command=""{x:Bind ZoomInCommand}"">
+        <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol=""ZoomIn""/></ajut:AJutToolbarRepeatButton.Icon>
+    </ajut:AJutToolbarRepeatButton>
     <ajut:AJutToolbarSeparator/>
     <ajut:AJutToolbarToggleButton Label=""Bold"" IsChecked=""{x:Bind IsBold, Mode=TwoWay}"">
         <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol=""Bold""/></ajut:AJutToolbarToggleButton.Icon>
@@ -115,6 +135,7 @@ namespace AJutShowRoomWinUI.UI.Controls
             return item switch
             {
                 AJutToolbarButton button => button.Label,
+                AJutToolbarRepeatButton repeatButton => repeatButton.Label,
                 AJutToolbarToggleButton toggle => toggle.Label,
                 AJutToolbarDropDownButton dropDown => dropDown.Label,
                 _ => item.GetType().Name,

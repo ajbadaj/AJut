@@ -22,10 +22,10 @@ namespace AJut.UX.Controls
     /// which <see cref="ShowOverflowButton"/> can turn off.
     /// </summary>
     /// <remarks>
-    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarToggleButton"/>, <see cref="AJutToolbarDropDownButton"/>
-    /// and <see cref="AJutToolbarSeparator"/>, declared in <see cref="Items"/>; anything else is logged and skipped. An item
-    /// the app collapses (Visibility) is neither on the bar nor in the menu. The bar spans its <see cref="Orientation"/>, and
-    /// its lengths are along it. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
+    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarRepeatButton"/>, <see cref="AJutToolbarToggleButton"/>,
+    /// <see cref="AJutToolbarDropDownButton"/> and <see cref="AJutToolbarSeparator"/>, declared in <see cref="Items"/>;
+    /// anything else is logged and skipped. An item the app collapses (Visibility) is neither on the bar nor in the menu. The
+    /// bar spans its <see cref="Orientation"/>, and its lengths are along it. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
     /// </remarks>
     [ContentProperty(nameof(Items))]
     [TemplatePart(Name = nameof(PART_ItemsPanel), Type = typeof(StackPanel))]
@@ -316,10 +316,10 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button as an item, a toggle
-        /// as a checkable item showing its state, a drop down as a submenu of copies of its own items (picking a copy picks
-        /// the item it copies), and separators as dividers between groups. Each entry shows its item's label, icon and
-        /// enabled state.
+        /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button or a repeat button
+        /// as an item, a toggle as a checkable item showing its state, a drop down as a submenu of copies of its own items
+        /// (picking a copy picks the item it copies), and separators as dividers between groups. Each entry shows its item's
+        /// label, icon and enabled state.
         /// </summary>
         internal List<Control> BuildOverflowMenu ()
         {
@@ -345,6 +345,13 @@ namespace AJut.UX.Controls
                         ));
                         break;
 
+                    case AJutToolbarRepeatButton repeatButton:
+                        entries.Add(this.TrackOverflowEntry(
+                            new MenuItem { Header = repeatButton.Label, Icon = this.BuildMenuIcon(repeatButton.Icon, repeatButton.IconTemplate), IsEnabled = repeatButton.IsEnabled },
+                            repeatButton
+                        ));
+                        break;
+
                     case AJutToolbarToggleButton toggle:
                         entries.Add(this.TrackOverflowEntry(
                             new MenuItem { Header = toggle.Label, Icon = this.BuildMenuIcon(toggle.Icon, toggle.IconTemplate), IsCheckable = true, IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
@@ -364,8 +371,8 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Does what picking a hidden item's overflow entry does: clicks a button, and toggles a toggle, each raising Click
-        /// and running its Command. A disabled item takes nothing.
+        /// Does what picking a hidden item's overflow entry does: clicks a button or a repeat button once, and toggles a
+        /// toggle, each raising Click and running its Command. A disabled item takes nothing.
         /// </summary>
         internal void PickOverflowItem (FrameworkElement item)
         {
@@ -373,6 +380,11 @@ namespace AJut.UX.Controls
             {
                 case AJutToolbarButton button:
                     button.ClickFromOverflowMenu();
+                    break;
+
+                // A menu entry cannot be held, so a repeat button picked from the menu clicks once
+                case AJutToolbarRepeatButton repeatButton:
+                    repeatButton.ClickFromOverflowMenu();
                     break;
 
                 case AJutToolbarToggleButton toggle:
@@ -397,7 +409,7 @@ namespace AJut.UX.Controls
             {
                 if (item is not IAJutToolbarItem toolbarItem)
                 {
-                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
+                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
                     continue;
                 }
 

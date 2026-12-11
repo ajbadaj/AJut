@@ -17,6 +17,11 @@ namespace AJutShowRoomAndroid
         private const int kFullProgress = 100;
         private const int kSmallestProgress = 5;
 
+        // The zoom the repeat buttons step, in percent: each click is one step, kept between the smallest and largest
+        private const int kZoomStep = 10;
+        private const int kSmallestZoom = 10;
+        private const int kLargestZoom = 800;
+
         private readonly List<AJutToolbarButton> m_buttons = new List<AJutToolbarButton>();
         private readonly List<AJutToolbarToggleButton> m_toggles = new List<AJutToolbarToggleButton>();
         private readonly List<PopupMenuItem> m_insertItems = new List<PopupMenuItem>();
@@ -28,6 +33,10 @@ namespace AJutShowRoomAndroid
         private SeekBar? m_verticalWidth;
         private SeekBar? m_verticalHeight;
         private TextView? m_value;
+        private TextView? m_zoom;
+        private AJutToolbarRepeatButton? m_zoomIn;
+        private AJutToolbarRepeatButton? m_zoomOut;
+        private int m_zoomPercent = 100;
 
         public override string Title => "AJutToolbar";
 
@@ -72,6 +81,13 @@ namespace AJutShowRoomAndroid
                 toggle.CheckedChange += this.OnToggleCheckedChange;
             }
 
+            // Zoom in and Zoom out are repeat buttons, so holding one keeps stepping the zoom
+            m_zoom = root.FindViewById<TextView>(Resource.Id.demo_toolbar_zoom)!;
+            m_zoomIn = root.FindViewById<AJutToolbarRepeatButton>(Resource.Id.demo_toolbar_zoom_in)!;
+            m_zoomOut = root.FindViewById<AJutToolbarRepeatButton>(Resource.Id.demo_toolbar_zoom_out)!;
+            m_zoomIn.Click += this.OnZoomInClick;
+            m_zoomOut.Click += this.OnZoomOutClick;
+
             m_width.ProgressChanged += this.OnWidthChanged;
             m_verticalWidth.ProgressChanged += this.OnVerticalSizeChanged;
             m_verticalHeight.ProgressChanged += this.OnVerticalSizeChanged;
@@ -101,6 +117,16 @@ namespace AJutShowRoomAndroid
             foreach (AJutToolbarToggleButton toggle in m_toggles)
             {
                 toggle.CheckedChange -= this.OnToggleCheckedChange;
+            }
+
+            if (m_zoomIn != null)
+            {
+                m_zoomIn.Click -= this.OnZoomInClick;
+            }
+
+            if (m_zoomOut != null)
+            {
+                m_zoomOut.Click -= this.OnZoomOutClick;
             }
 
             foreach (AJutToolbar? toolbar in new[] { m_toolbar, m_verticalToolbar })
@@ -147,6 +173,9 @@ namespace AJutShowRoomAndroid
             m_verticalWidth = null;
             m_verticalHeight = null;
             m_value = null;
+            m_zoom = null;
+            m_zoomIn = null;
+            m_zoomOut = null;
         }
 
         private void OnButtonClick (object? sender, EventArgs e)
@@ -157,6 +186,19 @@ namespace AJutShowRoomAndroid
         private void OnToggleCheckedChange (object? sender, CompoundButton.CheckedChangeEventArgs e)
         {
             this.ShowValue($"{((AJutToolbarToggleButton)sender!).Label} is {(e.IsChecked ? "on" : "off")}.");
+        }
+
+        private void OnZoomInClick (object? sender, EventArgs e) => this.ShowZoom(Math.Min(kLargestZoom, m_zoomPercent + kZoomStep));
+
+        private void OnZoomOutClick (object? sender, EventArgs e) => this.ShowZoom(Math.Max(kSmallestZoom, m_zoomPercent - kZoomStep));
+
+        private void ShowZoom (int percent)
+        {
+            m_zoomPercent = percent;
+            if (m_zoom != null)
+            {
+                m_zoom.Text = $"Zoom: {percent}%";
+            }
         }
 
         private void OnInsertItemClick (object? sender, EventArgs e)

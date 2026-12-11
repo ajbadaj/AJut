@@ -295,8 +295,8 @@
     <attr name="ajutDisabledBorder" format="color" />
   </declare-styleable>
 
-  <!-- Views declared inside the tag become the items, in order: AJutToolbarButton, AJutToolbarToggleButton,
-       AJutToolbarDropDownButton and AJutToolbarSeparator -->
+  <!-- Views declared inside the tag become the items, in order: AJutToolbarButton, AJutToolbarRepeatButton,
+       AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator -->
   <declare-styleable name="AJutToolbar">
     <attr name="ajutOrientation" />
     <!-- The values match AJut.UX's eToolbarShrinkEffect -->
@@ -323,7 +323,8 @@
     <attr name="android:paddingEnd" />
   </declare-styleable>
 
-  <!-- AJutToolbarButton, AJutToolbarToggleButton and AJutToolbarDropDownButton, which take AJutButton's attributes too -->
+  <!-- AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton and AJutToolbarDropDownButton, which take
+       AJutButton's attributes too (and AJutRepeatButton's, for the repeat button) -->
   <declare-styleable name="AJutToolbarItem">
     <!-- A drawable resource, drawn as it is, or a string of path markup, filled in the item's text color -->
     <attr name="ajutIcon" format="reference|string" />

@@ -62,7 +62,7 @@ namespace AJut.UX.Controls
         private string? m_appliedDescription;
 
         // ===========[ Setup/Construction/Teardown ]===================================
-        /// <param name="owner">The item: an AJutToolbarButton, AJutToolbarToggleButton or AJutToolbarDropDownButton</param>
+        /// <param name="owner">The item: an AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton or AJutToolbarDropDownButton</param>
         /// <param name="endDrawable">A drop down's chevron, drawn after the label, or null for a button</param>
         public AJutToolbarItemCore (TextView owner, Drawable? endDrawable)
         {

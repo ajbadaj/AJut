@@ -25,11 +25,11 @@ namespace AJut.UX.Controls
     /// which <see cref="ShowOverflowButton"/> can turn off.
     /// </summary>
     /// <remarks>
-    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarToggleButton"/>, <see cref="AJutToolbarDropDownButton"/>
-    /// and <see cref="AJutToolbarSeparator"/>, in <see cref="Items"/>; anything else is logged and skipped. In a layout, the
-    /// views declared inside the tag become the items, in order, and ajutOrientation, ajutHorizontalShrinkEffect,
-    /// ajutFixedShrinkWidth, ajutShowOverflowButton, ajutSurfaceColor, ajutBorderBrush, ajutBorderThickness and
-    /// ajutCornerRadius set the matching properties. An item the app makes Gone is neither on the bar nor in the menu. The
+    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarRepeatButton"/>, <see cref="AJutToolbarToggleButton"/>,
+    /// <see cref="AJutToolbarDropDownButton"/> and <see cref="AJutToolbarSeparator"/>, in <see cref="Items"/>; anything else
+    /// is logged and skipped. In a layout, the views declared inside the tag become the items, in order, and
+    /// ajutOrientation, ajutHorizontalShrinkEffect, ajutFixedShrinkWidth, ajutShowOverflowButton, ajutSurfaceColor,
+    /// ajutBorderBrush, ajutBorderThickness and ajutCornerRadius set the matching properties. An item the app makes Gone is neither on the bar nor in the menu. The
     /// bar spans its <see cref="Orientation"/>, and its lengths are along it. The layout is AJut.UX's
     /// <see cref="AJutToolbarRules"/>, the same on every stack.
     ///
@@ -356,6 +356,13 @@ namespace AJut.UX.Controls
                         ));
                         break;
 
+                    case AJutToolbarRepeatButton repeatButton:
+                        entries.Add(this.TrackOverflowEntry(
+                            new PopupMenuItem(repeatButton.Label ?? string.Empty) { Icon = repeatButton.Icon, IsEnabled = repeatButton.Enabled },
+                            repeatButton
+                        ));
+                        break;
+
                     case AJutToolbarToggleButton toggle:
                         entries.Add(this.TrackOverflowEntry(
                             new PopupMenuItem(toggle.Label ?? string.Empty)
@@ -398,8 +405,10 @@ namespace AJut.UX.Controls
             switch (item)
             {
                 case AJutToolbarButton:
+                case AJutToolbarRepeatButton:
                 case AJutToolbarToggleButton:
-                    // A toggle's PerformClick flips it before raising its click, as a tap does
+                    // A toggle's PerformClick flips it before raising its click, as a tap does. A repeat button's clicks
+                    //  once, since nothing holds it: only the click a press already made is skipped.
                     item.PerformClick();
                     break;
             }
@@ -661,7 +670,7 @@ namespace AJut.UX.Controls
             {
                 if (item is not IAJutToolbarItem toolbarItem)
                 {
-                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
+                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
                     continue;
                 }
 

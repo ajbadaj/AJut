@@ -230,6 +230,60 @@ namespace AJut.UX.Tests
             void _OnClick (object? sender, EventArgs e) => ++clicks;
         }
 
+        // The repeats themselves come later, on the UI thread this test holds, and their timing is RepeatClickSchedule's,
+        //  tested in AJut.UX.Tests; what is checked here is that the item is held as a repeat button is
+        [TestMethod]
+        public void RepeatButton_Held_ClicksOnThePressAndStaysHeld ()
+        {
+            var zoomIn = new AJutToolbarRepeatButton(TestHost.RequiredContext) { Label = "Zoom in" };
+            int clicks = 0;
+            zoomIn.Click += _OnClick;
+            BuildToolbar(zoomIn);
+            try
+            {
+                zoomIn.DispatchKeyEvent(_Key(KeyEventActions.Down, Keycode.Space));
+                Assert.AreEqual(1, clicks, "The press clicks at once");
+                Assert.IsTrue(zoomIn.Pressed, "and the item is held, repeating until it is let go");
+
+                zoomIn.DispatchKeyEvent(_Key(KeyEventActions.Up, Keycode.Space));
+                Assert.AreEqual(1, clicks, "Letting go ends the hold without clicking again");
+                Assert.IsFalse(zoomIn.Pressed);
+            }
+            finally
+            {
+                zoomIn.Click -= _OnClick;
+            }
+
+            void _OnClick (object? sender, EventArgs e) => ++clicks;
+
+            static KeyEvent _Key (KeyEventActions action, Keycode key)
+            {
+                long now = Android.OS.SystemClock.UptimeMillis();
+                return new KeyEvent(now, now, action, key, 0);
+            }
+        }
+
+        [TestMethod]
+        public void PickOverflowItem_RepeatButton_ClicksOnce ()
+        {
+            var zoomIn = new AJutToolbarRepeatButton(TestHost.RequiredContext) { Label = "Zoom in", Icon = new ColorDrawable(Color.Black) };
+            int clicks = 0;
+            zoomIn.Click += _OnClick;
+            AJutToolbar toolbar = BuildToolbar(zoomIn);
+            LayOutButtons(toolbar, 0.0);
+
+            PopupMenuItem entry = toolbar.BuildOverflowMenu().Single();
+            toolbar.PickOverflowItem(zoomIn);
+            zoomIn.Click -= _OnClick;
+
+            Assert.AreEqual("Zoom in", entry.Text);
+            Assert.AreSame(zoomIn.Icon, entry.Icon);
+            Assert.AreEqual(1, clicks);
+            Assert.IsFalse(zoomIn.Pressed, "A menu entry cannot be held, so the pick leaves nothing repeating");
+
+            void _OnClick (object? sender, EventArgs e) => ++clicks;
+        }
+
         [TestMethod]
         public void PickOverflowItem_Toggle_TogglesAndClicks ()
         {
@@ -340,6 +394,7 @@ namespace AJut.UX.Tests
                 {
                     AJutToolbarSeparator => new AJutToolbarItemMeasure(9.0, 9.0, 0, true),
                     AJutToolbarButton button => new AJutToolbarItemMeasure(kFullLength, kSmallLength, button.Priority, false),
+                    AJutToolbarRepeatButton repeatButton => new AJutToolbarItemMeasure(kFullLength, kSmallLength, repeatButton.Priority, false),
                     AJutToolbarToggleButton toggle => new AJutToolbarItemMeasure(kFullLength, kSmallLength, toggle.Priority, false),
                     AJutToolbarDropDownButton dropDown => new AJutToolbarItemMeasure(kFullLength, kSmallLength, dropDown.Priority, false),
                     _ => throw new ArgumentException("Not a toolbar item", nameof(items)),

@@ -89,7 +89,7 @@
 
             <!-- ====[ Vertical ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
-                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not."/>
+                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming."/>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Width" VerticalAlignment="Center"/>
                 <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="40" Maximum="220" Value="220"/>
@@ -109,16 +109,19 @@
                         <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Edit"/></ajut:AJutToolbarButton.Icon>
                     </ajut:AJutToolbarButton>
                     <ajut:AJutToolbarSeparator/>
-                    <ajut:AJutToolbarButton Label="Zoom in" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomIn"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarButton Label="Zoom out" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom in" Click="ZoomIn_OnClick">
+                        <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol="ZoomIn"/></ajut:AJutToolbarRepeatButton.Icon>
+                    </ajut:AJutToolbarRepeatButton>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom out" Click="ZoomOut_OnClick">
+                        <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarRepeatButton.Icon>
+                    </ajut:AJutToolbarRepeatButton>
                     <ajut:AJutToolbarToggleButton Label="Grid" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
                         <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="ViewAll"/></ajut:AJutToolbarToggleButton.Icon>
                     </ajut:AJutToolbarToggleButton>
                 </ajut:AJutToolbar>
+                <TextBlock VerticalAlignment="Top">
+                    <Run Text="Zoom: "/><Run Text="{x:Bind ZoomPercent, Mode=OneWay}"/><Run Text="%"/>
+                </TextBlock>
             </StackPanel>
 
             <!-- ====[ Icon kinds ]==== -->

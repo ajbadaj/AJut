@@ -69,7 +69,7 @@
 
             <!-- ====[ Vertical ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7" Margin="0,16,0,4"
-                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not."/>
+                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming."/>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Width" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="40" Maximum="220" Value="220"/>
@@ -85,10 +85,13 @@
                     <ajut:AJutToolbarButton Label="Select" Priority="1" Icon="&#xE7C9;" Click="Item_OnClick"/>
                     <ajut:AJutToolbarButton Label="Draw" Priority="1" Icon="&#xE70F;" Click="Item_OnClick"/>
                     <ajut:AJutToolbarSeparator/>
-                    <ajut:AJutToolbarButton Label="Zoom in" Icon="&#xE8A3;" Click="Item_OnClick"/>
-                    <ajut:AJutToolbarButton Label="Zoom out" Icon="&#xE71F;" Click="Item_OnClick"/>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom in" Icon="&#xE8A3;" Click="ZoomIn_OnClick"/>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom out" Icon="&#xE71F;" Click="ZoomOut_OnClick"/>
                     <ajut:AJutToolbarToggleButton Label="Grid" Icon="&#xE80A;" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged"/>
                 </ajut:AJutToolbar>
+                <TextBlock VerticalAlignment="Top" Margin="16,0,0,0">
+                    <Run Text="Zoom: "/><Run Text="{Binding ElementName=Self, Path=ZoomPercent, Mode=OneWay}"/><Run Text="%"/>
+                </TextBlock>
             </StackPanel>
 
             <!-- ====[ Icon kinds ]==== -->

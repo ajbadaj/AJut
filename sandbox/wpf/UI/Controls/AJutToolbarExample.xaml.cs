@@ -16,6 +16,11 @@ namespace TheAJutShowRoom.UI.Controls
     {
         private const string kNothingHidden = "nothing";
 
+        // The zoom the repeat buttons step, in percent: each click is one step, kept between the smallest and largest
+        private const int kZoomStep = 10;
+        private const int kSmallestZoom = 10;
+        private const int kLargestZoom = 800;
+
         public AJutToolbarExample ()
         {
             this.InitializeComponent();
@@ -32,6 +37,11 @@ namespace TheAJutShowRoom.UI.Controls
         private void Item_OnClick (object sender, RoutedEventArgs e) => this.LastAction = LabelOf((FrameworkElement)sender);
 
         private void MenuItem_OnClick (object sender, RoutedEventArgs e) => this.LastAction = $"Insert {((MenuItem)sender).Header}";
+
+        // Each repeat clicks again, so holding a zoom button keeps stepping the zoom
+        private void ZoomIn_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Min(kLargestZoom, this.ZoomPercent + kZoomStep);
+
+        private void ZoomOut_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Max(kSmallestZoom, this.ZoomPercent - kZoomStep);
 
         private void Toggle_OnCheckChanged (object sender, RoutedEventArgs e)
         {
@@ -67,6 +77,13 @@ namespace TheAJutShowRoom.UI.Controls
             set => this.SetValue(HiddenItemsTextProperty, value);
         }
 
+        public static readonly DependencyProperty ZoomPercentProperty = DPUtils.Register(_ => _.ZoomPercent, 100);
+        public int ZoomPercent
+        {
+            get => (int)this.GetValue(ZoomPercentProperty);
+            set => this.SetValue(ZoomPercentProperty, value);
+        }
+
         public static readonly DependencyProperty LastActionProperty = DPUtils.Register(_ => _.LastAction, "none yet");
         public string LastAction
         {
@@ -83,6 +100,7 @@ namespace TheAJutShowRoom.UI.Controls
         public string DemoCode { get; } = @"<ajut:AJutToolbar HorizontalShrinkEffect=""RemoveLabelsOnOverflow"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"">
     <ajut:AJutToolbarButton Label=""New"" Priority=""2"" Icon=""&#xE710;"" Click=""New_OnClick""/>
     <ajut:AJutToolbarButton Label=""Cut"" Icon=""&#xE8C6;"" Command=""{Binding CutCommand}""/>
+    <ajut:AJutToolbarRepeatButton Label=""Zoom in"" Icon=""&#xE8A3;"" Command=""{Binding ZoomInCommand}""/>
     <ajut:AJutToolbarSeparator/>
     <ajut:AJutToolbarToggleButton Label=""Bold"" Icon=""&#xE8DD;"" IsChecked=""{Binding IsBold, Mode=TwoWay}""/>
     <ajut:AJutToolbarDropDownButton Label=""Insert"" Icon=""&#xE710;"">
@@ -106,6 +124,7 @@ namespace TheAJutShowRoom.UI.Controls
             return item switch
             {
                 AJutToolbarButton button => button.Label,
+                AJutToolbarRepeatButton repeatButton => repeatButton.Label,
                 AJutToolbarToggleButton toggle => toggle.Label,
                 AJutToolbarDropDownButton dropDown => dropDown.Label,
                 _ => item.GetType().Name,

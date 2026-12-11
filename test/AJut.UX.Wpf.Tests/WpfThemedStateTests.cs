@@ -27,7 +27,7 @@ namespace AJut.UX.Tests
         private static readonly Type[] kFocusableAJutControls =
         [
             typeof(AJutButton), typeof(AJutRepeatButton), typeof(AJutToggleButton), typeof(AutoBrushButton), typeof(BrushButton),
-            typeof(AJutToolbarButton), typeof(AJutToolbarDropDownButton), typeof(AJutToolbarToggleButton),
+            typeof(AJutToolbarButton), typeof(AJutToolbarDropDownButton), typeof(AJutToolbarRepeatButton), typeof(AJutToolbarToggleButton),
             typeof(BumpStack), typeof(BusyWait), typeof(ColorEditIngressControl),
             typeof(ColorValueEditControl), typeof(DateTimeEditIngressControl), typeof(DateValueEditControl), typeof(DockDropInsertionDriverWidget), typeof(DockPanelAddButton),
             typeof(DockPanelAddRemoveToolbar), typeof(DockPanelShowHideToggleButton), typeof(DockWholeWindowDragStartControl),

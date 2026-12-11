@@ -296,8 +296,10 @@
         </Setter>
     </Style>
 
-    <!-- ====[ AJutToolbarButton ]==== -->
-    <Style TargetType="local:AJutToolbarButton">
+    <!-- ====[ AJutToolbarButton and AJutToolbarRepeatButton ]==== -->
+    <!-- The two share their face: an AJutButton's parts, with the item's icon and label read from the item by path, so one
+         style serves both -->
+    <Style x:Key="AJut_AJutToolbarButtonStyle" TargetType="local:AJutButton">
         <Setter Property="IsGhost" Value="True" />
         <Setter Property="IsSymbolColored" Value="True" />
         <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
@@ -315,7 +317,7 @@
         <Setter Property="FocusVisualMargin" Value="-3" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="local:AJutToolbarButton">
+                <ControlTemplate TargetType="local:AJutButton">
                     <Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="ToolbarItemLookStates">
@@ -369,6 +371,8 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style TargetType="local:AJutToolbarButton" BasedOn="{StaticResource AJut_AJutToolbarButtonStyle}" />
+    <Style TargetType="local:AJutToolbarRepeatButton" BasedOn="{StaticResource AJut_AJutToolbarButtonStyle}" />
 
     <!-- ====[ AJutToolbarToggleButton ]==== -->
     <Style TargetType="local:AJutToolbarToggleButton">

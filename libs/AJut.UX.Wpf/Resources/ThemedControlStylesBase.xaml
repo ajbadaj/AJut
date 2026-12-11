@@ -746,6 +746,7 @@
         <Setter Property="Padding" Value="5"/>
     </Style>
     <Style TargetType="{x:Type ajut_ctrls:AJutToolbarButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarRepeatButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutRepeatButton}}"/>
     <Style TargetType="{x:Type ajut_ctrls:AJutToolbarToggleButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}"/>
     <Style TargetType="{x:Type ajut_ctrls:AJutToolbarSeparator}">
         <Setter Property="Background" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
