@@ -14,10 +14,11 @@ namespace AJut.UX.Controls
     using DPUtils = AJut.UX.DPUtils<AJutToolbar>;
 
     /// <summary>
-    /// A bar of buttons, toggles and drop downs that gives way as it runs out of length. Items first go small (icon only,
-    /// the label becoming the tooltip), as <see cref="ShrinkWhen"/> says, then what still does not fit hides, lowest
-    /// <c>Priority</c> first. Hidden items are listed in <see cref="HiddenItems"/>, so an app can show them in its own menu,
-    /// and in the bar's own overflow menu at its end, which <see cref="ShowOverflowButton"/> can turn off.
+    /// A bar of buttons, toggles and drop downs that gives way as it runs out of room. Items lose their labels (icon only,
+    /// the label becoming the tooltip) as the bar's width runs short, as <see cref="HorizontalShrinkEffect"/> says, and what
+    /// does not fit the bar's length hides, lowest <c>Priority</c> first. Hidden items are listed in
+    /// <see cref="HiddenItems"/>, so an app can show them in its own menu, and in the bar's own overflow menu at its end,
+    /// which <see cref="ShowOverflowButton"/> can turn off.
     /// </summary>
     /// <remarks>
     /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarToggleButton"/>, <see cref="AJutToolbarDropDownButton"/>
@@ -93,23 +94,28 @@ namespace AJut.UX.Controls
             set => this.SetValue(OrientationProperty, value);
         }
 
-        public static readonly DependencyProperty ShrinkWhenProperty = DPUtils.Register(_ => _.ShrinkWhen, eShrinkBarWhen.OnOverflow, (d, e) => d.InvalidateMeasure());
-        /// <summary>When items go small (icon only). Defaults to OnOverflow.</summary>
-        public eShrinkBarWhen ShrinkWhen
+        public static readonly DependencyProperty HorizontalShrinkEffectProperty = DPUtils.Register(_ => _.HorizontalShrinkEffect, eToolbarShrinkEffect.RemoveLabelsOnOverflow, (d, e) => d.InvalidateMeasure());
+        /// <summary>
+        /// How items give way across the bar's width: by removing their labels (icon only). A label sits beside its icon
+        /// in either orientation, so removing it only saves width: a horizontal bar removes labels as its length runs
+        /// short, and a vertical bar as its width does, all together; a vertical bar short of height only hides. Defaults
+        /// to RemoveLabelsOnOverflow.
+        /// </summary>
+        public eToolbarShrinkEffect HorizontalShrinkEffect
         {
-            get => (eShrinkBarWhen)this.GetValue(ShrinkWhenProperty);
-            set => this.SetValue(ShrinkWhenProperty, value);
+            get => (eToolbarShrinkEffect)this.GetValue(HorizontalShrinkEffectProperty);
+            set => this.SetValue(HorizontalShrinkEffectProperty, value);
         }
 
-        public static readonly DependencyProperty FixedShrinkLengthProperty = DPUtils.Register(_ => _.FixedShrinkLength, double.NaN, (d, e) => d.InvalidateMeasure());
+        public static readonly DependencyProperty FixedShrinkWidthProperty = DPUtils.Register(_ => _.FixedShrinkWidth, double.NaN, (d, e) => d.InvalidateMeasure());
         /// <summary>
-        /// For <see cref="eShrinkBarWhen.BelowFixedShrinkLength"/>: the bar's length below which every item is small. Unset
-        /// (NaN), that setting acts as OnOverflow.
+        /// For <see cref="eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth"/>: the bar's width below which every item's label
+        /// goes, in either orientation. Unset (NaN), that setting acts as RemoveLabelsOnOverflow.
         /// </summary>
-        public double FixedShrinkLength
+        public double FixedShrinkWidth
         {
-            get => (double)this.GetValue(FixedShrinkLengthProperty);
-            set => this.SetValue(FixedShrinkLengthProperty, value);
+            get => (double)this.GetValue(FixedShrinkWidthProperty);
+            set => this.SetValue(FixedShrinkWidthProperty, value);
         }
 
         public static readonly DependencyProperty ShowOverflowButtonProperty = DPUtils.Register(_ => _.ShowOverflowButton, true, (d, e) => d.InvalidateMeasure());
@@ -176,20 +182,18 @@ namespace AJut.UX.Controls
                 return base.MeasureOverride(availableSize);
             }
 
-            // 1. The length the items get: what the bar is offered along its orientation, less its own border and padding
-            double barLength = this.Along(availableSize);
-            if (!double.IsPositiveInfinity(barLength))
-            {
-                Thickness border = this.BorderThickness;
-                Thickness padding = this.Padding;
-                barLength -= this.Orientation == Orientation.Horizontal
-                    ? border.Left + border.Right + padding.Left + padding.Right
-                    : border.Top + border.Bottom + padding.Top + padding.Bottom;
-            }
+            // 1. The room the items get: what the bar is offered, less its own border and padding. Its length is along its
+            //  orientation; its width also decides a vertical bar's labels.
+            Thickness border = this.BorderThickness;
+            Thickness padding = this.Padding;
+            double barWidth = availableSize.Width - (border.Left + border.Right + padding.Left + padding.Right);
+            double barHeight = availableSize.Height - (border.Top + border.Bottom + padding.Top + padding.Bottom);
+            double barLength = this.Orientation == Orientation.Horizontal ? barWidth : barHeight;
 
-            // 2. Each item's length full and small. An item the app collapsed takes no part.
+            // 2. Each item's length full and small, and the widest with its label. An item the app collapsed takes no part.
             var laidOut = new List<FrameworkElement>(m_attachedItems.Count);
             var measures = new List<AJutToolbarItemMeasure>(m_attachedItems.Count);
+            double widestFullItemWidth = 0.0;
             foreach (FrameworkElement item in m_attachedItems)
             {
                 if (item.Visibility == Visibility.Collapsed)
@@ -199,12 +203,13 @@ namespace AJut.UX.Controls
 
                 laidOut.Add(item);
                 measures.Add(this.MeasureItem(item));
+                widestFullItemWidth = Math.Max(widestFullItemWidth, ((IAJutToolbarItem)item).ToolbarItemCore.FullWidth);
             }
 
             // 3. The overflow button's length, paid only once something hides
             double overflowButtonLength = this.ShowOverflowButton ? this.MeasureOverflowButton() : 0.0;
 
-            this.LayOut(laidOut, measures, barLength, overflowButtonLength);
+            this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
             return base.MeasureOverride(availableSize);
         }
 
@@ -216,9 +221,27 @@ namespace AJut.UX.Controls
         /// </summary>
         /// <param name="items">The items to lay out, in bar order, each one an <see cref="IAJutToolbarItem"/></param>
         /// <param name="measures">Each item's lengths and priority, in the same order</param>
-        internal void LayOut (IReadOnlyList<FrameworkElement> items, IReadOnlyList<AJutToolbarItemMeasure> measures, double barLength, double overflowButtonLength)
+        /// <param name="barWidth">A vertical bar's width, which decides its labels; a horizontal bar's is its length</param>
+        /// <param name="widestFullItemWidth">For a vertical bar, the width of its widest item with its label</param>
+        internal void LayOut (IReadOnlyList<FrameworkElement> items, IReadOnlyList<AJutToolbarItemMeasure> measures, double barLength, double overflowButtonLength, double barWidth = double.PositiveInfinity, double widestFullItemWidth = 0.0)
         {
-            AJutToolbarRules.Layout layout = AJutToolbarRules.Compute(measures, barLength, overflowButtonLength, this.ShrinkWhen, this.FixedShrinkLength);
+            AJutToolbarRules.Layout layout = this.Orientation == Orientation.Horizontal
+                ? AJutToolbarRules.ComputeHorizontal(
+                    measures,
+                    barLength,
+                    overflowButtonLength,
+                    this.HorizontalShrinkEffect,
+                    this.FixedShrinkWidth
+                )
+                : AJutToolbarRules.ComputeVertical(
+                    measures,
+                    barLength,
+                    overflowButtonLength,
+                    barWidth,
+                    widestFullItemWidth,
+                    this.HorizontalShrinkEffect,
+                    this.FixedShrinkWidth
+                );
             m_layout = layout;
             m_laidOutItems.Clear();
             m_laidOutItems.AddRange(items);
@@ -387,20 +410,21 @@ namespace AJut.UX.Controls
             {
                 item.Measure(unlimited);
                 double length = this.Along(item.DesiredSize);
-                core.RememberLengths(length, length);
+                core.RememberLengths(length, length, item.DesiredSize.Width);
                 return new AJutToolbarItemMeasure(core.FullLength, core.FullLength, 0, true);
             }
 
             toolbarItem.ShowSizeForMeasure(false);
             item.Measure(unlimited);
             double fullLength = this.Along(item.DesiredSize);
+            double fullWidth = item.DesiredSize.Width;
 
             toolbarItem.ShowSizeForMeasure(true);
             item.Measure(unlimited);
             double smallLength = this.Along(item.DesiredSize);
 
             toolbarItem.ShowSizeForMeasure(toolbarItem.IsSmall);
-            core.RememberLengths(fullLength, smallLength);
+            core.RememberLengths(fullLength, smallLength, fullWidth);
             return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false);
         }
 

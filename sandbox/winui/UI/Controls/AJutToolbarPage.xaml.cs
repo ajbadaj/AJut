@@ -12,8 +12,8 @@ namespace AJutShowRoomWinUI.UI.Controls
     /// </summary>
     public sealed partial class AJutToolbarPage : Page, INotifyPropertyChanged
     {
-        private eShrinkBarWhen m_shrinkWhen = eShrinkBarWhen.OnOverflow;
-        private double m_fixedShrinkLength = 600.0;
+        private eToolbarShrinkEffect m_horizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow;
+        private double m_fixedShrinkWidth = 600.0;
         private bool m_showsOverflowButton = true;
         private string m_hiddenItemsText = "nothing";
         private string m_lastAction = "none yet";
@@ -47,16 +47,16 @@ namespace AJutShowRoomWinUI.UI.Controls
             this.LastAction = $"{toggle.Label} {(toggle.IsChecked == true ? "on" : "off")}";
         }
 
-        public eShrinkBarWhen ShrinkWhen
+        public eToolbarShrinkEffect HorizontalShrinkEffect
         {
-            get => m_shrinkWhen;
-            set => this.SetAndNotify(ref m_shrinkWhen, value, nameof(ShrinkWhen));
+            get => m_horizontalShrinkEffect;
+            set => this.SetAndNotify(ref m_horizontalShrinkEffect, value, nameof(HorizontalShrinkEffect));
         }
 
-        public double FixedShrinkLength
+        public double FixedShrinkWidth
         {
-            get => m_fixedShrinkLength;
-            set => this.SetAndNotify(ref m_fixedShrinkLength, value, nameof(FixedShrinkLength));
+            get => m_fixedShrinkWidth;
+            set => this.SetAndNotify(ref m_fixedShrinkWidth, value, nameof(FixedShrinkWidth));
         }
 
         public bool ShowsOverflowButton
@@ -77,7 +77,7 @@ namespace AJutShowRoomWinUI.UI.Controls
             private set => this.SetAndNotify(ref m_lastAction, value, nameof(LastAction));
         }
 
-        public string DemoCode { get; } = @"<ajut:AJutToolbar ShrinkWhen=""OnOverflow"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"">
+        public string DemoCode { get; } = @"<ajut:AJutToolbar HorizontalShrinkEffect=""RemoveLabelsOnOverflow"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"">
     <ajut:AJutToolbarButton Label=""New"" Priority=""2"" Click=""New_OnClick"">
         <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol=""Add""/></ajut:AJutToolbarButton.Icon>
     </ajut:AJutToolbarButton>
@@ -96,8 +96,8 @@ namespace AJutShowRoomWinUI.UI.Controls
     </ajut:AJutToolbarDropDownButton>
 </ajut:AJutToolbar>
 
-// Below FixedShrinkLength every item is small, however much room there is
-<ajut:AJutToolbar ShrinkWhen=""BelowFixedShrinkLength"" FixedShrinkLength=""600"" .../>
+// Narrower than FixedShrinkWidth, every item loses its label, however much room there is
+<ajut:AJutToolbar HorizontalShrinkEffect=""RemoveLabelsBelowFixedWidth"" FixedShrinkWidth=""600"" .../>
 
 // An app showing the hidden items in its own menu turns the bar's off
 <ajut:AJutToolbar ShowOverflowButton=""False"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"" .../>";

@@ -3,21 +3,29 @@ namespace AJut.UX.Controls
     using System.Collections.Generic;
 
     // ===========[ AJutToolbarRules ]==============================================
-    // The layout every stack's AJutToolbar runs: given each item's length along the bar at full size and small (icon
-    // only), its priority, and which items are separators, decide which items go small, which stay on the bar, and
-    // what the overflow menu lists. The math is one dimensional, so it serves a bar of either orientation: a
-    // horizontal bar passes widths, a vertical one heights.
+    // The layout every stack's AJutToolbar runs: given each item's length along the bar with its label and small (its
+    // label removed, icon only), its priority, and which items are separators, decide which items go small, which stay
+    // on the bar, and what the overflow menu lists.
     //
-    // The order things give way in:
-    //  1. Everything at full size fits: nothing changes, and no room is paid for an overflow button that will not show.
-    //  2. Shrink, per eShrinkBarWhen:
-    //     - OnOverflow: items go small one at a time, from the end of the bar toward its start, until everything fits.
-    //     - BelowFixedShrinkLength: every item is small while the bar is shorter than the fixed length, and full
-    //       otherwise; nothing goes small one at a time. With no fixed length it acts as OnOverflow.
+    // Removing a label only saves width, since the label sits beside the icon in a bar of either orientation, so the
+    // two orientations give way differently:
+    //  - A horizontal bar (ComputeHorizontal): its length is its width, so removing labels and hiding items share it.
+    //  - A vertical bar (ComputeVertical): its width decides the labels, all together, since the bar is as wide as its
+    //    widest item; its height decides only what hides.
+    //
+    // The order a horizontal bar gives way in:
+    //  1. Everything with labels fits: nothing changes, and no room is paid for an overflow button that will not show.
+    //  2. Remove labels, per eToolbarShrinkEffect:
+    //     - RemoveLabelsOnOverflow: items go small one at a time, from the end of the bar toward its start, until
+    //       everything fits.
+    //     - RemoveLabelsBelowFixedWidth: every item is small while the bar is narrower than the fixed width, and full
+    //       otherwise; nothing goes small one at a time. With no fixed width it acts as RemoveLabelsOnOverflow.
     //     - Never: nothing goes small.
     //  3. Hide: what still does not fit leaves the bar one item at a time, lowest priority first, and among equal
     //     priorities the one nearest the end of the bar first. The overflow button's length is paid from the first hide
-    //     on. Under OnOverflow every item is small by then, so a bar never hides a command while another shows its label.
+    //     on. Under RemoveLabelsOnOverflow every item is small by then, so a bar never hides a command while another shows
+    //     its label.
+    // A vertical bar decides its labels first, from its width, then hides by priority what does not fit its height.
     //
     // Separators are items too, with a length but no small look and no priority. One shows on the bar only between two
     // shown items, and only the first of several in a row, so the bar never starts, ends or doubles up on one. The
@@ -30,45 +38,33 @@ namespace AJut.UX.Controls
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
-        /// Lays out a toolbar's items along a bar of <paramref name="barLength"/>: which go small, which stay on the bar,
-        /// and what the overflow menu lists.
+        /// Lays out a horizontal toolbar's items along a bar <paramref name="barWidth"/> wide: which go small, which stay on
+        /// the bar, and what the overflow menu lists.
         /// </summary>
-        /// <param name="items">Every item, in bar order</param>
-        /// <param name="barLength">The bar's length; infinity or NaN for a bar with no limit, which shows everything at full size</param>
-        /// <param name="overflowButtonLength">The overflow button's length, paid only while something is hidden; 0 for a bar with none</param>
-        /// <param name="shrinkWhen">When items go small</param>
-        /// <param name="fixedShrinkLength">The length below which every item is small, for <see cref="eShrinkBarWhen.BelowFixedShrinkLength"/>; null or NaN for none</param>
-        public static Layout Compute (IReadOnlyList<AJutToolbarItemMeasure> items, double barLength, double overflowButtonLength, eShrinkBarWhen shrinkWhen, double? fixedShrinkLength)
+        /// <param name="items">Every item, in bar order, with its widths</param>
+        /// <param name="barWidth">The bar's width; infinity or NaN for a bar with no limit, which shows everything at full size</param>
+        /// <param name="overflowButtonWidth">The overflow button's width, paid only while something is hidden; 0 for a bar with none</param>
+        /// <param name="shrinkEffect">How items give way across the bar's width</param>
+        /// <param name="fixedShrinkWidth">The width below which every item is small, for <see cref="eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth"/>; null or NaN for none</param>
+        public static Layout ComputeHorizontal (IReadOnlyList<AJutToolbarItemMeasure> items, double barWidth, double overflowButtonWidth, eToolbarShrinkEffect shrinkEffect, double? fixedShrinkWidth)
         {
             int count = items.Count;
             var isSmall = new bool[count];
-            var isOnBar = new bool[count];
-            for (int index = 0; index < count; ++index)
-            {
-                isOnBar[index] = true;
-            }
+            bool[] isOnBar = AllOnBar(count);
 
             // 1. A bar with no limit shows everything at full size
-            bool isLimited = !double.IsNaN(barLength) && !double.IsPositiveInfinity(barLength);
-            if (count == 0 || !isLimited)
+            if (count == 0 || !IsLimited(barWidth))
             {
                 return BuildLayout(items, isSmall, isOnBar);
             }
 
-            // 2. Shrink. A fixed shrink length decides the size by itself; otherwise items go small one at a time from the
+            // 2. Remove labels. A fixed shrink width decides by itself; otherwise items go small one at a time from the
             //  end, and only once the full size does not fit.
-            bool hasFixedShrinkLength = fixedShrinkLength.HasValue && !double.IsNaN(fixedShrinkLength.Value);
-            if (shrinkWhen == eShrinkBarWhen.BelowFixedShrinkLength && hasFixedShrinkLength)
+            if (shrinkEffect == eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth && IsSet(fixedShrinkWidth))
             {
-                if (barLength < fixedShrinkLength!.Value)
-                {
-                    for (int index = 0; index < count; ++index)
-                    {
-                        isSmall[index] = !items[index].IsSeparator;
-                    }
-                }
+                SetAllSmall(items, isSmall, barWidth < fixedShrinkWidth!.Value);
             }
-            else if (shrinkWhen != eShrinkBarWhen.Never && !Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
+            else if (shrinkEffect != eToolbarShrinkEffect.Never && !Fits(items, isSmall, isOnBar, barWidth, overflowButtonWidth))
             {
                 for (int index = count - 1; index >= 0; --index)
                 {
@@ -78,30 +74,101 @@ namespace AJut.UX.Controls
                     }
 
                     isSmall[index] = true;
-                    if (Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
+                    if (Fits(items, isSmall, isOnBar, barWidth, overflowButtonWidth))
                     {
                         break;
                     }
                 }
             }
 
-            // 3. Hide, lowest priority first, until what is left fits. Everything hiding leaves only the overflow button.
-            if (!Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
+            // 3. Hide what still does not fit
+            HideUntilFits(items, isSmall, isOnBar, barWidth, overflowButtonWidth);
+            return BuildLayout(items, isSmall, isOnBar);
+        }
+
+        /// <summary>
+        /// Lays out a vertical toolbar's items down a bar <paramref name="barHeight"/> tall and <paramref name="barWidth"/>
+        /// wide: its width decides whether the items keep their labels, all together, and its height which stay on the bar
+        /// and what the overflow menu lists.
+        /// </summary>
+        /// <param name="items">Every item, in bar order, with its heights</param>
+        /// <param name="barHeight">The bar's height; infinity or NaN for a bar with no limit, on which nothing hides</param>
+        /// <param name="overflowButtonHeight">The overflow button's height, paid only while something is hidden; 0 for a bar with none</param>
+        /// <param name="barWidth">The bar's width; infinity or NaN for a bar with no limit, on which items keep their labels</param>
+        /// <param name="widestFullItemWidth">The width of the widest item with its label</param>
+        /// <param name="shrinkEffect">How items give way across the bar's width</param>
+        /// <param name="fixedShrinkWidth">The width below which every item is small, for <see cref="eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth"/>; null or NaN for none</param>
+        public static Layout ComputeVertical (IReadOnlyList<AJutToolbarItemMeasure> items, double barHeight, double overflowButtonHeight, double barWidth, double widestFullItemWidth, eToolbarShrinkEffect shrinkEffect, double? fixedShrinkWidth)
+        {
+            int count = items.Count;
+            var isSmall = new bool[count];
+            bool[] isOnBar = AllOnBar(count);
+
+            // 1. Labels, from the width alone: a fixed shrink width decides by itself; otherwise they go once the widest
+            //  item with its label is wider than the bar
+            if (IsLimited(barWidth))
             {
-                foreach (int index in HidingOrder(items))
+                if (shrinkEffect == eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth && IsSet(fixedShrinkWidth))
                 {
-                    isOnBar[index] = false;
-                    if (Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
-                    {
-                        break;
-                    }
+                    SetAllSmall(items, isSmall, barWidth < fixedShrinkWidth!.Value);
                 }
+                else if (shrinkEffect != eToolbarShrinkEffect.Never)
+                {
+                    SetAllSmall(items, isSmall, widestFullItemWidth > barWidth + kLengthTolerance);
+                }
+            }
+
+            // 2. Hide what does not fit the height. Removing labels saves no height, so it is no way to fit here.
+            if (count > 0 && IsLimited(barHeight))
+            {
+                HideUntilFits(items, isSmall, isOnBar, barHeight, overflowButtonHeight);
             }
 
             return BuildLayout(items, isSmall, isOnBar);
         }
 
         // ===========[ Helper Methods ]===================================
+        private static bool IsLimited (double length) => !double.IsNaN(length) && !double.IsPositiveInfinity(length);
+
+        private static bool IsSet (double? length) => length.HasValue && !double.IsNaN(length.Value);
+
+        private static bool[] AllOnBar (int count)
+        {
+            var isOnBar = new bool[count];
+            for (int index = 0; index < count; ++index)
+            {
+                isOnBar[index] = true;
+            }
+
+            return isOnBar;
+        }
+
+        private static void SetAllSmall (IReadOnlyList<AJutToolbarItemMeasure> items, bool[] isSmall, bool small)
+        {
+            for (int index = 0; index < items.Count; ++index)
+            {
+                isSmall[index] = small && !items[index].IsSeparator;
+            }
+        }
+
+        // Hides items, lowest priority first, until what is left fits. Everything hiding leaves only the overflow button.
+        private static void HideUntilFits (IReadOnlyList<AJutToolbarItemMeasure> items, bool[] isSmall, bool[] isOnBar, double barLength, double overflowButtonLength)
+        {
+            if (Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
+            {
+                return;
+            }
+
+            foreach (int index in HidingOrder(items))
+            {
+                isOnBar[index] = false;
+                if (Fits(items, isSmall, isOnBar, barLength, overflowButtonLength))
+                {
+                    return;
+                }
+            }
+        }
+
         private static bool Fits (IReadOnlyList<AJutToolbarItemMeasure> items, bool[] isSmall, bool[] isOnBar, double barLength, double overflowButtonLength)
         {
             double length = WalkIncluded(items, isOnBar, isSmall, null);
@@ -235,7 +302,10 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]===================================
-        /// <summary>Where each of a toolbar's items goes, from <see cref="Compute"/>. Every list is indexed or ordered by bar position.</summary>
+        /// <summary>
+        /// Where each of a toolbar's items goes, from <see cref="ComputeHorizontal"/> or <see cref="ComputeVertical"/>. Every
+        /// list is indexed or ordered by bar position.
+        /// </summary>
         public sealed class Layout
         {
             internal Layout (bool[] isSmall, bool[] isShown, List<int> hiddenItemIndices, List<int> overflowMenuIndices)

@@ -58,13 +58,21 @@ namespace AJut.UX.Controls
         /// <summary>The item's last measured length along the bar when small</summary>
         public double SmallLength { get; private set; }
 
+        /// <summary>The item's last measured width with its label, which decides a vertical bar's labels</summary>
+        public double FullWidth { get; private set; }
+
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
         /// Keeps the lengths just measured. A hidden item is off the tree, where a measure can come back empty, so a 0
         /// keeps the last length instead.
         /// </summary>
-        public void RememberLengths (double fullLength, double smallLength)
+        public void RememberLengths (double fullLength, double smallLength, double fullWidth)
         {
+            if (fullWidth > 0.0)
+            {
+                this.FullWidth = fullWidth;
+            }
+
             if (fullLength > 0.0)
             {
                 this.FullLength = fullLength;

@@ -30,6 +30,7 @@ namespace AJut.UX.WinUI3.Tests
         private const double kFullLength = 100.0;
         private const double kSmallLength = 40.0;
         private const double kOverflowButtonLength = 30.0;
+        private const double kVerticalItemHeight = 32.0;
 
         [TestMethod]
         public void LayOut_TooShort_HidesLowestPriorityAndReportsHiddenItemsInBarOrder ()
@@ -87,6 +88,40 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual(0, outcome.HiddenNames.Length);
             Assert.AreEqual(2, outcome.HiddenItemsChangedCount);
             Assert.IsFalse(outcome.IsKeptItemSmall);
+        }
+
+        [TestMethod]
+        public void LayOut_VerticalBarShortOfHeight_HidesAndKeepsLabels_AndANarrowOneRemovesThem ()
+        {
+            VerticalOutcome outcome = RunOnXamlThread(() =>
+            {
+                var kept = new AJutToolbarButton { Label = "Kept", Priority = 1 };
+                AJutToolbar toolbar = BuildToolbar(kept, new AJutToolbarButton { Label = "Hidden" });
+                toolbar.Orientation = Orientation.Vertical;
+
+                // In a vertical bar the label sits beside the icon, so an item is as tall small as full
+                var measures = new List<AJutToolbarItemMeasure>
+                {
+                    new AJutToolbarItemMeasure(kVerticalItemHeight, kVerticalItemHeight, 1, false),
+                    new AJutToolbarItemMeasure(kVerticalItemHeight, kVerticalItemHeight, 0, false),
+                };
+
+                // Room for one item and the overflow button, on a bar wider than its widest item
+                double barHeight = kVerticalItemHeight + kOverflowButtonLength;
+                double wideBar = kFullLength * 2;
+                toolbar.LayOut(toolbar.Items.ToList(), measures, barHeight, kOverflowButtonLength, wideBar, kFullLength);
+                var shortOfHeight = new HiddenOutcome(Names(toolbar.HiddenItems), 0, kept.IsSmall);
+
+                // The same height on a bar narrower than its widest item
+                double narrowBar = kFullLength / 2;
+                toolbar.LayOut(toolbar.Items.ToList(), measures, barHeight, kOverflowButtonLength, narrowBar, kFullLength);
+                var narrow = new HiddenOutcome(Names(toolbar.HiddenItems), 0, kept.IsSmall);
+                return new VerticalOutcome(shortOfHeight, narrow);
+            });
+
+            CollectionAssert.AreEqual(new[] { "Hidden" }, outcome.ShortOfHeight.HiddenNames);
+            Assert.IsFalse(outcome.ShortOfHeight.IsKeptItemSmall, "Removing a label saves no height, so a wide enough vertical bar keeps them");
+            Assert.IsTrue(outcome.Narrow.IsKeptItemSmall);
         }
 
         [TestMethod]
@@ -259,10 +294,15 @@ namespace AJut.UX.WinUI3.Tests
         // ===========[ Helpers ]===================================
         private static AJutToolbar BuildToolbar (params FrameworkElement[] items)
         {
-            // A dependency property's default that is a .NET enum (not a WinRT one) is boxed by the first XAML thread that
-            //  reads it, and GetValue hands back null for it on any later one. Each test here runs on a XAML thread of its
-            //  own, so the bar's ShrinkWhen is set to its default explicitly. An app's UI thread never meets this.
-            var toolbar = new AJutToolbar { ShrinkWhen = eShrinkBarWhen.OnOverflow };
+            // An enum dependency property's default is boxed by the first XAML thread that reads it, and reads back wrong on
+            //  any later one: null for a .NET enum, and not its default for a WinRT one (Orientation came back as something
+            //  other than Horizontal). Each test here runs on a XAML thread of its own, so both enum properties the bar reads
+            //  while it lays out are set to their defaults explicitly. An app's UI thread never meets this.
+            var toolbar = new AJutToolbar
+            {
+                HorizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow,
+                Orientation = Orientation.Horizontal,
+            };
             foreach (FrameworkElement item in items)
             {
                 toolbar.Items.Add(item);
@@ -353,6 +393,7 @@ namespace AJut.UX.WinUI3.Tests
         private sealed record MenuOutcome (string[] Entries);
         private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
         private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);
+        private sealed record VerticalOutcome (HiddenOutcome ShortOfHeight, HiddenOutcome Narrow);
 
         // The toolbar and button these watch live only as long as the test, so they are never unsubscribed
         private sealed class HiddenItemsChangeCounter

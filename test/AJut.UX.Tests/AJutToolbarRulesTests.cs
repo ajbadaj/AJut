@@ -1,14 +1,16 @@
 #nullable enable
 namespace AJut.UX.Tests
 {
+    using System;
     using System.Collections.Generic;
     using System.Linq;
     using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
-    /// The toolbar layout every stack's AJutToolbar runs: when items go small, which hide and in what order, the room the
-    /// overflow button takes, separators on the bar, and what the overflow menu lists.
+    /// The toolbar layout every stack's AJutToolbar runs: when items lose their labels, horizontally and vertically,
+    /// which hide and in what order, the room the overflow button takes, separators on the bar, and what the overflow menu
+    /// lists.
     /// </summary>
     [TestClass]
     public class AJutToolbarRulesTests
@@ -17,6 +19,11 @@ namespace AJut.UX.Tests
         private const double kSmall = 20.0;
         private const double kButton = 24.0;
         private const double kSeparator = 5.0;
+        private const double kVerticalItem = 30.0;
+        private const double kWidestItem = 120.0;
+        private const double kNarrowBar = 100.0;
+        private const double kWideBar = 200.0;
+        private const eToolbarShrinkEffect kBelowFixedWidth = eToolbarShrinkEffect.RemoveLabelsBelowFixedWidth;
 
         // ===========[ Room to spare ]===================================
         [TestMethod]
@@ -35,16 +42,16 @@ namespace AJut.UX.Tests
         {
             foreach (double unlimited in new[] { double.PositiveInfinity, double.NaN })
             {
-                AJutToolbarRules.Layout layout = Lay(Items(3), unlimited, eShrinkBarWhen.BelowFixedShrinkLength, 1000.0);
+                AJutToolbarRules.Layout layout = Lay(Items(3), unlimited, kBelowFixedWidth, 1000.0);
 
                 Assert.IsFalse(layout.IsSmall.Any(_ => _), $"Bar length {unlimited}");
                 Assert.IsFalse(layout.HasHiddenItems, $"Bar length {unlimited}");
             }
         }
 
-        // ===========[ OnOverflow ]===================================
+        // ===========[ Horizontal: RemoveLabelsOnOverflow ]===================================
         [TestMethod]
-        public void OnOverflow_ItemsGoSmallOneAtATime_FromTheEndOfTheBar ()
+        public void RemoveLabelsOnOverflow_ItemsGoSmallOneAtATime_FromTheEndOfTheBar ()
         {
             // Twelve items, short of full size by two items' savings: the last two go small, the rest stay full
             double barLength = (12 * kFull) - (2 * (kFull - kSmall));
@@ -57,7 +64,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void OnOverflow_StillShortWhenAllAreSmall_HidesLowestPriorityFirst_AndEveryShownItemStaysSmall ()
+        public void RemoveLabelsOnOverflow_StillShortWhenAllAreSmall_HidesLowestPriorityFirst_AndEveryShownItemStaysSmall ()
         {
             // Four small items need 80; 70 holds the button and two small items
             var items = new List<AJutToolbarItemMeasure> { Item(5), Item(0), Item(9), Item(1) };
@@ -110,47 +117,105 @@ namespace AJut.UX.Tests
             CollectionAssert.AreEqual(new[] { 1 }, layout.HiddenItemIndices.ToArray());
         }
 
-        // ===========[ Never ]===================================
+        // ===========[ Horizontal: Never ]===================================
         [TestMethod]
         public void Never_HidesWithoutGoingSmall ()
         {
-            AJutToolbarRules.Layout layout = Lay(Items(4), kButton + (2 * kFull), eShrinkBarWhen.Never);
+            AJutToolbarRules.Layout layout = Lay(Items(4), kButton + (2 * kFull), eToolbarShrinkEffect.Never);
 
             Assert.IsFalse(layout.IsSmall.Any(_ => _));
             CollectionAssert.AreEqual(new[] { 2, 3 }, layout.HiddenItemIndices.ToArray());
         }
 
-        // ===========[ BelowFixedShrinkLength ]===================================
+        // ===========[ Horizontal: RemoveLabelsBelowFixedWidth ]===================================
         [TestMethod]
-        public void BelowFixedShrinkLength_ShorterThanIt_EveryItemIsSmall_EvenWithRoomForFullSize ()
+        public void RemoveLabelsBelowFixedWidth_NarrowerThanIt_EveryItemIsSmall_EvenWithRoomForFullSize ()
         {
-            AJutToolbarRules.Layout layout = Lay(Items(3), 500.0, eShrinkBarWhen.BelowFixedShrinkLength, 600.0);
+            AJutToolbarRules.Layout layout = Lay(Items(3), 500.0, kBelowFixedWidth, 600.0);
 
             Assert.IsTrue(layout.IsSmall.All(_ => _));
             Assert.IsFalse(layout.HasHiddenItems);
         }
 
         [TestMethod]
-        public void BelowFixedShrinkLength_AtOrAboveIt_EveryItemIsFull_AndWhatDoesNotFitHidesAtFullSize ()
+        public void RemoveLabelsBelowFixedWidth_AtOrAboveIt_EveryItemIsFull_AndWhatDoesNotFitHidesAtFullSize ()
         {
-            // At the fixed length: full size, though small would fit every item
-            AJutToolbarRules.Layout layout = Lay(Items(4), 150.0, eShrinkBarWhen.BelowFixedShrinkLength, 150.0);
+            // At the fixed width: full size, though small would fit every item
+            AJutToolbarRules.Layout layout = Lay(Items(4), 150.0, kBelowFixedWidth, 150.0);
 
             Assert.IsFalse(layout.IsSmall.Any(_ => _));
             CollectionAssert.AreEqual(new[] { 2, 3 }, layout.HiddenItemIndices.ToArray());
         }
 
         [TestMethod]
-        public void BelowFixedShrinkLength_WithNoLengthSet_ActsAsOnOverflow ()
+        public void RemoveLabelsBelowFixedWidth_WithNoWidthSet_ActsAsRemoveLabelsOnOverflow ()
         {
             double barLength = (12 * kFull) - (2 * (kFull - kSmall));
             AJutToolbarRules.Layout onOverflow = Lay(Items(12), barLength);
 
             foreach (double? unset in new double?[] { null, double.NaN })
             {
-                AJutToolbarRules.Layout layout = Lay(Items(12), barLength, eShrinkBarWhen.BelowFixedShrinkLength, unset);
+                AJutToolbarRules.Layout layout = Lay(Items(12), barLength, kBelowFixedWidth, unset);
 
-                CollectionAssert.AreEqual(onOverflow.IsSmall.ToArray(), layout.IsSmall.ToArray(), $"Fixed length {unset}");
+                CollectionAssert.AreEqual(onOverflow.IsSmall.ToArray(), layout.IsSmall.ToArray(), $"Fixed width {unset}");
+            }
+        }
+
+        // ===========[ Vertical ]===================================
+        [TestMethod]
+        public void Vertical_WidestItemWiderThanTheBar_EveryLabelGoes_ThoughTheHeightHasRoom ()
+        {
+            var items = new List<AJutToolbarItemMeasure> { VItem(0), Sep(), VItem(0), VItem(0) };
+
+            AJutToolbarRules.Layout layout = LayVertical(items, 1000.0, kNarrowBar);
+
+            CollectionAssert.AreEqual(new[] { true, false, true, true }, layout.IsSmall.ToArray(), "Every item but the separator");
+            Assert.IsFalse(layout.HasHiddenItems);
+        }
+
+        [TestMethod]
+        public void Vertical_RunningOutOfHeight_HidesByPriority_AndKeepsLabelsWhileTheBarIsWideEnough ()
+        {
+            // Removing a label saves no height, so a vertical bar short of height goes straight to hiding
+            var items = new List<AJutToolbarItemMeasure> { VItem(5), VItem(0), VItem(9), VItem(1) };
+
+            AJutToolbarRules.Layout layout = LayVertical(items, kButton + (2 * kVerticalItem), kWideBar);
+
+            CollectionAssert.AreEqual(new[] { 1, 3 }, layout.HiddenItemIndices.ToArray());
+            Assert.IsFalse(layout.IsSmall.Any(_ => _));
+        }
+
+        [TestMethod]
+        public void Vertical_RemoveLabelsBelowFixedWidth_TheFixedWidthAloneDecides ()
+        {
+            // Narrower than the fixed width: no labels, though the widest item fits
+            AJutToolbarRules.Layout narrower = LayVertical(Items(3, VItem), 1000.0, kWideBar, kBelowFixedWidth, kWideBar + 1.0);
+            Assert.IsTrue(narrower.IsSmall.All(_ => _));
+
+            // At the fixed width: labels, though the widest item does not fit
+            AJutToolbarRules.Layout atIt = LayVertical(Items(3, VItem), 1000.0, kNarrowBar, kBelowFixedWidth, kNarrowBar);
+            Assert.IsFalse(atIt.IsSmall.Any(_ => _));
+        }
+
+        [TestMethod]
+        public void Vertical_Never_KeepsLabelsOnANarrowBar ()
+        {
+            AJutToolbarRules.Layout layout = LayVertical(Items(3, VItem), 1000.0, kNarrowBar, eToolbarShrinkEffect.Never);
+
+            Assert.IsFalse(layout.IsSmall.Any(_ => _));
+        }
+
+        [TestMethod]
+        public void Vertical_ABarWithNoWidthLimit_KeepsLabels ()
+        {
+            foreach (eToolbarShrinkEffect effect in new[] { eToolbarShrinkEffect.RemoveLabelsOnOverflow, kBelowFixedWidth })
+            {
+                foreach (double unlimited in new[] { double.PositiveInfinity, double.NaN })
+                {
+                    AJutToolbarRules.Layout layout = LayVertical(Items(3, VItem), 1000.0, unlimited, effect, kWideBar);
+
+                    Assert.IsFalse(layout.IsSmall.Any(_ => _), $"{effect}, bar width {unlimited}");
+                }
             }
         }
 
@@ -222,9 +287,23 @@ namespace AJut.UX.Tests
         }
 
         // ===========[ Helper Methods ]===================================
-        private static AJutToolbarRules.Layout Lay (List<AJutToolbarItemMeasure> items, double barLength, eShrinkBarWhen shrinkWhen = eShrinkBarWhen.OnOverflow, double? fixedShrinkLength = null)
+        private static AJutToolbarRules.Layout Lay (List<AJutToolbarItemMeasure> items, double barLength, eToolbarShrinkEffect shrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow, double? fixedShrinkWidth = null)
         {
-            return AJutToolbarRules.Compute(items, barLength, kButton, shrinkWhen, fixedShrinkLength);
+            return AJutToolbarRules.ComputeHorizontal(items, barLength, kButton, shrinkEffect, fixedShrinkWidth);
+        }
+
+        // A vertical bar whose widest item with its label is kWidestItem wide
+        private static AJutToolbarRules.Layout LayVertical (List<AJutToolbarItemMeasure> items, double barHeight, double barWidth, eToolbarShrinkEffect shrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow, double? fixedShrinkWidth = null)
+        {
+            return AJutToolbarRules.ComputeVertical(items, barHeight, kButton, barWidth, kWidestItem, shrinkEffect, fixedShrinkWidth);
+        }
+
+        // In a vertical bar the label sits beside the icon, so an item is as tall small as full
+        private static AJutToolbarItemMeasure VItem (int priority) => new AJutToolbarItemMeasure(kVerticalItem, kVerticalItem, priority, false);
+
+        private static List<AJutToolbarItemMeasure> Items (int count, Func<int, AJutToolbarItemMeasure> make)
+        {
+            return Enumerable.Range(0, count).Select(_ => make(0)).ToList();
         }
 
         private static AJutToolbarItemMeasure Item (int priority) => new AJutToolbarItemMeasure(kFull, kSmall, priority, false);
