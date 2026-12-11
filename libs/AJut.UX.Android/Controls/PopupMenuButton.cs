@@ -182,6 +182,14 @@ namespace AJut.UX.Controls
             };
         }
 
+        /// <summary>
+        /// Called as the menu opens, before it is built from <see cref="MenuItems"/>, for a button in this library that
+        /// fills its items at that moment (AJutToolbar's overflow button lists whatever is hidden when it opens)
+        /// </summary>
+        private protected virtual void OnMenuOpening ()
+        {
+        }
+
         // ===========[ Helper Methods ]===================================
         private void Initialize (Context context)
         {
@@ -209,6 +217,7 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            this.OnMenuOpening();
             var menu = new PopupMenu(this.Context!, this);
             m_shownItems.Clear();
             m_nextGroupId = 0;

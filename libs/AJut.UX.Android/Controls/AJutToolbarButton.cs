@@ -1,0 +1,111 @@
+namespace AJut.UX.Controls
+{
+    using System;
+    using Android.Content;
+    using Android.Runtime;
+    using Android.Util;
+    using Android.Views;
+
+    /// <summary>
+    /// A button on an <see cref="AJutToolbar"/>: an <see cref="AJutButton"/>, ghosted and symbol colored by default, that
+    /// shows its <see cref="Icon"/> and <see cref="Label"/>, or only its icon while the bar has made it small (the label
+    /// then becomes its tooltip). When the bar hides it, its overflow menu lists it by its label. In a layout, ajutIcon,
+    /// ajutLabel and ajutPriority set the matching properties.
+    /// </summary>
+    [Register("ajut.ux.controls.AJutToolbarButton")]
+    public class AJutToolbarButton : AJutButton, IAJutToolbarItem
+    {
+        private AJutToolbarItemCore? m_toolbarCore;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
+        public AJutToolbarButton (Context context) : base(context)
+        {
+            this.Initialize(context, null);
+        }
+
+        public AJutToolbarButton (Context context, IAttributeSet? attrs) : base(context, attrs)
+        {
+            this.Initialize(context, attrs);
+        }
+
+        public AJutToolbarButton (Context context, IAttributeSet? attrs, int defStyleAttr) : base(context, attrs, defStyleAttr)
+        {
+            this.Initialize(context, attrs);
+        }
+
+        /// <summary>Used by the Android runtime to wrap a Java instance that already exists: the core is made, with nothing read or set.</summary>
+        protected AJutToolbarButton (IntPtr javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
+        {
+            m_toolbarCore = new AJutToolbarItemCore(this, null);
+        }
+
+        // ===========[ Properties ]===================================
+        // Null only while Android's own constructor runs; every property is read after construction
+        private AJutToolbarItemCore ToolbarCore => m_toolbarCore!;
+
+        /// <summary>
+        /// The icon, shown at full size and when small: a Drawable, drawn as it is, or a PathMarkupData, filled in the
+        /// button's text color. ajutIcon sets it from a layout, as a drawable resource or a string of path markup.
+        /// </summary>
+        public object? Icon
+        {
+            get => this.ToolbarCore.Icon;
+            set => this.ToolbarCore.Icon = value;
+        }
+
+        /// <summary>The label, shown beside the icon at full size, and as the tooltip and overflow menu entry otherwise</summary>
+        public string? Label
+        {
+            get => this.ToolbarCore.Label;
+            set => this.ToolbarCore.Label = value;
+        }
+
+        /// <summary>Higher stays on the bar longer: the lowest hides first, and among equals the one nearest the bar's end</summary>
+        public int Priority
+        {
+            get => this.ToolbarCore.Priority;
+            set => this.ToolbarCore.Priority = value;
+        }
+
+        /// <summary>Whether the bar has made this button small: icon only, with its label as the tooltip. Set by the bar.</summary>
+        public bool IsSmall => this.ToolbarCore.IsSmall;
+
+        AJutToolbar? IAJutToolbarItem.Toolbar
+        {
+            get => this.ToolbarCore.Toolbar;
+            set => this.ToolbarCore.Toolbar = value;
+        }
+
+        bool IAJutToolbarItem.IsSeparator => false;
+
+        bool IAJutToolbarItem.IsSmall
+        {
+            get => this.ToolbarCore.IsSmall;
+            set => this.ToolbarCore.IsSmall = value;
+        }
+
+        // ===========[ Public Interface Methods ]===================================
+        AJutToolbarItemSizes IAJutToolbarItem.MeasureSizes () => this.ToolbarCore.MeasureSizes();
+
+        // The bar leaves an item the app makes Gone off both the bar and its menu, and an item it has hidden is not its
+        //  child, so a change of visibility is passed on to it here
+        protected override void OnVisibilityChanged (View changedView, ViewStates visibility)
+        {
+            base.OnVisibilityChanged(changedView, visibility);
+            if (ReferenceEquals(changedView, this))
+            {
+                m_toolbarCore?.NotifyLayoutChanged();
+            }
+        }
+
+        // ===========[ Helper Methods ]===================================
+        private void Initialize (Context context, IAttributeSet? attrs)
+        {
+            m_toolbarCore = new AJutToolbarItemCore(this, null);
+            m_toolbarCore.Initialize(context, attrs, _SetIsGhost, _SetIsSymbolColored);
+
+            void _SetIsGhost (bool value) => this.IsGhost = value;
+            void _SetIsSymbolColored (bool value) => this.IsSymbolColored = value;
+        }
+    }
+}
