@@ -44,6 +44,14 @@ namespace AJut.UX.Controls
         private const string kEmojiFontFamily = "Segoe UI Emoji";
         private const string kTextFontFamily = "Segoe UI Variable, Segoe UI";
 
+        // The overflow menu's narrower check column: the overflow button's resources holding it (AJutToolbar.xaml), and the
+        //  stock resources a menu entry's template reads its check and icon columns from
+        private const string kOverflowCheckColumnKey = "AJut_AJutToolbarOverflowCheckColumn";
+        private const string kOverflowCheckAndIconColumnsKey = "AJut_AJutToolbarOverflowCheckAndIconColumns";
+        private const string kOverflowToggleEntryStyleKey = "AJut_AJutToolbarOverflowToggleEntryStyle";
+        private const string kStockCheckColumnKey = "MenuFlyoutItemPlaceholderThemeThickness";
+        private const string kStockCheckAndIconColumnsKey = "MenuFlyoutItemDoublePlaceholderThemeThickness";
+
         // The items on this bar, in bar order: every one of Items that is a toolbar item
         private readonly List<FrameworkElement> m_attachedItems = new List<FrameworkElement>();
         private readonly List<FrameworkElement> m_hiddenItems = new List<FrameworkElement>();
@@ -528,9 +536,52 @@ namespace AJut.UX.Controls
             m_overflowEntryItems.Clear();
             m_copiedMenuItems.Clear();
             this.PART_OverflowButton.MenuItems.Clear();
-            foreach (MenuFlyoutItemBase entry in this.BuildOverflowMenu())
+            List<MenuFlyoutItemBase> entries = this.BuildOverflowMenu();
+            this.NarrowCheckColumn(entries);
+            foreach (MenuFlyoutItemBase entry in entries)
             {
                 this.PART_OverflowButton.MenuItems.Add(entry);
+            }
+        }
+
+        // The stock menu leaves a wide column for a toggle's check, and every entry of a menu holding one pays for it. The
+        //  overflow menu narrows it, a menu level at a time, since each submenu decides its own columns:
+        //  - A toggle entry takes the overflow toggle style, whose check glyph has less room after it. The stock template
+        //    sets that room as a literal, so no resource reaches it.
+        //  - Every other entry of a level holding a toggle takes the narrower widths for the two stock resources its
+        //    template reads the check and icon columns from, as lightweight styling through the entry's own Resources. A
+        //    level with no toggle is left alone, since there the first of those resources is the icon's column instead.
+        //  The widths and the toggle style are the overflow button's resources in AJutToolbar.xaml, so the look stays there.
+        private void NarrowCheckColumn (IList<MenuFlyoutItemBase> level)
+        {
+            ResourceDictionary looks = this.PART_OverflowButton.Resources;
+            if (!level.OfType<ToggleMenuFlyoutItem>().Any()
+                || !looks.TryGetValue(kOverflowCheckColumnKey, out object checkColumn)
+                || !looks.TryGetValue(kOverflowCheckAndIconColumnsKey, out object checkAndIconColumns)
+                || !looks.TryGetValue(kOverflowToggleEntryStyleKey, out object toggleStyle))
+            {
+                foreach (MenuFlyoutSubItem submenu in level.OfType<MenuFlyoutSubItem>())
+                {
+                    this.NarrowCheckColumn(submenu.Items);
+                }
+
+                return;
+            }
+
+            foreach (MenuFlyoutItemBase entry in level)
+            {
+                if (entry is ToggleMenuFlyoutItem toggle)
+                {
+                    toggle.Style = (Style)toggleStyle;
+                    continue;
+                }
+
+                entry.Resources[kStockCheckColumnKey] = checkColumn;
+                entry.Resources[kStockCheckAndIconColumnsKey] = checkAndIconColumns;
+                if (entry is MenuFlyoutSubItem submenu)
+                {
+                    this.NarrowCheckColumn(submenu.Items);
+                }
             }
         }
 

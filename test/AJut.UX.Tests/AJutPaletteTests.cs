@@ -322,8 +322,10 @@ namespace AJut.UX.Tests
         // Resources AJut's WinUI3 control templates take from outside AJut that are not colors
         private static readonly string[] kWinUI3TemplateKeysThatAreNotColors =
         [
-            "ButtonBorderThemeThickness", "ButtonPadding", "ContentControlThemeFontFamily", "ControlContentThemeFontSize",
-            "ControlCornerRadius", "SymbolThemeFontFamily", "TextBoxTopHeaderMargin", "UseSystemFocusVisuals",
+            "ButtonBorderThemeThickness", "ButtonPadding", "CaptionTextBlockStyle", "ContentControlThemeFontFamily",
+            "ControlContentThemeFontSize", "ControlCornerRadius", "MenuFlyoutItemBorderThickness", "MenuFlyoutItemMargin",
+            "MenuFlyoutItemPlaceholderThemeThickness", "MenuFlyoutItemTextTrimming", "MenuFlyoutItemThemePadding",
+            "MenuFlyoutItemThemePaddingNarrow", "SymbolThemeFontFamily", "TextBoxTopHeaderMargin", "UseSystemFocusVisuals",
         ];
 
         // Colors in AJut's WinUI3 templates that are never shown: the text box description in NumericEditor and
