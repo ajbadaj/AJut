@@ -1,0 +1,346 @@
+namespace AJut.UX.WinUI3.Tests
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Linq;
+    using System.Threading;
+    using System.Windows.Input;
+    using AJut.UX.Controls;
+    using Microsoft.UI.Dispatching;
+    using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Hosting;
+    using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+    /// <summary>
+    /// What an <see cref="AJutToolbar"/> does with a layout: which items it reports hidden and when, what its overflow menu
+    /// lists for each kind of item, and what picking an entry does. The layout math itself is AJutToolbarRules', tested in
+    /// AJut.UX.Tests; these pass measured lengths in, since a control off the visual tree gets no template to measure.
+    /// </summary>
+    /// <remarks>
+    /// A WinUI3 control can only be made on a thread with XAML started, so each test runs on a dispatcher queue thread of
+    /// its own, hands its results back, and asserts here (debug fact winui3-tests-can-make-dependency).
+    /// </remarks>
+    [TestClass]
+    public class AJutToolbarTests
+    {
+        private static readonly TimeSpan kGenerousWait = TimeSpan.FromSeconds(60);
+        private const double kFullLength = 100.0;
+        private const double kSmallLength = 40.0;
+        private const double kOverflowButtonLength = 30.0;
+
+        [TestMethod]
+        public void LayOut_TooShort_HidesLowestPriorityAndReportsHiddenItemsInBarOrder ()
+        {
+            HiddenOutcome outcome = RunOnXamlThread(() =>
+            {
+                var first = new AJutToolbarButton { Label = "First" };
+                var kept = new AJutToolbarButton { Label = "Kept", Priority = 5 };
+                var last = new AJutToolbarButton { Label = "Last" };
+                AJutToolbar toolbar = BuildToolbar(first, kept, last);
+                var changes = new HiddenItemsChangeCounter(toolbar);
+
+                // Small, the three take 120; hiding Last (tied lowest, nearest the end) leaves 80 plus the overflow
+                //  button, still too long, so First goes too
+                LayOutButtons(toolbar, 90.0);
+                return new HiddenOutcome(Names(toolbar.HiddenItems), changes.Count, kept.IsSmall);
+            });
+
+            CollectionAssert.AreEqual(new[] { "First", "Last" }, outcome.HiddenNames);
+            Assert.AreEqual(1, outcome.HiddenItemsChangedCount);
+            Assert.IsTrue(outcome.IsKeptItemSmall, "While anything is hidden, every item still shown is small");
+        }
+
+        [TestMethod]
+        public void LayOut_SameItemsHiddenAgain_RaisesNoChange ()
+        {
+            HiddenOutcome outcome = RunOnXamlThread(() =>
+            {
+                AJutToolbar toolbar = BuildToolbar(new AJutToolbarButton { Label = "A" }, new AJutToolbarButton { Label = "B" });
+                var changes = new HiddenItemsChangeCounter(toolbar);
+
+                LayOutButtons(toolbar, 75.0);
+                LayOutButtons(toolbar, 76.0);
+                return new HiddenOutcome(Names(toolbar.HiddenItems), changes.Count, false);
+            });
+
+            CollectionAssert.AreEqual(new[] { "B" }, outcome.HiddenNames);
+            Assert.AreEqual(1, outcome.HiddenItemsChangedCount);
+        }
+
+        [TestMethod]
+        public void LayOut_RoomAgain_ReportsNothingHiddenAndItemsFull ()
+        {
+            HiddenOutcome outcome = RunOnXamlThread(() =>
+            {
+                var item = new AJutToolbarButton { Label = "A" };
+                AJutToolbar toolbar = BuildToolbar(item, new AJutToolbarButton { Label = "B" });
+                var changes = new HiddenItemsChangeCounter(toolbar);
+
+                LayOutButtons(toolbar, 75.0);
+                LayOutButtons(toolbar, 500.0);
+                return new HiddenOutcome(Names(toolbar.HiddenItems), changes.Count, item.IsSmall);
+            });
+
+            Assert.AreEqual(0, outcome.HiddenNames.Length);
+            Assert.AreEqual(2, outcome.HiddenItemsChangedCount);
+            Assert.IsFalse(outcome.IsKeptItemSmall);
+        }
+
+        [TestMethod]
+        public void LayOut_OverflowButtonOff_StillReportsHiddenItems ()
+        {
+            HiddenOutcome outcome = RunOnXamlThread(() =>
+            {
+                AJutToolbar toolbar = BuildToolbar(new AJutToolbarButton { Label = "A" }, new AJutToolbarButton { Label = "B" });
+                toolbar.ShowOverflowButton = false;
+                var changes = new HiddenItemsChangeCounter(toolbar);
+
+                // With no overflow button, nothing is paid for one
+                toolbar.LayOut(toolbar.Items.ToList(), Measures(toolbar.Items), 50.0, 0.0);
+                return new HiddenOutcome(Names(toolbar.HiddenItems), changes.Count, false);
+            });
+
+            CollectionAssert.AreEqual(new[] { "B" }, outcome.HiddenNames);
+            Assert.AreEqual(1, outcome.HiddenItemsChangedCount);
+        }
+
+        [TestMethod]
+        public void BuildOverflowMenu_EveryKindHidden_ListsEachAsItsOwnEntry ()
+        {
+            MenuOutcome outcome = RunOnXamlThread(() =>
+            {
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert" };
+                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Row" });
+                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Column" });
+                AJutToolbar toolbar = BuildToolbar(
+                    new AJutToolbarButton { Label = "Cut", IsEnabled = false },
+                    new AJutToolbarSeparator(),
+                    new AJutToolbarToggleButton { Label = "Bold", IsChecked = true },
+                    dropDown
+                );
+
+                LayOutButtons(toolbar, 0.0);
+                return DescribeMenu(toolbar.BuildOverflowMenu());
+            });
+
+            CollectionAssert.AreEqual(
+                new[] { "item Cut disabled", "separator", "toggle Bold checked", "submenu Insert [Row, Column]" },
+                outcome.Entries
+            );
+        }
+
+        [TestMethod]
+        public void BuildOverflowMenu_ReopenedAfterItsItemsReturn_ListsTheDropDownsItemsAgain ()
+        {
+            MenuOutcome outcome = RunOnXamlThread(() =>
+            {
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert" };
+                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Row" });
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                // A menu item sits in one menu at a time, so a second opening only works if the first gave them back
+                toolbar.BuildOverflowMenu();
+                toolbar.ReturnLentMenuItems();
+                return DescribeMenu(toolbar.BuildOverflowMenu());
+            });
+
+            CollectionAssert.AreEqual(new[] { "submenu Insert [Row]" }, outcome.Entries);
+        }
+
+        [TestMethod]
+        public void PickOverflowItem_Button_ClicksAndRunsCommand ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var button = new AJutToolbarButton { Label = "Cut", Command = command };
+                var clicks = new ClickCounter(button);
+                AJutToolbar toolbar = BuildToolbar(button);
+
+                toolbar.PickOverflowItem(button);
+                return new PickOutcome(clicks.Count, command.Executed, false);
+            });
+
+            Assert.AreEqual(1, outcome.Clicks);
+            Assert.AreEqual(1, outcome.CommandRuns);
+        }
+
+        [TestMethod]
+        public void PickOverflowItem_DisabledButton_DoesNothing ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: false);
+                var button = new AJutToolbarButton { Label = "Cut", Command = command };
+                var clicks = new ClickCounter(button);
+                AJutToolbar toolbar = BuildToolbar(button);
+
+                // A Command that cannot execute disables the button, and its automation peer throws on a disabled button
+                toolbar.PickOverflowItem(button);
+                return new PickOutcome(clicks.Count, command.Executed, false);
+            });
+
+            Assert.AreEqual(0, outcome.Clicks);
+            Assert.AreEqual(0, outcome.CommandRuns);
+        }
+
+        [TestMethod]
+        public void PickOverflowItem_Toggle_TogglesAndRunsCommand ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var toggle = new AJutToolbarToggleButton { Label = "Bold", Command = command };
+                AJutToolbar toolbar = BuildToolbar(toggle);
+
+                toolbar.PickOverflowItem(toggle);
+                return new PickOutcome(0, command.Executed, toggle.IsChecked == true);
+            });
+
+            Assert.IsTrue(outcome.IsChecked);
+            Assert.AreEqual(1, outcome.CommandRuns);
+        }
+
+        // ===========[ Helpers ]===================================
+        private static AJutToolbar BuildToolbar (params FrameworkElement[] items)
+        {
+            // A dependency property's default that is a .NET enum (not a WinRT one) is boxed by the first XAML thread that
+            //  reads it, and GetValue hands back null for it on any later one. Each test here runs on a XAML thread of its
+            //  own, so the bar's ShrinkWhen is set to its default explicitly. An app's UI thread never meets this.
+            var toolbar = new AJutToolbar { ShrinkWhen = eShrinkBarWhen.OnOverflow };
+            foreach (FrameworkElement item in items)
+            {
+                toolbar.Items.Add(item);
+            }
+
+            return toolbar;
+        }
+
+        private static void LayOutButtons (AJutToolbar toolbar, double barLength)
+        {
+            toolbar.LayOut(toolbar.Items.ToList(), Measures(toolbar.Items), barLength, kOverflowButtonLength);
+        }
+
+        private static List<AJutToolbarItemMeasure> Measures (IEnumerable<FrameworkElement> items)
+        {
+            return items.Select(
+                item => item switch
+                {
+                    AJutToolbarSeparator => new AJutToolbarItemMeasure(9.0, 9.0, 0, true),
+                    AJutToolbarButton button => new AJutToolbarItemMeasure(kFullLength, kSmallLength, button.Priority, false),
+                    AJutToolbarToggleButton toggle => new AJutToolbarItemMeasure(kFullLength, kSmallLength, toggle.Priority, false),
+                    AJutToolbarDropDownButton dropDown => new AJutToolbarItemMeasure(kFullLength, kSmallLength, dropDown.Priority, false),
+                    _ => throw new ArgumentException("Not a toolbar item", nameof(items)),
+                }
+            ).ToList();
+        }
+
+        private static string[] Names (IEnumerable<FrameworkElement> items) => items.OfType<AJutToolbarButton>().Select(b => b.Label).ToArray();
+
+        private static MenuOutcome DescribeMenu (List<MenuFlyoutItemBase> entries)
+        {
+            return new MenuOutcome(
+                entries.Select(
+                    entry => entry switch
+                    {
+                        MenuFlyoutSeparator => "separator",
+                        ToggleMenuFlyoutItem toggle => $"toggle {toggle.Text}{(toggle.IsChecked ? " checked" : string.Empty)}{(toggle.IsEnabled ? string.Empty : " disabled")}",
+                        MenuFlyoutItem item => $"item {item.Text}{(item.IsEnabled ? string.Empty : " disabled")}",
+                        MenuFlyoutSubItem submenu => $"submenu {submenu.Text} [{string.Join(", ", submenu.Items.OfType<MenuFlyoutItem>().Select(i => i.Text))}]",
+                        _ => entry.GetType().Name,
+                    }
+                ).ToArray()
+            );
+        }
+
+        /// <summary>Runs work on a dispatcher queue thread with XAML started, and hands back what it returns</summary>
+        private static TOutcome RunOnXamlThread<TOutcome> (Func<TOutcome> work)
+        {
+            DispatcherQueueController controller = DispatcherQueueController.CreateOnDedicatedThread();
+            var finished = new ManualResetEventSlim(false);
+            TOutcome outcome = default;
+            Exception failure = null;
+
+            bool queued = controller.DispatcherQueue.TryEnqueue(() =>
+            {
+                WindowsXamlManager xaml = null;
+                try
+                {
+                    xaml = WindowsXamlManager.InitializeForCurrentThread();
+                    outcome = work();
+                }
+                catch (Exception e)
+                {
+                    failure = e;
+                }
+                finally
+                {
+                    xaml?.Dispose();
+                    finished.Set();
+                }
+            });
+
+            Assert.IsTrue(queued, "The work was queued");
+            bool didFinish = finished.Wait(kGenerousWait);
+            controller.ShutdownQueueAsync().AsTask().Wait(kGenerousWait);
+
+            if (failure != null)
+            {
+                throw new AssertFailedException("The work on the XAML thread threw: " + failure);
+            }
+
+            Assert.IsTrue(didFinish, "The work on the XAML thread finished");
+            return outcome;
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        private sealed record HiddenOutcome (string[] HiddenNames, int HiddenItemsChangedCount, bool IsKeptItemSmall);
+        private sealed record MenuOutcome (string[] Entries);
+        private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
+
+        // The toolbar and button these watch live only as long as the test, so they are never unsubscribed
+        private sealed class HiddenItemsChangeCounter
+        {
+            public HiddenItemsChangeCounter (AJutToolbar toolbar)
+            {
+                toolbar.HiddenItemsChanged += this.OnHiddenItemsChanged;
+            }
+
+            public int Count { get; private set; }
+
+            private void OnHiddenItemsChanged (object sender, EventArgs e) => ++this.Count;
+        }
+
+        private sealed class ClickCounter
+        {
+            public ClickCounter (AJutToolbarButton button)
+            {
+                button.Click += this.OnClick;
+            }
+
+            public int Count { get; private set; }
+
+            private void OnClick (object sender, RoutedEventArgs e) => ++this.Count;
+        }
+
+        private sealed class CountingCommand : ICommand
+        {
+            private readonly bool m_canExecute;
+
+            public CountingCommand (bool canExecute)
+            {
+                m_canExecute = canExecute;
+            }
+
+            public event EventHandler CanExecuteChanged { add { } remove { } }
+
+            public int Executed { get; private set; }
+
+            public bool CanExecute (object parameter) => m_canExecute;
+
+            public void Execute (object parameter) => ++this.Executed;
+        }
+    }
+}

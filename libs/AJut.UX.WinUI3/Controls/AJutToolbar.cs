@@ -1,0 +1,503 @@
+namespace AJut.UX.Controls
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Collections.ObjectModel;
+    using System.Collections.Specialized;
+    using System.Linq;
+    using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Markup;
+    using Windows.Foundation;
+    using DPUtils = AJut.UX.DPUtils<AJutToolbar>;
+
+    /// <summary>
+    /// A bar of buttons, toggles and drop downs that gives way as it runs out of length. Items first go small (icon only,
+    /// the label becoming the tooltip), as <see cref="ShrinkWhen"/> says, then what still does not fit hides, lowest
+    /// <c>Priority</c> first. Hidden items are listed in <see cref="HiddenItems"/>, so an app can show them in its own menu,
+    /// and in the bar's own overflow menu at its end, which <see cref="ShowOverflowButton"/> can turn off.
+    /// </summary>
+    /// <remarks>
+    /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarToggleButton"/>, <see cref="AJutToolbarDropDownButton"/>
+    /// and <see cref="AJutToolbarSeparator"/>, declared in <see cref="Items"/>; anything else is logged and skipped. An item
+    /// the app collapses (Visibility) is neither on the bar nor in the menu. The bar spans its <see cref="Orientation"/>, and
+    /// its lengths are along it. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
+    /// </remarks>
+    [ContentProperty(Name = nameof(Items))]
+    [TemplatePart(Name = nameof(PART_ItemsPanel), Type = typeof(StackPanel))]
+    [TemplatePart(Name = nameof(PART_OverflowButton), Type = typeof(PopupMenuButton))]
+    public class AJutToolbar : Control
+    {
+        private const string kHorizontalState = "Horizontal";
+        private const string kVerticalState = "Vertical";
+        private const string kOverflowShownState = "OverflowShown";
+        private const string kOverflowHiddenState = "OverflowHidden";
+
+        // The items on this bar, in bar order: every one of Items that is a toolbar item
+        private readonly List<FrameworkElement> m_attachedItems = new List<FrameworkElement>();
+        private readonly List<FrameworkElement> m_hiddenItems = new List<FrameworkElement>();
+
+        // What the last layout covered (the attached items the app has not collapsed), and what it decided for them
+        private readonly List<FrameworkElement> m_laidOutItems = new List<FrameworkElement>();
+        private AJutToolbarRules.Layout m_layout;
+
+        // The overflow menu's entries for buttons and toggles, and the drop downs that lent it their items, while it is built
+        private readonly Dictionary<MenuFlyoutItemBase, FrameworkElement> m_overflowEntryItems = new Dictionary<MenuFlyoutItemBase, FrameworkElement>();
+        private readonly List<LentSubmenu> m_lentSubmenus = new List<LentSubmenu>();
+        private double m_overflowButtonLength;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
+        public AJutToolbar ()
+        {
+            this.DefaultStyleKey = typeof(AJutToolbar);
+            this.HiddenItems = m_hiddenItems.AsReadOnly();
+            this.Items = new ObservableCollection<FrameworkElement>();
+
+            // Its own collection, so the handler lives exactly as long as the bar and needs no unsubscribe
+            this.Items.CollectionChanged += this.Items_OnCollectionChanged;
+        }
+
+        // ===========[ Events ]===================================
+        /// <summary>Raised when <see cref="HiddenItems"/> changes</summary>
+        public event EventHandler HiddenItemsChanged;
+
+        private void Items_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.SyncAttachedItems();
+
+        private void OverflowButton_OnFlyoutOpening (object sender, EventArgs e) => this.FillOverflowMenu();
+
+        private void OverflowButton_OnFlyoutClosed (object sender, EventArgs e) => this.ReturnLentMenuItems();
+
+        private void OverflowEntry_OnClick (object sender, RoutedEventArgs e)
+        {
+            if (m_overflowEntryItems.TryGetValue((MenuFlyoutItemBase)sender, out FrameworkElement item))
+            {
+                this.PickOverflowItem(item);
+            }
+        }
+
+        // ===========[ Dependency Properties ]===================================
+        public static readonly DependencyProperty OrientationProperty = DPUtils.Register(_ => _.Orientation, Orientation.Horizontal, (d, e) => d.OnOrientationChanged());
+        /// <summary>Which way the bar spans; its lengths are along it. In a vertical bar each label sits beside its icon.</summary>
+        public Orientation Orientation
+        {
+            get => (Orientation)this.GetValue(OrientationProperty);
+            set => this.SetValue(OrientationProperty, value);
+        }
+
+        public static readonly DependencyProperty ShrinkWhenProperty = DPUtils.Register(_ => _.ShrinkWhen, eShrinkBarWhen.OnOverflow, (d, e) => d.InvalidateMeasure());
+        /// <summary>When items go small (icon only). Defaults to OnOverflow.</summary>
+        public eShrinkBarWhen ShrinkWhen
+        {
+            get => (eShrinkBarWhen)this.GetValue(ShrinkWhenProperty);
+            set => this.SetValue(ShrinkWhenProperty, value);
+        }
+
+        public static readonly DependencyProperty FixedShrinkLengthProperty = DPUtils.Register(_ => _.FixedShrinkLength, double.NaN, (d, e) => d.InvalidateMeasure());
+        /// <summary>
+        /// For <see cref="eShrinkBarWhen.BelowFixedShrinkLength"/>: the bar's length below which every item is small. Unset
+        /// (NaN), that setting acts as OnOverflow.
+        /// </summary>
+        public double FixedShrinkLength
+        {
+            get => (double)this.GetValue(FixedShrinkLengthProperty);
+            set => this.SetValue(FixedShrinkLengthProperty, value);
+        }
+
+        public static readonly DependencyProperty ShowOverflowButtonProperty = DPUtils.Register(_ => _.ShowOverflowButton, true, (d, e) => d.InvalidateMeasure());
+        /// <summary>
+        /// Whether the bar shows its own overflow button, listing the hidden items, while any are hidden. Off, an app shows
+        /// <see cref="HiddenItems"/> itself.
+        /// </summary>
+        public bool ShowOverflowButton
+        {
+            get => (bool)this.GetValue(ShowOverflowButtonProperty);
+            set => this.SetValue(ShowOverflowButtonProperty, value);
+        }
+
+        // ===========[ Properties ]===================================
+        /// <summary>The bar's items, in bar order</summary>
+        public ObservableCollection<FrameworkElement> Items { get; }
+
+        /// <summary>The items the bar has hidden, in bar order; <see cref="HiddenItemsChanged"/> says when it changes</summary>
+        public IReadOnlyList<FrameworkElement> HiddenItems { get; }
+
+        /// <summary>The bar's overflow button, at its end; null until the bar's template is applied</summary>
+        public PopupMenuButton OverflowButton => this.PART_OverflowButton;
+
+        private StackPanel PART_ItemsPanel { get; set; }
+        private PopupMenuButton PART_OverflowButton { get; set; }
+
+        // ===========[ Public Interface Methods ]===================================
+        protected override void OnApplyTemplate ()
+        {
+            if (this.PART_OverflowButton != null)
+            {
+                this.PART_OverflowButton.FlyoutOpening -= this.OverflowButton_OnFlyoutOpening;
+                this.PART_OverflowButton.FlyoutClosed -= this.OverflowButton_OnFlyoutClosed;
+            }
+
+            this.PART_ItemsPanel?.Children.Clear();
+
+            base.OnApplyTemplate();
+            this.PART_ItemsPanel = this.GetTemplateChild(nameof(PART_ItemsPanel)) as StackPanel;
+            this.PART_OverflowButton = this.GetTemplateChild(nameof(PART_OverflowButton)) as PopupMenuButton;
+
+            if (this.PART_OverflowButton != null)
+            {
+                this.PART_OverflowButton.FlyoutOpening -= this.OverflowButton_OnFlyoutOpening;
+                this.PART_OverflowButton.FlyoutOpening += this.OverflowButton_OnFlyoutOpening;
+                this.PART_OverflowButton.FlyoutClosed -= this.OverflowButton_OnFlyoutClosed;
+                this.PART_OverflowButton.FlyoutClosed += this.OverflowButton_OnFlyoutClosed;
+            }
+
+            // Every item starts on the bar, so each is templated and measured there once before the first layout decides
+            if (this.PART_ItemsPanel != null)
+            {
+                foreach (FrameworkElement item in m_attachedItems)
+                {
+                    this.PART_ItemsPanel.Children.Add(item);
+                }
+            }
+
+            VisualStateManager.GoToState(this, this.Orientation == Orientation.Horizontal ? kHorizontalState : kVerticalState, false);
+            VisualStateManager.GoToState(this, kOverflowHiddenState, false);
+        }
+
+        protected override Size MeasureOverride (Size availableSize)
+        {
+            if (this.PART_ItemsPanel == null)
+            {
+                return base.MeasureOverride(availableSize);
+            }
+
+            // 1. The length the items get: what the bar is offered along its orientation, less its own border and padding
+            double barLength = this.Along(availableSize);
+            if (!double.IsPositiveInfinity(barLength))
+            {
+                Thickness border = this.BorderThickness;
+                Thickness padding = this.Padding;
+                barLength -= this.Orientation == Orientation.Horizontal
+                    ? border.Left + border.Right + padding.Left + padding.Right
+                    : border.Top + border.Bottom + padding.Top + padding.Bottom;
+            }
+
+            // 2. Each item's length full and small. An item the app collapsed takes no part.
+            var laidOut = new List<FrameworkElement>(m_attachedItems.Count);
+            var measures = new List<AJutToolbarItemMeasure>(m_attachedItems.Count);
+            foreach (FrameworkElement item in m_attachedItems)
+            {
+                if (item.Visibility == Visibility.Collapsed)
+                {
+                    continue;
+                }
+
+                laidOut.Add(item);
+                measures.Add(this.MeasureItem(item));
+            }
+
+            // 3. The overflow button's length, paid only once something hides
+            double overflowButtonLength = this.ShowOverflowButton ? this.MeasureOverflowButton() : 0.0;
+
+            this.LayOut(laidOut, measures, barLength, overflowButtonLength);
+            return base.MeasureOverride(availableSize);
+        }
+
+        /// <summary>
+        /// Lays the items out along a bar of barLength from their measures, per <see cref="AJutToolbarRules"/>: sets each
+        /// one's IsSmall, takes hidden items off the bar and puts returning ones back in bar order, shows the overflow button
+        /// while anything is hidden, and updates <see cref="HiddenItems"/>, raising <see cref="HiddenItemsChanged"/> when it
+        /// changed.
+        /// </summary>
+        /// <param name="items">The items to lay out, in bar order, each one an <see cref="IAJutToolbarItem"/></param>
+        /// <param name="measures">Each item's lengths and priority, in the same order</param>
+        internal void LayOut (IReadOnlyList<FrameworkElement> items, IReadOnlyList<AJutToolbarItemMeasure> measures, double barLength, double overflowButtonLength)
+        {
+            AJutToolbarRules.Layout layout = AJutToolbarRules.Compute(measures, barLength, overflowButtonLength, this.ShrinkWhen, this.FixedShrinkLength);
+            m_layout = layout;
+            m_laidOutItems.Clear();
+            m_laidOutItems.AddRange(items);
+
+            // 1. Each item's size, and what leaves the bar
+            var offBar = new HashSet<FrameworkElement>();
+            for (int index = 0; index < items.Count; ++index)
+            {
+                ((IAJutToolbarItem)items[index]).IsSmall = layout.IsSmall[index];
+                if (!layout.IsShown[index])
+                {
+                    offBar.Add(items[index]);
+                }
+            }
+
+            if (this.PART_ItemsPanel != null)
+            {
+                this.SyncItemsPanel(offBar);
+            }
+
+            // 2. The overflow button shows only while something is hidden
+            bool showsOverflowButton = this.ShowOverflowButton && layout.HasHiddenItems;
+            VisualStateManager.GoToState(this, showsOverflowButton ? kOverflowShownState : kOverflowHiddenState, false);
+
+            // 3. Report what is hidden, when it changed. An open overflow menu lists what was hidden, so it closes.
+            List<FrameworkElement> hidden = layout.HiddenItemIndices.Select(index => items[index]).ToList();
+            if (!hidden.SequenceEqual(m_hiddenItems))
+            {
+                m_hiddenItems.Clear();
+                m_hiddenItems.AddRange(hidden);
+                if (this.PART_OverflowButton?.IsOpen == true)
+                {
+                    this.PART_OverflowButton.IsOpen = false;
+                }
+
+                this.HiddenItemsChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button as an item, a toggle
+        /// as a checkable item showing its state, a drop down as a submenu of its own items (lent until
+        /// <see cref="ReturnLentMenuItems"/>), and separators as dividers between groups. Each entry shows its item's label,
+        /// icon and enabled state.
+        /// </summary>
+        internal List<MenuFlyoutItemBase> BuildOverflowMenu ()
+        {
+            var entries = new List<MenuFlyoutItemBase>();
+            if (m_layout == null)
+            {
+                return entries;
+            }
+
+            // The menu is built from code because its entries are whatever is hidden at the moment it opens
+            foreach (int index in m_layout.OverflowMenuIndices)
+            {
+                switch (m_laidOutItems[index])
+                {
+                    case AJutToolbarSeparator:
+                        entries.Add(new MenuFlyoutSeparator());
+                        break;
+
+                    case AJutToolbarButton button:
+                        entries.Add(this.TrackOverflowEntry(
+                            new MenuFlyoutItem { Text = button.Label, Icon = BuildMenuIcon(button.Icon), IsEnabled = button.IsEnabled },
+                            button
+                        ));
+                        break;
+
+                    case AJutToolbarToggleButton toggle:
+                        entries.Add(this.TrackOverflowEntry(
+                            new ToggleMenuFlyoutItem { Text = toggle.Label, Icon = BuildMenuIcon(toggle.Icon), IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
+                            toggle
+                        ));
+                        break;
+
+                    case AJutToolbarDropDownButton dropDown:
+                        // A menu item can sit in one menu at a time, and a copy could not raise the original's Click, so the
+                        //  drop down lends its own items while the overflow menu has them
+                        var submenu = new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon), IsEnabled = dropDown.IsEnabled };
+                        dropDown.LendMenuItems(submenu.Items);
+                        m_lentSubmenus.Add(new LentSubmenu(dropDown, submenu));
+                        entries.Add(submenu);
+                        break;
+                }
+            }
+
+            return entries;
+        }
+
+        /// <summary>Gives every drop down back the items it lent the overflow menu</summary>
+        internal void ReturnLentMenuItems ()
+        {
+            foreach (LentSubmenu lent in m_lentSubmenus)
+            {
+                lent.DropDown.ReclaimMenuItems(lent.Submenu.Items);
+            }
+
+            m_lentSubmenus.Clear();
+        }
+
+        /// <summary>
+        /// Does what picking a hidden item's overflow entry does: clicks a button, toggles a toggle and runs its Command. A
+        /// disabled item takes nothing.
+        /// </summary>
+        internal void PickOverflowItem (FrameworkElement item)
+        {
+            switch (item)
+            {
+                case AJutToolbarButton button:
+                    button.ClickFromOverflowMenu();
+                    break;
+
+                case AJutToolbarToggleButton toggle:
+                    toggle.ToggleFromOverflowMenu();
+                    break;
+            }
+        }
+
+        // ===========[ Helper Methods ]===================================
+        // Matches the attached items to Items: new toolbar items join (on the bar, so they are templated before the next
+        //  layout measures them), removed ones leave, and anything that is not a toolbar item is logged and skipped
+        private void SyncAttachedItems ()
+        {
+            foreach (FrameworkElement item in m_attachedItems.Where(attached => !this.Items.Contains(attached)).ToList())
+            {
+                ((IAJutToolbarItem)item).ToolbarItemCore.Toolbar = null;
+                this.PART_ItemsPanel?.Children.Remove(item);
+            }
+
+            m_attachedItems.Clear();
+            foreach (FrameworkElement item in this.Items)
+            {
+                if (item is not IAJutToolbarItem toolbarItem)
+                {
+                    Logger.LogError($"AJutToolbar skips a {item?.GetType().Name ?? "null"} in its Items: its items are AJutToolbarButton, AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator");
+                    continue;
+                }
+
+                if (m_attachedItems.Contains(item))
+                {
+                    continue;
+                }
+
+                m_attachedItems.Add(item);
+                toolbarItem.ToolbarItemCore.Toolbar = this;
+                (item as AJutToolbarSeparator)?.SetBarOrientation(this.Orientation);
+                if (this.PART_ItemsPanel != null && !this.PART_ItemsPanel.Children.Contains(item))
+                {
+                    this.PART_ItemsPanel.Children.Add(item);
+                }
+            }
+
+            this.InvalidateMeasure();
+        }
+
+        private void OnOrientationChanged ()
+        {
+            foreach (AJutToolbarSeparator separator in m_attachedItems.OfType<AJutToolbarSeparator>())
+            {
+                separator.SetBarOrientation(this.Orientation);
+            }
+
+            VisualStateManager.GoToState(this, this.Orientation == Orientation.Horizontal ? kHorizontalState : kVerticalState, false);
+            this.InvalidateMeasure();
+        }
+
+        private double Along (Size size) => this.Orientation == Orientation.Horizontal ? size.Width : size.Height;
+
+        // An item is measured with nothing limiting it at each size, by showing that size's look for the measure and then
+        //  its own again. Changing the look under a measure is safe here because each item ends the pass measured clean,
+        //  the way a virtualizing panel changes its children while it measures. A hidden item is off the tree, and was
+        //  templated while it was on the bar; if its measure comes back empty, its last lengths stand.
+        private AJutToolbarItemMeasure MeasureItem (FrameworkElement item)
+        {
+            var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            var toolbarItem = (IAJutToolbarItem)item;
+            AJutToolbarItemCore core = toolbarItem.ToolbarItemCore;
+            if (toolbarItem.IsSeparator)
+            {
+                item.Measure(unlimited);
+                double length = this.Along(item.DesiredSize);
+                core.RememberLengths(length, length);
+                return new AJutToolbarItemMeasure(core.FullLength, core.FullLength, 0, true);
+            }
+
+            toolbarItem.ShowSizeForMeasure(false);
+            item.Measure(unlimited);
+            double fullLength = this.Along(item.DesiredSize);
+
+            toolbarItem.ShowSizeForMeasure(true);
+            item.Measure(unlimited);
+            double smallLength = this.Along(item.DesiredSize);
+
+            toolbarItem.ShowSizeForMeasure(toolbarItem.IsSmall);
+            core.RememberLengths(fullLength, smallLength);
+            return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false);
+        }
+
+        // Measured shown, since a collapsed button measures to nothing; LayOut then shows or hides it
+        private double MeasureOverflowButton ()
+        {
+            if (this.PART_OverflowButton == null)
+            {
+                return 0.0;
+            }
+
+            VisualStateManager.GoToState(this, kOverflowShownState, false);
+            this.PART_OverflowButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double length = this.Along(this.PART_OverflowButton.DesiredSize);
+            if (length > 0.0)
+            {
+                m_overflowButtonLength = length;
+            }
+
+            return m_overflowButtonLength;
+        }
+
+        // Takes what left the bar off the panel and puts what returns back in bar order, touching only the items whose
+        //  place changed: each removal unloads an item, and an AJut button leaves its high contrast watch while unloaded
+        private void SyncItemsPanel (HashSet<FrameworkElement> offBar)
+        {
+            UIElementCollection children = this.PART_ItemsPanel.Children;
+            for (int index = children.Count - 1; index >= 0; --index)
+            {
+                if (children[index] is FrameworkElement child && (offBar.Contains(child) || !m_attachedItems.Contains(child)))
+                {
+                    children.RemoveAt(index);
+                }
+            }
+
+            int position = 0;
+            foreach (FrameworkElement item in m_attachedItems)
+            {
+                if (offBar.Contains(item))
+                {
+                    continue;
+                }
+
+                if (position < children.Count && ReferenceEquals(children[position], item))
+                {
+                    ++position;
+                    continue;
+                }
+
+                int existing = children.IndexOf(item);
+                if (existing >= 0)
+                {
+                    children.RemoveAt(existing);
+                }
+
+                children.Insert(position, item);
+                ++position;
+            }
+        }
+
+        // Built fresh each time it opens, so every entry's label, check and enabled state is current
+        private void FillOverflowMenu ()
+        {
+            this.ReturnLentMenuItems();
+            foreach (MenuFlyoutItemBase entry in m_overflowEntryItems.Keys)
+            {
+                ((MenuFlyoutItem)entry).Click -= this.OverflowEntry_OnClick;
+            }
+
+            m_overflowEntryItems.Clear();
+            this.PART_OverflowButton.MenuItems.Clear();
+            foreach (MenuFlyoutItemBase entry in this.BuildOverflowMenu())
+            {
+                this.PART_OverflowButton.MenuItems.Add(entry);
+            }
+        }
+
+        private MenuFlyoutItem TrackOverflowEntry (MenuFlyoutItem entry, FrameworkElement item)
+        {
+            m_overflowEntryItems[entry] = item;
+            entry.Click -= this.OverflowEntry_OnClick;
+            entry.Click += this.OverflowEntry_OnClick;
+            return entry;
+        }
+
+        // One icon source can back any number of elements, so the menu shows the item's own
+        private static IconElement BuildMenuIcon (IconSource icon) => icon == null ? null : new IconSourceElement { IconSource = icon };
+
+        // ===========[ Subclasses/structs ]===================================
+        private sealed record LentSubmenu (AJutToolbarDropDownButton DropDown, MenuFlyoutSubItem Submenu);
+    }
+}

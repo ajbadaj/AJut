@@ -22,6 +22,7 @@
         </NavigationView.PaneHeader>
         <NavigationView.MenuItems>
             <NavigationViewItem Content="AJutButton" Tag="AJutShowRoomWinUI.UI.Controls.AJutButtonPage"/>
+            <NavigationViewItem Content="AJutToolbar" Tag="AJutShowRoomWinUI.UI.Controls.AJutToolbarPage"/>
             <NavigationViewItem Content="Auto Brush" Tag="AJutShowRoomWinUI.UI.Controls.AutoBrushPage"/>
             <NavigationViewItem Content="BumpStack" Tag="AJutShowRoomWinUI.UI.Controls.BumpStackPage"/>
             <NavigationViewItem Content="ColorEditIngressControl" Tag="AJutShowRoomWinUI.UI.Controls.ColorEditIngressControlPage"/>

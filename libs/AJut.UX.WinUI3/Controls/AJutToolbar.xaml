@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AJut.UX.Controls">
+
+    <!--
+        AJutToolbar and its items. The items are AJut buttons, ghosted and symbol colored, so they paint through the
+        button family (AJutButtonCore) from the theme keys it looks up, unthemed and themed alike, and need no keys of
+        their own. Each item template keeps the family's parts (PART_Surface, PART_Shape, PART_ContentPresenter), and its
+        icon and label sit inside the content presenter so they take the color the core paints it with. Which of icon and
+        label shows is a visual state the item picks: IconAndLabel, IconOnly (small, or no label) or LabelOnly (no icon).
+        The separator takes the stock menu separator brush, which the AJut theme maps. Every state sets each property it
+        touches in every state of its group, since WinUI3 does not revert a state's setters.
+    -->
+
+    <!-- ====[ AJutToolbar ]==== -->
+    <!-- The overflow button: a ghosted, symbol colored PopupMenuButton showing the "More" glyph, with no chevron -->
+    <Style x:Key="AJut_AJutToolbarOverflowButtonStyle" TargetType="local:PopupMenuButton">
+        <Setter Property="IsGhost" Value="True" />
+        <Setter Property="IsSymbolColored" Value="True" />
+        <Setter Property="Foreground" Value="{ThemeResource ToggleButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="AutomationProperties.Name" Value="More" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:PopupMenuButton">
+                    <Grid>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw">
+                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                        </ContentPresenter>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The items run along PART_ItemsPanel, and the overflow button sits at the bar's end: its right end, or the foot of a
+         vertical bar. The code moves items on and off the panel; Background, border and padding are the app's to set. -->
+    <Style TargetType="local:AJutToolbar">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToolbar">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="OrientationStates">
+                                <VisualState x:Name="Horizontal">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ItemsPanel.Orientation" Value="Horizontal" />
+                                        <Setter Target="PART_OverflowButton.(Grid.Column)" Value="1" />
+                                        <Setter Target="PART_OverflowButton.(Grid.Row)" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Vertical">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ItemsPanel.Orientation" Value="Vertical" />
+                                        <Setter Target="PART_OverflowButton.(Grid.Column)" Value="0" />
+                                        <Setter Target="PART_OverflowButton.(Grid.Row)" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="OverflowStates">
+                                <VisualState x:Name="OverflowHidden">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_OverflowButton.Visibility" Value="Collapsed" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="OverflowShown">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_OverflowButton.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="PART_ItemsPanel" Orientation="Horizontal" />
+                            <local:PopupMenuButton x:Name="PART_OverflowButton" Grid.Column="1" Visibility="Collapsed"
+                                                   Style="{StaticResource AJut_AJutToolbarOverflowButtonStyle}" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutToolbarButton ]==== -->
+    <Style TargetType="local:AJutToolbarButton">
+        <Setter Property="IsGhost" Value="True" />
+        <Setter Property="IsSymbolColored" Value="True" />
+        <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToolbarButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="ToolbarItemLookStates">
+                                <VisualState x:Name="IconAndLabel">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="6,0,0,0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="IconOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="LabelOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
+                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                </Viewbox>
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
+                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                            </StackPanel>
+                        </ContentPresenter>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutToolbarToggleButton ]==== -->
+    <Style TargetType="local:AJutToolbarToggleButton">
+        <Setter Property="IsGhost" Value="True" />
+        <Setter Property="IsSymbolColored" Value="True" />
+        <Setter Property="Foreground" Value="{ThemeResource ToggleButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToolbarToggleButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="ToolbarItemLookStates">
+                                <VisualState x:Name="IconAndLabel">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="6,0,0,0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="IconOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="LabelOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
+                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                </Viewbox>
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
+                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                            </StackPanel>
+                        </ContentPresenter>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutToolbarDropDownButton ]==== -->
+    <!-- Its chevron sits inside the content presenter, so it takes the color the item is painted with in every state -->
+    <Style TargetType="local:AJutToolbarDropDownButton">
+        <Setter Property="IsGhost" Value="True" />
+        <Setter Property="IsSymbolColored" Value="True" />
+        <Setter Property="Foreground" Value="{ThemeResource ToggleButtonForeground}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="BorderThickness" Value="{ThemeResource ButtonBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToolbarDropDownButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="ToolbarItemLookStates">
+                                <VisualState x:Name="IconAndLabel">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="6,0,0,0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="IconOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="LabelOnly">
+                                    <VisualState.Setters>
+                                        <Setter Target="ItemIcon.Visibility" Value="Collapsed" />
+                                        <Setter Target="ItemLabel.Visibility" Value="Visible" />
+                                        <Setter Target="ItemLabel.Margin" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="PART_Surface"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Path x:Name="PART_Shape"
+                              Data="{TemplateBinding CustomShape}"
+                              Stretch="{TemplateBinding CustomShapeStretch}" />
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Margin="{TemplateBinding BorderThickness}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          AutomationProperties.AccessibilityView="Raw">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
+                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                </Viewbox>
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
+                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                                <FontIcon Glyph="&#xE972;" FontSize="9" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ContentPresenter>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ====[ AJutToolbarSeparator ]==== -->
+    <!-- A line across the bar: upright in a horizontal bar, flat in a vertical one -->
+    <Style TargetType="local:AJutToolbarSeparator">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Background" Value="{ThemeResource MenuFlyoutSeparatorBackground}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:AJutToolbarSeparator">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="BarOrientationStates">
+                                <VisualState x:Name="AcrossHorizontalBar">
+                                    <VisualState.Setters>
+                                        <Setter Target="UprightLine.Visibility" Value="Visible" />
+                                        <Setter Target="FlatLine.Visibility" Value="Collapsed" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="AcrossVerticalBar">
+                                    <VisualState.Setters>
+                                        <Setter Target="UprightLine.Visibility" Value="Collapsed" />
+                                        <Setter Target="FlatLine.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="UprightLine" Width="1" Margin="4,6" VerticalAlignment="Stretch"
+                                Background="{TemplateBinding Background}" />
+                        <Border x:Name="FlatLine" Height="1" Margin="6,4" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                                Background="{TemplateBinding Background}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
