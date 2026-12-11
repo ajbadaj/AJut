@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using System;
+    using System.Collections;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
@@ -28,7 +29,7 @@ namespace AJut.UX.Controls
     /// bar spans its <see cref="Orientation"/>, and its lengths are along it. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
     /// </remarks>
     [ContentProperty(nameof(Items))]
-    [TemplatePart(Name = nameof(PART_ItemsPanel), Type = typeof(StackPanel))]
+    [TemplatePart(Name = nameof(PART_ItemsPanel), Type = typeof(AJutToolbarItemsPanel))]
     [TemplatePart(Name = nameof(PART_OverflowButton), Type = typeof(PopupMenuButton))]
     public class AJutToolbar : Control
     {
@@ -160,7 +161,10 @@ namespace AJut.UX.Controls
         /// <summary>The bar's overflow button, at its end; null until the bar's template is applied</summary>
         public PopupMenuButton OverflowButton => this.PART_OverflowButton;
 
-        private StackPanel PART_ItemsPanel { get; set; }
+        /// <summary>The bar's attached items, on the bar or hidden: it is their logical parent, as a panel is its children's</summary>
+        protected override IEnumerator LogicalChildren => m_attachedItems.GetEnumerator();
+
+        private AJutToolbarItemsPanel PART_ItemsPanel { get; set; }
         private PopupMenuButton PART_OverflowButton { get; set; }
 
         // ===========[ Public Interface Methods ]===================================
@@ -174,7 +178,7 @@ namespace AJut.UX.Controls
             this.PART_ItemsPanel?.Children.Clear();
 
             base.OnApplyTemplate();
-            this.PART_ItemsPanel = this.GetTemplateChild(nameof(PART_ItemsPanel)) as StackPanel;
+            this.PART_ItemsPanel = this.GetTemplateChild(nameof(PART_ItemsPanel)) as AJutToolbarItemsPanel;
             this.PART_OverflowButton = this.GetTemplateChild(nameof(PART_OverflowButton)) as PopupMenuButton;
 
             if (this.PART_OverflowButton != null)
@@ -395,15 +399,19 @@ namespace AJut.UX.Controls
 
         // ===========[ Helper Methods ]===================================
         // Matches the attached items to Items: new toolbar items join (on the bar, so they are templated before the next
-        //  layout measures them), removed ones leave, and anything that is not a toolbar item is logged and skipped
+        //  layout measures them), removed ones leave, and anything that is not a toolbar item is logged and skipped. Each
+        //  attached item is the bar's logical child for as long as it is attached, on the bar or hidden (see
+        //  AJutToolbarItemsPanel for why the bar and not its panel).
         private void SyncAttachedItems ()
         {
             foreach (FrameworkElement item in m_attachedItems.Where(attached => !this.Items.Contains(attached)).ToList())
             {
                 ((IAJutToolbarItem)item).ToolbarItemCore.Toolbar = null;
                 this.PART_ItemsPanel?.Children.Remove(item);
+                this.RemoveLogicalChild(item);
             }
 
+            var wasAttached = new HashSet<FrameworkElement>(m_attachedItems);
             m_attachedItems.Clear();
             foreach (FrameworkElement item in this.Items)
             {
@@ -419,6 +427,11 @@ namespace AJut.UX.Controls
                 }
 
                 m_attachedItems.Add(item);
+                if (!wasAttached.Contains(item))
+                {
+                    this.AddLogicalChild(item);
+                }
+
                 toolbarItem.ToolbarItemCore.Toolbar = this;
                 (item as AJutToolbarSeparator)?.SetBarOrientation(this.Orientation);
                 if (this.PART_ItemsPanel != null && !this.PART_ItemsPanel.Children.Contains(item))

@@ -99,7 +99,7 @@
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <StackPanel x:Name="PART_ItemsPanel" Orientation="{TemplateBinding Orientation}"/>
+                            <local:AJutToolbarItemsPanel x:Name="PART_ItemsPanel" Orientation="{TemplateBinding Orientation}"/>
                             <local:PopupMenuButton x:Name="PART_OverflowButton" Grid.Column="1" Visibility="Collapsed"
                                                    IsGhost="True" IsSymbolColored="True"
                                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
