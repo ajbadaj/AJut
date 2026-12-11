@@ -165,19 +165,149 @@
     ===[ ComboBoxItem - AJut-themed override ]===
     As WPF's themed drop-down: an item draws an outline, so the one under the pointer is outlined in the list hover
     color over its faint fill (ComboBoxItemBorderBrushPointerOver). The stock items draw no border at all.
+
+    The BasedOn is required. XamlControlsResources restyles ComboBoxItem with its own implicit style, and an implicit
+    style here hides that one, so without the BasedOn the item falls back to the framework's older Reveal template. That
+    template draws no selection pill, reads none of the ComboBoxItem* keys SystemColorAliasing.xaml maps, and paints the
+    selected entry in the user's Windows accent rather than the theme's list selection.
     -->
-    <Style TargetType="ComboBoxItem">
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
 
     <!--
     ===[ ListBox - AJut-themed override ]===
     As WPF's themed ListBox: the list background, outlined with the list border
+
+    The BasedOn is required, as with ComboBoxItem above: XamlControlsResources restyles ListBox with its own implicit
+    style, and without the BasedOn this one hides it and the ListBox falls back to the framework's older built-in style.
     -->
-    <Style TargetType="ListBox">
+    <Style TargetType="ListBox" BasedOn="{StaticResource DefaultListBoxStyle}">
         <Setter Property="Background" Value="{ThemeResource AJut_Brush_ListBackground}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource AJut_Brush_ListBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!--
+    ===[ ListBoxItem - AJut-themed override ]===
+    Selection reads as the FlatTreeListControl's rows do: a 4px strip on the left edge and a 1px outline in the list
+    selection color over the selection fill, the strip and outline in the hover color while the pointer is over a
+    selected item, and a faint fill with a common border on an unselected item under the pointer. The stock template is
+    a single fill rectangle whose selected fill is the user's Windows accent (SystemControlHighlightListAccent*), so the
+    look needs a template of its own rather than a key map.
+
+    BasedOn DefaultListBoxItemStyle for the same reason as the ListBox above, so padding, focus visuals and the rest
+    stay WinUI's. All the brushes are palette brushes, so the template takes no stock keys, and the theme is the only
+    place this applies: with no theme loaded the item keeps WinUI's own look.
+
+    One CommonStates group holds every state, selected ones included, because that is how ListBoxItem reports them, and
+    each state sets every property, since a state change in WinUI3 does not revert what the last state set.
+    -->
+    <Style TargetType="ListBoxItem" BasedOn="{StaticResource DefaultListBoxItemStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AJut_Brush_NormalText}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Grid x:Name="LayoutRoot" Background="{TemplateBinding Background}" Control.IsTemplateFocusTarget="True">
+                        <Border x:Name="SelectionHighlight" BorderThickness="1" BorderBrush="Transparent" Background="Transparent"/>
+                        <Border x:Name="HoverTint" BorderThickness="1" BorderBrush="Transparent" Background="Transparent"/>
+                        <Rectangle x:Name="SelectionStrip" Width="4" HorizontalAlignment="Left" Fill="Transparent"/>
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Margin="{TemplateBinding Padding}"/>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="Transparent"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="Transparent"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="{ThemeResource AJut_Double_StandardDisabledOpacity}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="Transparent"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="{ThemeResource AJut_Brush_BorderCommon}"/>
+                                        <Setter Target="HoverTint.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="Transparent"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="{ThemeResource AJut_Brush_BorderCommon}"/>
+                                        <Setter Target="HoverTint.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Selected">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="{ThemeResource AJut_Brush_ListSelection}"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="{ThemeResource AJut_Brush_ListSelection}"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <!-- Selected without focus: the strip and outline go to the desaturated highlight -->
+                                <VisualState x:Name="SelectedUnfocused">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="{ThemeResource AJut_Brush_PrimaryHighlightDesat}"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="{ThemeResource AJut_Brush_PrimaryHighlightDesat}"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="{ThemeResource AJut_Brush_ListItemHover}"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="{ThemeResource AJut_Brush_ListItemHover}"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="SelectionStrip.Fill" Value="{ThemeResource AJut_Brush_ListItemHover}"/>
+                                        <Setter Target="SelectionHighlight.BorderBrush" Value="{ThemeResource AJut_Brush_ListItemHover}"/>
+                                        <Setter Target="SelectionHighlight.Background" Value="{ThemeResource AJut_Brush_ListSelectionBackground}"/>
+                                        <Setter Target="HoverTint.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="HoverTint.Background" Value="Transparent"/>
+                                        <Setter Target="ContentPresenter.Opacity" Value="1"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!--
