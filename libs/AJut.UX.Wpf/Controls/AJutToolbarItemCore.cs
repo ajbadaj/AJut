@@ -19,6 +19,9 @@ namespace AJut.UX.Controls
         /// <summary>True for a separator, which has no small look</summary>
         bool IsSeparator { get; }
 
+        /// <summary>Whether the item has an icon to show; a separator has none</summary>
+        bool HasIcon { get; }
+
         /// <summary>Whether the bar has made the item small, set by the bar</summary>
         bool IsSmall { get; set; }
 
@@ -70,6 +73,12 @@ namespace AJut.UX.Controls
         /// <summary>The item's last measured size across the bar with its label removed, which the bar is never thinner than</summary>
         public double SmallThickness { get; private set; }
 
+        /// <summary>
+        /// Whether the item keeps an icon-sized slot before its label when it has no icon of its own, set by the bar before
+        /// it measures: a vertical bar with any icon on it has every item keep one, so all its labels start in one column
+        /// </summary>
+        public bool KeepsIconSlot { get; set; }
+
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
         /// Keeps the lengths just measured. A measure can come back empty for an item that is not ready to show, so a 0
@@ -99,7 +108,8 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Shows the look for a size: small is icon only, and an item with no icon keeps its label either way
+        /// Shows the look for a size: small is icon only, and an item with no icon keeps its label either way, after an
+        /// empty icon slot while it <see cref="KeepsIconSlot"/>
         /// </summary>
         /// <remarks>
         /// The look is set on the template's parts here rather than through visual states, which is how the WinUI3 bar does
@@ -113,8 +123,12 @@ namespace AJut.UX.Controls
             m_item.ApplyTemplate();
             bool showsIcon = HasIcon(icon);
             bool showsLabel = !showsIcon || (!isSmall && !string.IsNullOrEmpty(label));
-            SetPartShown(m_item, kIconPart, showsIcon);
-            SetPartShown(m_item, kIconLabelGapPart, showsIcon && showsLabel);
+
+            // An empty slot is the icon part Hidden, which keeps its room and draws nothing
+            bool showsEmptySlot = !showsIcon && this.KeepsIconSlot;
+            Visibility iconVisibility = showsIcon ? Visibility.Visible : (showsEmptySlot ? Visibility.Hidden : Visibility.Collapsed);
+            SetPartVisibility(m_item, kIconPart, iconVisibility);
+            SetPartShown(m_item, kIconLabelGapPart, (showsIcon || showsEmptySlot) && showsLabel);
             SetPartShown(m_item, kLabelPart, showsLabel);
         }
 
@@ -127,14 +141,19 @@ namespace AJut.UX.Controls
         /// that changes its Visibility marks its parent, but the elements above that are marked only once the layout pass
         /// reaches them, so a measure of the item taken straight after, as the bar takes one, returns the size from before.
         /// </remarks>
-        public static void SetPartShown (Control item, string partName, bool isShown)
+        public static void SetPartShown (Control item, string partName, bool isShown) => SetPartVisibility(item, partName, isShown ? Visibility.Visible : Visibility.Collapsed);
+
+        /// <summary>
+        /// Sets a named part of a toolbar item's template to a visibility, Hidden included, and marks it for measuring as
+        /// <see cref="SetPartShown"/> does
+        /// </summary>
+        public static void SetPartVisibility (Control item, string partName, Visibility visibility)
         {
             if (item.Template?.FindName(partName, item) is not UIElement part)
             {
                 return;
             }
 
-            Visibility visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
             if (part.Visibility == visibility)
             {
                 return;
@@ -193,8 +212,7 @@ namespace AJut.UX.Controls
         /// <summary>Tells the bar the item's length or priority may have changed</summary>
         public void NotifyLayoutChanged () => this.Toolbar?.InvalidateMeasure();
 
-        // ===========[ Helper Methods ]===================================
-        // Text that is empty shows nothing, so it is no icon
-        private static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
+        /// <summary>Whether an item's Icon shows anything: text that is empty shows nothing, so it is no icon</summary>
+        public static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
     }
 }

@@ -20,6 +20,7 @@ namespace TheAJutShowRoom.UI.Controls
         private const int kZoomStep = 10;
         private const int kSmallestZoom = 10;
         private const int kLargestZoom = 800;
+        private const int kStartingZoom = 100;
 
         public AJutToolbarExample ()
         {
@@ -42,6 +43,8 @@ namespace TheAJutShowRoom.UI.Controls
         private void ZoomIn_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Min(kLargestZoom, this.ZoomPercent + kZoomStep);
 
         private void ZoomOut_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = Math.Max(kSmallestZoom, this.ZoomPercent - kZoomStep);
+
+        private void ResetZoom_OnClick (object sender, RoutedEventArgs e) => this.ZoomPercent = kStartingZoom;
 
         private void Toggle_OnCheckChanged (object sender, RoutedEventArgs e)
         {
@@ -77,7 +80,7 @@ namespace TheAJutShowRoom.UI.Controls
             set => this.SetValue(HiddenItemsTextProperty, value);
         }
 
-        public static readonly DependencyProperty ZoomPercentProperty = DPUtils.Register(_ => _.ZoomPercent, 100);
+        public static readonly DependencyProperty ZoomPercentProperty = DPUtils.Register(_ => _.ZoomPercent, kStartingZoom);
         public int ZoomPercent
         {
             get => (int)this.GetValue(ZoomPercentProperty);

@@ -79,6 +79,13 @@ namespace AJut.UX.Controls
         }
 
         bool IAJutToolbarItem.IsSeparator => false;
+        bool IAJutToolbarItem.HasIcon => this.ToolbarCore.HasIcon;
+
+        bool IAJutToolbarItem.KeepsIconSlot
+        {
+            get => this.ToolbarCore.KeepsIconSlot;
+            set => this.ToolbarCore.KeepsIconSlot = value;
+        }
 
         bool IAJutToolbarItem.IsSmall
         {

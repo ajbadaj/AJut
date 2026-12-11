@@ -21,6 +21,7 @@ namespace AJutShowRoomAndroid
         private const int kZoomStep = 10;
         private const int kSmallestZoom = 10;
         private const int kLargestZoom = 800;
+        private const int kStartingZoom = 100;
 
         private readonly List<AJutToolbarButton> m_buttons = new List<AJutToolbarButton>();
         private readonly List<AJutToolbarToggleButton> m_toggles = new List<AJutToolbarToggleButton>();
@@ -36,7 +37,8 @@ namespace AJutShowRoomAndroid
         private TextView? m_zoom;
         private AJutToolbarRepeatButton? m_zoomIn;
         private AJutToolbarRepeatButton? m_zoomOut;
-        private int m_zoomPercent = 100;
+        private AJutToolbarButton? m_zoomReset;
+        private int m_zoomPercent = kStartingZoom;
 
         public override string Title => "AJutToolbar";
 
@@ -85,8 +87,10 @@ namespace AJutShowRoomAndroid
             m_zoom = root.FindViewById<TextView>(Resource.Id.demo_toolbar_zoom)!;
             m_zoomIn = root.FindViewById<AJutToolbarRepeatButton>(Resource.Id.demo_toolbar_zoom_in)!;
             m_zoomOut = root.FindViewById<AJutToolbarRepeatButton>(Resource.Id.demo_toolbar_zoom_out)!;
+            m_zoomReset = root.FindViewById<AJutToolbarButton>(Resource.Id.demo_toolbar_zoom_reset)!;
             m_zoomIn.Click += this.OnZoomInClick;
             m_zoomOut.Click += this.OnZoomOutClick;
+            m_zoomReset.Click += this.OnZoomResetClick;
 
             m_width.ProgressChanged += this.OnWidthChanged;
             m_verticalWidth.ProgressChanged += this.OnVerticalSizeChanged;
@@ -127,6 +131,11 @@ namespace AJutShowRoomAndroid
             if (m_zoomOut != null)
             {
                 m_zoomOut.Click -= this.OnZoomOutClick;
+            }
+
+            if (m_zoomReset != null)
+            {
+                m_zoomReset.Click -= this.OnZoomResetClick;
             }
 
             foreach (AJutToolbar? toolbar in new[] { m_toolbar, m_verticalToolbar })
@@ -176,6 +185,7 @@ namespace AJutShowRoomAndroid
             m_zoom = null;
             m_zoomIn = null;
             m_zoomOut = null;
+            m_zoomReset = null;
         }
 
         private void OnButtonClick (object? sender, EventArgs e)
@@ -191,6 +201,8 @@ namespace AJutShowRoomAndroid
         private void OnZoomInClick (object? sender, EventArgs e) => this.ShowZoom(Math.Min(kLargestZoom, m_zoomPercent + kZoomStep));
 
         private void OnZoomOutClick (object? sender, EventArgs e) => this.ShowZoom(Math.Max(kSmallestZoom, m_zoomPercent - kZoomStep));
+
+        private void OnZoomResetClick (object? sender, EventArgs e) => this.ShowZoom(kStartingZoom);
 
         private void ShowZoom (int percent)
         {

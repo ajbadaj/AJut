@@ -77,6 +77,7 @@ namespace AJut.UX.Controls
         // ===========[ Properties ]===================================
         AJutToolbarItemCore IAJutToolbarItem.ToolbarItemCore => m_toolbarCore;
         bool IAJutToolbarItem.IsSeparator => false;
+        bool IAJutToolbarItem.HasIcon => AJutToolbarItemCore.HasIcon(this.Icon);
         bool IAJutToolbarItem.IsSmall
         {
             get => this.IsSmall;

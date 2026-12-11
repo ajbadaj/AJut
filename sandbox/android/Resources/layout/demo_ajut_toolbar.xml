@@ -122,7 +122,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:alpha="0.7"
-        android:text="A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming." />
+        android:text="A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so it keeps an empty icon slot and its label lines up with the others, full or small." />
 
     <SeekBar
         android:id="@+id/demo_toolbar_vertical_width"
@@ -183,6 +183,12 @@
                 android:layout_height="wrap_content"
                 app:ajutIcon="M2,7 L14,7 L14,9 L2,9 Z"
                 app:ajutLabel="Zoom out" />
+
+            <ajut.ux.controls.AJutToolbarButton
+                android:id="@+id/demo_toolbar_zoom_reset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:ajutLabel="Reset zoom" />
         </ajut.ux.controls.AJutToolbar>
 
         <TextView

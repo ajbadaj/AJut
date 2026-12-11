@@ -55,6 +55,13 @@ namespace AJut.UX.Controls
         int IAJutToolbarItem.Priority => 0;
 
         bool IAJutToolbarItem.IsSeparator => true;
+        bool IAJutToolbarItem.HasIcon => false;
+
+        bool IAJutToolbarItem.KeepsIconSlot
+        {
+            get => false;
+            set { }
+        }
 
         // A separator has no small look
         bool IAJutToolbarItem.IsSmall

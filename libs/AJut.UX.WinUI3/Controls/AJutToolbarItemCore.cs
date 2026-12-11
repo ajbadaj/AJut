@@ -18,6 +18,9 @@ namespace AJut.UX.Controls
         /// <summary>True for a separator, which has no small look</summary>
         bool IsSeparator { get; }
 
+        /// <summary>Whether the item has an icon to show; a separator has none</summary>
+        bool HasIcon { get; }
+
         /// <summary>Whether the bar has made the item small, set by the bar</summary>
         bool IsSmall { get; set; }
 
@@ -35,6 +38,7 @@ namespace AJut.UX.Controls
         private const string kIconAndLabelState = "IconAndLabel";
         private const string kIconOnlyState = "IconOnly";
         private const string kLabelOnlyState = "LabelOnly";
+        private const string kIconSlotAndLabelState = "IconSlotAndLabel";
 
         private readonly Control m_item;
 
@@ -63,6 +67,12 @@ namespace AJut.UX.Controls
 
         /// <summary>The item's last measured size across the bar with its label removed, which the bar is never thinner than</summary>
         public double SmallThickness { get; private set; }
+
+        /// <summary>
+        /// Whether the item keeps an icon-sized slot before its label when it has no icon of its own, set by the bar before
+        /// it measures: a vertical bar with any icon on it has every item keep one, so all its labels start in one column
+        /// </summary>
+        public bool KeepsIconSlot { get; set; }
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
@@ -93,11 +103,12 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Shows the look for a size: small is icon only, and an item with no icon keeps its label either way
+        /// Shows the look for a size: small is icon only, and an item with no icon keeps its label either way, after an
+        /// empty icon slot while it <see cref="KeepsIconSlot"/>
         /// </summary>
         public void ShowLook (bool isSmall, object icon, string label)
         {
-            string state = kLabelOnlyState;
+            string state = this.KeepsIconSlot ? kIconSlotAndLabelState : kLabelOnlyState;
             if (HasIcon(icon))
             {
                 state = (isSmall || string.IsNullOrEmpty(label)) ? kIconOnlyState : kIconAndLabelState;
@@ -148,8 +159,7 @@ namespace AJut.UX.Controls
         /// <summary>Tells the bar the item's length or priority may have changed</summary>
         public void NotifyLayoutChanged () => this.Toolbar?.InvalidateMeasure();
 
-        // ===========[ Helper Methods ]===================================
-        // Text that is empty shows nothing, so it is no icon
-        private static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
+        /// <summary>Whether an item's Icon shows anything: text that is empty shows nothing, so it is no icon</summary>
+        public static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
     }
 }

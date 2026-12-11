@@ -112,6 +112,33 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void WpfKeepIconSlots_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var draw = new AJutToolbarButton { Label = "Draw", Icon = "\uE70F" };
+                var snap = new AJutToolbarToggleButton { Label = "Snap" };
+                AJutToolbar toolbar = BuildToolbar(draw, new AJutToolbarSeparator(), snap);
+
+                // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
+                toolbar.Orientation = Orientation.Vertical;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                Assert.IsTrue(KeepsIconSlot(snap), "On a vertical bar with an icon, an item with none keeps an icon slot");
+
+                // 2. The same bar horizontal
+                toolbar.Orientation = Orientation.Horizontal;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                Assert.IsFalse(KeepsIconSlot(snap), "A horizontal bar keeps no icon slots");
+
+                // 3. Vertical again, once the only icon is empty text, which shows nothing
+                toolbar.Orientation = Orientation.Vertical;
+                draw.Icon = string.Empty;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                Assert.IsFalse(KeepsIconSlot(snap), "A vertical bar with no icons keeps no icon slots");
+            });
+        }
+
+        [TestMethod]
         public void WpfLayOut_OverflowButtonOff_StillReportsHiddenItems ()
         {
             StaTestThread.Run(() =>
@@ -425,6 +452,8 @@ namespace AJut.UX.Tests
         }
 
         private static string[] Names (IEnumerable<FrameworkElement> items) => items.OfType<AJutToolbarButton>().Select(b => b.Label).ToArray();
+
+        private static bool KeepsIconSlot (FrameworkElement item) => ((IAJutToolbarItem)item).ToolbarItemCore.KeepsIconSlot;
 
         private static string[] DescribeMenu (List<Control> entries)
         {

@@ -129,6 +129,38 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void KeepIconSlots_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
+        {
+            IconSlotsOutcome outcome = RunOnXamlThread(() =>
+            {
+                var draw = new AJutToolbarButton { Label = "Draw", Icon = "\uE70F" };
+                var snap = new AJutToolbarToggleButton { Label = "Snap" };
+                AJutToolbar toolbar = BuildToolbar(draw, new AJutToolbarSeparator(), snap);
+
+                // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
+                toolbar.Orientation = Orientation.Vertical;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                bool onVertical = KeepsIconSlot(snap);
+
+                // 2. The same bar horizontal
+                toolbar.Orientation = Orientation.Horizontal;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                bool onHorizontal = KeepsIconSlot(snap);
+
+                // 3. Vertical again, once the only icon is empty text, which shows nothing
+                toolbar.Orientation = Orientation.Vertical;
+                draw.Icon = string.Empty;
+                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                bool withNoIcons = KeepsIconSlot(snap);
+                return new IconSlotsOutcome(onVertical, onHorizontal, withNoIcons);
+            });
+
+            Assert.IsTrue(outcome.OnVerticalBarWithAnIcon, "On a vertical bar with an icon, an item with none keeps an icon slot");
+            Assert.IsFalse(outcome.OnHorizontalBar, "A horizontal bar keeps no icon slots");
+            Assert.IsFalse(outcome.OnVerticalBarWithNoIcons, "A vertical bar with no icons keeps no icon slots");
+        }
+
+        [TestMethod]
         public void LayOut_OverflowButtonOff_StillReportsHiddenItems ()
         {
             HiddenOutcome outcome = RunOnXamlThread(() =>
@@ -523,6 +555,8 @@ namespace AJut.UX.WinUI3.Tests
 
         private static string[] Names (IEnumerable<FrameworkElement> items) => items.OfType<AJutToolbarButton>().Select(b => b.Label).ToArray();
 
+        private static bool KeepsIconSlot (FrameworkElement item) => ((IAJutToolbarItem)item).ToolbarItemCore.KeepsIconSlot;
+
         private static MenuOutcome DescribeMenu (List<MenuFlyoutItemBase> entries)
         {
             return new MenuOutcome(
@@ -626,6 +660,7 @@ namespace AJut.UX.WinUI3.Tests
         private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
         private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);
         private sealed record VerticalOutcome (HiddenOutcome ShortOfHeight, HiddenOutcome Narrow);
+        private sealed record IconSlotsOutcome (bool OnVerticalBarWithAnIcon, bool OnHorizontalBar, bool OnVerticalBarWithNoIcons);
 
         // The toolbar and button these watch live only as long as the test, so they are never unsubscribed
         private sealed class HiddenItemsChangeCounter

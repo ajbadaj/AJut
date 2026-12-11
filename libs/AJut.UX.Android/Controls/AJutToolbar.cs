@@ -250,6 +250,23 @@ namespace AJut.UX.Controls
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
+        /// Has every item of a vertical bar keep an icon-sized slot before its label while any of them has an icon, so all
+        /// the labels start in one column, and an item with no icon shows the slot empty, full or small. A horizontal bar,
+        /// or one with no icons, keeps no slots. Items the bar has hidden count too, so the slots stay put while items
+        /// hide and return.
+        /// </summary>
+        /// <param name="items">The items the bar lays out, each one an <see cref="IAJutToolbarItem"/></param>
+        internal void KeepIconSlots (IReadOnlyList<View> items)
+        {
+            bool keepsIconSlots = (m_orientation == Orientation.Vertical)
+                && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
+            foreach (View item in items)
+            {
+                ((IAJutToolbarItem)item).KeepsIconSlot = keepsIconSlots;
+            }
+        }
+
+        /// <summary>
         /// Lays the items out along a bar of barLength from their measures, per <see cref="AJutToolbarRules"/>: sets each
         /// one's IsSmall, takes hidden items off the bar and puts returning ones back in bar order, shows the overflow button
         /// while anything is hidden, and updates <see cref="HiddenItems"/>, raising <see cref="HiddenItemsChanged"/> when it
@@ -430,22 +447,20 @@ namespace AJut.UX.Controls
             double barHeight = AvailableLength(heightMeasureSpec) - (insetTop + insetBottom);
             double barLength = isHorizontal ? barWidth : barHeight;
 
-            // 2. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
-            //  removed. An item the app made Gone takes no part.
-            var laidOut = new List<View>(m_attachedItems.Count);
-            var measures = new List<AJutToolbarItemMeasure>(m_attachedItems.Count);
+            // 2. The items laid out, and whether they keep icon slots, which their sizes include. An item the app made Gone
+            //  takes no part.
+            List<View> laidOut = m_attachedItems.Where(item => item.Visibility != ViewStates.Gone).ToList();
+            this.KeepIconSlots(laidOut);
+
+            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
+            //  removed
+            var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
             int widestFullItemWidth = 0;
             int thickestSmallItem = 0;
-            foreach (View item in m_attachedItems)
+            foreach (View item in laidOut)
             {
-                if (item.Visibility == ViewStates.Gone)
-                {
-                    continue;
-                }
-
                 var toolbarItem = (IAJutToolbarItem)item;
                 AJutToolbarItemSizes sizes = toolbarItem.MeasureSizes();
-                laidOut.Add(item);
                 measures.Add(
                     isHorizontal
                         ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, toolbarItem.Priority, toolbarItem.IsSeparator)
@@ -459,7 +474,7 @@ namespace AJut.UX.Controls
                 }
             }
 
-            // 3. The overflow button's length, paid only once something hides
+            // 4. The overflow button's length, paid only once something hides
             int unlimited = MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
             double overflowButtonLength = 0.0;
             if (m_showOverflowButton && (m_overflowButton != null))
@@ -470,7 +485,7 @@ namespace AJut.UX.Controls
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
 
-            // 4. What is on the bar, at its natural size, decides how thick the bar is across. It is never thinner than its
+            // 5. What is on the bar, at its natural size, decides how thick the bar is across. It is never thinner than its
             //  icons need: a horizontal bar as tall as its tallest item, and a vertical one as wide as its widest item with
             //  its label removed, so a layout sized to it stops at its icons rather than cutting them. A size the layout
             //  sets still wins, and clips the bar as it would any view.
@@ -487,7 +502,7 @@ namespace AJut.UX.Controls
 
             int acrossSize = ResolveSize(naturalAcross + insetAcross, isHorizontal ? heightMeasureSpec : widthMeasureSpec);
 
-            // 5. Each item stretches across the bar, at its natural length along it
+            // 6. Each item stretches across the bar, at its natural length along it
             int stretched = MeasureSpec.MakeMeasureSpec(Math.Max(0, acrossSize - insetAcross), MeasureSpecMode.Exactly);
             int alongTotal = insetAlong;
             for (int index = 0; index < this.ChildCount; ++index)

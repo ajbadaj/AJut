@@ -213,33 +213,31 @@ namespace AJut.UX.Controls
             double barHeight = availableSize.Height - (border.Top + border.Bottom + padding.Top + padding.Bottom);
             double barLength = this.Orientation == Orientation.Horizontal ? barWidth : barHeight;
 
-            // 2. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
-            //  removed. An item the app collapsed takes no part.
-            var laidOut = new List<FrameworkElement>(m_attachedItems.Count);
-            var measures = new List<AJutToolbarItemMeasure>(m_attachedItems.Count);
+            // 2. The items laid out, and whether they keep icon slots, which their measures include. An item the app
+            //  collapsed takes no part.
+            List<FrameworkElement> laidOut = m_attachedItems.Where(item => item.Visibility != Visibility.Collapsed).ToList();
+            this.KeepIconSlots(laidOut);
+
+            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
+            //  removed
+            var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
             double widestFullItemWidth = 0.0;
             double thickestSmallItem = 0.0;
-            foreach (FrameworkElement item in m_attachedItems)
+            foreach (FrameworkElement item in laidOut)
             {
-                if (item.Visibility == Visibility.Collapsed)
-                {
-                    continue;
-                }
-
-                laidOut.Add(item);
                 measures.Add(this.MeasureItem(item));
                 AJutToolbarItemCore core = ((IAJutToolbarItem)item).ToolbarItemCore;
                 widestFullItemWidth = Math.Max(widestFullItemWidth, core.FullWidth);
                 thickestSmallItem = Math.Max(thickestSmallItem, core.SmallThickness);
             }
 
-            // 3. The overflow button's length, paid only once something hides
+            // 4. The overflow button's length, paid only once something hides
             double overflowButtonLength = this.ShowOverflowButton ? this.MeasureOverflowButton() : 0.0;
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
             Size desired = base.MeasureOverride(availableSize);
 
-            // 4. The bar is never thinner across than its icons need: a horizontal bar as tall as its tallest item, and a
+            // 5. The bar is never thinner across than its icons need: a horizontal bar as tall as its tallest item, and a
             //  vertical one as wide as its widest item with its label removed, so a panel sized to it stops at its icons
             //  rather than cutting them. A size the app sets still wins, and clips the bar as it would any control.
             if (this.Orientation == Orientation.Horizontal)
@@ -250,6 +248,23 @@ namespace AJut.UX.Controls
 
             double iconsWidth = thickestSmallItem + border.Left + border.Right + padding.Left + padding.Right;
             return new Size(Math.Max(desired.Width, iconsWidth), desired.Height);
+        }
+
+        /// <summary>
+        /// Has every item of a vertical bar keep an icon-sized slot before its label while any of them has an icon, so all
+        /// the labels start in one column, and an item with no icon shows the slot empty, full or small. A horizontal bar,
+        /// or one with no icons, keeps no slots. Items the bar has hidden count too, so the slots stay put while items
+        /// hide and return.
+        /// </summary>
+        /// <param name="items">The items the bar lays out, each one an <see cref="IAJutToolbarItem"/></param>
+        internal void KeepIconSlots (IReadOnlyList<FrameworkElement> items)
+        {
+            bool keepsIconSlots = (this.Orientation == Orientation.Vertical)
+                && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
+            foreach (FrameworkElement item in items)
+            {
+                ((IAJutToolbarItem)item).ToolbarItemCore.KeepsIconSlot = keepsIconSlots;
+            }
         }
 
         /// <summary>

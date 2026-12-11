@@ -89,7 +89,7 @@
 
             <!-- ====[ Vertical ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
-                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming."/>
+                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so it keeps an empty icon slot and its label lines up with the others, full or small."/>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Width" VerticalAlignment="Center"/>
                 <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="40" Maximum="220" Value="220"/>
@@ -115,6 +115,7 @@
                     <ajut:AJutToolbarRepeatButton Label="Zoom out" Click="ZoomOut_OnClick">
                         <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarRepeatButton.Icon>
                     </ajut:AJutToolbarRepeatButton>
+                    <ajut:AJutToolbarButton Label="Reset zoom" Click="ResetZoom_OnClick"/>
                     <ajut:AJutToolbarToggleButton Label="Grid" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
                         <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="ViewAll"/></ajut:AJutToolbarToggleButton.Icon>
                     </ajut:AJutToolbarToggleButton>

@@ -24,6 +24,15 @@ namespace AJut.UX.Controls
         /// <summary>True for a separator, which has no small look</summary>
         bool IsSeparator { get; }
 
+        /// <summary>Whether the item has an icon to show; a separator has none</summary>
+        bool HasIcon { get; }
+
+        /// <summary>
+        /// Whether the item keeps an icon-sized slot before its label when it has no icon of its own, set by the bar before
+        /// it measures: a vertical bar with any icon on it has every item keep one, so all its labels start in one column
+        /// </summary>
+        bool KeepsIconSlot { get; set; }
+
         /// <summary>Whether the bar has made the item small, set by the bar</summary>
         bool IsSmall { get; set; }
 
@@ -56,6 +65,10 @@ namespace AJut.UX.Controls
         private string? m_label;
         private int m_priority;
         private bool m_isSmall;
+        private bool m_keepsIconSlot;
+
+        // Drawn in the icon's place while the item keeps an icon slot with no icon: transparent, an icon's size
+        private Drawable? m_emptyIconSlot;
 
         // The tooltip and content description this core set, so a value the app set is told apart and left alone
         private string? m_appliedTooltip;
@@ -117,6 +130,26 @@ namespace AJut.UX.Controls
                 if (m_isSmall != value)
                 {
                     m_isSmall = value;
+                    this.ShowCurrentLook();
+                }
+            }
+        }
+
+        /// <summary>Whether the item has an icon it can show</summary>
+        public bool HasIcon => m_iconDrawable != null;
+
+        /// <summary>
+        /// Whether the item keeps an icon-sized slot before its label when it has no icon of its own, set by the bar before
+        /// it measures. The slot shows, empty, full or small.
+        /// </summary>
+        public bool KeepsIconSlot
+        {
+            get => m_keepsIconSlot;
+            set
+            {
+                if (m_keepsIconSlot != value)
+                {
+                    m_keepsIconSlot = value;
                     this.ShowCurrentLook();
                 }
             }
@@ -243,14 +276,20 @@ namespace AJut.UX.Controls
             this.NotifyLayoutChanged();
         }
 
-        // Small is icon only, and an item with no icon keeps its label either way. Each part is set only when it changed,
-        //  since every set asks for another layout pass.
+        // Small is icon only, and an item with no icon keeps its label either way, after an empty icon slot while it keeps
+        //  one. Each part is set only when it changed, since every set asks for another layout pass.
         private void ShowCurrentLook ()
         {
             bool showsIcon = m_iconDrawable != null;
             bool showsLabel = !showsIcon || (!m_isSmall && !string.IsNullOrEmpty(m_label));
+            Drawable? startDrawable = m_iconDrawable;
+            if (!showsIcon && m_keepsIconSlot)
+            {
+                startDrawable = m_emptyIconSlot ??= this.MakeEmptyIconSlot();
+            }
+
             string text = showsLabel ? (m_label ?? string.Empty) : string.Empty;
-            int drawablePadding = ((m_endDrawable != null) || (showsIcon && showsLabel)) ? m_gap : 0;
+            int drawablePadding = ((m_endDrawable != null) || ((startDrawable != null) && showsLabel)) ? m_gap : 0;
 
             if (m_owner.Text != text)
             {
@@ -263,12 +302,19 @@ namespace AJut.UX.Controls
             }
 
             Drawable?[] shown = m_owner.GetCompoundDrawablesRelative();
-            if (!ReferenceEquals(shown[0], m_iconDrawable) || !ReferenceEquals(shown[2], m_endDrawable))
+            if (!ReferenceEquals(shown[0], startDrawable) || !ReferenceEquals(shown[2], m_endDrawable))
             {
-                m_owner.SetCompoundDrawablesRelative(m_iconDrawable, null, m_endDrawable, null);
+                m_owner.SetCompoundDrawablesRelative(startDrawable, null, m_endDrawable, null);
             }
 
             this.UpdateLabelStandIns(showsIcon);
+        }
+
+        private Drawable MakeEmptyIconSlot ()
+        {
+            var slot = new ColorDrawable(Android.Graphics.Color.Transparent);
+            slot.SetBounds(0, 0, m_iconSize, m_iconSize);
+            return slot;
         }
 
         // While the label is hidden it is the item's tooltip, and it is always its content description, since an item

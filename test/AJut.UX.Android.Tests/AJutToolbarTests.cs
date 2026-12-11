@@ -352,6 +352,32 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void Measure_VerticalBarWithAnIcon_EveryItemKeepsAnIconSlot_AndAHorizontalOrIconlessBarNone ()
+        {
+            AJutToolbarButton draw = Button("Draw");
+            draw.Icon = new ColorDrawable(Color.Black);
+            var snap = new AJutToolbarToggleButton(TestHost.RequiredContext) { Label = "Snap" };
+            AJutToolbar toolbar = BuildToolbar(draw, new AJutToolbarSeparator(TestHost.RequiredContext), snap);
+            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+
+            // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
+            toolbar.Orientation = Orientation.Vertical;
+            toolbar.Measure(unlimited, unlimited);
+            Assert.IsTrue(((IAJutToolbarItem)snap).KeepsIconSlot, "On a vertical bar with an icon, an item with none keeps an icon slot");
+
+            // 2. The same bar horizontal
+            toolbar.Orientation = Orientation.Horizontal;
+            toolbar.Measure(unlimited, unlimited);
+            Assert.IsFalse(((IAJutToolbarItem)snap).KeepsIconSlot, "A horizontal bar keeps no icon slots");
+
+            // 3. Vertical again, once the only icon is gone
+            toolbar.Orientation = Orientation.Vertical;
+            draw.Icon = null;
+            toolbar.Measure(unlimited, unlimited);
+            Assert.IsFalse(((IAJutToolbarItem)snap).KeepsIconSlot, "A vertical bar with no icons keeps no icon slots");
+        }
+
+        [TestMethod]
         public void Inflated_DeclaredViewsBecomeItems_WithTheirSettings ()
         {
             View root = LayoutInflater.From(TestHost.RequiredContext)!.Inflate(Resource.Layout.ajut_toolbar_test, null)!;
