@@ -3,6 +3,7 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Linq;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using Foundation;
@@ -23,6 +24,10 @@ namespace AJut.UX.Controls
         // UIMenuElement's preferredImageVisibility (iOS 27), set by name, and its UIMenuElementImageVisibilityVisible value
         private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
         private const nint kMenuImageVisible = 1;
+
+        // An icon's space with nothing in it, for an entry with no icon in a menu where others have one (CreateMenuElements
+        //  says why). One image serves every such entry, since it never changes.
+        private static readonly UIImage kBlankMenuIcon = CreateBlankMenuIcon();
 
         private bool m_isOpen;
         private bool m_isSyncingCheck;
@@ -147,34 +152,41 @@ namespace AJut.UX.Controls
         public static UIMenuElement[] CreateMenuElements (IEnumerable<PopupMenuItem> items)
         {
             IReadOnlyList<IReadOnlyList<PopupMenuItem>> groups = PopupMenuItem.GroupBySeparators(items);
+
+            // A menu indents the title of an entry with an image and not of one without (iOS 27 puts the image before the
+            //  title), so in a menu where any entry has an icon, an entry with none would sit out of line with the rest.
+            //  Each such entry is given a blank image the icon's size, keeping every title in one column, as AppKit's
+            //  PopupMenuButton does and Android reserves its icon column. A menu with no icons at all reserves nothing, and
+            //  a submenu decides for itself.
+            bool reservesIconSpace = groups.Any(group => group.Any(HasIcon));
             if (groups.Count == 1)
             {
-                return _ElementsOf(groups[0]);
+                return _ElementsOf(groups[0], reservesIconSpace);
             }
 
             var elements = new UIMenuElement[groups.Count];
             for (int index = 0; index < groups.Count; ++index)
             {
-                elements[index] = UIMenu.Create(string.Empty, null, UIMenuIdentifier.None, UIMenuOptions.DisplayInline, _ElementsOf(groups[index]));
+                elements[index] = UIMenu.Create(string.Empty, null, UIMenuIdentifier.None, UIMenuOptions.DisplayInline, _ElementsOf(groups[index], reservesIconSpace));
             }
 
             return elements;
 
-            static UIMenuElement[] _ElementsOf (IReadOnlyList<PopupMenuItem> group)
+            static UIMenuElement[] _ElementsOf (IReadOnlyList<PopupMenuItem> group, bool reservesIconSpace)
             {
                 var elements = new UIMenuElement[group.Count];
                 for (int index = 0; index < group.Count; ++index)
                 {
-                    elements[index] = _ElementFor(group[index]);
+                    elements[index] = _ElementFor(group[index], reservesIconSpace);
                 }
 
                 return elements;
             }
 
             // A UIMenu has no disabled state, so a disabled item with a submenu shows as a disabled action instead
-            static UIMenuElement _ElementFor (PopupMenuItem item)
+            static UIMenuElement _ElementFor (PopupMenuItem item, bool reservesIconSpace)
             {
-                UIImage icon = CreateMenuIcon(item);
+                UIImage icon = CreateMenuIcon(item) ?? (reservesIconSpace ? kBlankMenuIcon : null);
                 if (item.HasSubmenu && item.IsEnabled)
                 {
                     return ShowsIcon(UIMenu.Create(item.Text, icon, UIMenuIdentifier.None, (UIMenuOptions)0, CreateMenuElements(item.Items)));
@@ -247,6 +259,20 @@ namespace AJut.UX.Controls
             }
 
             return element;
+        }
+
+        private static bool HasIcon (PopupMenuItem item) => (item.Icon is UIImage) || ((item.Icon is PathMarkupData path) && !path.Bounds.IsEmpty);
+
+        // A clear square the size a path markup icon is drawn at, as a template so a menu treats it like the icons beside it
+        private static UIImage CreateBlankMenuIcon ()
+        {
+            float size = MobileLook.AJutToolbar.IconSize;
+            using var renderer = new UIGraphicsImageRenderer(new CoreGraphics.CGSize(size, size));
+            return renderer.CreateImage(_DrawNothing).ImageWithRenderingMode(UIImageRenderingMode.AlwaysTemplate);
+
+            static void _DrawNothing (UIGraphicsImageRendererContext context)
+            {
+            }
         }
 
         // An item's icon as its menu entry shows it. A UIImage goes in as it is, and the menu tints it or not by its own

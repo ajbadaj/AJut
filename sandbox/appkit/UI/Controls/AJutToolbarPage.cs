@@ -48,6 +48,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly NSSlider m_iconsWidth;
         private readonly AJutToolbarButton m_resetZoom;
         private readonly EnumToggleStrip m_labelOnlyShrink;
+        private readonly EnumToggleStrip m_horizontalLabelOnlyShrink;
         private readonly NSSlider m_verticalWidth;
         private readonly NSSlider m_verticalHeight;
         private readonly NSTextField m_value;
@@ -58,7 +59,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private int m_zoom = kStartingZoom;
 
         public AJutToolbarPage ()
-            : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest.")
+            : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the switch under the slider says, and the switch sets the Icons bar's No icon the same way.")
         {
             // 1. The horizontal bar, in a host it is narrowed inside
             m_toolbar = this.Track(new AJutToolbar());
@@ -93,6 +94,9 @@ namespace AJutShowRoomAppKit.UI.Controls
             m_width = Slider();
             m_width.Activated += this.OnWidthChanged;
             this.AddLabeledDemo("Width", m_width);
+            m_horizontalLabelOnlyShrink = new EnumToggleStrip { SelectedItem = m_toolbar.LabelOnlyShrinkEffect };
+            m_horizontalLabelOnlyShrink.SelectedItemChanged += this.OnLabelOnlyShrinkChanged;
+            this.AddLabeledDemo("Label only shrink", m_horizontalLabelOnlyShrink);
             m_widthConstraint = ShareWidth(m_widthConstraint, m_toolbar, m_toolbarHost, m_width);
 
             m_value = ShowroomStyle.Understated("Nothing picked yet.");
@@ -119,7 +123,7 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch says: its initials, its label trimmed with an ellipsis, or its label cut off. The switch sets every bar on the page, so Labeled only and No icon shrink the same way.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch above the bar says: its initials, its label trimmed with an ellipsis, or its label cut off.");
             m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
@@ -147,7 +151,7 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
             m_verticalHeight = Slider();
             m_verticalHeight.Activated += this.OnVerticalSizeChanged;
             this.AddLabeledDemo("Height", m_verticalHeight);
-            // Every way a label-only item can shrink, set on every bar on the page
+            // Every way a label-only item can shrink, for the vertical bar
             m_labelOnlyShrink = new EnumToggleStrip { SelectedItem = m_verticalToolbar.LabelOnlyShrinkEffect };
             m_labelOnlyShrink.SelectedItemChanged += this.OnLabelOnlyShrinkChanged;
             this.AddLabeledDemo("Label only shrink", m_labelOnlyShrink);
@@ -217,6 +221,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             m_iconsWidth.Activated -= this.OnWidthChanged;
             m_resetZoom.Activated -= this.OnResetZoomActivated;
             m_labelOnlyShrink.SelectedItemChanged -= this.OnLabelOnlyShrinkChanged;
+            m_horizontalLabelOnlyShrink.SelectedItemChanged -= this.OnLabelOnlyShrinkChanged;
             m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
             m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
             m_insertItems.Clear();
@@ -240,12 +245,18 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         private void OnZoomOutActivated (object sender, EventArgs e) => this.Zoom(-kZoomStep);
         private void OnResetZoomActivated (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
 
+        // The vertical bar's switch sets it alone; the first bar's switch sets it and the Icons bar, the two horizontal bars
         private void OnLabelOnlyShrinkChanged (object sender, EventArgs e)
         {
-            foreach (AJutToolbar toolbar in m_toolbars)
+            if (sender == m_labelOnlyShrink)
             {
-                toolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)m_labelOnlyShrink.SelectedItem;
+                m_verticalToolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)m_labelOnlyShrink.SelectedItem;
+                return;
             }
+
+            var effect = (eToolbarLabelOnlyShrinkEffect)m_horizontalLabelOnlyShrink.SelectedItem;
+            m_toolbar.LabelOnlyShrinkEffect = effect;
+            m_iconsToolbar.LabelOnlyShrinkEffect = effect;
         }
 
         private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");

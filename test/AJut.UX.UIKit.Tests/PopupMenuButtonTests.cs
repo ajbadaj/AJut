@@ -75,9 +75,19 @@ namespace AJut.UX.Tests
 
             Assert.AreSame(image, elements[0].Image);
             Assert.AreEqual(UIImageRenderingMode.AlwaysTemplate, elements[1].Image?.RenderingMode, "Path markup is a template image, so the menu tints it for its state");
-            Assert.IsNull(elements[2].Image, "Anything else is no icon");
-            Assert.IsNull(elements[3].Image);
             Assert.IsNotNull(elements[4].Image, "A submenu shows its icon too");
+
+            // Anything else is no icon, and in a menu where others have one, an entry with none keeps an icon's space blank
+            Assert.IsNotNull(elements[3].Image);
+            Assert.AreSame(elements[3].Image, elements[2].Image, "An icon it cannot show is no icon, so it keeps the same blank space");
+            Assert.AreNotSame(image, elements[3].Image);
+        }
+
+        [TestMethod]
+        public void CreateMenuElements_NoIconsAnywhere_ReservesNoSpace ()
+        {
+            UIMenuElement[] elements = PopupMenuButton.CreateMenuElements(new[] { new PopupMenuItem("Open"), new PopupMenuItem("Save") });
+            Assert.IsTrue(elements.All(element => element.Image == null));
         }
     }
 }
