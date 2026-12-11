@@ -3,6 +3,7 @@ namespace AJutShowRoomAndroid
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using AJut;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
     using Android.Views;
@@ -10,7 +11,8 @@ namespace AJutShowRoomAndroid
 
     /// <summary>
     /// The AJutToolbar demo: a horizontal bar of buttons, toggles, a drop down and separators, narrowed by a slider, and a
-    /// vertical bar sized by two, with a line saying what was picked and what each bar has hidden.
+    /// vertical bar sized by two, each with a switch for how its label-only item shrinks, and a line saying what was picked
+    /// and what each bar has hidden.
     /// </summary>
     public sealed class AJutToolbarPage : ShowroomPage
     {
@@ -33,6 +35,8 @@ namespace AJutShowRoomAndroid
         private SeekBar? m_width;
         private SeekBar? m_verticalWidth;
         private SeekBar? m_verticalHeight;
+        private EnumToggleStrip? m_labelOnlyShrink;
+        private EnumToggleStrip? m_verticalLabelOnlyShrink;
         private TextView? m_value;
         private TextView? m_zoom;
         private AJutToolbarRepeatButton? m_zoomIn;
@@ -95,6 +99,14 @@ namespace AJutShowRoomAndroid
             m_width.ProgressChanged += this.OnWidthChanged;
             m_verticalWidth.ProgressChanged += this.OnVerticalSizeChanged;
             m_verticalHeight.ProgressChanged += this.OnVerticalSizeChanged;
+
+            // Each switch starts at its bar's own setting, whose type picks the switch's options
+            m_labelOnlyShrink = root.FindViewById<EnumToggleStrip>(Resource.Id.demo_toolbar_label_only_shrink)!;
+            m_verticalLabelOnlyShrink = root.FindViewById<EnumToggleStrip>(Resource.Id.demo_toolbar_vertical_label_only_shrink)!;
+            m_labelOnlyShrink.SelectedItem = m_toolbar.LabelOnlyShrinkEffect;
+            m_verticalLabelOnlyShrink.SelectedItem = m_verticalToolbar.LabelOnlyShrinkEffect;
+            m_labelOnlyShrink.SelectedItemChanged += this.OnLabelOnlyShrinkChanged;
+            m_verticalLabelOnlyShrink.SelectedItemChanged += this.OnLabelOnlyShrinkChanged;
 
             // The sliders size the bars as a share of what holds them, which is only known once that has been laid out
             m_toolbarHost = m_toolbar.Parent as View;
@@ -161,6 +173,14 @@ namespace AJutShowRoomAndroid
                 m_verticalHeight.ProgressChanged -= this.OnVerticalSizeChanged;
             }
 
+            foreach (EnumToggleStrip? strip in new[] { m_labelOnlyShrink, m_verticalLabelOnlyShrink })
+            {
+                if (strip != null)
+                {
+                    strip.SelectedItemChanged -= this.OnLabelOnlyShrinkChanged;
+                }
+            }
+
             if (m_toolbarHost != null)
             {
                 m_toolbarHost.LayoutChange -= this.OnToolbarHostLayoutChange;
@@ -181,6 +201,8 @@ namespace AJutShowRoomAndroid
             m_width = null;
             m_verticalWidth = null;
             m_verticalHeight = null;
+            m_labelOnlyShrink = null;
+            m_verticalLabelOnlyShrink = null;
             m_value = null;
             m_zoom = null;
             m_zoomIn = null;
@@ -223,6 +245,16 @@ namespace AJutShowRoomAndroid
             var toolbar = (AJutToolbar)sender!;
             string which = ReferenceEquals(toolbar, m_verticalToolbar) ? "The vertical bar" : "The bar";
             this.ShowValue(toolbar.HiddenItems.Count == 0 ? $"{which} hides nothing." : $"{which} hides {toolbar.HiddenItems.Count}.");
+        }
+
+        // The first switch sets the horizontal bar, the second the vertical one
+        private void OnLabelOnlyShrinkChanged (object? sender, EventArgs<object?> e)
+        {
+            AJutToolbar? toolbar = ReferenceEquals(sender, m_verticalLabelOnlyShrink) ? m_verticalToolbar : m_toolbar;
+            if ((toolbar != null) && (e.Value is eToolbarLabelOnlyShrinkEffect effect))
+            {
+                toolbar.LabelOnlyShrinkEffect = effect;
+            }
         }
 
         private void OnWidthChanged (object? sender, SeekBar.ProgressChangedEventArgs e) => this.ApplyToolbarWidth();

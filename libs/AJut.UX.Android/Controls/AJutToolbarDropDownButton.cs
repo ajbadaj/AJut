@@ -12,7 +12,7 @@ namespace AJut.UX.Controls
     /// A drop down on an <see cref="AJutToolbar"/>: a <see cref="PopupMenuButton"/>, ghosted and symbol colored by default,
     /// that shows its <see cref="Icon"/>, <see cref="Label"/> and chevron, or only its icon and chevron while the bar has made
     /// it small (the label then becomes its tooltip). When the bar hides it, its overflow menu lists it as a submenu of its
-    /// <see cref="PopupMenuButton.MenuItems"/>. In a layout, ajutIcon, ajutLabel and ajutPriority set the matching
+    /// <see cref="PopupMenuButton.MenuItems"/>. In a layout, ajutIcon, ajutLabel, ajutInitials and ajutPriority set the matching
     /// properties.
     /// </summary>
     [Register("ajut.ux.controls.AJutToolbarDropDownButton")]
@@ -70,6 +70,17 @@ namespace AJut.UX.Controls
             set => this.ToolbarCore.Priority = value;
         }
 
+        /// <summary>
+        /// The initials shown in place of the label once the bar makes this item small, when it has no icon and the bar's
+        /// LabelOnlyShrinkEffect is Initials. Null, the default, takes the first letter of each word of the label.
+        /// ajutInitials sets it from a layout.
+        /// </summary>
+        public string? Initials
+        {
+            get => this.ToolbarCore.Initials;
+            set => this.ToolbarCore.Initials = value;
+        }
+
         /// <summary>Whether the bar has made this drop down small: icon and chevron, with its label as the tooltip. Set by the bar.</summary>
         public bool IsSmall => this.ToolbarCore.IsSmall;
 
@@ -88,11 +99,23 @@ namespace AJut.UX.Controls
             set => this.ToolbarCore.KeepsIconSlot = value;
         }
 
+        int IAJutToolbarItem.MinItemSize
+        {
+            set => this.ToolbarCore.MinItemSize = value;
+        }
+
+        eToolbarLabelOnlyShrinkEffect IAJutToolbarItem.LabelOnlyShrinkEffect
+        {
+            set => this.ToolbarCore.LabelOnlyShrinkEffect = value;
+        }
+
         bool IAJutToolbarItem.IsSmall
         {
             get => this.ToolbarCore.IsSmall;
             set => this.ToolbarCore.IsSmall = value;
         }
+
+        bool IAJutToolbarItem.IsLabelShrunk => this.ToolbarCore.IsLabelShrunk;
 
         // ===========[ Public Interface Methods ]===================================
         AJutToolbarItemSizes IAJutToolbarItem.MeasureSizes () => this.ToolbarCore.MeasureSizes();

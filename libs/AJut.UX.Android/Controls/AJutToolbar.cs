@@ -28,10 +28,13 @@ namespace AJut.UX.Controls
     /// Items are <see cref="AJutToolbarButton"/>, <see cref="AJutToolbarRepeatButton"/>, <see cref="AJutToolbarToggleButton"/>,
     /// <see cref="AJutToolbarDropDownButton"/> and <see cref="AJutToolbarSeparator"/>, in <see cref="Items"/>; anything else
     /// is logged and skipped. In a layout, the views declared inside the tag become the items, in order, and
-    /// ajutOrientation, ajutHorizontalShrinkEffect, ajutFixedShrinkWidth, ajutShowOverflowButton, ajutSurfaceColor,
-    /// ajutBorderBrush, ajutBorderThickness and ajutCornerRadius set the matching properties. An item the app makes Gone is neither on the bar nor in the menu. The
-    /// bar spans its <see cref="Orientation"/>, and its lengths are along it. The layout is AJut.UX's
-    /// <see cref="AJutToolbarRules"/>, the same on every stack.
+    /// ajutOrientation, ajutHorizontalShrinkEffect, ajutFixedShrinkWidth, ajutShowOverflowButton, ajutMinItemSize,
+    /// ajutLabelOnlyShrinkEffect, ajutSurfaceColor, ajutBorderBrush, ajutBorderThickness and ajutCornerRadius set the
+    /// matching properties. An item the app makes Gone is neither on the bar nor in the menu. The bar spans its
+    /// <see cref="Orientation"/>, and its lengths are along it. An item with a label and no icon shrinks its label instead
+    /// of losing it, as <see cref="LabelOnlyShrinkEffect"/> says, and every item is at least <see cref="MinItemSize"/> across
+    /// and along. The bar is never smaller than its smallest look, border and padding included, even when its container
+    /// asks for less. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
     ///
     /// With the AJut theme loaded the bar sits on the banner surface, outlined in the common border, with rounded corners
     /// and its items inset from the border (<see cref="MobileLook.AJutToolbar"/>). Unthemed it draws nothing of its own but
@@ -65,6 +68,8 @@ namespace AJut.UX.Controls
         private eToolbarShrinkEffect m_horizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow;
         private float? m_fixedShrinkWidth;
         private bool m_showOverflowButton = true;
+        private int m_minItemSize;
+        private eToolbarLabelOnlyShrinkEffect m_labelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
         private AndroidColor? m_surfaceColor;
         private AndroidColor? m_borderBrush;
         private int m_borderThickness;
@@ -188,6 +193,37 @@ namespace AJut.UX.Controls
             }
         }
 
+        /// <summary>
+        /// The least any item is across and along the bar, in pixels: every item is at least this wide and tall, the
+        /// overflow button too, and an item with a label and no icon shrinks its label to it once small. With the border
+        /// and padding, it is also the least the bar is across. Defaults to 35dp, a touch item's size; ajutMinItemSize sets
+        /// it from a layout.
+        /// </summary>
+        public int MinItemSize
+        {
+            get => m_minItemSize;
+            set
+            {
+                m_minItemSize = Math.Max(0, value);
+                this.RequestLayout();
+            }
+        }
+
+        /// <summary>
+        /// How an item with a label and no icon gives way once the bar makes it small, having no icon to fall back on: its
+        /// initials (the default), its label trimmed with an ellipsis, or its label cut off. Either way the text keeps clear
+        /// of the item's padding, and the whole label becomes its tooltip. ajutLabelOnlyShrinkEffect sets it from a layout.
+        /// </summary>
+        public eToolbarLabelOnlyShrinkEffect LabelOnlyShrinkEffect
+        {
+            get => m_labelOnlyShrinkEffect;
+            set
+            {
+                m_labelOnlyShrinkEffect = value;
+                this.RequestLayout();
+            }
+        }
+
         /// <summary>The bar's overflow button, at its end: its right end, or the foot of a vertical bar</summary>
         public PopupMenuButton OverflowButton => m_overflowButton!;
 
@@ -250,19 +286,41 @@ namespace AJut.UX.Controls
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
-        /// Has every item of a vertical bar keep an icon-sized slot before its label while any of them has an icon, so all
-        /// the labels start in one column, and an item with no icon shows the slot empty, full or small. A horizontal bar,
-        /// or one with no icons, keeps no slots. Items the bar has hidden count too, so the slots stay put while items
-        /// hide and return.
+        /// Hands each item the bar's settings for how it sizes itself, before it is measured:
+        /// <list type="bullet">
+        /// <item><see cref="MinItemSize"/> and <see cref="LabelOnlyShrinkEffect"/>, as set on the bar. The overflow button
+        /// takes MinItemSize as its minimum width and height, so it stays the size of a small item.</item>
+        /// <item>The icon slot. Every item of a vertical bar keeps an icon-sized slot before its label while any of them has
+        /// an icon, so all the labels start in one column, and an item with no icon shows the slot empty while its label
+        /// shows whole. A horizontal bar, or one with no icons, keeps no slots. Items the bar has hidden count too, so the
+        /// slots stay put while items hide and return.</item>
+        /// </list>
         /// </summary>
         /// <param name="items">The items the bar lays out, each one an <see cref="IAJutToolbarItem"/></param>
-        internal void KeepIconSlots (IReadOnlyList<View> items)
+        internal void ApplyItemSettings (IReadOnlyList<View> items)
         {
             bool keepsIconSlots = (m_orientation == Orientation.Vertical)
                 && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
             foreach (View item in items)
             {
-                ((IAJutToolbarItem)item).KeepsIconSlot = keepsIconSlots;
+                var toolbarItem = (IAJutToolbarItem)item;
+                toolbarItem.KeepsIconSlot = keepsIconSlots;
+                toolbarItem.MinItemSize = m_minItemSize;
+                toolbarItem.LabelOnlyShrinkEffect = m_labelOnlyShrinkEffect;
+            }
+
+            // Set only when it changed, since each set asks for another layout pass
+            if (m_overflowButton != null)
+            {
+                if (m_overflowButton.MinimumWidth != m_minItemSize)
+                {
+                    m_overflowButton.SetMinimumWidth(m_minItemSize);
+                }
+
+                if (m_overflowButton.MinimumHeight != m_minItemSize)
+                {
+                    m_overflowButton.SetMinimumHeight(m_minItemSize);
+                }
             }
         }
 
@@ -447,20 +505,22 @@ namespace AJut.UX.Controls
             double barHeight = AvailableLength(heightMeasureSpec) - (insetTop + insetBottom);
             double barLength = isHorizontal ? barWidth : barHeight;
 
-            // 2. The items laid out, and whether they keep icon slots, which their sizes include. An item the app made Gone
-            //  takes no part.
+            // 2. The items laid out, with the bar's settings for how they size themselves (icon slots, MinItemSize and the
+            //  label-only shrink), which their sizes include. An item the app made Gone takes no part.
             List<View> laidOut = m_attachedItems.Where(item => item.Visibility != ViewStates.Gone).ToList();
-            this.KeepIconSlots(laidOut);
+            this.ApplyItemSettings(laidOut);
 
-            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
-            //  removed
+            // 3. Each item's sizes: its length full and small, the widest with its label, and the thickest across the bar in
+            //  its smallest look (labels removed, a label-only item's label shrunk)
             var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
+            var sizesByItem = new Dictionary<View, AJutToolbarItemSizes>(laidOut.Count, ReferenceEqualityComparer.Instance);
             int widestFullItemWidth = 0;
             int thickestSmallItem = 0;
             foreach (View item in laidOut)
             {
                 var toolbarItem = (IAJutToolbarItem)item;
                 AJutToolbarItemSizes sizes = toolbarItem.MeasureSizes();
+                sizesByItem[item] = sizes;
                 measures.Add(
                     isHorizontal
                         ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, toolbarItem.Priority, toolbarItem.IsSeparator)
@@ -474,30 +534,48 @@ namespace AJut.UX.Controls
                 }
             }
 
-            // 4. The overflow button's length, paid only once something hides
+            // 4. The overflow button's length, paid only once something hides. While it can show, the bar's smallest look
+            //  across counts it too.
             int unlimited = MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
             double overflowButtonLength = 0.0;
             if (m_showOverflowButton && (m_overflowButton != null))
             {
                 m_overflowButton.Measure(unlimited, unlimited);
                 overflowButtonLength = isHorizontal ? m_overflowButton.MeasuredWidth : m_overflowButton.MeasuredHeight;
+                if (laidOut.Count > 0)
+                {
+                    thickestSmallItem = Math.Max(thickestSmallItem, isHorizontal ? m_overflowButton.MeasuredHeight : m_overflowButton.MeasuredWidth);
+                }
             }
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
 
-            // 5. What is on the bar, at its natural size, decides how thick the bar is across. It is never thinner than its
-            //  icons need: a horizontal bar as tall as its tallest item, and a vertical one as wide as its widest item with
-            //  its label removed, so a layout sized to it stops at its icons rather than cutting them. That minimum beats a
-            //  smaller size the layout sets, the way a minimum width beats a width elsewhere: a view may measure larger than
-            //  an exact spec, and its parent lays it out at what it measured, so the bar's surface never ends inside items
-            //  it shows. Along the bar, the minimum is its overflow button (step 7).
+            // 5. What is on the bar, at the sizes just decided, sets how thick the bar is across. Those come from step 3, not
+            //  from measuring each item with nothing limiting it, which would give a vertical bar's shrunk label-only item
+            //  its whole label's width. The bar is never thinner than its smallest look: a horizontal bar as tall as its
+            //  tallest item, and a vertical one as wide as its widest small item, so a layout sized to it stops there rather
+            //  than cutting its items. That minimum beats a smaller size the layout sets, the way a minimum width beats a
+            //  width elsewhere: a view may measure larger than an exact spec, and its parent lays it out at what it measured,
+            //  so the bar's surface never ends inside items it shows. Along the bar, the minimum is its overflow button
+            //  (step 7).
             int minimumAcross = thickestSmallItem + insetAcross;
             int naturalAcross = thickestSmallItem;
             for (int index = 0; index < this.ChildCount; ++index)
             {
                 View child = this.GetChildAt(index)!;
-                if (child.Visibility != ViewStates.Gone)
+                if (child.Visibility == ViewStates.Gone)
                 {
+                    continue;
+                }
+
+                if (sizesByItem.TryGetValue(child, out AJutToolbarItemSizes sizes))
+                {
+                    int across = isHorizontal ? sizes.Height : (((IAJutToolbarItem)child).IsSmall ? sizes.SmallWidth : sizes.FullWidth);
+                    naturalAcross = Math.Max(naturalAcross, across);
+                }
+                else
+                {
+                    // The overflow button
                     child.Measure(unlimited, unlimited);
                     naturalAcross = Math.Max(naturalAcross, isHorizontal ? child.MeasuredHeight : child.MeasuredWidth);
                 }
@@ -505,8 +583,12 @@ namespace AJut.UX.Controls
 
             int acrossSize = Math.Max(minimumAcross, ResolveSize(naturalAcross + insetAcross, isHorizontal ? heightMeasureSpec : widthMeasureSpec));
 
-            // 6. Each item stretches across the bar, at its natural length along it
+            // 6. Each item stretches across the bar. Along it, a horizontal bar's shrunk label-only item takes exactly its
+            //  small width, so its TextView trims or cuts its label there; on a vertical bar the stretch already does that.
+            //  Every other item takes its natural length, measured again at MinItemSize where it comes up short, and a
+            //  separator keeps its own. An exact width is only ever given to an item with no icon, so none is squeezed.
             int stretched = MeasureSpec.MakeMeasureSpec(Math.Max(0, acrossSize - insetAcross), MeasureSpecMode.Exactly);
+            int leastAlong = MeasureSpec.MakeMeasureSpec(m_minItemSize, MeasureSpecMode.Exactly);
             int alongTotal = insetAlong;
             for (int index = 0; index < this.ChildCount; ++index)
             {
@@ -516,21 +598,40 @@ namespace AJut.UX.Controls
                     continue;
                 }
 
+                var toolbarItem = child as IAJutToolbarItem;
+                bool keepsMinItemSize = toolbarItem is { IsSeparator: false };
                 if (isHorizontal)
                 {
-                    child.Measure(unlimited, stretched);
+                    if ((toolbarItem?.IsLabelShrunk == true) && sizesByItem.TryGetValue(child, out AJutToolbarItemSizes sizes))
+                    {
+                        child.Measure(MeasureSpec.MakeMeasureSpec(sizes.SmallWidth, MeasureSpecMode.Exactly), stretched);
+                    }
+                    else
+                    {
+                        child.Measure(unlimited, stretched);
+                        if (keepsMinItemSize && (child.MeasuredWidth < m_minItemSize))
+                        {
+                            child.Measure(leastAlong, stretched);
+                        }
+                    }
+
                     alongTotal += child.MeasuredWidth;
                 }
                 else
                 {
                     child.Measure(stretched, unlimited);
+                    if (keepsMinItemSize && (child.MeasuredHeight < m_minItemSize))
+                    {
+                        child.Measure(stretched, leastAlong);
+                    }
+
                     alongTotal += child.MeasuredHeight;
                 }
             }
 
             // 7. The bar is never shorter than its overflow button, border and padding included, so when everything hides
-            //  the button still fits; with the button off, only the border and padding
-            int minimumAlong = (int)Math.Ceiling(overflowButtonLength) + insetAlong;
+            //  the button still fits; with the button off, or nothing on the bar to hide, only the border and padding
+            int minimumAlong = ((laidOut.Count > 0) ? (int)Math.Ceiling(overflowButtonLength) : 0) + insetAlong;
             int alongSize = Math.Max(minimumAlong, ResolveSize(alongTotal, isHorizontal ? widthMeasureSpec : heightMeasureSpec));
             this.SetMeasuredDimension(isHorizontal ? alongSize : acrossSize, isHorizontal ? acrossSize : alongSize);
         }
@@ -606,6 +707,7 @@ namespace AJut.UX.Controls
             bool isThemed = ThemeColors.IsThemeLoaded;
             float cornerRadius = isThemed ? MobileLook.AJutToolbar.CornerRadius * density : 0f;
             m_borderThickness = (int)Math.Round(MobileLook.AJutToolbar.BorderThickness * density);
+            m_minItemSize = (int)Math.Round(MobileLook.AJutToolbar.MinItemSize * density);
             bool hasLayoutPadding = false;
             if (attrs != null)
             {
@@ -618,6 +720,8 @@ namespace AJut.UX.Controls
                 }
 
                 m_showOverflowButton = values.GetBoolean(Resource.Styleable.AJutToolbar_ajutShowOverflowButton, true);
+                m_minItemSize = Math.Max(0, values.GetDimensionPixelSize(Resource.Styleable.AJutToolbar_ajutMinItemSize, m_minItemSize));
+                m_labelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)values.GetInt(Resource.Styleable.AJutToolbar_ajutLabelOnlyShrinkEffect, (int)eToolbarLabelOnlyShrinkEffect.Initials);
                 m_surfaceColor = AJutButtonCore.ReadColor(values, Resource.Styleable.AJutToolbar_ajutSurfaceColor);
                 m_borderBrush = AJutButtonCore.ReadColor(values, Resource.Styleable.AJutToolbar_ajutBorderBrush);
                 if (values.HasValue(Resource.Styleable.AJutToolbar_ajutBorderThickness))

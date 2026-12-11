@@ -5,6 +5,8 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     app:ajutOrientation="vertical"
+    app:ajutMinItemSize="50dp"
+    app:ajutLabelOnlyShrinkEffect="clip"
     app:ajutShowOverflowButton="false">
 
     <ajut.ux.controls.AJutToolbarButton
@@ -12,6 +14,7 @@
         android:layout_height="wrap_content"
         app:ajutIcon="M0,0 L16,0 L16,16 L0,16 Z"
         app:ajutLabel="Cut"
+        app:ajutInitials="CT"
         app:ajutPriority="3" />
 
     <ajut.ux.controls.AJutToolbarSeparator

@@ -63,12 +63,25 @@ namespace AJut.UX.Controls
             set { }
         }
 
+        // A separator's size is its own line and margins, and it has no label to shrink
+        int IAJutToolbarItem.MinItemSize
+        {
+            set { }
+        }
+
+        eToolbarLabelOnlyShrinkEffect IAJutToolbarItem.LabelOnlyShrinkEffect
+        {
+            set { }
+        }
+
         // A separator has no small look
         bool IAJutToolbarItem.IsSmall
         {
             get => false;
             set { }
         }
+
+        bool IAJutToolbarItem.IsLabelShrunk => false;
 
         private float Density => this.Resources?.DisplayMetrics?.Density ?? 1f;
 

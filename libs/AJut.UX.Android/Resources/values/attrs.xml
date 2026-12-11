@@ -307,6 +307,14 @@
     </attr>
     <attr name="ajutFixedShrinkWidth" format="dimension" />
     <attr name="ajutShowOverflowButton" format="boolean" />
+    <!-- The least every item is across and along the bar -->
+    <attr name="ajutMinItemSize" format="dimension" />
+    <!-- The values match AJut.UX's eToolbarLabelOnlyShrinkEffect -->
+    <attr name="ajutLabelOnlyShrinkEffect" format="enum">
+      <enum name="initials" value="0" />
+      <enum name="ellipsis" value="1" />
+      <enum name="clip" value="2" />
+    </attr>
     <attr name="ajutSurfaceColor" />
     <attr name="ajutBorderBrush" />
     <attr name="ajutBorderThickness" />
@@ -329,6 +337,9 @@
     <!-- A drawable resource, drawn as it is, or a string of path markup, filled in the item's text color -->
     <attr name="ajutIcon" format="reference|string" />
     <attr name="ajutLabel" />
+    <!-- What an item with no icon shows once small, when the bar's ajutLabelOnlyShrinkEffect is initials; unset, the
+         first letter of each word of its label -->
+    <attr name="ajutInitials" format="string" />
     <attr name="ajutPriority" format="integer" />
   </declare-styleable>
 

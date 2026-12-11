@@ -352,29 +352,159 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void Measure_VerticalBarWithAnIcon_EveryItemKeepsAnIconSlot_AndAHorizontalOrIconlessBarNone ()
+        public void ApplyItemSettings_VerticalBarWithAnIcon_EveryItemKeepsAnIconSlot_AndAHorizontalOrIconlessBarNone ()
         {
             AJutToolbarButton draw = Button("Draw");
             draw.Icon = new ColorDrawable(Color.Black);
             var snap = new AJutToolbarToggleButton(TestHost.RequiredContext) { Label = "Snap" };
             AJutToolbar toolbar = BuildToolbar(draw, new AJutToolbarSeparator(TestHost.RequiredContext), snap);
-            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
 
             // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
             toolbar.Orientation = Orientation.Vertical;
-            toolbar.Measure(unlimited, unlimited);
+            toolbar.ApplyItemSettings(toolbar.Items.ToList());
             Assert.IsTrue(((IAJutToolbarItem)snap).KeepsIconSlot, "On a vertical bar with an icon, an item with none keeps an icon slot");
 
             // 2. The same bar horizontal
             toolbar.Orientation = Orientation.Horizontal;
-            toolbar.Measure(unlimited, unlimited);
+            toolbar.ApplyItemSettings(toolbar.Items.ToList());
             Assert.IsFalse(((IAJutToolbarItem)snap).KeepsIconSlot, "A horizontal bar keeps no icon slots");
 
             // 3. Vertical again, once the only icon is gone
             toolbar.Orientation = Orientation.Vertical;
             draw.Icon = null;
-            toolbar.Measure(unlimited, unlimited);
+            toolbar.ApplyItemSettings(toolbar.Items.ToList());
             Assert.IsFalse(((IAJutToolbarItem)snap).KeepsIconSlot, "A vertical bar with no icons keeps no icon slots");
+        }
+
+        [TestMethod]
+        public void Measure_EveryItem_IsAtLeastMinItemSize_AcrossAndAlongEitherBar ()
+        {
+            AJutToolbarButton tiny = Button("A");
+            AJutToolbar toolbar = BuildToolbar(tiny);
+            toolbar.MinItemSize = TestViews.ToPixels(80);
+            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+
+            // 1. On a horizontal bar, as the bar measures it
+            toolbar.Measure(unlimited, unlimited);
+            Assert.AreEqual(toolbar.MinItemSize, tiny.MeasuredWidth, "Along a horizontal bar");
+            Assert.AreEqual(toolbar.MinItemSize, tiny.MeasuredHeight, "Across a horizontal bar");
+
+            // 2. On a vertical bar
+            toolbar.Orientation = Orientation.Vertical;
+            toolbar.Measure(unlimited, unlimited);
+            Assert.AreEqual(toolbar.MinItemSize, tiny.MeasuredWidth, "Across a vertical bar");
+            Assert.AreEqual(toolbar.MinItemSize, tiny.MeasuredHeight, "Along a vertical bar");
+
+            // 3. And the sizes it gives the bar to decide with
+            AJutToolbarItemSizes sizes = ((IAJutToolbarItem)tiny).MeasureSizes();
+            Assert.AreEqual(toolbar.MinItemSize, sizes.FullWidth);
+            Assert.AreEqual(toolbar.MinItemSize, sizes.SmallWidth);
+            Assert.AreEqual(toolbar.MinItemSize, sizes.Height);
+        }
+
+        [TestMethod]
+        public void MeasureSizes_LabelOnlyItemSmall_ShrinksToMinItemSize_UnlessItsInitialsNeedMore ()
+        {
+            AJutToolbarButton resetZoom = Button("Reset zoom");
+            var item = (IAJutToolbarItem)resetZoom;
+            AJutToolbar toolbar = BuildToolbar(resetZoom);
+            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Clip;
+            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+
+            toolbar.Measure(unlimited, unlimited);
+            Assert.AreEqual(toolbar.MinItemSize, item.MeasureSizes().SmallWidth, "Cut off, the label fits whatever room there is");
+            Assert.IsTrue(item.MeasureSizes().FullWidth > item.MeasureSizes().SmallWidth);
+
+            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
+            resetZoom.Initials = "RESET";
+            toolbar.Measure(unlimited, unlimited);
+            Assert.IsTrue(item.MeasureSizes().SmallWidth > toolbar.MinItemSize, "Initials that need more room widen the item");
+        }
+
+        [TestMethod]
+        public void Measure_LabelOnlyItemEllipsis_KeepsItsFirstLetter_AndTakesThatWidthOnTheBar ()
+        {
+            // An ellipsis alone reads as the overflow button's, so a trimmed label always keeps its first letter, whatever
+            //  room MinItemSize leaves
+            AJutToolbarButton resetZoom = Button("Reset zoom");
+            AJutToolbar toolbar = BuildToolbar(resetZoom);
+            toolbar.SetPadding(0, 0, 0, 0);
+            toolbar.ShowOverflowButton = false;
+            toolbar.MinItemSize = 1;
+            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+
+            toolbar.Measure(unlimited, unlimited);
+            int letterAndEllipsis = (int)Math.Ceiling(resetZoom.Paint!.MeasureText(AJutToolbarRules.ShortestEllipsisOf("Reset zoom")));
+            int smallWidth = resetZoom.PaddingLeft + resetZoom.PaddingRight + letterAndEllipsis;
+            Assert.AreEqual(smallWidth, ((IAJutToolbarItem)resetZoom).MeasureSizes().SmallWidth);
+
+            // Given just that much, the bar makes it small, and measures it at that width rather than its whole label's
+            toolbar.Measure(View.MeasureSpec.MakeMeasureSpec(smallWidth + (2 * toolbar.BorderThickness), MeasureSpecMode.Exactly), unlimited);
+            Assert.IsTrue(resetZoom.IsSmall);
+            Assert.AreEqual(0, toolbar.HiddenItems.Count);
+            Assert.AreEqual(smallWidth, resetZoom.MeasuredWidth);
+        }
+
+        [TestMethod]
+        public void IsSmall_LabelOnlyItem_ShowsItsInitials_OrItsOwn_WithItsLabelAsItsTooltip ()
+        {
+            AJutToolbarButton resetZoom = Button("Reset zoom");
+            AJutToolbar toolbar = BuildToolbar(Button("Copy"), resetZoom);
+
+            // 1. Room for both small and nothing hidden
+            LayOutButtons(toolbar, kSmallLength * 2);
+            Assert.IsTrue(resetZoom.IsSmall);
+            Assert.AreEqual("RZ", resetZoom.Text);
+            Assert.AreEqual("Reset zoom", resetZoom.TooltipText);
+
+            resetZoom.Initials = "Rz";
+            Assert.AreEqual("Rz", resetZoom.Text, "The item's own initials win over the ones worked out from its label");
+
+            // 2. Full again, its label and no tooltip of ours
+            LayOutButtons(toolbar, kFullLength * 2);
+            Assert.AreEqual("Reset zoom", resetZoom.Text);
+            Assert.IsTrue(string.IsNullOrEmpty(resetZoom.TooltipText));
+        }
+
+        [TestMethod]
+        public void Measure_VerticalBarAskedForLess_IsItsSmallestLook_NotALabelOnlyItemsFullLabel ()
+        {
+            AJutToolbarButton zoomIn = Button("Zoom in");
+            zoomIn.Icon = new ColorDrawable(Color.Black);
+            AJutToolbarButton resetZoom = Button("Reset zoom");
+            AJutToolbar toolbar = BuildToolbar(zoomIn, resetZoom);
+            toolbar.Orientation = Orientation.Vertical;
+            toolbar.SetPadding(0, 0, 0, 0);
+            toolbar.ShowOverflowButton = false;
+            int unlimited = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+            int border = 2 * toolbar.BorderThickness;
+
+            toolbar.Measure(View.MeasureSpec.MakeMeasureSpec(1, MeasureSpecMode.Exactly), unlimited);
+            int measuredWidth = toolbar.MeasuredWidth;
+            int shrunkWidth = resetZoom.MeasuredWidth;
+            int widestSmall = toolbar.Items.Cast<IAJutToolbarItem>().Max(item => item.MeasureSizes().SmallWidth);
+
+            Assert.IsTrue(resetZoom.IsSmall);
+            Assert.AreEqual(widestSmall + border, measuredWidth);
+            Assert.AreEqual(widestSmall, shrunkWidth, "The shrunk item stretches across the bar, and no wider");
+            Assert.IsTrue(measuredWidth < ((IAJutToolbarItem)resetZoom).MeasureSizes().FullWidth, "The bar can narrow past a label-only item's whole label, which shrinks");
+        }
+
+        [TestMethod]
+        public void Measure_HorizontalBarAskedForLess_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
+        {
+            AJutToolbar toolbar = BuildToolbar(Button("Cut"), Button("Paste"));
+            toolbar.SetPadding(0, 0, 0, 0);
+            toolbar.MinItemSize = TestViews.ToPixels(60);
+            int tooSmall = View.MeasureSpec.MakeMeasureSpec(1, MeasureSpecMode.Exactly);
+            int border = 2 * toolbar.BorderThickness;
+
+            toolbar.Measure(tooSmall, tooSmall);
+
+            Assert.AreEqual(2, toolbar.HiddenItems.Count);
+            Assert.AreEqual(toolbar.MinItemSize + border, toolbar.MeasuredHeight, "As tall as its items, each at least MinItemSize");
+            Assert.AreEqual(toolbar.MinItemSize + border, toolbar.MeasuredWidth, "As long as its overflow button, at least MinItemSize, with everything else hidden");
         }
 
         [TestMethod]
@@ -385,9 +515,12 @@ namespace AJut.UX.Tests
 
             Assert.AreEqual(Orientation.Vertical, toolbar.Orientation);
             Assert.IsFalse(toolbar.ShowOverflowButton);
+            Assert.AreEqual(TestViews.ToPixels(50), toolbar.MinItemSize);
+            Assert.AreEqual(eToolbarLabelOnlyShrinkEffect.Clip, toolbar.LabelOnlyShrinkEffect);
             Assert.AreEqual(3, toolbar.Items.Count);
             var cut = (AJutToolbarButton)toolbar.Items[0];
             Assert.AreEqual("Cut", cut.Label);
+            Assert.AreEqual("CT", cut.Initials);
             Assert.AreEqual(3, cut.Priority);
             Assert.IsInstanceOfType(cut.Icon, typeof(PathMarkupData), "A string icon is path markup");
             Assert.IsInstanceOfType(toolbar.Items[1], typeof(AJutToolbarSeparator));
