@@ -241,7 +241,12 @@ namespace AJut.UX.Tests
         protected override void ApplyTearoffWindowTitle (FakeDockWindow window, DockingContentAdapterModel titlePanel)
         {
             this.TitledWindows.Add(window.Name);
-            window.Title = DockTearoffWindowTitle.Pick(this.TearoffWindowTitleStyle, titlePanel, this.FixedTearoffWindowTitle, this.RootWindow.Name);
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                titlePanel,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Name
+            );
         }
 
         protected override bool ResetLayoutFromFile (string filePath)

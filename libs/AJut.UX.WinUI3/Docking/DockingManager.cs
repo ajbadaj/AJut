@@ -751,7 +751,12 @@ namespace AJut.UX.Docking
         // Windows shows for it: Alt+Tab, Task View, screen readers
         protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
         {
-            window.Title = DockTearoffWindowTitle.Pick(this.TearoffWindowTitleStyle, titlePanel, this.FixedTearoffWindowTitle, this.RootWindow.Title);
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                titlePanel,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Title
+            );
         }
 
         protected override void CloseWindow (Window window) => window.Close();
@@ -983,9 +988,11 @@ namespace AJut.UX.Docking
         // no longer owned, it outlives the root's destruction until the manager closes it.
         private void ReleaseTearoffOwnershipForRootClose ()
         {
+            const nint kNoOwner = 0;
             foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
             {
-                User32WindowFuncs.SetWindowLongPtr(WinRT.Interop.WindowNative.GetWindowHandle(tearoff), User32WindowFuncs.kGwlpHwndParent, 0);
+                nint tearoffHwnd = WinRT.Interop.WindowNative.GetWindowHandle(tearoff);
+                User32WindowFuncs.SetWindowLongPtr(tearoffHwnd, User32WindowFuncs.kGwlpHwndParent, kNoOwner);
             }
         }
 

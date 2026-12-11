@@ -133,7 +133,13 @@ namespace AJut.UX.Tests
             FakeDockPanel panel = AddPanel(manager, root, "Inspector");
             FakeDockWindow tearoff = manager.DoTearoff(panel, new DockWindowBounds(0, 0, 100, 100)).Value;
 
-            manager.Drop(root.ViewModel, panel.DockingAdapter.Location, eDockInsertionDirection.AddToTabbedDisplay, tearoff, manager.RootWindow);
+            manager.Drop(
+                root.ViewModel,
+                panel.DockingAdapter.Location,
+                eDockInsertionDirection.AddToTabbedDisplay,
+                tearoff,
+                manager.RootWindow
+            );
             Assert.IsTrue(tearoff.IsClosed);
             int titledBefore = manager.TitledWindows.Count;
 
@@ -155,7 +161,11 @@ namespace AJut.UX.Tests
             panel.DockingAdapter.TitleContent = "Inspector, renamed";
 
             Assert.IsTrue(tearoff.IsClosed);
-            Assert.AreEqual(titledBefore, manager.TitledWindows.Count, "A closed tearoff still follows its panel's title");
+            Assert.AreEqual(
+                titledBefore,
+                manager.TitledWindows.Count,
+                "A closed tearoff still follows its panel's title"
+            );
         }
 
         [TestMethod]
@@ -170,7 +180,10 @@ namespace AJut.UX.Tests
             manager.CloseOutsideTheManager(tearoff);
             manager.RootWindowClosed();
 
-            Assert.IsFalse(manager.TitledWindows.Skip(titledBefore).Contains(tearoff.Name), "A window already gone was titled as it was forgotten");
+            Assert.IsFalse(
+                manager.TitledWindows.Skip(titledBefore).Contains(tearoff.Name),
+                "A window already gone was titled as it was forgotten"
+            );
         }
 
         [TestMethod]
@@ -179,9 +192,18 @@ namespace AJut.UX.Tests
             var adapter = new TestDockingManager().BuildNewDisplayElement<FakeDockPanel>().DockingAdapter;
             adapter.TitleContent = string.Empty;
 
-            Assert.AreEqual("Level Editor", DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.SelectedTab, adapter, "Level Editor", "Main"));
-            Assert.AreEqual("Main", DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.SelectedTab, null, null, "Main"));
-            Assert.AreEqual(string.Empty, DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.Fixed, null, null, null));
+            Assert.AreEqual(
+                "Level Editor",
+                DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.SelectedTab, adapter, "Level Editor", "Main")
+            );
+            Assert.AreEqual(
+                "Main",
+                DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.SelectedTab, null, null, "Main")
+            );
+            Assert.AreEqual(
+                string.Empty,
+                DockTearoffWindowTitle.Pick(eTearoffWindowTitleStyle.Fixed, null, null, null)
+            );
         }
 
         // ===========[ Helpers ]===============================================

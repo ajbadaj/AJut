@@ -719,7 +719,12 @@
         // A local value, so it replaces the title DefaultDockTearoffWindow's style binds to the root window's
         protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
         {
-            window.Title = DockTearoffWindowTitle.Pick(this.TearoffWindowTitleStyle, titlePanel, this.FixedTearoffWindowTitle, this.RootWindow.Title);
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                titlePanel,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Title
+            );
         }
 
         // Asks every panel rather than stopping at the first refusal, so each one that refuses can say so in its zone

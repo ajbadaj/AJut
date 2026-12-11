@@ -1,8 +1,8 @@
 namespace AJut.UX.Docking
 {
     /// <summary>
-    /// How a docking manager titles its tearoff windows: the title the OS shows for each one (Alt+Tab, Task View, the
-    /// window's taskbar hover, screen readers)
+    /// How a docking manager titles its tearoff windows: the title the OS shows for each one in its window switchers
+    /// (Alt+Tab and Task View on Windows) and to screen readers
     /// </summary>
     public enum eTearoffWindowTitleStyle
     {

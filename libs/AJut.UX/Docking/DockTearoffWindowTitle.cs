@@ -40,7 +40,12 @@ namespace AJut.UX.Docking
         /// <paramref name="rootWindowTitle"/> when that is empty too, so a tearoff is never left with a toolkit's default
         /// title.
         /// </summary>
-        public static string Pick (eTearoffWindowTitleStyle style, DockingContentAdapterModel? titlePanel, string? fixedTitle, string? rootWindowTitle)
+        public static string Pick (
+            eTearoffWindowTitleStyle style,
+            DockingContentAdapterModel? titlePanel,
+            string? fixedTitle,
+            string? rootWindowTitle
+        )
         {
             if ((style == eTearoffWindowTitleStyle.SelectedTab)
                 && (titlePanel?.TitleContent is string panelTitle)
@@ -49,12 +54,12 @@ namespace AJut.UX.Docking
                 return panelTitle;
             }
 
-            if (!String.IsNullOrEmpty(fixedTitle))
+            if (!string.IsNullOrEmpty(fixedTitle))
             {
                 return fixedTitle;
             }
 
-            return rootWindowTitle ?? String.Empty;
+            return rootWindowTitle ?? string.Empty;
         }
     }
 }
