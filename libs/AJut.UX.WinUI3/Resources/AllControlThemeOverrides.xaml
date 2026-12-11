@@ -241,4 +241,18 @@
         <Setter Property="CurrentDotBrush" Value="{ThemeResource AJut_Brush_PrimaryHighlight}"/>
     </Style>
 
+    <!--
+    ===[ AJutToolbar - AJut-themed override ]===
+    The bar on the banner surface, outlined in the common border with rounded corners, and its items inset from that
+    border. Its items are AJut buttons, themed through the button family's own keys, so only the bar's own look is set
+    here. No template duplication needed.
+    -->
+    <Style TargetType="local:AJutToolbar">
+        <Setter Property="Background" Value="{ThemeResource AJut_Brush_BannerBackground}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AJut_Brush_BorderCommon}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="5"/>
+    </Style>
+
 </ResourceDictionary>

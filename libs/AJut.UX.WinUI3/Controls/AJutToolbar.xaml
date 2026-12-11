@@ -55,9 +55,14 @@
     </Style>
 
     <!-- The items run along PART_ItemsPanel, and the overflow button sits at the bar's end: its right end, or the foot of a
-         vertical bar. The code moves items on and off the panel; Background, border and padding are the app's to set. -->
+         vertical bar. The code moves items on and off the panel. Unthemed, the bar draws nothing of its own, as the stock
+         CommandBar does, but keeps a border width so a BorderBrush set on it shows; the AJut theme's style in
+         AllControlThemeOverrides.xaml gives it its surface and border. -->
     <Style TargetType="local:AJutToolbar">
         <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:AJutToolbar">

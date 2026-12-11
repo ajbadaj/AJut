@@ -39,49 +39,47 @@
 
             <!-- ====[ Horizontal ]==== -->
             <TextBlock Text="Horizontal" FontSize="11" Opacity="0.7"/>
-            <Border Width="{x:Bind BarLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left"
-                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                <ajut:AJutToolbar ShrinkWhen="{x:Bind ShrinkWhen, Mode=OneWay}"
-                                  FixedShrinkLength="{x:Bind FixedShrinkLength, Mode=OneWay}"
-                                  ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}"
-                                  HiddenItemsChanged="HorizontalBar_OnHiddenItemsChanged">
-                    <ajut:AJutToolbarButton Label="New" Priority="2" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarButton Label="Open" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="OpenFile"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarButton Label="Save" Priority="2" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Save"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarSeparator/>
-                    <ajut:AJutToolbarButton Label="Cut" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Cut"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarButton Label="Copy" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Copy"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarButton Label="Paste" IsEnabled="False" Click="Item_OnClick">
-                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Paste"/></ajut:AJutToolbarButton.Icon>
-                    </ajut:AJutToolbarButton>
-                    <ajut:AJutToolbarSeparator/>
-                    <ajut:AJutToolbarToggleButton Label="Bold" Priority="2" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
-                        <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Bold"/></ajut:AJutToolbarToggleButton.Icon>
-                    </ajut:AJutToolbarToggleButton>
-                    <ajut:AJutToolbarToggleButton Label="Italic" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
-                        <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Italic"/></ajut:AJutToolbarToggleButton.Icon>
-                    </ajut:AJutToolbarToggleButton>
-                    <ajut:AJutToolbarSeparator/>
-                    <ajut:AJutToolbarDropDownButton Label="Insert">
-                        <ajut:AJutToolbarDropDownButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarDropDownButton.Icon>
-                        <ajut:AJutToolbarDropDownButton.MenuItems>
-                            <MenuFlyoutItem Text="Row" Click="MenuItem_OnClick"/>
-                            <MenuFlyoutItem Text="Column" Click="MenuItem_OnClick"/>
-                        </ajut:AJutToolbarDropDownButton.MenuItems>
-                    </ajut:AJutToolbarDropDownButton>
-                    <ajut:AJutToolbarButton Label="Labelled only" Click="Item_OnClick"/>
-                </ajut:AJutToolbar>
-            </Border>
+            <ajut:AJutToolbar Width="{x:Bind BarLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left"
+                              ShrinkWhen="{x:Bind ShrinkWhen, Mode=OneWay}"
+                              FixedShrinkLength="{x:Bind FixedShrinkLength, Mode=OneWay}"
+                              ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}"
+                              HiddenItemsChanged="HorizontalBar_OnHiddenItemsChanged">
+                <ajut:AJutToolbarButton Label="New" Priority="2" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Open" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="OpenFile"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Save" Priority="2" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Save"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarButton Label="Cut" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Cut"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Copy" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Copy"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Paste" IsEnabled="False" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Paste"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarToggleButton Label="Bold" Priority="2" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Bold"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+                <ajut:AJutToolbarToggleButton Label="Italic" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Italic"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarDropDownButton Label="Insert">
+                    <ajut:AJutToolbarDropDownButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarDropDownButton.Icon>
+                    <ajut:AJutToolbarDropDownButton.MenuItems>
+                        <MenuFlyoutItem Text="Row" Click="MenuItem_OnClick"/>
+                        <MenuFlyoutItem Text="Column" Click="MenuItem_OnClick"/>
+                    </ajut:AJutToolbarDropDownButton.MenuItems>
+                </ajut:AJutToolbarDropDownButton>
+                <ajut:AJutToolbarButton Label="Labelled only" Click="Item_OnClick"/>
+            </ajut:AJutToolbar>
             <TextBlock TextWrapping="Wrap">
                 <Run Text="Hidden: "/><Run Text="{x:Bind HiddenItemsText, Mode=OneWay}"/>
             </TextBlock>
@@ -93,30 +91,41 @@
             <TextBlock Text="Vertical: the label sits beside the icon, so running out of height takes items small, then hides them" FontSize="11" Opacity="0.7"/>
             <StackPanel Orientation="Horizontal" Spacing="16">
                 <Slider x:Name="VerticalBarLengthSlider" Orientation="Vertical" Height="300" Minimum="40" Maximum="300" Value="300"/>
-                <Border Height="{x:Bind VerticalBarLengthSlider.Value, Mode=OneWay}" VerticalAlignment="Top"
-                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                    <ajut:AJutToolbar Orientation="Vertical" ShrinkWhen="{x:Bind ShrinkWhen, Mode=OneWay}"
-                                      FixedShrinkLength="{x:Bind FixedShrinkLength, Mode=OneWay}"
-                                      ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}">
-                        <ajut:AJutToolbarButton Label="Select" Priority="1" Click="Item_OnClick">
-                            <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="TouchPointer"/></ajut:AJutToolbarButton.Icon>
-                        </ajut:AJutToolbarButton>
-                        <ajut:AJutToolbarButton Label="Draw" Priority="1" Click="Item_OnClick">
-                            <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Edit"/></ajut:AJutToolbarButton.Icon>
-                        </ajut:AJutToolbarButton>
-                        <ajut:AJutToolbarSeparator/>
-                        <ajut:AJutToolbarButton Label="Zoom in" Click="Item_OnClick">
-                            <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomIn"/></ajut:AJutToolbarButton.Icon>
-                        </ajut:AJutToolbarButton>
-                        <ajut:AJutToolbarButton Label="Zoom out" Click="Item_OnClick">
-                            <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarButton.Icon>
-                        </ajut:AJutToolbarButton>
-                        <ajut:AJutToolbarToggleButton Label="Grid" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
-                            <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="ViewAll"/></ajut:AJutToolbarToggleButton.Icon>
-                        </ajut:AJutToolbarToggleButton>
-                    </ajut:AJutToolbar>
-                </Border>
+                <ajut:AJutToolbar Orientation="Vertical" Height="{x:Bind VerticalBarLengthSlider.Value, Mode=OneWay}" VerticalAlignment="Top"
+                                  ShrinkWhen="{x:Bind ShrinkWhen, Mode=OneWay}"
+                                  FixedShrinkLength="{x:Bind FixedShrinkLength, Mode=OneWay}"
+                                  ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}">
+                    <ajut:AJutToolbarButton Label="Select" Priority="1" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="TouchPointer"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarButton Label="Draw" Priority="1" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Edit"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarSeparator/>
+                    <ajut:AJutToolbarButton Label="Zoom in" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomIn"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarButton Label="Zoom out" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarToggleButton Label="Grid" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                        <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="ViewAll"/></ajut:AJutToolbarToggleButton.Icon>
+                    </ajut:AJutToolbarToggleButton>
+                </ajut:AJutToolbar>
             </StackPanel>
+
+            <!-- ====[ Recolored ]==== -->
+            <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                       Text="Recolored: the bar's own Background, BorderBrush and CornerRadius, and items recolored the AJut button way, through their per state brushes. Items are ghosted, drawing no surface at rest, so Bold turns IsGhost off to show its resting border."/>
+            <ajut:AJutToolbar HorizontalAlignment="Left" Background="#FF1B2A3A" BorderBrush="#FF2E8B57" BorderThickness="2" CornerRadius="6" Padding="2">
+                <ajut:AJutToolbarButton Label="Run" PointerOverBackground="#FF2E8B57" PressedBackground="#FF1F6B42" NormalForeground="#FF8FE3B0" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Play"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator Background="#FF2E8B57"/>
+                <ajut:AJutToolbarToggleButton Label="Bold" IsGhost="False" NormalBorderBrush="#FFE0A030" PointerOverBorderBrush="#FFFFC060" CheckedBorderBrush="#FFFFC060" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Bold"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+            </ajut:AJutToolbar>
 
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="320"/>
         </StackPanel>
