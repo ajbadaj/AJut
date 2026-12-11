@@ -91,21 +91,6 @@ namespace AJutShowRoomUIKit.UI.Controls
             m_widthConstraint = ShareWidth(m_widthConstraint, m_toolbar, m_toolbarHost, m_width);
             this.AddWide(m_value);
 
-            this.AddCode(@"
-var toolbar = new AJutToolbar();
-toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Label = ""New"", Priority = 2 });
-toolbar.Items.Add(new AJutToolbarSeparator());
-toolbar.Items.Add(new AJutToolbarToggleButton { Icon = UIImage.GetSystemImage(""bold""), Label = ""Bold"" });
-toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = UIImage.GetSystemImage(""plus.magnifyingglass""), Label = ""Zoom in"" });
-
-var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
-insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
-toolbar.Items.Add(insert);
-
-// What is hidden, for an app that lists it in its own menu
-toolbar.ShowOverflowButton = false;
-toolbar.HiddenItemsChanged += OnHiddenItemsChanged;");
-
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
             this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once.");
@@ -152,6 +137,22 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;");
             m_iconsWidth.ValueChanged += this.OnWidthChanged;
             this.AddWide(m_iconsWidth);
             m_iconsWidthConstraint = ShareWidth(m_iconsWidthConstraint, icons, m_iconsHost, m_iconsWidth);
+
+            // 4. The code, after every demo, so the line saying what was picked stays beside the bars that change it
+            this.AddCode(@"
+var toolbar = new AJutToolbar();
+toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Label = ""New"", Priority = 2 });
+toolbar.Items.Add(new AJutToolbarSeparator());
+toolbar.Items.Add(new AJutToolbarToggleButton { Icon = UIImage.GetSystemImage(""bold""), Label = ""Bold"" });
+toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = UIImage.GetSystemImage(""plus.magnifyingglass""), Label = ""Zoom in"" });
+
+var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
+insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
+toolbar.Items.Add(insert);
+
+// What is hidden, for an app that lists it in its own menu
+toolbar.ShowOverflowButton = false;
+toolbar.HiddenItemsChanged += OnHiddenItemsChanged;");
 
             this.AddCode(@"
 new AJutToolbarButton { Icon = PathMarkup.Parse(""M2,2 L12,2 L14,4 L14,14 L2,14 Z""), Label = ""Path"" };

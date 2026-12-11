@@ -3,6 +3,7 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Linq;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using AppKit;
@@ -44,6 +45,13 @@ namespace AJut.UX.Controls
         private const double kChevronWidth = 8.0;
 
         private static readonly MenuPickTarget g_pickTarget = new MenuPickTarget();
+
+        // The size a Mac menu draws its icons
+        private const double kMenuIconSize = 16.0;
+
+        // An icon's space with nothing in it, for an entry with no icon in a menu where others have one (CreateMenu says
+        //  why). One image serves every such entry, since it never changes.
+        private static readonly NSImage kBlankMenuIcon = NSImage.ImageWithSize(new CGSize(kMenuIconSize, kMenuIconSize), false, static _ => true);
 
         // NSMenuItem's preferredImageVisibility (macOS 27), set by name, and its NSMenuItemImageVisibilityVisible value
         private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
@@ -165,7 +173,8 @@ namespace AJut.UX.Controls
         /// a separator line between it and the next, an item with Items of its own as a submenu, a checkable item with its
         /// check, and an item that cannot be picked disabled. Picking one calls its <see cref="PopupMenuItem.Invoke"/>. For
         /// building any other AppKit menu (a toolbar item's, a context menu) from the same items. An item's Icon shows beside
-        /// its text: an NSImage at menu icon size, or path markup as a template image the menu tints. The menu items hold
+        /// its text: an NSImage at menu icon size, or path markup as a template image the menu tints; where any entry has an
+        /// icon, one without keeps an icon's space, so every entry's text lines up. The menu items hold
         /// their PopupMenuItems weakly, so a menu kept somewhere ties nothing into a cycle: keep the items yourself.
         /// </summary>
         public static NSMenu CreateMenu (IEnumerable<PopupMenuItem> items)
@@ -174,6 +183,12 @@ namespace AJut.UX.Controls
             // each item's own enabled state is set instead
             var menu = new NSMenu { AutoEnablesItems = false };
             IReadOnlyList<IReadOnlyList<PopupMenuItem>> groups = PopupMenuItem.GroupBySeparators(items);
+
+            // A Mac menu indents the text of an entry with an image and not of one without, so in a menu where any entry has
+            //  an icon, an entry with none would sit out of line with the rest. Each such entry is given a blank image the
+            //  icon's size, which keeps every entry's text in one column, the way Android reserves its icon column. A menu
+            //  with no icons at all reserves nothing, and a submenu decides for itself.
+            bool reservesIconSpace = groups.Any(group => group.Any(HasIcon));
             for (int groupIndex = 0; groupIndex < groups.Count; ++groupIndex)
             {
                 if (groupIndex > 0)
@@ -183,7 +198,7 @@ namespace AJut.UX.Controls
 
                 foreach (PopupMenuItem item in groups[groupIndex])
                 {
-                    menu.AddItem(CreateMenuItem(item));
+                    menu.AddItem(CreateMenuItem(item, reservesIconSpace));
                 }
             }
 
@@ -317,10 +332,12 @@ namespace AJut.UX.Controls
         {
         }
 
-        private static NSMenuItem CreateMenuItem (PopupMenuItem item)
+        private static bool HasIcon (PopupMenuItem item) => (item.Icon is NSImage) || ((item.Icon is PathMarkupData path) && !path.Bounds.IsEmpty);
+
+        private static NSMenuItem CreateMenuItem (PopupMenuItem item, bool reservesIconSpace)
         {
             var menuItem = new NSMenuItem(item.Text ?? String.Empty);
-            menuItem.Image = CreateMenuIcon(item);
+            menuItem.Image = CreateMenuIcon(item) ?? (reservesIconSpace ? kBlankMenuIcon : null);
 
             // From macOS 27, AppKit decides whether a menu item's image shows, and with the default visibility (Automatic)
             //  it typically hides it, so a menu built from items with icons came out as a plain list of text. An item given
@@ -366,8 +383,6 @@ namespace AJut.UX.Controls
         //  else is no icon, and is logged.
         private static NSImage CreateMenuIcon (PopupMenuItem item)
         {
-            const double kMenuIconSize = 16.0;
-
             switch (item.Icon)
             {
                 case null:
