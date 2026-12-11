@@ -160,6 +160,27 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void BuildOverflowMenu_HiddenItems_PassTheirIconsThrough ()
+        {
+            var image = new ColorDrawable(Color.Black);
+            PathMarkupData path = PathMarkup.Parse("M0,0 L10,0 L10,10 Z");
+            AJutToolbarButton cut = Button("Cut");
+            cut.Icon = image;
+            var bold = new AJutToolbarToggleButton(TestHost.RequiredContext) { Label = "Bold", Icon = path };
+            var insert = new AJutToolbarDropDownButton(TestHost.RequiredContext) { Label = "Insert", Icon = image };
+            insert.MenuItems.Add(new PopupMenuItem("Row"));
+            AJutToolbar toolbar = BuildToolbar(cut, bold, insert, Button("Paste"));
+
+            LayOutButtons(toolbar, 0.0);
+            List<PopupMenuItem> entries = toolbar.BuildOverflowMenu();
+
+            Assert.AreSame(image, entries[0].Icon);
+            Assert.AreSame(path, entries[1].Icon);
+            Assert.AreSame(image, entries[2].Icon);
+            Assert.IsNull(entries[3].Icon);
+        }
+
+        [TestMethod]
         public void BuildOverflowMenu_HiddenDropDown_ListsItsOwnMenuItems ()
         {
             var row = new PopupMenuItem("Row");

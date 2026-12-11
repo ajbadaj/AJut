@@ -3,6 +3,9 @@ namespace AJut.UX.Tests
     using System;
     using System.Collections.Generic;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
+    using Android.Graphics;
+    using Android.Graphics.Drawables;
     using Android.Views;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -58,6 +61,49 @@ namespace AJut.UX.Tests
                     Assert.IsTrue(entry.HasSubMenu);
                     Assert.AreEqual(2, entry.SubMenu!.Size());
                     Assert.AreEqual("second.txt", entry.SubMenu.GetItem(1)!.TitleFormatted!.ToString());
+                }
+                finally
+                {
+                    button.IsOpen = false;
+                }
+            }
+        }
+
+        [TestMethod]
+        public void Tap_ItemIcons_ShowADrawableOrPathMarkup_AtMenuIconSize_AndNothingForAnythingElse ()
+        {
+            var image = new ColorDrawable(Color.Red);
+            image.SetBounds(0, 0, 3, 3);
+            var recent = new PopupMenuItem("Recent") { Icon = PathMarkup.Parse("M0,0 L10,0 L10,10 Z") };
+            recent.Items.Add(new PopupMenuItem("first.txt"));
+            var button = new PopupMenuButton(TestHost.RequiredContext);
+            button.MenuItems.Add(new PopupMenuItem("Open") { Icon = image });
+            button.MenuItems.Add(new PopupMenuItem("Save") { Icon = PathMarkup.Parse("M0,0 L10,0 L10,10 Z"), IsEnabled = false });
+            button.MenuItems.Add(new PopupMenuItem("Close") { Icon = "not an icon" });
+            button.MenuItems.Add(new PopupMenuItem("Quit"));
+            button.MenuItems.Add(recent);
+            using (TestHost.Attach(button))
+            {
+                button.PerformClick();
+                try
+                {
+                    IMenu menu = button.ShownMenu!.Menu!;
+                    Drawable openIcon = menu.GetItem(0)!.Icon!;
+                    Drawable saveIcon = menu.GetItem(1)!.Icon!;
+                    Assert.IsNotNull(openIcon);
+                    Assert.IsNotNull(saveIcon);
+                    Assert.IsNull(menu.GetItem(2)!.Icon, "Anything but a Drawable or path markup is no icon");
+                    Assert.IsNull(menu.GetItem(3)!.Icon);
+                    Assert.IsNotNull(menu.GetItem(4)!.Icon, "A submenu's entry shows its icon too");
+
+                    // The menu's icon view sizes itself to the icon, so every icon must have a size: a ColorDrawable and a
+                    //  path have none of their own
+                    Assert.IsTrue(openIcon.IntrinsicWidth > 0);
+                    Assert.AreEqual(openIcon.IntrinsicWidth, saveIcon.IntrinsicWidth);
+                    Assert.AreEqual(openIcon.IntrinsicHeight, saveIcon.IntrinsicHeight);
+
+                    openIcon.SetBounds(0, 0, 40, 40);
+                    Assert.AreEqual(3, image.Bounds.Width(), "The menu sizes its own copy, not the Drawable it was given");
                 }
                 finally
                 {

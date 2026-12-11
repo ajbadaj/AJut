@@ -320,7 +320,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button as an item, a toggle
         /// as a checkable item showing its state, a drop down as a submenu of its own menu items, and separators as dividers
-        /// between groups. Each entry shows its item's label and enabled state.
+        /// between groups. Each entry shows its item's label, icon and enabled state.
         /// </summary>
         /// <remarks>
         /// A drop down's submenu holds the drop down's own <see cref="PopupMenuItem"/>s rather than copies, as WinUI3 and WPF
@@ -351,20 +351,26 @@ namespace AJut.UX.Controls
 
                     case AJutToolbarButton button:
                         entries.Add(this.TrackOverflowEntry(
-                            new PopupMenuItem(button.Label ?? string.Empty) { IsEnabled = button.Enabled },
+                            new PopupMenuItem(button.Label ?? string.Empty) { Icon = button.Icon, IsEnabled = button.Enabled },
                             button
                         ));
                         break;
 
                     case AJutToolbarToggleButton toggle:
                         entries.Add(this.TrackOverflowEntry(
-                            new PopupMenuItem(toggle.Label ?? string.Empty) { IsCheckable = true, IsChecked = toggle.Checked, IsEnabled = toggle.Enabled },
+                            new PopupMenuItem(toggle.Label ?? string.Empty)
+                            {
+                                Icon = toggle.Icon,
+                                IsCheckable = true,
+                                IsChecked = toggle.Checked,
+                                IsEnabled = toggle.Enabled,
+                            },
                             toggle
                         ));
                         break;
 
                     case AJutToolbarDropDownButton dropDown:
-                        var submenu = new PopupMenuItem(dropDown.Label ?? string.Empty) { IsEnabled = dropDown.Enabled };
+                        var submenu = new PopupMenuItem(dropDown.Label ?? string.Empty) { Icon = dropDown.Icon, IsEnabled = dropDown.Enabled };
                         foreach (PopupMenuItem menuItem in dropDown.MenuItems)
                         {
                             submenu.Items.Add(menuItem);
