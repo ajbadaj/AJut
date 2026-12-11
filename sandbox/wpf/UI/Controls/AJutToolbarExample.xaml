@@ -12,7 +12,7 @@
         <StackPanel MaxWidth="1000" HorizontalAlignment="Left">
             <TextBlock Text="AJutToolbar" FontSize="20" FontWeight="SemiBold"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,6,0,12"
-                       Text="A bar of buttons, toggles and drop downs that gives way as it runs out of length: items go small (icon only, the label moving to the tooltip), then the lowest priority items hide into the overflow menu at the bar's end. Drag the length slider to watch it. New, Save and Bold have priority 2, so they stay longest."/>
+                       Text="A bar of buttons, toggles and drop downs that gives way as it runs out of length: items go small (icon only, the label moving to the tooltip), then the lowest priority items hide into the overflow menu at the bar's end. Drag the length slider to watch it. New, Save and Bold have priority 2, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the label only shrink switch says, and the switch sets the Icon kinds bar the same way. Below its smallest look the bar keeps that size, and is cut off at the length the slider gives it."/>
 
             <!-- ====[ Settings ]==== -->
             <Grid>
@@ -25,6 +25,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="HorizontalShrinkEffect" VerticalAlignment="Center" Margin="0,4,16,4"/>
                 <ajut:EnumToggleStrip Grid.Column="1" HorizontalAlignment="Left" SelectedItem="{Binding ElementName=Self, Path=HorizontalShrinkEffect, Mode=TwoWay}"/>
@@ -33,7 +34,9 @@
                 <TextBlock Grid.Row="2" Text="ShowOverflowButton" VerticalAlignment="Center" Margin="0,4,16,4"/>
                 <ajut:ToggleSwitchButton Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding ElementName=Self, Path=ShowsOverflowButton, Mode=TwoWay}"/>
                 <TextBlock Grid.Row="3" Text="Horizontal bar length" VerticalAlignment="Center" Margin="0,4,16,4"/>
-                <Slider x:Name="BarLengthSlider" Grid.Row="3" Grid.Column="1" Width="320" HorizontalAlignment="Left" VerticalAlignment="Center" Minimum="40" Maximum="900" Value="900"/>
+                <Slider x:Name="BarLengthSlider" Grid.Row="3" Grid.Column="1" Width="320" HorizontalAlignment="Left" VerticalAlignment="Center" Minimum="10" Maximum="900" Value="900"/>
+                <TextBlock Grid.Row="4" Text="Label only shrink" VerticalAlignment="Center" Margin="0,4,16,4"/>
+                <ajut:EnumToggleStrip Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" SelectedItem="{Binding ElementName=Self, Path=HorizontalLabelOnlyShrinkEffect, Mode=TwoWay}"/>
             </Grid>
 
             <!-- ====[ Horizontal ]==== -->
@@ -42,6 +45,7 @@
                               HorizontalShrinkEffect="{Binding ElementName=Self, Path=HorizontalShrinkEffect}"
                               FixedShrinkWidth="{Binding ElementName=Self, Path=FixedShrinkWidth}"
                               ShowOverflowButton="{Binding ElementName=Self, Path=ShowsOverflowButton}"
+                              LabelOnlyShrinkEffect="{Binding ElementName=Self, Path=HorizontalLabelOnlyShrinkEffect}"
                               HiddenItemsChanged="HorizontalBar_OnHiddenItemsChanged">
                 <ajut:AJutToolbarButton Label="New" Priority="2" Icon="&#xE710;" Click="Item_OnClick"/>
                 <ajut:AJutToolbarButton Label="Open" Icon="&#xE8E5;" Click="Item_OnClick"/>
@@ -58,7 +62,7 @@
                     <MenuItem Header="Row" Click="MenuItem_OnClick"/>
                     <MenuItem Header="Column" Click="MenuItem_OnClick"/>
                 </ajut:AJutToolbarDropDownButton>
-                <ajut:AJutToolbarButton Label="Labelled only" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Labeled only" Click="Item_OnClick"/>
             </ajut:AJutToolbar>
             <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
                 <Run Text="Hidden: "/><Run Text="{Binding ElementName=Self, Path=HiddenItemsText, Mode=OneWay}"/>
@@ -69,19 +73,22 @@
 
             <!-- ====[ Vertical ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7" Margin="0,16,0,4"
-                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so it keeps an empty icon slot and its label lines up with the others, full or small."/>
+                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so at full size it keeps an empty icon slot and its label lines up with the others. Small, it shrinks its label into the icon column as the label only shrink switch beside the width slider says: its initials, its label trimmed with an ellipsis, or its label cut off. Below its smallest look the bar keeps that size, and is cut off at the size the sliders give it."/>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Width" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="40" Maximum="220" Value="220"/>
+                <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="10" Maximum="220" Value="220"/>
+                <TextBlock Text="Label only shrink" VerticalAlignment="Center" Margin="24,0,8,0"/>
+                <ajut:EnumToggleStrip HorizontalAlignment="Left" VerticalAlignment="Center" SelectedItem="{Binding ElementName=Self, Path=VerticalLabelOnlyShrinkEffect, Mode=TwoWay}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <Slider x:Name="VerticalBarLengthSlider" Orientation="Vertical" Height="300" Minimum="40" Maximum="300" Value="300" Margin="0,0,16,0"/>
+                <Slider x:Name="VerticalBarLengthSlider" Orientation="Vertical" Height="300" Minimum="10" Maximum="300" Value="300" Margin="0,0,16,0"/>
                 <ajut:AJutToolbar Orientation="Vertical" VerticalAlignment="Top"
                                   Width="{Binding ElementName=VerticalBarWidthSlider, Path=Value}"
                                   Height="{Binding ElementName=VerticalBarLengthSlider, Path=Value}"
                                   HorizontalShrinkEffect="{Binding ElementName=Self, Path=HorizontalShrinkEffect}"
                                   FixedShrinkWidth="{Binding ElementName=Self, Path=FixedShrinkWidth}"
-                                  ShowOverflowButton="{Binding ElementName=Self, Path=ShowsOverflowButton}">
+                                  ShowOverflowButton="{Binding ElementName=Self, Path=ShowsOverflowButton}"
+                                  LabelOnlyShrinkEffect="{Binding ElementName=Self, Path=VerticalLabelOnlyShrinkEffect}">
                     <ajut:AJutToolbarButton Label="Select" Priority="1" Icon="&#xE7C9;" Click="Item_OnClick"/>
                     <ajut:AJutToolbarButton Label="Draw" Priority="1" Icon="&#xE70F;" Click="Item_OnClick"/>
                     <ajut:AJutToolbarSeparator/>
@@ -99,7 +106,8 @@
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7" Margin="0,16,0,4"
                        Text="Icon kinds: a Segoe symbol glyph given as text, an emoji given as text, a word, a Geometry, an SVG and a bitmap by Uri, an ImageSource, and an IconTemplate. Shorten the bar to see each in the overflow menu."/>
             <Slider x:Name="IconKindsLengthSlider" Width="320" HorizontalAlignment="Left" Minimum="40" Maximum="900" Value="900"/>
-            <ajut:AJutToolbar Width="{Binding ElementName=IconKindsLengthSlider, Path=Value}" HorizontalAlignment="Left" Margin="0,6,0,0">
+            <ajut:AJutToolbar Width="{Binding ElementName=IconKindsLengthSlider, Path=Value}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                              LabelOnlyShrinkEffect="{Binding ElementName=Self, Path=HorizontalLabelOnlyShrinkEffect}">
                 <ajut:AJutToolbarButton Label="Glyph" Icon="&#xE8C8;" Click="Item_OnClick"/>
                 <ajut:AJutToolbarButton Label="Emoji" Icon="&#x1F3A8;" Click="Item_OnClick"/>
                 <ajut:AJutToolbarButton Label="Word" Icon="Aa" Click="Item_OnClick"/>

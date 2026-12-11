@@ -7,6 +7,7 @@ namespace AJut.UX.Controls
     using System.Linq;
     using AJut.UX.Converters;
     using AJut.UX.Helpers;
+    using AJut.UX.Theming;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Automation.Peers;
     using Microsoft.UI.Xaml.Automation.Provider;
@@ -29,6 +30,9 @@ namespace AJut.UX.Controls
     /// <see cref="AJutToolbarDropDownButton"/> and <see cref="AJutToolbarSeparator"/>, declared in <see cref="Items"/>;
     /// anything else is logged and skipped. An item the app collapses (Visibility) is neither on the bar nor in the menu. The
     /// bar spans its <see cref="Orientation"/>, and its lengths are along it. The layout is AJut.UX's <see cref="AJutToolbarRules"/>, the same on every stack.
+    /// An item with a label and no icon shrinks its label instead of losing it, as <see cref="LabelOnlyShrinkEffect"/> says,
+    /// and every item is at least <see cref="MinItemSize"/> across and along. The bar never asks for less than its smallest
+    /// look, border and padding included, and lays itself out at no less; it leaves the app's MinWidth and MinHeight alone.
     /// </remarks>
     [ContentProperty(Name = nameof(Items))]
     [TemplatePart(Name = nameof(PART_ItemsPanel), Type = typeof(StackPanel))]
@@ -69,15 +73,7 @@ namespace AJut.UX.Controls
         //  each copies, while it is built
         private readonly Dictionary<MenuFlyoutItemBase, FrameworkElement> m_overflowEntryItems = new Dictionary<MenuFlyoutItemBase, FrameworkElement>();
         private readonly Dictionary<MenuFlyoutItem, MenuFlyoutItem> m_copiedMenuItems = new Dictionary<MenuFlyoutItem, MenuFlyoutItem>();
-        private double m_overflowButtonLength;
-
-        // The bar's minimum size as the last measure found it and as it holds it (ArrangeOverride), the MinWidth and
-        //  MinHeight the app set, which it holds over, and whether the bar is the one setting them
-        private Size m_measuredMinimumSize;
-        private Size m_heldMinimumSize;
-        private double m_appMinWidth;
-        private double m_appMinHeight;
-        private bool m_isHoldingMinimumSize;
+        private Size m_overflowButtonSize;
 
         // ===========[ Setup/Construction/Teardown ]===================================
         public AJutToolbar ()
@@ -88,10 +84,6 @@ namespace AJut.UX.Controls
 
             // Its own collection, so the handler lives exactly as long as the bar and needs no unsubscribe
             this.Items.CollectionChanged += this.Items_OnCollectionChanged;
-
-            // Its own properties, so the callbacks live exactly as long as the bar and need no unregister
-            this.RegisterPropertyChangedCallback(MinWidthProperty, this.OnMinSizeChanged);
-            this.RegisterPropertyChangedCallback(MinHeightProperty, this.OnMinSizeChanged);
         }
 
         // ===========[ Events ]===================================
@@ -99,26 +91,6 @@ namespace AJut.UX.Controls
         public event EventHandler HiddenItemsChanged;
 
         private void Items_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.SyncAttachedItems();
-
-        // A MinWidth or MinHeight the app sets is kept, and the bar's own minimum held over it again
-        private void OnMinSizeChanged (DependencyObject sender, DependencyProperty property)
-        {
-            if (m_isHoldingMinimumSize)
-            {
-                return;
-            }
-
-            if (property == MinWidthProperty)
-            {
-                m_appMinWidth = this.MinWidth;
-            }
-            else
-            {
-                m_appMinHeight = this.MinHeight;
-            }
-
-            this.HoldMinimumSize();
-        }
 
         private void OverflowButton_OnFlyoutOpening (object sender, EventArgs e) => this.FillOverflowMenu();
 
@@ -182,6 +154,31 @@ namespace AJut.UX.Controls
             set => this.SetValue(ShowOverflowButtonProperty, value);
         }
 
+        public static readonly DependencyProperty MinItemSizeProperty = DPUtils.Register(_ => _.MinItemSize, (double)MobileLook.AJutToolbar.DesktopMinItemSize, (d, e) => d.InvalidateMeasure());
+        /// <summary>
+        /// The least any item is across and along the bar: every item is at least this wide and tall, the overflow button
+        /// included, and an item with a label and no icon shrinks its label to it once small. With the border and padding,
+        /// it is also the least the bar is across. Defaults to 30, a desktop item's size.
+        /// </summary>
+        public double MinItemSize
+        {
+            get => (double)this.GetValue(MinItemSizeProperty);
+            set => this.SetValue(MinItemSizeProperty, value);
+        }
+
+        public static readonly DependencyProperty LabelOnlyShrinkEffectProperty = DPUtils.Register(_ => _.LabelOnlyShrinkEffect, eToolbarLabelOnlyShrinkEffect.Initials, (d, e) => d.InvalidateMeasure());
+        /// <summary>
+        /// How an item with a label and no icon gives way once the bar makes it small, having no icon to fall back on: its
+        /// initials (the default), its label trimmed with an ellipsis, or its label cut off. It shrinks into the icon column,
+        /// its text keeps clear of its padding, and its whole label becomes its tooltip. On a horizontal bar it shrinks to
+        /// MinItemSize, unless its initials need more; on a vertical bar its label is trimmed to the bar's width.
+        /// </summary>
+        public eToolbarLabelOnlyShrinkEffect LabelOnlyShrinkEffect
+        {
+            get => (eToolbarLabelOnlyShrinkEffect)this.GetValue(LabelOnlyShrinkEffectProperty);
+            set => this.SetValue(LabelOnlyShrinkEffectProperty, value);
+        }
+
         public static readonly DependencyProperty OverflowEntryIconProperty = APUtils.Register(GetOverflowEntryIcon, SetOverflowEntryIcon);
         /// <summary>
         /// On an overflow menu entry the bar builds, an icon a menu entry's own Icon cannot hold: a templated icon, drawn
@@ -205,6 +202,12 @@ namespace AJut.UX.Controls
 
         /// <summary>The bar's overflow button, at its end; null until the bar's template is applied</summary>
         public PopupMenuButton OverflowButton => this.PART_OverflowButton;
+
+        /// <summary>
+        /// The smallest the bar can be, as its last measure found it: its smallest look, border and padding included
+        /// (see MinimumSize)
+        /// </summary>
+        internal Size MeasuredMinimumSize { get; private set; }
 
         private StackPanel PART_ItemsPanel { get; set; }
         private PopupMenuButton PART_OverflowButton { get; set; }
@@ -257,13 +260,13 @@ namespace AJut.UX.Controls
             double barHeight = availableSize.Height - (border.Top + border.Bottom + padding.Top + padding.Bottom);
             double barLength = this.Orientation == Orientation.Horizontal ? barWidth : barHeight;
 
-            // 2. The items laid out, and whether they keep icon slots, which their measures include. An item the app
-            //  collapsed takes no part.
+            // 2. The items laid out, and the bar's settings for how they size themselves, which their measures include. An
+            //  item the app collapsed takes no part.
             List<FrameworkElement> laidOut = m_attachedItems.Where(item => item.Visibility != Visibility.Collapsed).ToList();
-            this.KeepIconSlots(laidOut);
+            this.ApplyItemSettings(laidOut, barWidth);
 
-            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
-            //  removed
+            // 3. Each item's length full and small, the widest with its label, and the thickest across the bar in its
+            //  smallest look
             var measures = new List<AJutToolbarItemMeasure>(laidOut.Count);
             double widestFullItemWidth = 0.0;
             double thickestSmallItem = 0.0;
@@ -276,64 +279,41 @@ namespace AJut.UX.Controls
             }
 
             // 4. The overflow button's length, paid only once something hides
-            double overflowButtonLength = this.ShowOverflowButton ? this.MeasureOverflowButton() : 0.0;
+            Size overflowButtonSize = this.ShowOverflowButton ? this.MeasureOverflowButton() : new Size();
+            double overflowButtonLength = this.Along(overflowButtonSize);
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
             Size desired = base.MeasureOverride(availableSize);
 
-            // 5. The bar's minimum, border and padding included: across, its icons (a horizontal bar as tall as its tallest
-            //  item, a vertical one as wide as its widest item with its label removed); along, its overflow button, so the
-            //  button still fits once everything hides. A panel sized to the bar stops there rather than cutting its icons,
-            //  and a smaller size the app sets loses to it, as Width loses to MinWidth: ArrangeOverride says why it is
-            //  held there.
-            double horizontalInsets = border.Left + border.Right + padding.Left + padding.Right;
-            double verticalInsets = border.Top + border.Bottom + padding.Top + padding.Bottom;
-            m_measuredMinimumSize = this.Orientation == Orientation.Horizontal
-                ? new Size(overflowButtonLength + horizontalInsets, thickestSmallItem + verticalInsets)
-                : new Size(thickestSmallItem + horizontalInsets, overflowButtonLength + verticalInsets);
+            // 5. The bar never asks for less than its minimum, so a container that sizes to it gives it at least that
+            Size minimum = this.MinimumSize(laidOut.Count > 0, thickestSmallItem, overflowButtonSize);
             return new Size(
-                Math.Max(desired.Width, m_measuredMinimumSize.Width),
-                Math.Max(desired.Height, m_measuredMinimumSize.Height)
+                Math.Max(desired.Width, minimum.Width),
+                Math.Max(desired.Height, minimum.Height)
             );
         }
 
         /// <summary>
-        /// Holds the bar at its minimum size, as the measure found it, through MinWidth and MinHeight
-        /// </summary>
-        /// <remarks>
-        /// A Width the app sets caps the bar's measure before MeasureOverride's answer is used (the framework clamps it
-        /// between the min and max sizes), so returning a larger size from MeasureOverride is not enough to beat it.
-        /// MinWidth beats Width, so the minimum goes onto MinWidth and MinHeight. WinUI3 has no coercion, so the bar sets
-        /// them itself, to the larger of its minimum and what the app set on them (OnMinSizeChanged keeps the app's); a
-        /// binding the app puts on either is replaced by that value. The minimum is only known once the items are
-        /// measured, so it is held here, after the measure: the change invalidates the measure, and the layout pass
-        /// measures the bar again before it finishes, at the size it then keeps.
-        /// </remarks>
-        protected override Size ArrangeOverride (Size finalSize)
-        {
-            if (m_measuredMinimumSize != m_heldMinimumSize)
-            {
-                m_heldMinimumSize = m_measuredMinimumSize;
-                this.HoldMinimumSize();
-            }
-
-            return base.ArrangeOverride(finalSize);
-        }
-
-        /// <summary>
-        /// Has every item of a vertical bar keep an icon-sized slot before its label while any of them has an icon, so all
-        /// the labels start in one column, and an item with no icon shows the slot empty, full or small. A horizontal bar,
-        /// or one with no icons, keeps no slots. Items the bar has hidden count too, so the slots stay put while items
-        /// hide and return.
+        /// Hands each item the bar's settings for how it sizes itself, before it is measured: MinItemSize and
+        /// LabelOnlyShrinkEffect as set on the bar, a vertical bar's width (which a shrunk label trims to), and the icon slot.
+        /// A label sits beside its icon, so in a vertical bar, where the items stack, an item with no icon would start its
+        /// label where the others' icons are: once any item on a vertical bar has an icon, every item keeps an icon-sized
+        /// slot, so all the labels start in one column. A horizontal bar, or one with no icons, keeps no slots. Items the
+        /// bar has hidden count too, so the slots stay put while items hide and return.
         /// </summary>
         /// <param name="items">The items the bar lays out, each one an <see cref="IAJutToolbarItem"/></param>
-        internal void KeepIconSlots (IReadOnlyList<FrameworkElement> items)
+        /// <param name="barWidth">The bar's width inside its border and padding</param>
+        internal void ApplyItemSettings (IReadOnlyList<FrameworkElement> items, double barWidth)
         {
-            bool keepsIconSlots = (this.Orientation == Orientation.Vertical)
-                && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
+            bool isVertical = this.Orientation == Orientation.Vertical;
+            bool keepsIconSlots = isVertical && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
             foreach (FrameworkElement item in items)
             {
-                ((IAJutToolbarItem)item).ToolbarItemCore.KeepsIconSlot = keepsIconSlots;
+                AJutToolbarItemCore core = ((IAJutToolbarItem)item).ToolbarItemCore;
+                core.KeepsIconSlot = keepsIconSlots;
+                core.MinItemSize = this.MinItemSize;
+                core.LabelOnlyShrinkEffect = this.LabelOnlyShrinkEffect;
+                core.VerticalBarWidth = isVertical ? barWidth : double.NaN;
             }
         }
 
@@ -500,15 +480,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
-        // MinWidth and MinHeight become the larger of the bar's held minimum and what the app set on them
-        private void HoldMinimumSize ()
-        {
-            m_isHoldingMinimumSize = true;
-            this.MinWidth = Math.Max(m_appMinWidth, m_heldMinimumSize.Width);
-            this.MinHeight = Math.Max(m_appMinHeight, m_heldMinimumSize.Height);
-            m_isHoldingMinimumSize = false;
-        }
-
         // Matches the attached items to Items: new toolbar items join (on the bar, so they are templated before the next
         //  layout measures them), removed ones leave, and anything that is not a toolbar item is logged and skipped
         private void SyncAttachedItems ()
@@ -577,38 +548,72 @@ namespace AJut.UX.Controls
                 return new AJutToolbarItemMeasure(core.FullLength, core.FullLength, 0, true);
             }
 
-            toolbarItem.ShowSizeForMeasure(false);
+            // A label-only item's shrunk look is sized from what its label sits in, so that goes first
+            toolbarItem.MeasureShrunkLabel();
+
+            toolbarItem.ShowLook(false, true);
             item.Measure(unlimited);
             double fullLength = this.Along(item.DesiredSize);
             double fullWidth = item.DesiredSize.Width;
 
-            toolbarItem.ShowSizeForMeasure(true);
+            toolbarItem.ShowLook(true, true);
             item.Measure(unlimited);
             double smallLength = this.Along(item.DesiredSize);
             double smallThickness = this.Across(item.DesiredSize);
 
-            toolbarItem.ShowSizeForMeasure(toolbarItem.IsSmall);
+            toolbarItem.ShowLook(toolbarItem.IsSmall, false);
             core.RememberLengths(fullLength, smallLength, fullWidth, smallThickness);
             return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false);
         }
 
-        // Measured shown, since a collapsed button measures to nothing; LayOut then shows or hides it
-        private double MeasureOverflowButton ()
+        // Measured shown, since a collapsed button measures to nothing; LayOut then shows or hides it. Its MinWidth and
+        //  MinHeight are the bar's MinItemSize (AJutToolbar.xaml), so it is the size of a small item at least.
+        private Size MeasureOverflowButton ()
         {
             if (this.PART_OverflowButton == null)
             {
-                return 0.0;
+                return new Size();
             }
 
             VisualStateManager.GoToState(this, kOverflowShownState, false);
             this.PART_OverflowButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double length = this.Along(this.PART_OverflowButton.DesiredSize);
-            if (length > 0.0)
+            Size size = this.PART_OverflowButton.DesiredSize;
+            if (size.Width > 0.0 && size.Height > 0.0)
             {
-                m_overflowButtonLength = length;
+                m_overflowButtonSize = size;
             }
 
-            return m_overflowButtonLength;
+            return m_overflowButtonSize;
+        }
+
+        // The smallest the bar can be once everything that gives way has, border and padding included: across, its thickest
+        //  item in its smallest look (labels removed, a label-only item's label shrunk, every item at least MinItemSize),
+        //  or its overflow button; along, its overflow button, the one thing left once everything else hides.
+        //
+        // It is the bar's own, held in its own layout: the bar asks its container for at least this, and the framework
+        //  arranges an element at the size it asked for when its slot is smaller, so its surface never ends inside its
+        //  items. The bar leaves the app's MinWidth and MinHeight alone, so it cannot take more room than an app-set Width
+        //  or Height gives it: the framework clamps what an element asks for to its Width and Height before its container
+        //  sees it, and only MinWidth beats Width. Below such a size, or in a slot smaller than this, the bar keeps its
+        //  minimum and is cut off at the smaller size, as any element is whose content outgrows its Width.
+        private Size MinimumSize (bool hasItems, double thickestSmallItem, Size overflowButtonSize)
+        {
+            double across = thickestSmallItem;
+            double along = 0.0;
+            if (hasItems && this.ShowOverflowButton)
+            {
+                along = this.Along(overflowButtonSize);
+                across = Math.Max(across, this.Across(overflowButtonSize));
+            }
+
+            Thickness border = this.BorderThickness;
+            Thickness padding = this.Padding;
+            double insetsWide = border.Left + border.Right + padding.Left + padding.Right;
+            double insetsTall = border.Top + border.Bottom + padding.Top + padding.Bottom;
+            this.MeasuredMinimumSize = this.Orientation == Orientation.Horizontal
+                ? new Size(along + insetsWide, across + insetsTall)
+                : new Size(across + insetsWide, along + insetsTall);
+            return this.MeasuredMinimumSize;
         }
 
         // Takes what left the bar off the panel and puts what returns back in bar order, touching only the items whose

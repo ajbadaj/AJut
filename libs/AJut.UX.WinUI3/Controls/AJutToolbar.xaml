@@ -11,7 +11,10 @@
         their own. Each item template keeps the family's parts (PART_Surface, PART_Shape, PART_ContentPresenter), and its
         icon and label sit inside the content presenter so they take the color the core paints it with. Which of icon and
         label shows is a visual state the item picks: IconAndLabel, IconOnly (small, or no label), LabelOnly (no icon), or
-        IconSlotAndLabel (no icon, on a vertical bar where another item has one, so its label lines up with theirs).
+        IconSlotAndLabel (no icon, on a vertical bar where another item has one, so its label lines up with theirs). The
+        label's text is set by the item rather than bound, since it is the item's initials or its trimmed label once a
+        label-only item is small, and so are ItemRoot's least size (the bar's MinItemSize) and the label's trimming and
+        width.
         The separator takes the stock menu separator brush, which the AJut theme maps. Every state sets each property it
         touches in every state of its group, since WinUI3 does not revert a state's setters.
     -->
@@ -159,6 +162,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel x:Name="PART_ItemsPanel" Orientation="Horizontal" />
                             <local:PopupMenuButton x:Name="PART_OverflowButton" Grid.Column="1" Visibility="Collapsed"
+                                                   MinWidth="{TemplateBinding MinItemSize}" MinHeight="{TemplateBinding MinItemSize}"
                                                    Style="{StaticResource AJut_AJutToolbarOverflowButtonStyle}">
                                 <local:PopupMenuButton.Resources>
                                     <!-- The overflow menu's narrower check column, which the bar gives each entry of a menu
@@ -575,7 +579,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:AJutButton">
-                    <Grid>
+                    <Grid x:Name="ItemRoot">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="ToolbarItemLookStates">
                                 <VisualState x:Name="IconAndLabel">
@@ -631,8 +635,7 @@
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
-                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
-                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center" />
                             </StackPanel>
                         </ContentPresenter>
                     </Grid>
@@ -663,7 +666,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:AJutToolbarToggleButton">
-                    <Grid>
+                    <Grid x:Name="ItemRoot">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="ToolbarItemLookStates">
                                 <VisualState x:Name="IconAndLabel">
@@ -719,8 +722,7 @@
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
-                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
-                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center" />
                             </StackPanel>
                         </ContentPresenter>
                     </Grid>
@@ -750,7 +752,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:AJutToolbarDropDownButton">
-                    <Grid>
+                    <Grid x:Name="ItemRoot">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="ToolbarItemLookStates">
                                 <VisualState x:Name="IconAndLabel">
@@ -806,8 +808,7 @@
                                                       ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
                                                       ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
-                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
-                                           Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
+                                <TextBlock x:Name="ItemLabel" VerticalAlignment="Center" />
                                 <FontIcon Glyph="&#xE972;" FontSize="9" Margin="6,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </ContentPresenter>

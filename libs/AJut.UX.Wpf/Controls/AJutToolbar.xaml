@@ -13,7 +13,9 @@
         and their styles build on the family's (AJutButton.xaml, merged here for that). Each item template keeps the
         family's parts (PART_Shape, PART_Box, PART_ContentPresenter), and its icon and label sit inside the content
         presenter so they take the color the family paints it with. Which of icon and label shows is set on PART_Icon,
-        PART_IconLabelGap and PART_Label by the item (AJutToolbarItemCore.ShowLook says why it is not a visual state).
+        PART_IconLabelGap and PART_Label by the item (AJutToolbarItemCore.ShowLook says why it is not a visual state), and so is
+        the label's text, which is the item's label or, for a label-only item made small, its initials or its label trimmed.
+        PART_Root takes the bar's MinItemSize as its least size.
     -->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/AJutButton.xaml"/>
@@ -105,6 +107,7 @@
                                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                                    ButtonPadding="8,6" MenuPopupAlignment="Right"
+                                                   MinWidth="{TemplateBinding MinItemSize}" MinHeight="{TemplateBinding MinItemSize}"
                                                    AutomationProperties.Name="More">
                                 <local:PopupMenuButton.ContentTemplate>
                                     <DataTemplate>
@@ -170,8 +173,7 @@
                                                   ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}"/>
                             </Viewbox>
                             <Border x:Name="PART_IconLabelGap" Width="6"/>
-                            <TextBlock x:Name="PART_Label" VerticalAlignment="Center"
-                                       Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}"/>
+                            <TextBlock x:Name="PART_Label" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ContentPresenter.Content>
                 </ContentPresenter>
@@ -248,8 +250,7 @@
                                                               ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}"/>
                                         </Viewbox>
                                         <Border x:Name="PART_IconLabelGap" Width="6"/>
-                                        <TextBlock x:Name="PART_Label" VerticalAlignment="Center"
-                                                   Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}"/>
+                                        <TextBlock x:Name="PART_Label" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ContentPresenter.Content>
                             </ContentPresenter>
@@ -311,8 +312,7 @@
                                                                   ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}"/>
                                             </Viewbox>
                                             <Border x:Name="PART_IconLabelGap" Width="6"/>
-                                            <TextBlock x:Name="PART_Label" VerticalAlignment="Center"
-                                                       Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}"/>
+                                            <TextBlock x:Name="PART_Label" VerticalAlignment="Center"/>
                                             <TextBlock Text="&#xE972;" FontSize="9" Margin="6,0,0,0" VerticalAlignment="Center"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/>
                                         </StackPanel>

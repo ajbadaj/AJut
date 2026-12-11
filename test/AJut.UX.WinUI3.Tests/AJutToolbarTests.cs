@@ -129,7 +129,74 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
-        public void KeepIconSlots_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
+        public void ShownText_LabelOnlyItemSmall_IsItsInitials_OrItsOwn_UnderInitialsOnly ()
+        {
+            ShownTextOutcome outcome = RunOnXamlThread(() =>
+            {
+                var resetZoom = new AJutToolbarButton { Label = "Reset zoom" };
+                AJutToolbarItemCore core = ((IAJutToolbarItem)resetZoom).ToolbarItemCore;
+                string full = core.ShownText(false, null, "Reset zoom", null);
+                string initials = core.ShownText(true, null, "Reset zoom", null);
+                string own = core.ShownText(true, null, "Reset zoom", "Rz");
+                string withIcon = core.ShownText(true, "\uE8A3", "Reset zoom", null);
+                core.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+                string trimmed = core.ShownText(true, null, "Reset zoom", null);
+                return new ShownTextOutcome(full, initials, own, withIcon, trimmed);
+            });
+
+            Assert.AreEqual("Reset zoom", outcome.Full, "At full size the label shows");
+            Assert.AreEqual("RZ", outcome.Initials, "Small, a label-only item shows its initials");
+            Assert.AreEqual("Rz", outcome.OwnInitials, "The item's own initials win over the ones worked out from its label");
+            Assert.AreEqual("Reset zoom", outcome.WithIcon, "An item with an icon has nothing to shrink, its icon shows instead");
+            Assert.AreEqual("Reset zoom", outcome.Trimmed, "Under Ellipsis the whole label is kept, to be trimmed to its room");
+        }
+
+        [TestMethod]
+        public void UpdateLabelStandIns_LabelOnlyItemSmall_TakesItsLabelAsTooltip ()
+        {
+            // The core is called directly: on a test's own XAML thread, a later test's item may not hear its own property
+            //  changes (debug fact net-enum-dependency-property), so IsSmall changing is not relied on to call it
+            object[] toolTips = RunOnXamlThread(() =>
+            {
+                var resetZoom = new AJutToolbarButton();
+                AJutToolbarItemCore core = ((IAJutToolbarItem)resetZoom).ToolbarItemCore;
+                core.UpdateLabelStandIns(true, "Reset zoom");
+                object whenSmall = ToolTipService.GetToolTip(resetZoom);
+                core.UpdateLabelStandIns(false, "Reset zoom");
+                return new[] { whenSmall, ToolTipService.GetToolTip(resetZoom) };
+            });
+
+            Assert.AreEqual("Reset zoom", toolTips[0], "Small, its label is shrunk, so the whole label is its tooltip");
+            Assert.IsNull(toolTips[1], "At full size its whole label shows, so it takes no tooltip");
+        }
+
+        [TestMethod]
+        public void ApplyItemSettings_HandsEachItemTheBarsShrinkSettings_AndAVerticalBarItsWidth ()
+        {
+            SettingsOutcome outcome = RunOnXamlThread(() =>
+            {
+                var resetZoom = new AJutToolbarButton { Label = "Reset zoom" };
+                AJutToolbar toolbar = BuildToolbar(resetZoom);
+                toolbar.MinItemSize = 44;
+                toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Clip;
+                AJutToolbarItemCore core = ((IAJutToolbarItem)resetZoom).ToolbarItemCore;
+
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), 120.0);
+                double horizontalBarWidth = core.VerticalBarWidth;
+
+                toolbar.Orientation = Orientation.Vertical;
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), 120.0);
+                return new SettingsOutcome(core.MinItemSize, core.LabelOnlyShrinkEffect, horizontalBarWidth, core.VerticalBarWidth);
+            });
+
+            Assert.AreEqual(44.0, outcome.MinItemSize);
+            Assert.AreEqual(eToolbarLabelOnlyShrinkEffect.Clip, outcome.LabelOnlyShrinkEffect);
+            Assert.IsTrue(double.IsNaN(outcome.OnHorizontalBar), "On a horizontal bar a shrunk label has only its own small width");
+            Assert.AreEqual(120.0, outcome.OnVerticalBar, "On a vertical bar a shrunk label trims to the bar's width");
+        }
+
+        [TestMethod]
+        public void ApplyItemSettings_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
         {
             IconSlotsOutcome outcome = RunOnXamlThread(() =>
             {
@@ -139,18 +206,18 @@ namespace AJut.UX.WinUI3.Tests
 
                 // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
                 toolbar.Orientation = Orientation.Vertical;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 bool onVertical = KeepsIconSlot(snap);
 
                 // 2. The same bar horizontal
                 toolbar.Orientation = Orientation.Horizontal;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 bool onHorizontal = KeepsIconSlot(snap);
 
                 // 3. Vertical again, once the only icon is empty text, which shows nothing
                 toolbar.Orientation = Orientation.Vertical;
                 draw.Icon = string.Empty;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 bool withNoIcons = KeepsIconSlot(snap);
                 return new IconSlotsOutcome(onVertical, onHorizontal, withNoIcons);
             });
@@ -518,12 +585,13 @@ namespace AJut.UX.WinUI3.Tests
         {
             // An enum dependency property's default is boxed by the first XAML thread that reads it, and reads back wrong on
             //  any later one: null for a .NET enum, and not its default for a WinRT one (Orientation came back as something
-            //  other than Horizontal). Each test here runs on a XAML thread of its own, so both enum properties the bar reads
-            //  while it lays out are set to their defaults explicitly. An app's UI thread never meets this.
+            //  other than Horizontal). Each test here runs on a XAML thread of its own, so every enum property the bar reads
+            //  while it lays out is set to its default explicitly. An app's UI thread never meets this.
             var toolbar = new AJutToolbar
             {
                 HorizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow,
                 Orientation = Orientation.Horizontal,
+                LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials,
             };
             foreach (FrameworkElement item in items)
             {
@@ -661,6 +729,8 @@ namespace AJut.UX.WinUI3.Tests
         private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);
         private sealed record VerticalOutcome (HiddenOutcome ShortOfHeight, HiddenOutcome Narrow);
         private sealed record IconSlotsOutcome (bool OnVerticalBarWithAnIcon, bool OnHorizontalBar, bool OnVerticalBarWithNoIcons);
+        private sealed record ShownTextOutcome (string Full, string Initials, string OwnInitials, string WithIcon, string Trimmed);
+        private sealed record SettingsOutcome (double MinItemSize, eToolbarLabelOnlyShrinkEffect LabelOnlyShrinkEffect, double OnHorizontalBar, double OnVerticalBar);
 
         // The toolbar and button these watch live only as long as the test, so they are never unsubscribed
         private sealed class HiddenItemsChangeCounter

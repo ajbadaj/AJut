@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Controls;
     using DPUtils = AJut.UX.DPUtils<AJutToolbarRepeatButton>;
 
     /// <summary>
@@ -65,8 +66,22 @@ namespace AJut.UX.Controls
             set => this.SetValue(PriorityProperty, value);
         }
 
+        public static readonly DependencyProperty InitialsProperty = DPUtils.Register(_ => _.Initials, (d, e) => d.OnLabelOrIconChanged());
+        /// <summary>
+        /// The initials shown in place of the label once the bar makes this item small, when it has no icon and the bar's
+        /// LabelOnlyShrinkEffect is Initials. Null, the default, takes the first letter of each word of the label.
+        /// </summary>
+        public string Initials
+        {
+            get => (string)this.GetValue(InitialsProperty);
+            set => this.SetValue(InitialsProperty, value);
+        }
+
         public static readonly DependencyProperty IsSmallProperty = DPUtils.Register(_ => _.IsSmall, (d, e) => d.ShowCurrentLook());
-        /// <summary>Whether the bar has made this button small: icon only, with its label as the tooltip. Set by the bar.</summary>
+        /// <summary>
+        /// Whether the bar has made this button small: icon only, or with no icon its label
+        /// shrunk (see AJutToolbar.LabelOnlyShrinkEffect), with its label as the tooltip. Set by the bar.
+        /// </summary>
         public bool IsSmall
         {
             get => (bool)this.GetValue(IsSmallProperty);
@@ -87,10 +102,16 @@ namespace AJut.UX.Controls
         protected override void OnApplyTemplate ()
         {
             base.OnApplyTemplate();
+            m_toolbarCore.TakeTemplateParts(
+                this.GetTemplateChild(AJutToolbarItemCore.kRootPart) as FrameworkElement,
+                this.GetTemplateChild(AJutToolbarItemCore.kLabelPart) as TextBlock
+            );
             this.ShowCurrentLook();
         }
 
-        void IAJutToolbarItem.ShowSizeForMeasure (bool isSmall) => m_toolbarCore.ShowLook(isSmall, this.Icon, this.Label);
+        void IAJutToolbarItem.ShowLook (bool isSmall, bool isForMeasure) => m_toolbarCore.ShowLook(isSmall, isForMeasure, this.Icon, this.Label, this.Initials);
+
+        void IAJutToolbarItem.MeasureShrunkLabel () => m_toolbarCore.MeasureShrunkLabel(this.Icon, this.Label);
 
         /// <summary>
         /// Clicks the button once for its entry in the bar's overflow menu: Click and Command, as a press would, with no
@@ -112,8 +133,8 @@ namespace AJut.UX.Controls
 
         private void ShowCurrentLook ()
         {
-            m_toolbarCore.ShowLook(this.IsSmall, this.Icon, this.Label);
-            m_toolbarCore.UpdateLabelStandIns(this.IsSmall, this.Icon, this.Label);
+            m_toolbarCore.ShowLook(this.IsSmall, false, this.Icon, this.Label, this.Initials);
+            m_toolbarCore.UpdateLabelStandIns(this.IsSmall, this.Label);
         }
     }
 }

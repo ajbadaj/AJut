@@ -49,7 +49,9 @@ namespace AJut.UX.Controls
             this.ShowCurrentLook();
         }
 
-        void IAJutToolbarItem.ShowSizeForMeasure (bool isSmall) { }
+        void IAJutToolbarItem.ShowLook (bool isSmall, bool isForMeasure) { }
+
+        void IAJutToolbarItem.MeasureShrunkLabel () { }
 
         /// <summary>Runs the line across a bar of this orientation</summary>
         internal void SetBarOrientation (Orientation barOrientation)

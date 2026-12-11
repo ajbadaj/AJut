@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using System.Windows;
+    using System.Windows.Controls;
     using DPUtils = AJut.UX.DPUtils<AJutToolbarDropDownButton>;
 
     /// <summary>
@@ -9,9 +10,10 @@ namespace AJut.UX.Controls
     /// it small (the label then becomes its tooltip). When the bar hides it, its overflow menu lists it as a submenu of
     /// copies of its <see cref="PopupMenuButton.MenuItems"/>.
     /// </summary>
+    [TemplatePart(Name = AJutToolbarItemCore.kRootPart, Type = typeof(FrameworkElement))]
     [TemplatePart(Name = AJutToolbarItemCore.kIconPart, Type = typeof(UIElement))]
     [TemplatePart(Name = AJutToolbarItemCore.kIconLabelGapPart, Type = typeof(UIElement))]
-    [TemplatePart(Name = AJutToolbarItemCore.kLabelPart, Type = typeof(UIElement))]
+    [TemplatePart(Name = AJutToolbarItemCore.kLabelPart, Type = typeof(TextBlock))]
     public class AJutToolbarDropDownButton : PopupMenuButton, IAJutToolbarItem
     {
         private readonly AJutToolbarItemCore m_toolbarCore;
@@ -65,9 +67,23 @@ namespace AJut.UX.Controls
             set => this.SetValue(PriorityProperty, value);
         }
 
+        public static readonly DependencyProperty InitialsProperty = DPUtils.Register(_ => _.Initials, (d, e) => d.OnLabelOrIconChanged());
+        /// <summary>
+        /// The initials shown in place of the label once the bar makes this item small, when it has no icon and the bar's
+        /// LabelOnlyShrinkEffect is Initials. Null, the default, takes the first letter of each word of the label.
+        /// </summary>
+        public string Initials
+        {
+            get => (string)this.GetValue(InitialsProperty);
+            set => this.SetValue(InitialsProperty, value);
+        }
+
         private static readonly DependencyPropertyKey IsSmallPropertyKey = DPUtils.RegisterReadOnly(_ => _.IsSmall, (d, e) => d.ShowCurrentLook());
         public static readonly DependencyProperty IsSmallProperty = IsSmallPropertyKey.DependencyProperty;
-        /// <summary>Whether the bar has made this drop down small: icon and chevron, with its label as the tooltip. Set by the bar.</summary>
+        /// <summary>
+        /// Whether the bar has made this drop down small: icon and chevron, or with no icon its label shrunk and the chevron
+        /// (see AJutToolbar.LabelOnlyShrinkEffect), with its label as the tooltip. Set by the bar.
+        /// </summary>
         public bool IsSmall
         {
             get => (bool)this.GetValue(IsSmallProperty);
@@ -91,7 +107,9 @@ namespace AJut.UX.Controls
             this.ShowCurrentLook();
         }
 
-        void IAJutToolbarItem.ShowSizeForMeasure (bool isSmall) => m_toolbarCore.ShowLook(isSmall, this.Icon, this.Label);
+        void IAJutToolbarItem.ShowLook (bool isSmall, bool isForMeasure) => m_toolbarCore.ShowLook(isSmall, isForMeasure, this.Icon, this.Label, this.Initials);
+
+        void IAJutToolbarItem.MeasureShrunkLabel () => m_toolbarCore.MeasureShrunkLabel(this.Icon, this.Label);
 
         protected override void OnPropertyChanged (DependencyPropertyChangedEventArgs e)
         {
@@ -111,8 +129,8 @@ namespace AJut.UX.Controls
 
         private void ShowCurrentLook ()
         {
-            m_toolbarCore.ShowLook(this.IsSmall, this.Icon, this.Label);
-            m_toolbarCore.UpdateLabelStandIns(this.IsSmall, this.Icon, this.Label);
+            m_toolbarCore.ShowLook(this.IsSmall, false, this.Icon, this.Label, this.Initials);
+            m_toolbarCore.UpdateLabelStandIns(this.IsSmall, this.Label);
         }
     }
 }

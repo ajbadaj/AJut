@@ -112,7 +112,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void WpfKeepIconSlots_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
+        public void WpfApplyItemSettings_VerticalBarWithAnIcon_EveryItemKeepsOne_AndAHorizontalOrIconlessBarNone ()
         {
             StaTestThread.Run(() =>
             {
@@ -122,18 +122,18 @@ namespace AJut.UX.Tests
 
                 // 1. Vertical, with one icon: the item without one keeps its slot, so the labels line up
                 toolbar.Orientation = Orientation.Vertical;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 Assert.IsTrue(KeepsIconSlot(snap), "On a vertical bar with an icon, an item with none keeps an icon slot");
 
                 // 2. The same bar horizontal
                 toolbar.Orientation = Orientation.Horizontal;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 Assert.IsFalse(KeepsIconSlot(snap), "A horizontal bar keeps no icon slots");
 
                 // 3. Vertical again, once the only icon is empty text, which shows nothing
                 toolbar.Orientation = Orientation.Vertical;
                 draw.Icon = string.Empty;
-                toolbar.KeepIconSlots(toolbar.Items.ToList());
+                toolbar.ApplyItemSettings(toolbar.Items.ToList(), double.PositiveInfinity);
                 Assert.IsFalse(KeepsIconSlot(snap), "A vertical bar with no icons keeps no icon slots");
             });
         }

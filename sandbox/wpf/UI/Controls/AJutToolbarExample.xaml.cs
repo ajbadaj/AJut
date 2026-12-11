@@ -73,6 +73,22 @@ namespace TheAJutShowRoom.UI.Controls
             set => this.SetValue(ShowsOverflowButtonProperty, value);
         }
 
+        public static readonly DependencyProperty HorizontalLabelOnlyShrinkEffectProperty = DPUtils.Register(_ => _.HorizontalLabelOnlyShrinkEffect, eToolbarLabelOnlyShrinkEffect.Initials);
+        /// <summary>How a label-only item shrinks on the two horizontal bars, the first and the Icon kinds bar</summary>
+        public eToolbarLabelOnlyShrinkEffect HorizontalLabelOnlyShrinkEffect
+        {
+            get => (eToolbarLabelOnlyShrinkEffect)this.GetValue(HorizontalLabelOnlyShrinkEffectProperty);
+            set => this.SetValue(HorizontalLabelOnlyShrinkEffectProperty, value);
+        }
+
+        public static readonly DependencyProperty VerticalLabelOnlyShrinkEffectProperty = DPUtils.Register(_ => _.VerticalLabelOnlyShrinkEffect, eToolbarLabelOnlyShrinkEffect.Initials);
+        /// <summary>How a label-only item shrinks on the vertical bar</summary>
+        public eToolbarLabelOnlyShrinkEffect VerticalLabelOnlyShrinkEffect
+        {
+            get => (eToolbarLabelOnlyShrinkEffect)this.GetValue(VerticalLabelOnlyShrinkEffectProperty);
+            set => this.SetValue(VerticalLabelOnlyShrinkEffectProperty, value);
+        }
+
         public static readonly DependencyProperty HiddenItemsTextProperty = DPUtils.Register(_ => _.HiddenItemsText, kNothingHidden);
         public string HiddenItemsText
         {
@@ -117,6 +133,11 @@ namespace TheAJutShowRoom.UI.Controls
 
 // An app showing the hidden items in its own menu turns the bar's off
 <ajut:AJutToolbar ShowOverflowButton=""False"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"" .../>
+
+// An item with no icon shrinks its label once small: to its initials (""RZ"", or its own), its label trimmed with an
+//  ellipsis, or its label cut off. Every item is at least MinItemSize across and along.
+<ajut:AJutToolbar LabelOnlyShrinkEffect=""Ellipsis"" MinItemSize=""30"" .../>
+<ajut:AJutToolbarButton Label=""Reset zoom"" Initials=""RZ""/>
 
 // An icon can be an ImageSource, an SvgSource, a Geometry, a Uri (an SVG or a bitmap), or text: a Segoe symbol glyph
 //  or an emoji is drawn in its own font. Anything else is drawn by IconTemplate.

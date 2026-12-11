@@ -20,6 +20,8 @@ namespace AJutShowRoomWinUI.UI.Controls
         private const int kStartingZoom = 100;
 
         private eToolbarShrinkEffect m_horizontalShrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow;
+        private eToolbarLabelOnlyShrinkEffect m_horizontalLabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
+        private eToolbarLabelOnlyShrinkEffect m_verticalLabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
         private double m_fixedShrinkWidth = 600.0;
         private bool m_showsOverflowButton = true;
         private string m_hiddenItemsText = "nothing";
@@ -66,6 +68,20 @@ namespace AJutShowRoomWinUI.UI.Controls
         {
             get => m_horizontalShrinkEffect;
             set => this.SetAndNotify(ref m_horizontalShrinkEffect, value, nameof(HorizontalShrinkEffect));
+        }
+
+        /// <summary>How a label-only item shrinks on the two horizontal bars, the first and the Icon kinds bar</summary>
+        public eToolbarLabelOnlyShrinkEffect HorizontalLabelOnlyShrinkEffect
+        {
+            get => m_horizontalLabelOnlyShrinkEffect;
+            set => this.SetAndNotify(ref m_horizontalLabelOnlyShrinkEffect, value, nameof(HorizontalLabelOnlyShrinkEffect));
+        }
+
+        /// <summary>How a label-only item shrinks on the vertical bar</summary>
+        public eToolbarLabelOnlyShrinkEffect VerticalLabelOnlyShrinkEffect
+        {
+            get => m_verticalLabelOnlyShrinkEffect;
+            set => this.SetAndNotify(ref m_verticalLabelOnlyShrinkEffect, value, nameof(VerticalLabelOnlyShrinkEffect));
         }
 
         public double FixedShrinkWidth
@@ -128,6 +144,11 @@ namespace AJutShowRoomWinUI.UI.Controls
 
 // An app showing the hidden items in its own menu turns the bar's off
 <ajut:AJutToolbar ShowOverflowButton=""False"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"" .../>
+
+// An item with no icon shrinks its label once small: to its initials (""RZ"", or its own), its label trimmed with an
+//  ellipsis, or its label cut off. Every item is at least MinItemSize across and along.
+<ajut:AJutToolbar LabelOnlyShrinkEffect=""Ellipsis"" MinItemSize=""30"" .../>
+<ajut:AJutToolbarButton Label=""Reset zoom"" Initials=""RZ""/>
 
 // An icon can be an IconSource, an ImageSource (an SvgImageSource for an SVG), a Geometry, a Uri, or text: a Segoe
 //  symbol glyph or an emoji is drawn in its own font. Anything else is drawn by IconTemplate.
