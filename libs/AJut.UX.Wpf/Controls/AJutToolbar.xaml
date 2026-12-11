@@ -321,7 +321,9 @@
                                                           Color="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=MenuShadowColor}"/>
                                     </Border.Effect>
                                     <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" Margin="{TemplateBinding Padding}">
-                                        <Menu ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuItems, Mode=OneWay}"
+                                        <!-- A shared size scope, so the icon and check column its entries share lines their names up -->
+                                        <Menu Grid.IsSharedSizeScope="True"
+                                              ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuItems, Mode=OneWay}"
                                               Background="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuBackground, Mode=OneWay}">
                                             <Menu.ItemsPanel>
                                                 <ItemsPanelTemplate>
