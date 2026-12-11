@@ -2800,28 +2800,16 @@
 
     <!-- ====[ PopupMenuButton ]==== -->
     <!-- A PopupMenuButton is an AJutToggleButton, so it takes the toggle's themed slots, and the accent drives its open
-         look; its Background, BorderBrush and menu brushes style the open menu. It sits after the menu item templates,
-         since its menu takes two of them by StaticResource, and AJutToolbarDropDownButton's style, based on it, follows. -->
+         look; its Background, BorderBrush and menu brushes style the open menu. It sits after the MenuItem style, since
+         its menu's entry style is based on that by StaticResource, and AJutToolbarDropDownButton's style, based on it,
+         follows. -->
     <Style TargetType="{x:Type ajut_ctrls:PopupMenuButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}">
-        <!-- The menu's entries sit straight in a Menu, so WPF gives them the top level roles, whose themed templates are a
-             menu bar's: a header and nothing else. A PopupMenuButton's menu is a drop down list, so here the top level
-             roles take the sub menu templates and sizes, which show an entry's icon and check, and open a sub menu to the
-             side. Its triggers follow the MenuItem style's, so they win for an item in this menu. -->
+        <!-- The menu's entries take the themed MenuItem style. The button parents its entries, so they take the sub menu
+             roles, whose themed templates show an entry's icon and check and open a sub menu to the side. The default
+             PopupMenuButton style keeps unthemed entries in its resources, which an entry finds before the theme's, so
+             this puts the theme's back. -->
         <Style.Resources>
-            <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}">
-                <Style.Triggers>
-                    <Trigger Property="Role" Value="TopLevelHeader">
-                        <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.SubmenuHeaderTemplateKey}}"/>
-                        <Setter Property="MinWidth" Value="85"/>
-                        <!-- A menu bar's header is a size scope of its own; here it shares the menu's, so its name lines up -->
-                        <Setter Property="Grid.IsSharedSizeScope" Value="False"/>
-                    </Trigger>
-                    <Trigger Property="Role" Value="TopLevelItem">
-                        <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.SubmenuItemTemplateKey}}"/>
-                        <Setter Property="MinWidth" Value="85"/>
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
+            <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}"/>
         </Style.Resources>
         <!-- The open menu is the drop-down every menu shares, as on WinUI3: the inner panel color outlined in the common
              border, with the menu inside it showing through to that one surface, so its separators (the common border)
