@@ -434,13 +434,31 @@ namespace AJut.UX.Controls
 
         // An item is measured with nothing limiting it at each size, by showing that size's look for the measure and then
         //  its own again. Changing the look under a measure is safe here because each item ends the pass measured clean,
-        //  the way a virtualizing panel changes its children while it measures. A hidden item is off the bar; if its
-        //  measure comes back empty, its last lengths stand.
+        //  the way a virtualizing panel changes its children while it measures.
+        //
+        // Only an item on the bar is measured. A hidden item is off the panel, and WPF suspends layout on an element taken
+        //  out of its parent (Visual.RemoveVisualChild marks the subtree layout suspended until it is added somewhere again),
+        //  so its Measure does nothing and its DesiredSize stays whatever it last measured on the bar: here, the small look,
+        //  since that is measured last. Taken as its full length, that let a hidden full size item (under
+        //  RemoveLabelsBelowFixedWidth, where hidden items keep their labels) look short enough to fit, come back, draw past
+        //  the bar's end at its real length, and hide again on the next pass: items flashed in and out as the bar resized.
+        //  So a hidden item keeps the lengths from its last time on the bar, both taken there. If its label or icon changes
+        //  while it is hidden, those lengths are stale until it is back, and the pass after it returns corrects them.
         private AJutToolbarItemMeasure MeasureItem (FrameworkElement item)
         {
             var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
             var toolbarItem = (IAJutToolbarItem)item;
             AJutToolbarItemCore core = toolbarItem.ToolbarItemCore;
+            if (VisualTreeHelper.GetParent(item) == null)
+            {
+                return new AJutToolbarItemMeasure(
+                    core.FullLength,
+                    toolbarItem.IsSeparator ? core.FullLength : core.SmallLength,
+                    toolbarItem.Priority,
+                    toolbarItem.IsSeparator
+                );
+            }
+
             if (toolbarItem.IsSeparator)
             {
                 item.Measure(unlimited);
