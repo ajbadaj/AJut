@@ -93,12 +93,15 @@ namespace AJutShowRoomUIKit.UI.Controls
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so it keeps an icon's space before its label, lining it up with the others, at full size and small.");
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
             m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
             m_verticalToolbar.Items.Add(this.Repeat(kNewIcon, "Zoom in", this.OnZoomInTap));
             m_verticalToolbar.Items.Add(this.Repeat(kZoomOutIcon, "Zoom out", this.OnZoomOutTap));
+            var resetZoom = new AJutToolbarButton { Label = "Reset zoom" };
+            resetZoom.TouchUpInside += this.OnResetZoomTap;
+            m_verticalToolbar.Items.Add(resetZoom);
             m_verticalToolbar.HiddenItemsChanged += this.OnHiddenItemsChanged;
 
             var verticalHost = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
@@ -172,6 +175,7 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
         // Each click of a held repeat button zooms one step
         private void OnZoomInTap (object sender, EventArgs e) => this.Zoom(kZoomStep);
         private void OnZoomOutTap (object sender, EventArgs e) => this.Zoom(-kZoomStep);
+        private void OnResetZoomTap (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
 
         private void OnInsertItemClick (object sender, EventArgs e) => m_value.Text = $"Inserted a {((PopupMenuItem)sender).Text}.";
 

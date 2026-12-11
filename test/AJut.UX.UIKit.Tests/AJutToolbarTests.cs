@@ -6,6 +6,7 @@ namespace AJut.UX.Tests
     using System.Threading.Tasks;
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
+    using AJut.UX.Theming;
     using CoreGraphics;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using UIKit;
@@ -330,6 +331,31 @@ namespace AJut.UX.Tests
             Assert.AreEqual(1, taps);
 
             void _OnTap (object sender, EventArgs e) => ++taps;
+        }
+
+        [TestMethod]
+        public void LayoutSubviews_VerticalBarWithAnIcon_GivesIconlessItemsAnIconSlot ()
+        {
+            var withIcon = new AJutToolbarButton { Label = "Zoom in", Icon = PathMarkup.Parse(kSquare) };
+            AJutToolbarButton noIcon = Button("Reset zoom");
+            AJutToolbar toolbar = BuildToolbar(withIcon, noIcon);
+            double slot = MobileLook.AJutToolbar.IconSize + MobileLook.AJutToolbar.IconLabelGap;
+            using (TestHost.Attach(toolbar))
+            {
+                // Side by side, there is nothing to line up
+                AJutToolbarItemSizes horizontal = ((IAJutToolbarItem)noIcon).MeasureSizes();
+
+                toolbar.Orientation = UILayoutConstraintAxis.Vertical;
+                toolbar.LayoutIfNeeded();
+                AJutToolbarItemSizes vertical = ((IAJutToolbarItem)noIcon).MeasureSizes();
+                Assert.AreEqual(horizontal.FullWidth + slot, vertical.FullWidth, 0.001, "Stacked under an item with an icon, its label starts after an icon's slot");
+                Assert.AreEqual(horizontal.SmallWidth + slot, vertical.SmallWidth, 0.001, "Small, it keeps its label, and the slot too");
+
+                // With no icon on the bar there is nothing to line up with
+                withIcon.Icon = null;
+                toolbar.LayoutIfNeeded();
+                Assert.AreEqual(horizontal.FullWidth, ((IAJutToolbarItem)noIcon).MeasureSizes().FullWidth, 0.001);
+            }
         }
 
         [TestMethod]

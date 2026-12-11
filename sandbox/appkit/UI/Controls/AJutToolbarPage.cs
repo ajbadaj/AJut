@@ -43,6 +43,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly AJutToolbar m_iconsToolbar;
         private readonly NSView m_iconsHost;
         private readonly NSSlider m_iconsWidth;
+        private readonly AJutToolbarButton m_resetZoom;
         private readonly NSSlider m_verticalWidth;
         private readonly NSSlider m_verticalHeight;
         private readonly NSTextField m_value;
@@ -111,13 +112,16 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so it keeps an icon's space before its label, lining it up with the others, at full size and small.");
             m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
             m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
             m_verticalToolbar.Items.Add(this.Repeat(kNewIcon, "Zoom in", this.OnZoomInActivated));
             m_verticalToolbar.Items.Add(this.Repeat(kZoomOutIcon, "Zoom out", this.OnZoomOutActivated));
+            m_resetZoom = new AJutToolbarButton { Label = "Reset zoom" };
+            m_resetZoom.Activated += this.OnResetZoomActivated;
+            m_verticalToolbar.Items.Add(m_resetZoom);
 
             var verticalHost = new NSView { TranslatesAutoresizingMaskIntoConstraints = false };
             m_verticalToolbar.TranslatesAutoresizingMaskIntoConstraints = false;
@@ -200,6 +204,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
 
             m_width.Activated -= this.OnWidthChanged;
             m_iconsWidth.Activated -= this.OnWidthChanged;
+            m_resetZoom.Activated -= this.OnResetZoomActivated;
             m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
             m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
             m_insertItems.Clear();
@@ -221,6 +226,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         // Each click of a held repeat button zooms one step
         private void OnZoomInActivated (object sender, EventArgs e) => this.Zoom(kZoomStep);
         private void OnZoomOutActivated (object sender, EventArgs e) => this.Zoom(-kZoomStep);
+        private void OnResetZoomActivated (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
 
         private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");
 

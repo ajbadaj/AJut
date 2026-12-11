@@ -24,6 +24,15 @@ namespace AJut.UX.Controls
         /// <summary>Whether the bar has made the item small, set by the bar</summary>
         bool IsSmall { get; set; }
 
+        /// <summary>Whether the item shows an icon; never for a separator</summary>
+        bool HasIcon { get; }
+
+        /// <summary>
+        /// Set by the bar before it measures: whether an item with no icon keeps an icon-sized slot before its label, which a
+        /// vertical bar asks of every item once any of them has an icon, so all its labels start in one column
+        /// </summary>
+        bool ReservesIconSlot { set; }
+
         /// <summary>The item's width with its label and when small, and its height, which is the same either way</summary>
         AJutToolbarItemSizes MeasureSizes ();
     }
@@ -71,6 +80,7 @@ namespace AJut.UX.Controls
         private string m_label;
         private int m_priority;
         private bool m_isSmall;
+        private bool m_reservesIconSlot;
 
         // The tooltip this core set, so a tooltip the app set is told apart and left alone
         private string m_appliedToolTip;
@@ -158,7 +168,31 @@ namespace AJut.UX.Controls
             }
         }
 
-        private bool HasIcon => (m_iconImage != null) || ((m_iconPath != null) && !m_iconPath.Bounds.IsEmpty);
+        /// <summary>Whether the item shows an icon: an image, or path markup with something in it</summary>
+        public bool HasIcon => (m_iconImage != null) || ((m_iconPath != null) && !m_iconPath.Bounds.IsEmpty);
+
+        /// <summary>
+        /// Whether an item with no icon keeps an icon-sized slot before its label, so its label lines up with the labels of
+        /// items that have one. Set by a vertical bar where any item has an icon; a horizontal bar never sets it.
+        /// </summary>
+        public bool ReservesIconSlot
+        {
+            get => m_reservesIconSlot;
+            set
+            {
+                // Only the item redraws and resizes: the bar sets this as it measures, and asking it for another layout here
+                //  would lay it out again for nothing
+                if (m_reservesIconSlot != value)
+                {
+                    m_reservesIconSlot = value;
+                    m_owner.InvalidateIntrinsicContentSize();
+                    m_owner.NeedsDisplay = true;
+                }
+            }
+        }
+
+        // The icon's square, whether an icon fills it or it is kept empty to line the label up
+        private bool HasIconSlot => this.HasIcon || m_reservesIconSlot;
 
         private bool HasLabel => !String.IsNullOrEmpty(m_label);
 
@@ -178,7 +212,7 @@ namespace AJut.UX.Controls
 
             // The height is the same in either look, so the bar never changes height as its labels go
             double contentHeight = 0.0;
-            if (this.HasIcon)
+            if (this.HasIconSlot)
             {
                 contentHeight = kIconSize;
             }
@@ -215,6 +249,7 @@ namespace AJut.UX.Controls
         public void DrawContent (CGRect bounds, NSColor foreground)
         {
             bool showsIcon = this.HasIcon;
+            bool hasIconSlot = this.HasIconSlot;
             bool showsLabel = !showsIcon || (!m_isSmall && this.HasLabel);
             double left = this.Inset;
             double centerY = (double)bounds.Height / 2.0;
@@ -234,11 +269,16 @@ namespace AJut.UX.Controls
 
                 left += kIconSize;
             }
+            else if (hasIconSlot)
+            {
+                // An empty slot, so the label starts where the other items' labels do
+                left += kIconSize;
+            }
 
             // 2. The label
             if (showsLabel && this.HasLabel)
             {
-                if (showsIcon)
+                if (hasIconSlot)
                 {
                     left += MobileLook.AJutToolbar.IconLabelGap;
                 }
@@ -251,7 +291,7 @@ namespace AJut.UX.Controls
             // 3. A drop down's chevron, downward. This view is flipped, so a smaller y is higher up.
             if (m_hasChevron)
             {
-                if (showsIcon || (showsLabel && this.HasLabel))
+                if (hasIconSlot || (showsLabel && this.HasLabel))
                 {
                     left += MobileLook.AJutToolbar.IconLabelGap;
                 }
@@ -326,12 +366,12 @@ namespace AJut.UX.Controls
             );
         }
 
-        // The icon, the label and the chevron, with a gap between each two that show
+        // The icon (or its empty slot), the label and the chevron, with a gap between each two that show
         private double ContentWidth (bool showsLabel)
         {
             double width = 0.0;
             int parts = 0;
-            if (this.HasIcon)
+            if (this.HasIconSlot)
             {
                 width += kIconSize;
                 ++parts;

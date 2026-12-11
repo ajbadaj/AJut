@@ -86,6 +86,14 @@ namespace AJut.UX.Controls
             set { }
         }
 
+        // A separator has no icon, and nothing beside a line to line up
+        bool IAJutToolbarItem.HasIcon => false;
+
+        bool IAJutToolbarItem.ReservesIconSlot
+        {
+            set { }
+        }
+
         // ===========[ Public Interface Methods ]===================================
         AJutToolbarItemSizes IAJutToolbarItem.MeasureSizes ()
         {

@@ -82,6 +82,13 @@ namespace AJut.UX.Controls
             set => m_toolbarCore.IsSmall = value;
         }
 
+        bool IAJutToolbarItem.HasIcon => m_toolbarCore.HasIcon;
+
+        bool IAJutToolbarItem.ReservesIconSlot
+        {
+            set => m_toolbarCore.ReservesIconSlot = value;
+        }
+
         // ===========[ Public Interface Methods ]===================================
         AJutToolbarItemSizes IAJutToolbarItem.MeasureSizes () => m_toolbarCore.MeasureSizes();
 

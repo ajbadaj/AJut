@@ -220,6 +220,7 @@ namespace AJut.UX.Controls
                 bool isHorizontal = m_orientation == UILayoutConstraintAxis.Horizontal;
                 UIEdgeInsets insets = this.Insets();
                 List<UIView> items = this.ItemsToLayOut();
+                this.ApplyIconSlots(items);
                 var measures = new List<AJutToolbarItemMeasure>(items.Count);
                 double across = 0.0;
                 foreach (UIView item in items)
@@ -451,6 +452,19 @@ namespace AJut.UX.Controls
         // An item the app hid takes no part
         private List<UIView> ItemsToLayOut () => m_attachedItems.Where(item => !item.Hidden).ToList();
 
+        // A label sits beside its icon, so in a vertical bar, where the items stack, an item with no icon would start its
+        //  label where the others' icons are. Once any item on a vertical bar has an icon, every item keeps an icon-sized
+        //  slot, so all the labels start in one column. A horizontal bar's items sit side by side, with nothing to line up.
+        //  Set before measuring, since the slot is part of an item's width.
+        private void ApplyIconSlots (List<UIView> items)
+        {
+            bool reservesIconSlot = (m_orientation == UILayoutConstraintAxis.Vertical) && items.Any(item => ((IAJutToolbarItem)item).HasIcon);
+            foreach (UIView item in items)
+            {
+                ((IAJutToolbarItem)item).ReservesIconSlot = reservesIconSlot;
+            }
+        }
+
         // A horizontal bar gives way along its width before its neighbors do, and a vertical one along its height, so a
         //  layout that narrows it removes labels and hides items rather than clipping them
         private void ApplyCompressionResistance ()
@@ -495,6 +509,7 @@ namespace AJut.UX.Controls
 
             // 1. Each item's lengths, and the widest with its label
             List<UIView> items = this.ItemsToLayOut();
+            this.ApplyIconSlots(items);
             var sizes = new List<AJutToolbarItemSizes>(items.Count);
             var measures = new List<AJutToolbarItemMeasure>(items.Count);
             double widestFullItemWidth = 0.0;
@@ -570,6 +585,7 @@ namespace AJut.UX.Controls
             foreach (UIView item in m_attachedItems.Where(attached => !this.Items.Contains(attached)).ToList())
             {
                 ((IAJutToolbarItem)item).Toolbar = null;
+                ((IAJutToolbarItem)item).ReservesIconSlot = false;
                 if (item.Superview == this)
                 {
                     item.RemoveFromSuperview();
