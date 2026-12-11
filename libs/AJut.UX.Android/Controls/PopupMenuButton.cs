@@ -301,32 +301,56 @@ namespace AJut.UX.Controls
         //  has one gets a blank span of the same width, so every label starts in the same place. The placeholder the spans
         //  sit on is the object replacement character, which screen readers skip, and each entry's content description is
         //  its plain text as well.
+        //
+        // The platform draws a checkable entry's check at the entry's end, close against the text, so a checkable entry's
+        //  title ends in a blank span that keeps its text a little further off the check.
         private Java.Lang.ICharSequence BuildTitle (PopupMenuItem item, bool isEnabled, bool reservesIconRoom, ColorStateList? textColors)
         {
-            const string kSpanPlaceholder = "\uFFFC";
             const float kIconGap = 12f;
+            const float kCheckGap = 16f;
 
             Drawable? icon = this.CreateMenuIcon(item, isEnabled, textColors);
-            if ((icon == null) && !reservesIconRoom)
+            bool leadsWithIcon = (icon != null) || reservesIconRoom;
+            bool hasCheck = item.IsCheckable && !item.HasSubmenu;
+            if (!leadsWithIcon && !hasCheck)
             {
                 return new Java.Lang.String(item.Text ?? string.Empty);
             }
 
             float density = this.Resources?.DisplayMetrics?.Density ?? 1f;
-            int iconSize = MenuIconSize(density);
-            int gap = (int)Math.Round(kIconGap * density);
-            Drawable shown = icon ?? new ColorDrawable(Color.Transparent);
-            shown.SetBounds(0, 0, iconSize, iconSize);
-            var spacer = new ColorDrawable(Color.Transparent);
-            spacer.SetBounds(0, 0, gap, 1);
-
             var title = new SpannableStringBuilder();
-            title.Append(kSpanPlaceholder);
-            title.SetSpan(new CenteredIconSpan(shown), 0, 1, SpanTypes.ExclusiveExclusive);
-            title.Append(kSpanPlaceholder);
-            title.SetSpan(new CenteredIconSpan(spacer), 1, 2, SpanTypes.ExclusiveExclusive);
+            if (leadsWithIcon)
+            {
+                int iconSize = MenuIconSize(density);
+                Drawable shown = icon ?? new ColorDrawable(Color.Transparent);
+                shown.SetBounds(0, 0, iconSize, iconSize);
+                AppendSpan(title, shown);
+                AppendSpan(title, BlankOfWidth((int)Math.Round(kIconGap * density)));
+            }
+
             title.Append(item.Text ?? string.Empty);
+            if (hasCheck)
+            {
+                AppendSpan(title, BlankOfWidth((int)Math.Round(kCheckGap * density)));
+            }
+
             return title;
+        }
+
+        // Adds a drawable to the end of a title, on a placeholder character of its own
+        private static void AppendSpan (SpannableStringBuilder title, Drawable drawable)
+        {
+            const string kSpanPlaceholder = "\uFFFC";
+            int start = title.Length();
+            title.Append(kSpanPlaceholder);
+            title.SetSpan(new CenteredIconSpan(drawable), start, start + 1, SpanTypes.ExclusiveExclusive);
+        }
+
+        private static Drawable BlankOfWidth (int width)
+        {
+            var blank = new ColorDrawable(Color.Transparent);
+            blank.SetBounds(0, 0, width, 1);
+            return blank;
         }
 
         private static int MenuIconSize (float density)
