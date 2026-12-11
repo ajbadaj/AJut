@@ -1,7 +1,6 @@
 namespace AJut.UX.Controls
 {
     using System;
-    using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
     using Microsoft.UI.Xaml;
@@ -29,9 +28,6 @@ namespace AJut.UX.Controls
     {
         private MenuFlyout m_flyout;
         private bool m_blockReentrancy;
-
-        // While another menu borrows the items (LendMenuItems), the button's own menu stays empty and is not rebuilt
-        private bool m_areMenuItemsLent;
 
         // The brush last copied from BorderBrush onto NormalBorderBrush, so a NormalBorderBrush set directly since (any
         //  other value) is told apart from the copy and left alone
@@ -162,29 +158,6 @@ namespace AJut.UX.Controls
         /// <summary>The menu's items, in order</summary>
         public ObservableCollection<MenuFlyoutItemBase> MenuItems { get; }
 
-        // ===========[ Public Interface Methods ]===================================
-        /// <summary>
-        /// Lends the menu's items to another menu, such as a submenu of an overflow menu, since a menu item can sit in one
-        /// menu at a time. The button's own menu is empty until <see cref="ReclaimMenuItems"/>.
-        /// </summary>
-        internal void LendMenuItems (IList<MenuFlyoutItemBase> borrower)
-        {
-            this.DetachFlyoutItems();
-            m_areMenuItemsLent = true;
-            foreach (MenuFlyoutItemBase item in this.MenuItems)
-            {
-                borrower.Add(item);
-            }
-        }
-
-        /// <summary>Takes back the items <see cref="LendMenuItems"/> lent to borrower, and rebuilds the button's own menu from them</summary>
-        internal void ReclaimMenuItems (IList<MenuFlyoutItemBase> borrower)
-        {
-            borrower.Clear();
-            m_areMenuItemsLent = false;
-            this.RebuildFlyout();
-        }
-
         // ===========[ Helper Methods ]===================================
         private void SyncOpenState (bool isOpen)
         {
@@ -220,11 +193,6 @@ namespace AJut.UX.Controls
         //  another Click handler on every item that stayed, and the old flyout kept holding them.
         private void RebuildFlyout ()
         {
-            if (m_areMenuItemsLent)
-            {
-                return;
-            }
-
             if (m_flyout != null)
             {
                 m_flyout.Opened -= this.Flyout_OnOpened;

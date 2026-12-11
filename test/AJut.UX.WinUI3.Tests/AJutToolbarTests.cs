@@ -8,6 +8,8 @@ namespace AJut.UX.WinUI3.Tests
     using AJut.UX.Controls;
     using Microsoft.UI.Dispatching;
     using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Automation.Peers;
+    using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Hosting;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -131,22 +133,73 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
-        public void BuildOverflowMenu_ReopenedAfterItsItemsReturn_ListsTheDropDownsItemsAgain ()
+        public void BuildOverflowMenu_HiddenDropDownReopened_ListsCopiesAndLeavesItsItemsInItsOwnMenu ()
         {
-            MenuOutcome outcome = RunOnXamlThread(() =>
+            CopyOutcome outcome = RunOnXamlThread(() =>
             {
+                var row = new MenuFlyoutItem { Text = "Row" };
                 var dropDown = new AJutToolbarDropDownButton { Label = "Insert" };
-                dropDown.MenuItems.Add(new MenuFlyoutItem { Text = "Row" });
+                dropDown.MenuItems.Add(row);
                 AJutToolbar toolbar = BuildToolbar(dropDown);
                 LayOutButtons(toolbar, 0.0);
 
-                // A menu item sits in one menu at a time, so a second opening only works if the first gave them back
+                // Opened twice with nothing handed back between: the drop down's own item never leaves its own menu
                 toolbar.BuildOverflowMenu();
-                toolbar.ReturnLentMenuItems();
-                return DescribeMenu(toolbar.BuildOverflowMenu());
+                List<MenuFlyoutItemBase> reopened = toolbar.BuildOverflowMenu();
+                MenuFlyoutItemBase listed = reopened.OfType<MenuFlyoutSubItem>().Single().Items.Single();
+                return new CopyOutcome(DescribeMenu(reopened).Entries, ReferenceEquals(listed, row), dropDown.MenuItems.Single() == row);
             });
 
             CollectionAssert.AreEqual(new[] { "submenu Insert [Row]" }, outcome.Entries);
+            Assert.IsFalse(outcome.IsListedEntryTheOriginal, "The submenu lists a copy, never the drop down's own item");
+            Assert.IsTrue(outcome.IsOriginalStillTheDropDowns);
+        }
+
+        [TestMethod]
+        public void PickCopiedMenuItem_Item_ClicksTheOriginalAndRunsItsCommand ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var command = new CountingCommand(canExecute: true);
+                var row = new MenuFlyoutItem { Text = "Row", Command = command };
+                var clicks = new MenuItemClickCounter(row);
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert" };
+                dropDown.MenuItems.Add(row);
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                // The copy is picked the way a click on it would: its own Click, raised through its automation peer
+                var copy = (MenuFlyoutItem)toolbar.BuildOverflowMenu().OfType<MenuFlyoutSubItem>().Single().Items.Single();
+                ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(copy)).Invoke();
+                return new PickOutcome(clicks.Count, command.Executed, false);
+            });
+
+            Assert.AreEqual(1, outcome.Clicks);
+            Assert.AreEqual(1, outcome.CommandRuns);
+        }
+
+        [TestMethod]
+        public void PickCopiedMenuItem_ToggleInASubmenu_TogglesTheOriginal ()
+        {
+            PickOutcome outcome = RunOnXamlThread(() =>
+            {
+                var wrap = new ToggleMenuFlyoutItem { Text = "Wrap" };
+                var clicks = new MenuItemClickCounter(wrap);
+                var options = new MenuFlyoutSubItem { Text = "Options" };
+                options.Items.Add(wrap);
+                var dropDown = new AJutToolbarDropDownButton { Label = "View" };
+                dropDown.MenuItems.Add(options);
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                var optionsCopy = (MenuFlyoutSubItem)toolbar.BuildOverflowMenu().OfType<MenuFlyoutSubItem>().Single().Items.Single();
+                var wrapCopy = (ToggleMenuFlyoutItem)optionsCopy.Items.Single();
+                ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(wrapCopy)).Toggle();
+                return new PickOutcome(clicks.Count, 0, wrap.IsChecked);
+            });
+
+            Assert.AreEqual(1, outcome.Clicks);
+            Assert.IsTrue(outcome.IsChecked);
         }
 
         [TestMethod]
@@ -299,6 +352,7 @@ namespace AJut.UX.WinUI3.Tests
         private sealed record HiddenOutcome (string[] HiddenNames, int HiddenItemsChangedCount, bool IsKeptItemSmall);
         private sealed record MenuOutcome (string[] Entries);
         private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
+        private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);
 
         // The toolbar and button these watch live only as long as the test, so they are never unsubscribed
         private sealed class HiddenItemsChangeCounter
@@ -318,6 +372,18 @@ namespace AJut.UX.WinUI3.Tests
             public ClickCounter (AJutToolbarButton button)
             {
                 button.Click += this.OnClick;
+            }
+
+            public int Count { get; private set; }
+
+            private void OnClick (object sender, RoutedEventArgs e) => ++this.Count;
+        }
+
+        private sealed class MenuItemClickCounter
+        {
+            public MenuItemClickCounter (MenuFlyoutItem item)
+            {
+                item.Click += this.OnClick;
             }
 
             public int Count { get; private set; }

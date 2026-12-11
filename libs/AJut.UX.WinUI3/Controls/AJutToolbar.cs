@@ -6,6 +6,8 @@ namespace AJut.UX.Controls
     using System.Collections.Specialized;
     using System.Linq;
     using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Automation.Peers;
+    using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Markup;
     using Windows.Foundation;
@@ -41,9 +43,10 @@ namespace AJut.UX.Controls
         private readonly List<FrameworkElement> m_laidOutItems = new List<FrameworkElement>();
         private AJutToolbarRules.Layout m_layout;
 
-        // The overflow menu's entries for buttons and toggles, and the drop downs that lent it their items, while it is built
+        // The overflow menu's entries for buttons and toggles, and its copies of hidden drop downs' menu items with the item
+        //  each copies, while it is built
         private readonly Dictionary<MenuFlyoutItemBase, FrameworkElement> m_overflowEntryItems = new Dictionary<MenuFlyoutItemBase, FrameworkElement>();
-        private readonly List<LentSubmenu> m_lentSubmenus = new List<LentSubmenu>();
+        private readonly Dictionary<MenuFlyoutItem, MenuFlyoutItem> m_copiedMenuItems = new Dictionary<MenuFlyoutItem, MenuFlyoutItem>();
         private double m_overflowButtonLength;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -65,13 +68,19 @@ namespace AJut.UX.Controls
 
         private void OverflowButton_OnFlyoutOpening (object sender, EventArgs e) => this.FillOverflowMenu();
 
-        private void OverflowButton_OnFlyoutClosed (object sender, EventArgs e) => this.ReturnLentMenuItems();
-
         private void OverflowEntry_OnClick (object sender, RoutedEventArgs e)
         {
             if (m_overflowEntryItems.TryGetValue((MenuFlyoutItemBase)sender, out FrameworkElement item))
             {
                 this.PickOverflowItem(item);
+            }
+        }
+
+        private void CopiedMenuItem_OnClick (object sender, RoutedEventArgs e)
+        {
+            if (m_copiedMenuItems.TryGetValue((MenuFlyoutItem)sender, out MenuFlyoutItem original))
+            {
+                PickDropDownMenuItem(original);
             }
         }
 
@@ -133,7 +142,6 @@ namespace AJut.UX.Controls
             if (this.PART_OverflowButton != null)
             {
                 this.PART_OverflowButton.FlyoutOpening -= this.OverflowButton_OnFlyoutOpening;
-                this.PART_OverflowButton.FlyoutClosed -= this.OverflowButton_OnFlyoutClosed;
             }
 
             this.PART_ItemsPanel?.Children.Clear();
@@ -146,8 +154,6 @@ namespace AJut.UX.Controls
             {
                 this.PART_OverflowButton.FlyoutOpening -= this.OverflowButton_OnFlyoutOpening;
                 this.PART_OverflowButton.FlyoutOpening += this.OverflowButton_OnFlyoutOpening;
-                this.PART_OverflowButton.FlyoutClosed -= this.OverflowButton_OnFlyoutClosed;
-                this.PART_OverflowButton.FlyoutClosed += this.OverflowButton_OnFlyoutClosed;
             }
 
             // Every item starts on the bar, so each is templated and measured there once before the first layout decides
@@ -254,9 +260,9 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// Builds the overflow menu's entries for the last layout's hidden items, in bar order: a button as an item, a toggle
-        /// as a checkable item showing its state, a drop down as a submenu of its own items (lent until
-        /// <see cref="ReturnLentMenuItems"/>), and separators as dividers between groups. Each entry shows its item's label,
-        /// icon and enabled state.
+        /// as a checkable item showing its state, a drop down as a submenu of copies of its own items (picking a copy picks
+        /// the item it copies), and separators as dividers between groups. Each entry shows its item's label, icon and
+        /// enabled state.
         /// </summary>
         internal List<MenuFlyoutItemBase> BuildOverflowMenu ()
         {
@@ -290,28 +296,14 @@ namespace AJut.UX.Controls
                         break;
 
                     case AJutToolbarDropDownButton dropDown:
-                        // A menu item can sit in one menu at a time, and a copy could not raise the original's Click, so the
-                        //  drop down lends its own items while the overflow menu has them
                         var submenu = new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon), IsEnabled = dropDown.IsEnabled };
-                        dropDown.LendMenuItems(submenu.Items);
-                        m_lentSubmenus.Add(new LentSubmenu(dropDown, submenu));
+                        this.AddMenuItemCopies(submenu.Items, dropDown.MenuItems);
                         entries.Add(submenu);
                         break;
                 }
             }
 
             return entries;
-        }
-
-        /// <summary>Gives every drop down back the items it lent the overflow menu</summary>
-        internal void ReturnLentMenuItems ()
-        {
-            foreach (LentSubmenu lent in m_lentSubmenus)
-            {
-                lent.DropDown.ReclaimMenuItems(lent.Submenu.Items);
-            }
-
-            m_lentSubmenus.Clear();
         }
 
         /// <summary>
@@ -472,13 +464,18 @@ namespace AJut.UX.Controls
         // Built fresh each time it opens, so every entry's label, check and enabled state is current
         private void FillOverflowMenu ()
         {
-            this.ReturnLentMenuItems();
             foreach (MenuFlyoutItemBase entry in m_overflowEntryItems.Keys)
             {
                 ((MenuFlyoutItem)entry).Click -= this.OverflowEntry_OnClick;
             }
 
+            foreach (MenuFlyoutItem copy in m_copiedMenuItems.Keys)
+            {
+                copy.Click -= this.CopiedMenuItem_OnClick;
+            }
+
             m_overflowEntryItems.Clear();
+            m_copiedMenuItems.Clear();
             this.PART_OverflowButton.MenuItems.Clear();
             foreach (MenuFlyoutItemBase entry in this.BuildOverflowMenu())
             {
@@ -497,7 +494,87 @@ namespace AJut.UX.Controls
         // One icon source can back any number of elements, so the menu shows the item's own
         private static IconElement BuildMenuIcon (IconSource icon) => icon == null ? null : new IconSourceElement { IconSource = icon };
 
-        // ===========[ Subclasses/structs ]===================================
-        private sealed record LentSubmenu (AJutToolbarDropDownButton DropDown, MenuFlyoutSubItem Submenu);
+        // A hidden drop down's submenu holds copies of its items, never the items themselves. A menu item sits in one menu
+        //  at a time, and once a submenu has shown an item, WinUI3 keeps it parented there for a while after the menu
+        //  closes: handing the items back to the drop down on close threw "No installed components were detected"
+        //  (0x800F1000), and left the drop down's own menu half built. Copies are made fresh each time the menu opens, and
+        //  picking one picks the item it copies, so the drop down's items never leave its own menu.
+        private void AddMenuItemCopies (IList<MenuFlyoutItemBase> target, IEnumerable<MenuFlyoutItemBase> originals)
+        {
+            foreach (MenuFlyoutItemBase original in originals)
+            {
+                switch (original)
+                {
+                    case MenuFlyoutSeparator:
+                        target.Add(new MenuFlyoutSeparator());
+                        break;
+
+                    case MenuFlyoutSubItem originalSubmenu:
+                        var submenuCopy = new MenuFlyoutSubItem { Text = originalSubmenu.Text, Icon = CopyMenuIcon(originalSubmenu.Icon), IsEnabled = originalSubmenu.IsEnabled };
+                        this.AddMenuItemCopies(submenuCopy.Items, originalSubmenu.Items);
+                        target.Add(submenuCopy);
+                        break;
+
+                    case ToggleMenuFlyoutItem originalToggle:
+                        target.Add(this.TrackMenuItemCopy(
+                            new ToggleMenuFlyoutItem { Text = originalToggle.Text, Icon = CopyMenuIcon(originalToggle.Icon), IsChecked = originalToggle.IsChecked, IsEnabled = originalToggle.IsEnabled },
+                            originalToggle
+                        ));
+                        break;
+
+                    case MenuFlyoutItem originalItem:
+                        target.Add(this.TrackMenuItemCopy(
+                            new MenuFlyoutItem { Text = originalItem.Text, Icon = CopyMenuIcon(originalItem.Icon), IsEnabled = originalItem.IsEnabled },
+                            originalItem
+                        ));
+                        break;
+                }
+            }
+        }
+
+        private MenuFlyoutItem TrackMenuItemCopy (MenuFlyoutItem copy, MenuFlyoutItem original)
+        {
+            m_copiedMenuItems[copy] = original;
+            copy.Click -= this.CopiedMenuItem_OnClick;
+            copy.Click += this.CopiedMenuItem_OnClick;
+            return copy;
+        }
+
+        // A menu item raises Click only from inside the framework, so a pick goes through the original's own automation
+        //  peer: Invoke on a MenuFlyoutItem raises its Click once and runs its Command, and Toggle on a ToggleMenuFlyoutItem
+        //  flips IsChecked and raises its Click, both with the item off the visual tree, as it is while its drop down's own
+        //  menu is closed. As with a button's peer, a disabled item is skipped rather than invoked.
+        private static void PickDropDownMenuItem (MenuFlyoutItem original)
+        {
+            if (!original.IsEnabled)
+            {
+                return;
+            }
+
+            AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(original);
+            if (original is ToggleMenuFlyoutItem && peer is IToggleProvider toggle)
+            {
+                toggle.Toggle();
+            }
+            else if (peer is IInvokeProvider invoke)
+            {
+                invoke.Invoke();
+            }
+        }
+
+        // An icon element also sits in one place at a time, so a copy gets its own, made from what the original shows. A
+        //  PathIcon is left off, since its Geometry cannot be shared either and has no copy to make from it.
+        private static IconElement CopyMenuIcon (IconElement icon)
+        {
+            return icon switch
+            {
+                SymbolIcon symbol => new SymbolIcon(symbol.Symbol),
+                FontIcon font => new FontIcon { Glyph = font.Glyph, FontFamily = font.FontFamily },
+                BitmapIcon bitmap => new BitmapIcon { UriSource = bitmap.UriSource, ShowAsMonochrome = bitmap.ShowAsMonochrome },
+                ImageIcon image => new ImageIcon { Source = image.Source },
+                IconSourceElement iconSource => new IconSourceElement { IconSource = iconSource.IconSource },
+                _ => null,
+            };
+        }
     }
 }
