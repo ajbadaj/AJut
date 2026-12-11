@@ -315,6 +315,14 @@ namespace AJut.UX.Tests
             Assert.AreEqual("E\u0301", AJutToolbarRules.InitialsOf(accented));
         }
 
+        [TestMethod]
+        public void ShortestEllipsisOf_IsTheFirstLetterAndAnEllipsis ()
+        {
+            Assert.AreEqual("L\u2026", AJutToolbarRules.ShortestEllipsisOf("Labeled only"));
+            Assert.AreEqual("E\u0301\u2026", AJutToolbarRules.ShortestEllipsisOf("  E\u0301cole"), "The first letter is a whole text element, after any leading white space");
+            Assert.AreEqual(string.Empty, AJutToolbarRules.ShortestEllipsisOf("   "));
+        }
+
         // ===========[ Helper Methods ]===================================
         private static AJutToolbarRules.Layout Lay (List<AJutToolbarItemMeasure> items, double barLength, eToolbarShrinkEffect shrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow, double? fixedShrinkWidth = null)
         {

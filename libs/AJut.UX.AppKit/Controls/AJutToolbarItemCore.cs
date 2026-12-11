@@ -261,6 +261,15 @@ namespace AJut.UX.Controls
 
         private bool ShrinksToInitials => m_labelOnlyShrinkEffect == eToolbarLabelOnlyShrinkEffect.Initials;
 
+        // The least of its text a shrunk label-only item keeps, which sets its small width: its initials, its first letter
+        //  and an ellipsis (an ellipsis alone would read as the overflow button), or under Clip nothing past its padding
+        private string ShrunkTextFloor => m_labelOnlyShrinkEffect switch
+        {
+            eToolbarLabelOnlyShrinkEffect.Initials => this.InitialsShown,
+            eToolbarLabelOnlyShrinkEffect.Ellipsis => AJutToolbarRules.ShortestEllipsisOf(m_label),
+            _ => null,
+        };
+
         // The text the item shows: its label, or once collapsed under Initials, its initials
         private string ShownText => (this.IsCollapsed && this.ShrinksToInitials) ? this.InitialsShown : m_label;
 
@@ -274,14 +283,14 @@ namespace AJut.UX.Controls
         /// <summary>
         /// The item's widths with its label and small, and its height, from the icon size and the label's text width, each
         /// at least the bar's MinItemSize. Small is icon only. A label-only item's small look is its shrunk label: its
-        /// initials under Initials, and under Ellipsis or Clip whatever fits, so nothing of the label counts.
+        /// initials under Initials, its first letter and an ellipsis at least under Ellipsis, and under Clip whatever fits.
         /// </summary>
         public AJutToolbarItemSizes MeasureSizes ()
         {
             bool reservesSlot = this.HasIcon || m_reservesIconSlot;
             double fullWidth = (2.0 * this.Inset) + this.ContentWidth(reservesSlot, (this.HasLabel || !this.HasIcon) ? m_label : null);
             double smallWidth = (2.0 * this.Inset) + (this.IsLabelOnly
-                ? this.ContentWidth(false, this.ShrinksToInitials ? this.InitialsShown : null)
+                ? this.ContentWidth(false, this.ShrunkTextFloor)
                 : this.ContentWidth(reservesSlot, null));
 
             // The height is the same in either look, so the bar never changes height as its labels go

@@ -381,17 +381,37 @@ namespace AJut.UX.Tests
             AJutToolbarButton resetZoom = Button("Reset zoom");
             var item = (IAJutToolbarItem)resetZoom;
             AJutToolbar toolbar = BuildToolbar(resetZoom);
-            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Clip;
             using (TestHost.Attach(toolbar))
             {
                 toolbar.LayoutIfNeeded();
-                Assert.AreEqual((double)toolbar.MinItemSize, item.MeasureSizes().SmallWidth, 0.001, "Trimmed, the label fits whatever room there is");
+                Assert.AreEqual((double)toolbar.MinItemSize, item.MeasureSizes().SmallWidth, 0.001, "Cut off, the label fits whatever room there is");
                 Assert.IsTrue(item.MeasureSizes().FullWidth > item.MeasureSizes().SmallWidth);
 
                 toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
                 resetZoom.Initials = "RESET";
                 toolbar.LayoutIfNeeded();
                 Assert.IsTrue(item.MeasureSizes().SmallWidth > (double)toolbar.MinItemSize, "Initials that need more room widen the item");
+            }
+        }
+
+        [TestMethod]
+        public void MeasureSizes_LabelOnlyItemEllipsis_KeepsItsFirstLetter ()
+        {
+            // An ellipsis alone reads as the overflow button's, so a trimmed label always keeps its first letter, whatever
+            //  room MinItemSize leaves
+            AJutToolbarButton resetZoom = Button("Reset zoom");
+            AJutToolbar toolbar = BuildToolbar(resetZoom);
+            toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+            toolbar.MinItemSize = 1;
+            using (TestHost.Attach(toolbar))
+            {
+                toolbar.LayoutIfNeeded();
+                double padding = 2.0 * MobileLook.AJutToolbar.ItemPaddingHorizontal;
+                double letterAndEllipsis = new Foundation.NSString("R\u2026")
+                    .GetSizeUsingAttributes(new UIStringAttributes { Font = UIFont.GetPreferredFontForTextStyle(UIFontTextStyle.Body) }).Width;
+
+                Assert.AreEqual(padding + Math.Ceiling(letterAndEllipsis), ((IAJutToolbarItem)resetZoom).MeasureSizes().SmallWidth, 0.001);
             }
         }
 

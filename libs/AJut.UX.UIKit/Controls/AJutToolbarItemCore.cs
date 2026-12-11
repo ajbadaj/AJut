@@ -312,6 +312,15 @@ namespace AJut.UX.Controls
 
         private bool ShrinksToInitials => m_labelOnlyShrinkEffect == eToolbarLabelOnlyShrinkEffect.Initials;
 
+        // The least of its text a shrunk label-only item keeps, which sets its small width: its initials, its first letter
+        //  and an ellipsis (an ellipsis alone would read as the overflow button), or under Clip nothing past its padding
+        private string ShrunkTextFloor => m_labelOnlyShrinkEffect switch
+        {
+            eToolbarLabelOnlyShrinkEffect.Initials => this.InitialsShown,
+            eToolbarLabelOnlyShrinkEffect.Ellipsis => AJutToolbarRules.ShortestEllipsisOf(m_label),
+            _ => null,
+        };
+
         // The text the item shows: its label, or once collapsed under Initials, its initials
         private string ShownText => (this.IsCollapsed && this.ShrinksToInitials) ? this.InitialsShown : m_label;
 
@@ -330,7 +339,7 @@ namespace AJut.UX.Controls
             bool reservesSlot = this.HasIcon || m_reservesIconSlot;
             double fullWidth = inset + this.ContentWidth(reservesSlot, m_label);
             double smallWidth = inset + (this.IsLabelOnly
-                ? this.ContentWidth(false, this.ShrinksToInitials ? this.InitialsShown : null)
+                ? this.ContentWidth(false, this.ShrunkTextFloor)
                 : this.ContentWidth(reservesSlot, null));
 
             // The height is the same in either look, so the bar never changes height as its labels go

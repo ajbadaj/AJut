@@ -10,7 +10,10 @@ namespace AJut.UX.Controls
         /// <summary>The label's initials, "RZ" for "Reset zoom", or the item's own Initials when it sets them</summary>
         Initials,
 
-        /// <summary>As much of the label as fits, ending in an ellipsis: "Reset zo..."</summary>
+        /// <summary>
+        /// As much of the label as fits, ending in an ellipsis: "Reset zo...", and never less than its first letter and the
+        /// ellipsis, "R...", since an ellipsis alone would read as the bar's overflow button
+        /// </summary>
         Ellipsis,
 
         /// <summary>As much of the label as fits, cut off at the item's padding with no mark</summary>

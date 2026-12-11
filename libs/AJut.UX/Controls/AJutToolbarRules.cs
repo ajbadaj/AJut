@@ -152,6 +152,24 @@ namespace AJut.UX.Controls
             return initials.ToString();
         }
 
+        /// <summary>
+        /// The least <see cref="eToolbarLabelOnlyShrinkEffect.Ellipsis"/> trims a label to: its first character and an
+        /// ellipsis, so "Labeled only" never gets shorter than "L...". An ellipsis alone would read as the bar's overflow
+        /// button. The character is a whole text element, after any leading white space. Empty for a label with nothing in it.
+        /// </summary>
+        public static string ShortestEllipsisOf (string? label)
+        {
+            // U+2026, the ellipsis a platform draws when it trims text, so what is measured is what is drawn
+            const string kEllipsis = "\u2026";
+
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return string.Empty;
+            }
+
+            return StringInfo.GetNextTextElement(label.TrimStart()) + kEllipsis;
+        }
+
         // ===========[ Helper Methods ]===================================
         private static bool IsLimited (double length) => !double.IsNaN(length) && !double.IsPositiveInfinity(length);
 

@@ -47,7 +47,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly NSView m_iconsHost;
         private readonly NSSlider m_iconsWidth;
         private readonly AJutToolbarButton m_resetZoom;
-        private readonly NSSegmentedControl m_labelOnlyShrink;
+        private readonly EnumToggleStrip m_labelOnlyShrink;
         private readonly NSSlider m_verticalWidth;
         private readonly NSSlider m_verticalHeight;
         private readonly NSTextField m_value;
@@ -148,15 +148,8 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
             m_verticalHeight.Activated += this.OnVerticalSizeChanged;
             this.AddLabeledDemo("Height", m_verticalHeight);
             // Every way a label-only item can shrink, set on every bar on the page
-            eToolbarLabelOnlyShrinkEffect[] effects = Enum.GetValues<eToolbarLabelOnlyShrinkEffect>();
-            m_labelOnlyShrink = new NSSegmentedControl { SegmentCount = effects.Length, TrackingMode = NSSegmentSwitchTracking.SelectOne };
-            for (int index = 0; index < effects.Length; ++index)
-            {
-                m_labelOnlyShrink.SetLabel(effects[index].ToString(), index);
-            }
-
-            m_labelOnlyShrink.SelectedSegment = (int)m_verticalToolbar.LabelOnlyShrinkEffect;
-            m_labelOnlyShrink.Activated += this.OnLabelOnlyShrinkChanged;
+            m_labelOnlyShrink = new EnumToggleStrip { SelectedItem = m_verticalToolbar.LabelOnlyShrinkEffect };
+            m_labelOnlyShrink.SelectedItemChanged += this.OnLabelOnlyShrinkChanged;
             this.AddLabeledDemo("Label only shrink", m_labelOnlyShrink);
             this.AddDemo(verticalHost, eFillStackCrossAlignment.Start);
 
@@ -223,7 +216,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             m_width.Activated -= this.OnWidthChanged;
             m_iconsWidth.Activated -= this.OnWidthChanged;
             m_resetZoom.Activated -= this.OnResetZoomActivated;
-            m_labelOnlyShrink.Activated -= this.OnLabelOnlyShrinkChanged;
+            m_labelOnlyShrink.SelectedItemChanged -= this.OnLabelOnlyShrinkChanged;
             m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
             m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
             m_insertItems.Clear();
@@ -251,7 +244,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         {
             foreach (AJutToolbar toolbar in m_toolbars)
             {
-                toolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)(int)m_labelOnlyShrink.SelectedSegment;
+                toolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)m_labelOnlyShrink.SelectedItem;
             }
         }
 

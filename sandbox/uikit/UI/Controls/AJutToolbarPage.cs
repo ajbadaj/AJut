@@ -42,7 +42,7 @@ namespace AJutShowRoomUIKit.UI.Controls
         private readonly AJutToolbar m_iconsToolbar = new AJutToolbar();
         private readonly UIView m_iconsHost = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
         private readonly UISlider m_iconsWidth = Slider();
-        private readonly UISegmentedControl m_labelOnlyShrink = new UISegmentedControl(Enum.GetNames<eToolbarLabelOnlyShrinkEffect>());
+        private readonly EnumToggleStrip m_labelOnlyShrink = new EnumToggleStrip { SelectedItem = eToolbarLabelOnlyShrinkEffect.Initials };
         private readonly UISlider m_verticalWidth = Slider();
         private readonly UISlider m_verticalHeight = Slider();
         private NSLayoutConstraint m_widthConstraint;
@@ -124,7 +124,7 @@ namespace AJutShowRoomUIKit.UI.Controls
             this.AddWide(m_verticalWidth);
             this.AddWide(m_verticalHeight);
             // Every way a label-only item can shrink, set on every bar on the page
-            m_labelOnlyShrink.SelectedSegment = (int)m_verticalToolbar.LabelOnlyShrinkEffect;
+            m_labelOnlyShrink.SelectedItem = m_verticalToolbar.LabelOnlyShrinkEffect;
             m_labelOnlyShrink.ValueChanged += this.OnLabelOnlyShrinkChanged;
             this.AddWide(m_labelOnlyShrink);
             this.AddDemo(verticalHost);
@@ -190,7 +190,7 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
 
         private void OnLabelOnlyShrinkChanged (object sender, EventArgs e)
         {
-            var effect = (eToolbarLabelOnlyShrinkEffect)(int)m_labelOnlyShrink.SelectedSegment;
+            var effect = (eToolbarLabelOnlyShrinkEffect)m_labelOnlyShrink.SelectedItem;
             foreach (AJutToolbar toolbar in new[] { m_toolbar, m_verticalToolbar, m_iconsToolbar })
             {
                 toolbar.LabelOnlyShrinkEffect = effect;
