@@ -1,0 +1,117 @@
+namespace AJut.UX.Controls
+{
+    using System.Windows;
+    using DPUtils = AJut.UX.DPUtils<AJutToolbarDropDownButton>;
+
+    /// <summary>
+    /// A drop down on an <see cref="AJutToolbar"/>: a <see cref="PopupMenuButton"/>, ghosted and symbol colored by default,
+    /// that shows its <see cref="Icon"/>, <see cref="Label"/> and chevron, or only its icon and chevron while the bar has made
+    /// it small (the label then becomes its tooltip). When the bar hides it, its overflow menu lists it as a submenu of
+    /// copies of its <see cref="PopupMenuButton.MenuItems"/>.
+    /// </summary>
+    [TemplatePart(Name = AJutToolbarItemCore.kIconPart, Type = typeof(UIElement))]
+    [TemplatePart(Name = AJutToolbarItemCore.kIconLabelGapPart, Type = typeof(UIElement))]
+    [TemplatePart(Name = AJutToolbarItemCore.kLabelPart, Type = typeof(UIElement))]
+    public class AJutToolbarDropDownButton : PopupMenuButton, IAJutToolbarItem
+    {
+        private readonly AJutToolbarItemCore m_toolbarCore;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
+        static AJutToolbarDropDownButton ()
+        {
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(AJutToolbarDropDownButton), new FrameworkPropertyMetadata(typeof(AJutToolbarDropDownButton)));
+        }
+
+        public AJutToolbarDropDownButton ()
+        {
+            m_toolbarCore = new AJutToolbarItemCore(this);
+        }
+
+        // ===========[ Dependency Properties ]===================================
+        public static readonly DependencyProperty IconProperty = DPUtils.Register(_ => _.Icon, (d, e) => d.OnLabelOrIconChanged());
+        /// <summary>
+        /// The icon, shown at full size and when small: an ImageSource, an SvgSource, a Geometry (drawn in the item's text
+        /// color), a Uri (an SVG when it ends in .svg, otherwise a bitmap), or text (a symbol font glyph, an emoji or a word,
+        /// each drawn in its own font, see IconText). Anything else is drawn by <see cref="IconTemplate"/>. The overflow
+        /// menu shows each of these too.
+        /// </summary>
+        public object Icon
+        {
+            get => this.GetValue(IconProperty);
+            set => this.SetValue(IconProperty, value);
+        }
+
+        public static readonly DependencyProperty IconTemplateProperty = DPUtils.Register(_ => _.IconTemplate, (d, e) => d.m_toolbarCore.NotifyLayoutChanged());
+        /// <summary>Draws <see cref="Icon"/>, whatever it is, in place of the look its type gets</summary>
+        public DataTemplate IconTemplate
+        {
+            get => (DataTemplate)this.GetValue(IconTemplateProperty);
+            set => this.SetValue(IconTemplateProperty, value);
+        }
+
+        public static readonly DependencyProperty LabelProperty = DPUtils.Register(_ => _.Label, (d, e) => d.OnLabelOrIconChanged());
+        /// <summary>The label, shown beside the icon at full size, and as the tooltip and overflow submenu otherwise</summary>
+        public string Label
+        {
+            get => (string)this.GetValue(LabelProperty);
+            set => this.SetValue(LabelProperty, value);
+        }
+
+        public static readonly DependencyProperty PriorityProperty = DPUtils.Register(_ => _.Priority, (d, e) => d.m_toolbarCore.NotifyLayoutChanged());
+        /// <summary>Higher stays on the bar longer: the lowest hides first, and among equals the one nearest the bar's end</summary>
+        public int Priority
+        {
+            get => (int)this.GetValue(PriorityProperty);
+            set => this.SetValue(PriorityProperty, value);
+        }
+
+        private static readonly DependencyPropertyKey IsSmallPropertyKey = DPUtils.RegisterReadOnly(_ => _.IsSmall, (d, e) => d.ShowCurrentLook());
+        public static readonly DependencyProperty IsSmallProperty = IsSmallPropertyKey.DependencyProperty;
+        /// <summary>Whether the bar has made this drop down small: icon and chevron, with its label as the tooltip. Set by the bar.</summary>
+        public bool IsSmall
+        {
+            get => (bool)this.GetValue(IsSmallProperty);
+            private set => this.SetValue(IsSmallPropertyKey, value);
+        }
+
+        // ===========[ Properties ]===================================
+        AJutToolbarItemCore IAJutToolbarItem.ToolbarItemCore => m_toolbarCore;
+        bool IAJutToolbarItem.IsSeparator => false;
+        bool IAJutToolbarItem.IsSmall
+        {
+            get => this.IsSmall;
+            set => this.IsSmall = value;
+        }
+
+        // ===========[ Public Interface Methods ]===================================
+        public override void OnApplyTemplate ()
+        {
+            base.OnApplyTemplate();
+            this.ShowCurrentLook();
+        }
+
+        void IAJutToolbarItem.ShowSizeForMeasure (bool isSmall) => m_toolbarCore.ShowLook(isSmall, this.Icon, this.Label);
+
+        protected override void OnPropertyChanged (DependencyPropertyChangedEventArgs e)
+        {
+            base.OnPropertyChanged(e);
+            if (e.Property == VisibilityProperty)
+            {
+                m_toolbarCore.NotifyLayoutChanged();
+            }
+        }
+
+        // ===========[ Helper Methods ]===================================
+        private void OnLabelOrIconChanged ()
+        {
+            this.ShowCurrentLook();
+            m_toolbarCore.NotifyLayoutChanged();
+        }
+
+        private void ShowCurrentLook ()
+        {
+            m_toolbarCore.ShowLook(this.IsSmall, this.Icon, this.Label);
+            m_toolbarCore.UpdateLabelStandIns(this.IsSmall, this.Icon, this.Label);
+        }
+    }
+}

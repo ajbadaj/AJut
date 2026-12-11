@@ -746,6 +746,23 @@
         <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
     </Style>
 
+    <!-- AJutToolbar: the bar on the banner surface, outlined in the common border with rounded corners, and its items inset
+         from that border. Its items are AJut buttons, so each takes its family's themed slots; the bar's own templates and
+         look switches fall through from the default styles. -->
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbar}">
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_BannerBackground}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="5"/>
+    </Style>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarToggleButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarDropDownButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:PopupMenuButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarSeparator}">
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+    </Style>
+
     <!-- A pill derives its border and text from its background, so the theme gives it the palette accent and the text it
          falls back to when there is nothing to derive from -->
     <Style TargetType="{x:Type ajut_ctrls:AutoBrushBorder}">

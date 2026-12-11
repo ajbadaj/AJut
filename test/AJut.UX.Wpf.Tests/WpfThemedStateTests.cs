@@ -27,6 +27,7 @@ namespace AJut.UX.Tests
         private static readonly Type[] kFocusableAJutControls =
         [
             typeof(AJutButton), typeof(AJutRepeatButton), typeof(AJutToggleButton), typeof(AutoBrushButton), typeof(BrushButton),
+            typeof(AJutToolbarButton), typeof(AJutToolbarDropDownButton), typeof(AJutToolbarToggleButton),
             typeof(BumpStack), typeof(BusyWait), typeof(ColorEditIngressControl),
             typeof(ColorValueEditControl), typeof(DateTimeEditIngressControl), typeof(DateValueEditControl), typeof(DockDropInsertionDriverWidget), typeof(DockPanelAddButton),
             typeof(DockPanelAddRemoveToolbar), typeof(DockPanelShowHideToggleButton), typeof(DockWholeWindowDragStartControl),
@@ -50,12 +51,12 @@ namespace AJut.UX.Tests
 
         // AJut controls a user never focuses: a window has no focus visual of its own, the sibling split spanner has no
         // look at all (no default style, nothing uses it), the eyedropper's magnifier only shows during a pick from screen,
-        // in a window that never takes focus, a PageStack's dots leave the keyboard to the PageStack, and an AutoBrushBorder
-        // is a decoration that takes no focus
+        // in a window that never takes focus, a PageStack's dots leave the keyboard to the PageStack, an AutoBrushBorder
+        // is a decoration that takes no focus, and an AJutToolbar and its separators leave the keyboard to the toolbar's items
         private static readonly Type[] kAJutControlsNeverFocused =
         [
             typeof(DefaultDockTearoffWindow), typeof(DockDropSiblingSplitSpannerWidget), typeof(ScreenColorPickMagnifier),
-            typeof(PageStackDot), typeof(AutoBrushBorder),
+            typeof(PageStackDot), typeof(AutoBrushBorder), typeof(AJutToolbar), typeof(AJutToolbarSeparator),
         ];
 
         // ===========[ PathSelectionControl ]===================================

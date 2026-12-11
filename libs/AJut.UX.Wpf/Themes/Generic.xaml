@@ -19,6 +19,7 @@
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/EnumToggleStrip.xaml"/>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/FlatTreeListControl.xaml"/>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/AJutButton.xaml"/>
+        <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/AJutToolbar.xaml"/>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/AutoBrushBorder.xaml"/>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/MessageBoxPopover.xaml"/>
         <ResourceDictionary Source="/AJut.UX.WPF;component/Controls/NullableEditor.xaml"/>
