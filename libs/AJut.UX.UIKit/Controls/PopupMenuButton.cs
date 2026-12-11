@@ -5,6 +5,7 @@ namespace AJut.UX.Controls
     using System.Collections.ObjectModel;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
+    using Foundation;
     using ObjCRuntime;
     using UIKit;
 
@@ -19,6 +20,10 @@ namespace AJut.UX.Controls
     /// </summary>
     public class PopupMenuButton : AJutToggleButton
     {
+        // UIMenuElement's preferredImageVisibility (iOS 27), set by name, and its UIMenuElementImageVisibilityVisible value
+        private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
+        private const nint kMenuImageVisible = 1;
+
         private bool m_isOpen;
         private bool m_isSyncingCheck;
 
@@ -172,10 +177,10 @@ namespace AJut.UX.Controls
                 UIImage icon = CreateMenuIcon(item);
                 if (item.HasSubmenu && item.IsEnabled)
                 {
-                    return UIMenu.Create(item.Text, icon, UIMenuIdentifier.None, (UIMenuOptions)0, CreateMenuElements(item.Items));
+                    return ShowsIcon(UIMenu.Create(item.Text, icon, UIMenuIdentifier.None, (UIMenuOptions)0, CreateMenuElements(item.Items)));
                 }
 
-                UIAction action = UIAction.Create(item.Text, icon, null, new PickTarget(item).Run);
+                UIAction action = ShowsIcon(UIAction.Create(item.Text, icon, null, new PickTarget(item).Run));
                 if (!item.CanInvoke || item.HasSubmenu)
                 {
                     action.Attributes = UIMenuElementAttributes.Disabled;
@@ -221,6 +226,27 @@ namespace AJut.UX.Controls
         /// </summary>
         private protected virtual void OnMenuOpening ()
         {
+        }
+
+        // From iOS 27 a menu element has a preferred image visibility, and with the default (Automatic) the platform and
+        //  context decide whether its image shows, so in some contexts it is hidden (the UIMenuElement.h comments in the
+        //  iOS 27 SDK). An item given an Icon asked for it to show, so its element asks for Visible; one with no icon keeps
+        //  Automatic. AppKit's menus hide images under Automatic as a rule from macOS 27, and AppKit's PopupMenuButton asks
+        //  the same way. Before iOS 27 there is no such property.
+        //
+        // The property is set by key-value coding rather than through the typed binding: a library targeting plain
+        //  net10.0-ios compiles against the iOS 26.0 bindings, which do not have it, and raising this package's platform
+        //  version to 27 would make every app that uses it build with the iOS 27 workload. Key-value coding sets an
+        //  Objective-C property by name, boxing the enum's NSInteger in an NSNumber, and the version check keeps it off a
+        //  system with no such property. Once the package targets iOS 27 or later, the typed property replaces this.
+        private static TElement ShowsIcon<TElement> (TElement element) where TElement : UIMenuElement
+        {
+            if ((element.Image != null) && OperatingSystem.IsIOSVersionAtLeast(27))
+            {
+                element.SetValueForKey(NSNumber.FromNInt(kMenuImageVisible), kPreferredImageVisibilityKey);
+            }
+
+            return element;
         }
 
         // An item's icon as its menu entry shows it. A UIImage goes in as it is, and the menu tints it or not by its own

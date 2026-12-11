@@ -45,6 +45,10 @@ namespace AJut.UX.Controls
 
         private static readonly MenuPickTarget g_pickTarget = new MenuPickTarget();
 
+        // NSMenuItem's preferredImageVisibility (macOS 27), set by name, and its NSMenuItemImageVisibilityVisible value
+        private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
+        private const nint kMenuImageVisible = 1;
+
         private NSMenu m_openMenu;
         private bool m_isOpen;
         private bool m_isSyncingCheck;
@@ -317,6 +321,23 @@ namespace AJut.UX.Controls
         {
             var menuItem = new NSMenuItem(item.Text ?? String.Empty);
             menuItem.Image = CreateMenuIcon(item);
+
+            // From macOS 27, AppKit decides whether a menu item's image shows, and with the default visibility (Automatic)
+            //  it typically hides it, so a menu built from items with icons came out as a plain list of text. An item given
+            //  an Icon asked for it to show, so it asks for Visible, which AppKit may still override in some cases (the
+            //  NSMenuItem.h comments in the macOS 27 SDK). An item with no icon keeps Automatic, leaving the system's choice
+            //  alone. Before macOS 27 there is no such property, and images always show.
+            //
+            // The property is set by key-value coding rather than through NSMenuItem.PreferredImageVisibility: a library
+            //  targeting plain net10.0-macos compiles against the macOS 26.0 bindings, which do not have it, and raising
+            //  this package's platform version to 27 would make every app that uses it build with the macOS 27 workload.
+            //  Key-value coding sets an Objective-C property by name, boxing the enum's NSInteger in an NSNumber, and the
+            //  version check keeps it off a system with no such property. Once the package targets macOS 27 or later, the
+            //  typed property replaces this.
+            if ((menuItem.Image != null) && OperatingSystem.IsMacOSVersionAtLeast(27))
+            {
+                menuItem.SetValueForKey(NSNumber.FromNInt(kMenuImageVisible), kPreferredImageVisibilityKey);
+            }
 
             // A Mac menu can show a disabled submenu, which then does not open
             if (item.HasSubmenu)
