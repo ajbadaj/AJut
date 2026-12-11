@@ -295,6 +295,54 @@
     <attr name="ajutDisabledBorder" format="color" />
   </declare-styleable>
 
+  <!-- Views declared inside the tag become the items, in order: AJutToolbarButton, AJutToolbarRepeatButton,
+       AJutToolbarToggleButton, AJutToolbarDropDownButton and AJutToolbarSeparator -->
+  <declare-styleable name="AJutToolbar">
+    <attr name="ajutOrientation" />
+    <!-- The values match AJut.UX's eToolbarShrinkEffect -->
+    <attr name="ajutHorizontalShrinkEffect" format="enum">
+      <enum name="never" value="0" />
+      <enum name="removeLabelsOnOverflow" value="1" />
+      <enum name="removeLabelsBelowFixedWidth" value="2" />
+    </attr>
+    <attr name="ajutFixedShrinkWidth" format="dimension" />
+    <attr name="ajutShowOverflowButton" format="boolean" />
+    <!-- The least every item is across and along the bar -->
+    <attr name="ajutMinItemSize" format="dimension" />
+    <!-- The values match AJut.UX's eToolbarLabelOnlyShrinkEffect -->
+    <attr name="ajutLabelOnlyShrinkEffect" format="enum">
+      <enum name="initials" value="0" />
+      <enum name="ellipsis" value="1" />
+      <enum name="clip" value="2" />
+    </attr>
+    <attr name="ajutSurfaceColor" />
+    <attr name="ajutBorderBrush" />
+    <attr name="ajutBorderThickness" />
+    <attr name="ajutCornerRadius" />
+    <!-- The framework's own padding attributes, read only to tell whether the layout gave any padding at all -->
+    <attr name="android:padding" />
+    <attr name="android:paddingHorizontal" />
+    <attr name="android:paddingVertical" />
+    <attr name="android:paddingLeft" />
+    <attr name="android:paddingTop" />
+    <attr name="android:paddingRight" />
+    <attr name="android:paddingBottom" />
+    <attr name="android:paddingStart" />
+    <attr name="android:paddingEnd" />
+  </declare-styleable>
+
+  <!-- AJutToolbarButton, AJutToolbarRepeatButton, AJutToolbarToggleButton and AJutToolbarDropDownButton, which take
+       AJutButton's attributes too (and AJutRepeatButton's, for the repeat button) -->
+  <declare-styleable name="AJutToolbarItem">
+    <!-- A drawable resource, drawn as it is, or a string of path markup, filled in the item's text color -->
+    <attr name="ajutIcon" format="reference|string" />
+    <attr name="ajutLabel" />
+    <!-- What an item with no icon shows once small, when the bar's ajutLabelOnlyShrinkEffect is initials; unset, the
+         first letter of each word of its label -->
+    <attr name="ajutInitials" format="string" />
+    <attr name="ajutPriority" format="integer" />
+  </declare-styleable>
+
   <!-- Views declared inside the tag become the pages, in order -->
   <declare-styleable name="AJutPageStack">
     <attr name="ajutOrientation" />

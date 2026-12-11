@@ -735,15 +735,21 @@
         </Style.Triggers>
     </Style>
 
-    <!-- A PopupMenuButton is an AJutToggleButton, so it takes the toggle's themed slots, and the accent drives its open
-         look; its Background, BorderBrush and menu brushes style the open menu -->
-    <Style TargetType="{x:Type ajut_ctrls:PopupMenuButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}">
-        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
-        <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopupBackground}"/>
-        <Setter Property="MenuBackground" Value="{DynamicResource AJut_Brush_ListBackground}"/>
-        <Setter Property="MenuShadowColor" Value="{DynamicResource AJut_Color_Shadow}"/>
-        <Setter Property="MenuShadowOpacity" Value="{DynamicResource AJut_Double_StandardShadowOpacity}"/>
-        <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
+    <!-- AJutToolbar: the bar on the banner surface, outlined in the common border with rounded corners, and its items inset
+         from that border. Its items are AJut buttons, so each takes its family's themed slots; the bar's own templates and
+         look switches fall through from the default styles. -->
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbar}">
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_BannerBackground}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="5"/>
+    </Style>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarRepeatButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutRepeatButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarToggleButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}"/>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarSeparator}">
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
     </Style>
 
     <!-- A pill derives its border and text from its background, so the theme gives it the palette accent and the text it
@@ -2574,34 +2580,34 @@
         <Border x:Name="SubmenuItemBorder" BorderThickness="{Binding RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}, Path=BorderThickness}" BorderBrush="Transparent">
             <Grid x:Name="SubmenuItemGridRoot" Background="Transparent" MinHeight="28">
                 <Grid>
-                    <!-- As on WinUI3, a menu makes room for checks and icons only when one of its items has one: the
-                         gutter column is shared by every item in the menu (the menu is a shared size scope), and only an
-                         item with a check or an icon gives it width, so names line up either way. Without it the name
-                         starts 12 in; with it, 28 in, the check or icon centered over both. The last column keeps the
-                         name or shortcut off the menu's right edge, the width a sub menu's arrow takes. -->
+                    <!-- A menu makes room for checks only while one of its items is checked, and for icons only when one
+                         of its items has one. The check column and the icon column are each shared by every item in the
+                         menu (the menu is a shared size scope), and only a checked item, or an item with an icon, gives
+                         its column width: a menu with nothing checked has no check column, just icon then name, even when
+                         its items are checkable, and a menu with a checked item gives every item the same check column, so
+                         all the icons line up after it. With neither, the name starts 12 in. The last column keeps the name
+                         or shortcut off the menu's right edge, the width a sub menu's arrow takes. -->
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemGutter" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemCheck" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIcon" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut" />
                         <ColumnDefinition Width="13" />
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="GutterSpacer" Grid.Column="1" Width="16" />
-                    <!-- A checkable item's mark is a check in the item's own text color, as on WinUI3 -->
-                    <Grid x:Name="CheckHolder" Grid.Column="0" Grid.ColumnSpan="2" Visibility="Collapsed" Width="13">
+                    <!-- A checked item's mark is a check in the item's own text color, as on WinUI3 -->
+                    <Grid x:Name="CheckHolder" Grid.Column="1" Visibility="Collapsed" Width="16" Margin="0,0,6,0">
                         <TextBlock x:Name="CheckMark"
                                    Text="{DynamicResource AJut_Symbol_Check}" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Visibility="Hidden"
                                    Foreground="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Foreground}"/>
                     </Grid>
-                    <ContentPresenter x:Name="Icon" Grid.Column="0" Grid.ColumnSpan="2"
+                    <ContentPresenter x:Name="Icon" Grid.Column="2" Margin="0,0,8,0"
                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      MaxWidth="20" MaxHeight="20"
+                                      MinWidth="16" MaxWidth="20" MaxHeight="20"
                                       ContentSource="Icon"/>
 
-
-                    <ContentPresenter x:Name="HeaderHost" Grid.Column="2"
+                    <ContentPresenter x:Name="HeaderHost" Grid.Column="3"
                                       VerticalAlignment="Center"
                                       ContentSource="Header"
                                       ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -2609,7 +2615,7 @@
                                       RecognizesAccessKey="True" />
 
                     <!-- The shortcut is the item's own text faded, set well off from its name and centered with it -->
-                    <TextBlock x:Name="InputGestureText"  Grid.Column="3"
+                    <TextBlock x:Name="InputGestureText"  Grid.Column="4"
                                Text="{TemplateBinding InputGestureText}"
                                Opacity="0.65" VerticalAlignment="Center"
                                Visibility="{Binding RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}, Path=InputGestureText, Converter={ajut_conv:IsTextNullOrEmptyToVisibilityConverter}}"
@@ -2619,18 +2625,12 @@
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="ButtonBase.Command" Value="{x:Null}" />
+            <!-- An item with no icon, or not checked, gives that column no width of its own -->
             <Trigger Property="Icon" Value="{x:Null}">
-                <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
-                <Setter TargetName="GutterSpacer" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
-            </Trigger>
-            <!-- After the Icon trigger, so a checkable item keeps the gutter with or without an icon -->
-            <Trigger Property="IsCheckable" Value="True">
                 <Setter TargetName="CheckHolder" Property="Visibility" Value="Visible" />
-                <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
-                <Setter TargetName="GutterSpacer" Property="Visibility" Value="Visible" />
             </Trigger>
             <!-- Under the pointer, the list selection with the text that reads on it; pressed, the dark primary with the
                  high contrast text. The shortcut text is the item's, faded, so it follows. -->
@@ -2652,30 +2652,30 @@
                 <!-- The same columns as a sub menu item's, so its name lines up with theirs, with the arrow last -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemGutter" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemCheck" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIcon" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut" />
                     <ColumnDefinition Width="13" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="GutterSpacer" Grid.Column="1" Width="16" />
-                <ContentPresenter x:Name="Icon" Grid.Column="0" Grid.ColumnSpan="2"
+                <ContentPresenter x:Name="Icon" Grid.Column="2" Margin="0,0,8,0"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                  MaxWidth="20" MaxHeight="20"
+                                  MinWidth="16" MaxWidth="20" MaxHeight="20"
                                   ContentSource="Icon" />
                 <ContentPresenter x:Name="HeaderHost"
-                                  Grid.Column="2"
+                                  Grid.Column="3"
                                   VerticalAlignment="Center"
                                   ContentSource="Header"
                                   ContentTemplate="{TemplateBinding HeaderTemplate}"
                                   ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
                                   RecognizesAccessKey="True" />
                 <TextBlock x:Name="InputGestureText"
-                           Grid.Column="3"
+                           Grid.Column="4"
                            Text="{TemplateBinding InputGestureText}"
                            Opacity="0.65" VerticalAlignment="Center"
                            Margin="24,2,0,2" />
                 <!-- The arrow is dimmed until its sub menu opens, where it goes to the high contrast text -->
-                <Path x:Name="ArrowOverGlyph" Grid.Column="4"
+                <Path x:Name="ArrowOverGlyph" Grid.Column="5"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center"
                       Data="M 0 0 L 0 7 L 4 3.5 Z"
@@ -2711,8 +2711,7 @@
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}">
-                <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
-                <Setter TargetName="GutterSpacer" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_HighlightText}"/>
@@ -2798,6 +2797,31 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- ====[ PopupMenuButton ]==== -->
+    <!-- A PopupMenuButton is an AJutToggleButton, so it takes the toggle's themed slots, and the accent drives its open
+         look; its Background, BorderBrush and menu brushes style the open menu. It sits after the MenuItem style, since
+         its menu's entry style is based on that by StaticResource, and AJutToolbarDropDownButton's style, based on it,
+         follows. -->
+    <Style TargetType="{x:Type ajut_ctrls:PopupMenuButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:AJutToggleButton}}">
+        <!-- The menu's entries take the themed MenuItem style. The button parents its entries, so they take the sub menu
+             roles, whose themed templates show an entry's icon and check and open a sub menu to the side. The default
+             PopupMenuButton style keeps unthemed entries in its resources, which an entry finds before the theme's, so
+             this puts the theme's back. -->
+        <Style.Resources>
+            <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}"/>
+        </Style.Resources>
+        <!-- The open menu is the drop-down every menu shares, as on WinUI3: the inner panel color outlined in the common
+             border, with the menu inside it showing through to that one surface, so its separators (the common border)
+             read against it -->
+        <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
+        <Setter Property="Background" Value="{DynamicResource AJut_Brush_InnerPanelBackground}"/>
+        <Setter Property="MenuBackground" Value="Transparent"/>
+        <Setter Property="MenuShadowColor" Value="{DynamicResource AJut_Color_Shadow}"/>
+        <Setter Property="MenuShadowOpacity" Value="{DynamicResource AJut_Double_StandardShadowOpacity}"/>
+        <Setter Property="PropagatedAccentColor" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
+    </Style>
+    <Style TargetType="{x:Type ajut_ctrls:AJutToolbarDropDownButton}" BasedOn="{StaticResource {x:Type ajut_ctrls:PopupMenuButton}}"/>
 
     <Style x:Key="AJut_Style_ThemedWindow" TargetType="{x:Type Window}">
         <Setter Property="WindowStyle" Value="None"/>

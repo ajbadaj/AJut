@@ -236,6 +236,138 @@
         ButtonPadding.
     -->
     <Style TargetType="{x:Type local:PopupMenuButton}" BasedOn="{StaticResource {x:Type local:AJutToggleButton}}">
+        <!--
+            The menu's entries, unthemed. The button parents its entries, so they take the sub menu roles, and these give
+            them the themed menu's columns in light literals: a menu makes room for checks only while one of its entries is
+            checked, and for icons only when one of its entries has one. Each column is shared by every entry in the menu
+            (the menu is a shared size scope) and only a checked entry, or one with an icon, gives it width, so names line up
+            whether or not an entry has a check or an icon. The theme's PopupMenuButton style puts the themed entries back
+            over these.
+        -->
+        <Style.Resources>
+            <ControlTemplate x:Key="AJut_PopupMenuButton_UnthemedEntryTemplate" TargetType="{x:Type MenuItem}">
+                <Border x:Name="EntryBorder" Background="Transparent">
+                    <Grid MinHeight="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemCheck"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIcon"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut"/>
+                            <ColumnDefinition Width="13"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid x:Name="CheckHolder" Grid.Column="1" Visibility="Collapsed" Width="16" Margin="0,0,6,0">
+                            <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{TemplateBinding Foreground}"/>
+                        </Grid>
+                        <ContentPresenter x:Name="Icon" Grid.Column="2" Margin="0,0,8,0"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          MinWidth="16" MaxWidth="20" MaxHeight="20"
+                                          ContentSource="Icon"/>
+                        <ContentPresenter Grid.Column="3" VerticalAlignment="Center"
+                                          ContentSource="Header"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
+                                          RecognizesAccessKey="True"/>
+                        <TextBlock x:Name="InputGestureText" Grid.Column="4"
+                                   Text="{TemplateBinding InputGestureText}"
+                                   Opacity="0.65" VerticalAlignment="Center" Margin="24,2,0,2"/>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="Icon" Value="{x:Null}">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                    </Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="CheckHolder" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="InputGestureText" Value="">
+                        <Setter TargetName="InputGestureText" Property="Visibility" Value="Collapsed"/>
+                    </Trigger>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter TargetName="EntryBorder" Property="Background" Value="#CCE8FF"/>
+                    </Trigger>
+                    <Trigger Property="IsPressed" Value="True">
+                        <Setter TargetName="EntryBorder" Property="Background" Value="#99D1FF"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+
+            <!-- The same columns as an entry's, so its name lines up with theirs, with the arrow last and its sub menu beside
+                 it in the button's own frame -->
+            <ControlTemplate x:Key="AJut_PopupMenuButton_UnthemedSubmenuEntryTemplate" TargetType="{x:Type MenuItem}">
+                <Border x:Name="EntryBorder" Background="Transparent">
+                    <Grid MinHeight="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemCheck"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIcon"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut"/>
+                            <ColumnDefinition Width="13"/>
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter x:Name="Icon" Grid.Column="2" Margin="0,0,8,0"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          MinWidth="16" MaxWidth="20" MaxHeight="20"
+                                          ContentSource="Icon"/>
+                        <ContentPresenter Grid.Column="3" VerticalAlignment="Center"
+                                          ContentSource="Header"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
+                                          RecognizesAccessKey="True"/>
+                        <Path Grid.Column="5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="M 0 0 L 0 7 L 4 3.5 Z" Fill="{TemplateBinding Foreground}" Opacity="0.6"/>
+                        <Popup x:Name="Popup" Placement="Right" HorizontalOffset="1"
+                               IsOpen="{TemplateBinding IsSubmenuOpen}"
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                            <Border Background="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=Background, Mode=OneWay}"
+                                    BorderBrush="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=BorderBrush, Mode=OneWay}"
+                                    BorderThickness="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=BorderThickness, Mode=OneWay}"
+                                    CornerRadius="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=(ap:BorderXTA.CornerRadius), Mode=OneWay}"
+                                    SnapsToDevicePixels="True">
+                                <!-- Its own size scope, so this sub menu's columns fit its own entries -->
+                                <ScrollViewer CanContentScroll="True" Grid.IsSharedSizeScope="True"
+                                              Margin="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=Padding, Mode=OneWay}">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSuspendingPopupAnimation" Value="True">
+                        <Setter TargetName="Popup" Property="PopupAnimation" Value="None"/>
+                    </Trigger>
+                    <Trigger Property="Icon" Value="{x:Null}">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                    </Trigger>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter TargetName="EntryBorder" Property="Background" Value="#CCE8FF"/>
+                    </Trigger>
+                    <Trigger Property="IsSubmenuOpen" Value="True">
+                        <Setter TargetName="EntryBorder" Property="Background" Value="#CCE8FF"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+
+            <Style TargetType="{x:Type MenuItem}">
+                <Setter Property="Foreground" Value="#000000"/>
+                <Setter Property="MinWidth" Value="85"/>
+                <Setter Property="Template" Value="{StaticResource AJut_PopupMenuButton_UnthemedEntryTemplate}"/>
+                <Style.Triggers>
+                    <Trigger Property="Role" Value="SubmenuHeader">
+                        <Setter Property="Template" Value="{StaticResource AJut_PopupMenuButton_UnthemedSubmenuEntryTemplate}"/>
+                    </Trigger>
+                    <Trigger Property="Role" Value="TopLevelHeader">
+                        <Setter Property="Template" Value="{StaticResource AJut_PopupMenuButton_UnthemedSubmenuEntryTemplate}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="#8C8C8C"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </Style.Resources>
         <Setter Property="BorderBrush" Value="Black"/>
         <Setter Property="BorderThickness" Value="2"/>
         <Setter Property="Padding" Value="3"/>
@@ -286,7 +418,9 @@
                                                           Color="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=MenuShadowColor}"/>
                                     </Border.Effect>
                                     <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" Margin="{TemplateBinding Padding}">
-                                        <Menu ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuItems, Mode=OneWay}"
+                                        <!-- A shared size scope, so the icon and check column its entries share lines their names up -->
+                                        <Menu Grid.IsSharedSizeScope="True"
+                                              ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuItems, Mode=OneWay}"
                                               Background="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:PopupMenuButton}}, Path=MenuBackground, Mode=OneWay}">
                                             <Menu.ItemsPanel>
                                                 <ItemsPanelTemplate>

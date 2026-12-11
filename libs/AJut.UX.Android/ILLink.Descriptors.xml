@@ -10,6 +10,12 @@
     <type fullname="AJut.UX.Controls.AJutButton"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AJutRepeatButton"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AJutToggleButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbar"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbarButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbarDropDownButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbarRepeatButton"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbarSeparator"><method name=".ctor" /></type>
+    <type fullname="AJut.UX.Controls.AJutToolbarToggleButton"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AutoBrushBorder"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AutoBrushButton"><method name=".ctor" /></type>
     <type fullname="AJut.UX.Controls.AutoGrid"><method name=".ctor" /></type>

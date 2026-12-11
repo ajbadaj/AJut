@@ -3,24 +3,29 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using Android.Content;
     using Android.Content.Res;
     using Android.Graphics;
     using Android.Graphics.Drawables;
     using Android.Runtime;
+    using Android.Text;
+    using Android.Text.Style;
     using Android.Util;
     using Android.Views;
     using Android.Widget;
+    using AndroidPath = Android.Graphics.Path;
 
     /// <summary>
     /// A button that opens a menu of <see cref="MenuItems"/> when tapped, as WinUI3's PopupMenuButton does. It is an
     /// <see cref="AJutToggleButton"/>, checked while its menu is open: a tap opens the menu (or closes it), and Checked
     /// follows it. The menu is the SDK's PopupMenu, built from the items each time it opens: a separator divides groups, an
-    /// item with Items of its own opens a submenu, and a checkable item shows its check. Every slot left unset takes
-    /// MobileLook.PopupMenuButton's look, which UIKit's PopupMenuButton draws too, from the AJut palette with the theme
-    /// loaded and its literal light and dark colors without it; the slots, IsGhost and the accent work as on any AJut
-    /// toggle. The menu itself is the platform's.
+    /// item with Items of its own opens a submenu, a checkable item shows its check, and an item's Icon leads its text: a
+    /// Drawable as it is, or path markup filled in the menu's text color, either dimmed with a disabled item. Every slot
+    /// left unset takes MobileLook.PopupMenuButton's look, which UIKit's PopupMenuButton draws too, from the AJut palette
+    /// with the theme loaded and its literal light and dark colors without it; the slots, IsGhost and the accent work as on
+    /// any AJut toggle. The menu itself is the platform's.
     /// </summary>
     [Register("ajut.ux.controls.PopupMenuButton")]
     public class PopupMenuButton : AJutToggleButton
@@ -182,6 +187,14 @@ namespace AJut.UX.Controls
             };
         }
 
+        /// <summary>
+        /// Called as the menu opens, before it is built from <see cref="MenuItems"/>, for a button in this library that
+        /// fills its items at that moment (AJutToolbar's overflow button lists whatever is hidden when it opens)
+        /// </summary>
+        private protected virtual void OnMenuOpening ()
+        {
+        }
+
         // ===========[ Helper Methods ]===================================
         private void Initialize (Context context)
         {
@@ -209,11 +222,11 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            this.OnMenuOpening();
             var menu = new PopupMenu(this.Context!, this);
             m_shownItems.Clear();
             m_nextGroupId = 0;
-            this.AddItems(menu.Menu!, this.MenuItems, isInSubmenu: false);
-
+            this.AddItems(menu.Menu!, this.MenuItems, isInSubmenu: false, this.ResolveMenuTextColors());
             menu.MenuItemClick += this.OnMenuItemClick;
             menu.DismissEvent += this.OnMenuDismissed;
             m_shownMenu = menu;
@@ -224,14 +237,19 @@ namespace AJut.UX.Controls
 
         // Each run of items between separators is a group, with the platform's divider between groups (Android 9 and up
         //  draws them). An item's id is its place in the shown list, plus one, since 0 is no id.
-        private void AddItems (IMenu menu, IEnumerable<PopupMenuItem> items, bool isInSubmenu)
+        private void AddItems (IMenu menu, IEnumerable<PopupMenuItem> items, bool isInSubmenu, ColorStateList? textColors)
         {
             if (OperatingSystem.IsAndroidVersionAtLeast(28))
             {
                 menu.SetGroupDividerEnabled(true);
             }
 
-            foreach (IReadOnlyList<PopupMenuItem> group in PopupMenuItem.GroupBySeparators(items))
+            // Labels line up when any entry at this level has an icon, so the ones without keep its room. Checks show only
+            //  while something at this level is checked (ShowsChecks says why).
+            List<PopupMenuItem> levelItems = new List<PopupMenuItem>(items);
+            bool reservesIconRoom = levelItems.Exists(IsDrawableIcon);
+            bool showsChecks = ShowsChecks(levelItems);
+            foreach (IReadOnlyList<PopupMenuItem> group in PopupMenuItem.GroupBySeparators(levelItems))
             {
                 int groupId = ++m_nextGroupId;
                 foreach (PopupMenuItem item in group)
@@ -240,22 +258,28 @@ namespace AJut.UX.Controls
                     int id = m_shownItems.Count;
                     if (item.HasSubmenu && !isInSubmenu)
                     {
-                        ISubMenu submenu = menu.AddSubMenu(groupId, id, id, item.Text)!;
+                        Java.Lang.ICharSequence title = this.BuildTitle(item, item.IsEnabled, reservesIconRoom, textColors);
+                        ISubMenu submenu = menu.AddSubMenu(groupId, id, id, title)!;
                         submenu.Item!.SetEnabled(item.IsEnabled);
-                        this.AddItems(submenu, item.Items, isInSubmenu: true);
+                        submenu.Item.SetContentDescription(item.Text);
+                        this.AddItems(submenu, item.Items, isInSubmenu: true, textColors);
                     }
                     else if (item.HasSubmenu)
                     {
                         // Android menus go one submenu deep, so a submenu inside a submenu shows its title, then its items
                         //  as a group of their own
-                        menu.Add(groupId, id, id, item.Text)!.SetEnabled(false);
-                        this.AddItems(menu, item.Items, isInSubmenu: true);
+                        IMenuItem title = menu.Add(groupId, id, id, this.BuildTitle(item, isEnabled: false, reservesIconRoom, textColors))!;
+                        title.SetEnabled(false);
+                        title.SetContentDescription(item.Text);
+                        this.AddItems(menu, item.Items, isInSubmenu: true, textColors);
                     }
                     else
                     {
-                        IMenuItem entry = menu.Add(groupId, id, id, item.Text)!;
+                        bool showsCheck = showsChecks && item.IsCheckable;
+                        IMenuItem entry = menu.Add(groupId, id, id, this.BuildTitle(item, item.CanInvoke, reservesIconRoom, textColors, showsCheck))!;
                         entry.SetEnabled(item.CanInvoke);
-                        if (item.IsCheckable)
+                        entry.SetContentDescription(item.Text);
+                        if (showsCheck)
                         {
                             entry.SetCheckable(true);
                             entry.SetChecked(item.IsChecked);
@@ -263,6 +287,150 @@ namespace AJut.UX.Controls
                     }
                 }
             }
+        }
+
+        // An entry's title: its text, led by its icon when it has one.
+        //
+        // The icon is drawn inside the title, as an image span, rather than in the menu's own icon slot (SetIcon with
+        //  SetForceShowIcon). That slot is laid out by the device maker's menu item layout, and makers size it differently:
+        //  on a Samsung One UI phone (API 37) the slot is narrower than the icon, so each icon drew over the first letters
+        //  of its label, while the stock emulator laid the same menu out cleanly. A span is laid out by the title's own
+        //  text, so the icon and its gap take the room they need on every device, and it works before Android 10, where
+        //  SetForceShowIcon does not exist. Use the icon slot instead only where the platform's own menu look matters more
+        //  than the same look everywhere.
+        //
+        // The span draws the Drawable as it is, outside the text's color, so a disabled entry's icon is dimmed here (path
+        //  markup takes the disabled text color, an image the theme's disabled alpha). An entry with no icon at a level that
+        //  has one gets a blank span of the same width, so every label starts in the same place. The placeholder the spans
+        //  sit on is the object replacement character, which screen readers skip, and each entry's content description is
+        //  its plain text as well.
+        //
+        // The platform draws a shown check at the entry's end, close against the text, so the title of an entry showing a
+        //  check ends in a blank span that keeps its text a little further off it.
+        private Java.Lang.ICharSequence BuildTitle (PopupMenuItem item, bool isEnabled, bool reservesIconRoom, ColorStateList? textColors, bool showsCheck = false)
+        {
+            const float kIconGap = 12f;
+            const float kCheckGap = 16f;
+
+            Drawable? icon = this.CreateMenuIcon(item, isEnabled, textColors);
+            bool leadsWithIcon = (icon != null) || reservesIconRoom;
+            if (!leadsWithIcon && !showsCheck)
+            {
+                return new Java.Lang.String(item.Text ?? string.Empty);
+            }
+
+            float density = this.Resources?.DisplayMetrics?.Density ?? 1f;
+            var title = new SpannableStringBuilder();
+            if (leadsWithIcon)
+            {
+                int iconSize = MenuIconSize(density);
+                Drawable shown = icon ?? new ColorDrawable(Color.Transparent);
+                shown.SetBounds(0, 0, iconSize, iconSize);
+                AppendSpan(title, shown);
+                AppendSpan(title, BlankOfWidth((int)Math.Round(kIconGap * density)));
+            }
+
+            title.Append(item.Text ?? string.Empty);
+            if (showsCheck)
+            {
+                AppendSpan(title, BlankOfWidth((int)Math.Round(kCheckGap * density)));
+            }
+
+            return title;
+        }
+
+        // Adds a drawable to the end of a title, on a placeholder character of its own
+        private static void AppendSpan (SpannableStringBuilder title, Drawable drawable)
+        {
+            const string kSpanPlaceholder = "\uFFFC";
+            int start = title.Length();
+            title.Append(kSpanPlaceholder);
+            title.SetSpan(new CenteredIconSpan(drawable), start, start + 1, SpanTypes.ExclusiveExclusive);
+        }
+
+        private static Drawable BlankOfWidth (int width)
+        {
+            var blank = new ColorDrawable(Color.Transparent);
+            blank.SetBounds(0, 0, width, 1);
+            return blank;
+        }
+
+        private static int MenuIconSize (float density)
+        {
+            const float kMenuIconSize = 24f;
+            return (int)Math.Round(kMenuIconSize * density);
+        }
+
+        private static bool IsDrawableIcon (PopupMenuItem item) => (item.Icon is Drawable) || (item.Icon is PathMarkupData);
+
+        // A menu level shows checks only while one of its items is checked. The platform draws a checkable entry's check
+        //  box whether it is checked or not, so a level of unchecked toggles would show only empty boxes: there, no entry
+        //  is made checkable on the platform, the way a Mac menu leaves out its check column while nothing in it is on.
+        //  Picking such an entry still flips its item, since the item itself stays checkable (OnMenuItemClick).
+        private static bool ShowsChecks (List<PopupMenuItem> level) => level.Exists(item => item.IsCheckable && item.IsChecked);
+
+        // An item's icon as its menu entry shows it: a Drawable, dimmed by the theme's disabled alpha when the item is
+        //  disabled, or path markup filled in the menu's text color for the item's enabled state. Anything else is no icon,
+        //  and is logged.
+        private Drawable? CreateMenuIcon (PopupMenuItem item, bool isEnabled, ColorStateList? textColors)
+        {
+            if (item.Icon == null)
+            {
+                return null;
+            }
+
+            int size = MenuIconSize(this.Resources?.DisplayMetrics?.Density ?? 1f);
+            switch (item.Icon)
+            {
+                case Drawable image:
+                    MenuIconDrawable shownImage = MenuIconDrawable.ForImage(image, size, this.Resources);
+                    if (!isEnabled)
+                    {
+                        shownImage.SetAlpha(this.ResolveDisabledAlpha());
+                    }
+
+                    return shownImage;
+
+                case PathMarkupData path:
+                    int[] state = isEnabled ? new[] { Android.Resource.Attribute.StateEnabled } : Array.Empty<int>();
+                    int color = textColors?.GetColorForState(state, new Color(textColors.DefaultColor)) ?? this.CurrentTextColor;
+                    return MenuIconDrawable.ForPath(path, new Color(color), size);
+
+                default:
+                    Logger.LogError($"PopupMenuButton cannot show a {item.Icon.GetType().Name} as the icon of '{item.Text}': an icon is a Drawable or a PathMarkupData");
+                    return null;
+            }
+        }
+
+        // The text color the platform's menu draws its entries in, as a list by state, or null where the theme has none
+        private ColorStateList? ResolveMenuTextColors ()
+        {
+            Context? context = this.Context;
+            using var value = new TypedValue();
+            if ((context?.Theme == null) || !context.Theme.ResolveAttribute(Android.Resource.Attribute.TextColorPrimary, value, true))
+            {
+                return null;
+            }
+
+            return value.ResourceId != 0
+                ? context.GetColorStateList(value.ResourceId)
+                : ColorStateList.ValueOf(new Color(value.Data));
+        }
+
+        // The alpha (0 to 255) the theme dims a disabled view by, or half where the theme has none
+        private int ResolveDisabledAlpha ()
+        {
+            const float kFallbackDisabledAlpha = 0.5f;
+            const int kOpaque = 255;
+
+            float alpha = kFallbackDisabledAlpha;
+            using var value = new TypedValue();
+            if ((this.Context?.Theme != null) && this.Context.Theme.ResolveAttribute(Android.Resource.Attribute.DisabledAlpha, value, true))
+            {
+                alpha = value.Float;
+            }
+
+            return (int)Math.Round(Math.Clamp(alpha, 0f, 1f) * kOpaque);
         }
 
         // Checked follows the menu; the guard lets this one write through the setter without asking the menu again
@@ -305,6 +473,180 @@ namespace AJut.UX.Controls
         // ===========[ Subclasses/structs ]===================================
         /// <summary>The fill, text and border one state draws</summary>
         private readonly record struct FaceColors (ThemedColor Fill, ThemedColor Text, ThemedColor Border);
+
+        /// <summary>
+        /// An image span centered on the text it sits in, with any height it has past the text's split evenly above and
+        /// below it, so the text stays centered in its line beside the icon.
+        /// </summary>
+        /// <remarks>
+        /// A stock ImageSpan, even with ALIGN_CENTER, reports its whole height above the baseline (DynamicDrawableSpan's
+        /// getSize sets the line's ascent to the image's height and leaves its descent alone). An icon taller than the text
+        /// then makes the line taller only above the text, and the menu centers that taller line in the row, so the icon and
+        /// a check sat centered while the label sat low. This one widens the line's ascent and descent by the same amount
+        /// around the text's own middle, and draws the image on that middle.
+        /// </remarks>
+        private sealed class CenteredIconSpan : ImageSpan
+        {
+            public CenteredIconSpan (Drawable drawable) : base(drawable)
+            {
+            }
+
+            public override int GetSize (Android.Graphics.Paint paint, Java.Lang.ICharSequence? text, int start, int end, Android.Graphics.Paint.FontMetricsInt? fm)
+            {
+                Rect bounds = this.Drawable!.Bounds;
+                if (fm != null)
+                {
+                    Android.Graphics.Paint.FontMetricsInt textMetrics = paint.GetFontMetricsInt()!;
+                    int textMiddle = (textMetrics.Ascent + textMetrics.Descent) / 2;
+                    int halfHeight = bounds.Height() / 2;
+                    fm.Ascent = Math.Min(textMetrics.Ascent, textMiddle - halfHeight);
+                    fm.Descent = Math.Max(textMetrics.Descent, textMiddle + halfHeight);
+                    fm.Top = fm.Ascent;
+                    fm.Bottom = fm.Descent;
+                }
+
+                return bounds.Right;
+            }
+
+            public override void Draw (Canvas canvas, Java.Lang.ICharSequence? text, int start, int end, float x, int top, int y, int bottom, Android.Graphics.Paint paint)
+            {
+                Drawable drawable = this.Drawable!;
+                Android.Graphics.Paint.FontMetricsInt textMetrics = paint.GetFontMetricsInt()!;
+                int textMiddle = y + ((textMetrics.Ascent + textMetrics.Descent) / 2);
+                canvas.Save();
+                canvas.Translate(x, textMiddle - (drawable.Bounds.Height() / 2));
+                drawable.Draw(canvas);
+                canvas.Restore();
+            }
+        }
+
+        /// <summary>
+        /// An icon in the menu, at the size a menu icon takes: a Drawable drawn into it, or path markup fitted into it and
+        /// filled in one color.
+        /// </summary>
+        /// <remarks>
+        /// A glyph has no size of its own, and an image may be any size, so this reports the menu icon size whatever it
+        /// holds, and the entry's title gives it bounds of that size (BuildTitle). A Drawable
+        /// can only have one set of bounds, and the one an app gives may be showing somewhere else too (a hidden toolbar
+        /// item's icon is the same Drawable), so the menu draws its own copy where the Drawable can make one, and otherwise
+        /// draws the shared one into its bounds and puts the old bounds back after.
+        /// </remarks>
+        private sealed class MenuIconDrawable : Drawable
+        {
+            private const int kOpaque = 255;
+
+            private readonly int m_size;
+            private readonly Drawable? m_image;
+            private readonly bool m_isImageShared;
+            private readonly PathMarkupData? m_pathData;
+            private readonly Android.Graphics.Paint m_paint = new Android.Graphics.Paint(PaintFlags.AntiAlias);
+            private AndroidPath? m_fittedPath;
+            private int m_alpha = kOpaque;
+
+            private MenuIconDrawable (int size, Drawable? image, bool isImageShared, PathMarkupData? pathData)
+            {
+                m_size = size;
+                m_image = image;
+                m_isImageShared = isImageShared;
+                m_pathData = pathData;
+                m_paint.SetStyle(Android.Graphics.Paint.Style.Fill);
+            }
+
+            public static MenuIconDrawable ForImage (Drawable image, int size, Resources? resources)
+            {
+                Drawable? copy = image.GetConstantState()?.NewDrawable(resources)?.Mutate();
+                return new MenuIconDrawable(size, copy ?? image, isImageShared: copy == null, null);
+            }
+
+            public static MenuIconDrawable ForPath (PathMarkupData data, Color color, int size)
+            {
+                var icon = new MenuIconDrawable(size, null, false, data);
+                icon.m_paint.Color = color;
+                return icon;
+            }
+
+            public override int IntrinsicWidth => m_size;
+            public override int IntrinsicHeight => m_size;
+            public override int Opacity => (int)Format.Translucent;
+            public override int Alpha => m_alpha;
+
+            public override void Draw (Canvas canvas)
+            {
+                Rect bounds = this.Bounds;
+                if (bounds.IsEmpty)
+                {
+                    return;
+                }
+
+                if (m_fittedPath != null)
+                {
+                    canvas.Save();
+                    canvas.Translate(bounds.Left, bounds.Top);
+                    canvas.DrawPath(m_fittedPath, m_paint);
+                    canvas.Restore();
+                }
+                else if (m_image != null)
+                {
+                    // The image takes its alpha from a layer, so a shared one is left as the menu found it
+                    const int kNoLayer = -1;
+                    int layer = kNoLayer;
+                    if (m_alpha < kOpaque)
+                    {
+                        layer = canvas.SaveLayerAlpha(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom, m_alpha);
+                    }
+
+                    if (m_isImageShared)
+                    {
+                        Rect ownBounds = m_image.CopyBounds();
+                        m_image.SetBounds(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+                        m_image.Draw(canvas);
+                        m_image.SetBounds(ownBounds.Left, ownBounds.Top, ownBounds.Right, ownBounds.Bottom);
+                    }
+                    else
+                    {
+                        m_image.Draw(canvas);
+                    }
+
+                    if (layer != kNoLayer)
+                    {
+                        canvas.RestoreToCount(layer);
+                    }
+                }
+            }
+
+            public override void SetAlpha (int alpha)
+            {
+                m_alpha = alpha;
+                m_paint.Alpha = alpha;
+                this.InvalidateSelf();
+            }
+
+            public override void SetColorFilter (ColorFilter? colorFilter)
+            {
+                m_paint.SetColorFilter(colorFilter);
+                this.InvalidateSelf();
+            }
+
+            // A path is fitted once per size, and a copied image takes the bounds as its own, so drawing only draws
+            protected override void OnBoundsChange (Rect bounds)
+            {
+                base.OnBoundsChange(bounds);
+                if ((m_image != null) && !m_isImageShared)
+                {
+                    m_image.SetBounds(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+                }
+
+                m_fittedPath?.Dispose();
+                m_fittedPath = null;
+                if ((m_pathData == null) || m_pathData.Bounds.IsEmpty || bounds.IsEmpty)
+                {
+                    return;
+                }
+
+                PathFit fit = PathFit.Compute(m_pathData.Bounds, bounds.Width(), bounds.Height(), ePathStretch.Uniform);
+                m_fittedPath = m_pathData.ToAndroidPath(fit);
+            }
+        }
 
         // A down chevron filling its bounds: two strokes meeting at the bottom middle, rounded at their ends
         private sealed class ChevronDrawable : Drawable

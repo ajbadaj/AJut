@@ -12,6 +12,9 @@
         <TabItem Header="AJutButton">
             <ctrls:AJutButtonExample />
         </TabItem>
+        <TabItem Header="AJutToolbar">
+            <ctrls:AJutToolbarExample />
+        </TabItem>
         <TabItem Header="Auto Brush">
             <ctrls:AutoBrushExample />
         </TabItem>

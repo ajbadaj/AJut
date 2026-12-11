@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AJutShowRoomWinUI.UI.Controls.AJutToolbarPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ajut="using:AJut.UX.Controls"
+    xmlns:ui="using:AJutShowRoomWinUI.UI"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="16">
+        <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
+            <TextBlock Text="AJutToolbar" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                       Text="A bar of buttons, toggles and drop downs that gives way as it runs out of length: items go small (icon only, the label moving to the tooltip), then the lowest priority items hide into the overflow menu at the bar's end. Drag the length slider to watch it. New, Save and Bold have priority 2, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the label only shrink switch says, and the switch sets the Icon kinds bar the same way. The slider stops at the bar's SmallestSize: its smallest look, border and padding included, the least it can be."/>
+
+            <!-- ====[ Settings ]==== -->
+            <Grid ColumnSpacing="16" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="HorizontalShrinkEffect" VerticalAlignment="Center"/>
+                <ajut:EnumToggleStrip Grid.Column="1" SelectedItem="{x:Bind HorizontalShrinkEffect, Mode=TwoWay}"/>
+                <TextBlock Grid.Row="1" Text="FixedShrinkWidth" VerticalAlignment="Center"/>
+                <Slider Grid.Row="1" Grid.Column="1" Width="320" HorizontalAlignment="Left" Minimum="0" Maximum="900" StepFrequency="10" Value="{x:Bind FixedShrinkWidth, Mode=TwoWay}"/>
+                <TextBlock Grid.Row="2" Text="ShowOverflowButton" VerticalAlignment="Center"/>
+                <ToggleSwitch Grid.Row="2" Grid.Column="1" IsOn="{x:Bind ShowsOverflowButton, Mode=TwoWay}"/>
+                <TextBlock Grid.Row="3" Text="Horizontal bar length" VerticalAlignment="Center"/>
+                <Slider x:Name="BarLengthSlider" Grid.Row="3" Grid.Column="1" Width="320" HorizontalAlignment="Left" Minimum="{x:Bind HorizontalBar.SmallestSize.Width, Mode=OneWay}" Maximum="900" Value="900"/>
+                <TextBlock Grid.Row="4" Text="Label only shrink" VerticalAlignment="Center"/>
+                <ajut:EnumToggleStrip Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" SelectedItem="{x:Bind HorizontalLabelOnlyShrinkEffect, Mode=TwoWay}"/>
+            </Grid>
+
+            <!-- ====[ Horizontal ]==== -->
+            <TextBlock Text="Horizontal" FontSize="11" Opacity="0.7"/>
+            <ajut:AJutToolbar x:Name="HorizontalBar" Width="{x:Bind BarLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left"
+                              HorizontalShrinkEffect="{x:Bind HorizontalShrinkEffect, Mode=OneWay}"
+                              FixedShrinkWidth="{x:Bind FixedShrinkWidth, Mode=OneWay}"
+                              ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}"
+                              LabelOnlyShrinkEffect="{x:Bind HorizontalLabelOnlyShrinkEffect, Mode=OneWay}"
+                              HiddenItemsChanged="HorizontalBar_OnHiddenItemsChanged">
+                <ajut:AJutToolbarButton Label="New" Priority="2" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Open" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="OpenFile"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Save" Priority="2" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Save"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarButton Label="Cut" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Cut"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Copy" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Copy"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Paste" IsEnabled="False" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Paste"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarToggleButton Label="Bold" Priority="2" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Bold"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+                <ajut:AJutToolbarToggleButton Label="Italic" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Italic"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+                <ajut:AJutToolbarSeparator/>
+                <ajut:AJutToolbarDropDownButton Label="Insert">
+                    <ajut:AJutToolbarDropDownButton.Icon><SymbolIconSource Symbol="Add"/></ajut:AJutToolbarDropDownButton.Icon>
+                    <ajut:AJutToolbarDropDownButton.MenuItems>
+                        <MenuFlyoutItem Text="Row" Click="MenuItem_OnClick"/>
+                        <MenuFlyoutItem Text="Column" Click="MenuItem_OnClick"/>
+                    </ajut:AJutToolbarDropDownButton.MenuItems>
+                </ajut:AJutToolbarDropDownButton>
+                <ajut:AJutToolbarButton Label="Labeled only" Click="Item_OnClick"/>
+            </ajut:AJutToolbar>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="Hidden: "/><Run Text="{x:Bind HiddenItemsText, Mode=OneWay}"/>
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="Last action: "/><Run Text="{x:Bind LastAction, Mode=OneWay}"/>
+            </TextBlock>
+
+            <!-- ====[ Vertical ]==== -->
+            <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                       Text="Vertical: the label sits beside the icon, so removing labels only saves width. The width slider narrows the bar until the labels go, all together; the height slider shortens it until items hide into the overflow at its foot, labels or not. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Reset zoom has no icon, so at full size it keeps an empty icon slot and its label lines up with the others. Small, it shrinks its label into the icon column as the label only shrink switch beside the width slider says: its initials, its label trimmed with an ellipsis, or its label cut off. The sliders stop at the bar's SmallestSize, the least it can be."/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Width" VerticalAlignment="Center"/>
+                <Slider x:Name="VerticalBarWidthSlider" Width="300" Minimum="{x:Bind VerticalBar.SmallestSize.Width, Mode=OneWay}" Maximum="220" Value="220"/>
+                <TextBlock Text="Label only shrink" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                <ajut:EnumToggleStrip HorizontalAlignment="Left" VerticalAlignment="Center" SelectedItem="{x:Bind VerticalLabelOnlyShrinkEffect, Mode=TwoWay}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Slider x:Name="VerticalBarLengthSlider" Orientation="Vertical" Height="300" Minimum="{x:Bind VerticalBar.SmallestSize.Height, Mode=OneWay}" Maximum="300" Value="300"/>
+                <ajut:AJutToolbar x:Name="VerticalBar" Orientation="Vertical" VerticalAlignment="Top"
+                                  Width="{x:Bind VerticalBarWidthSlider.Value, Mode=OneWay}"
+                                  Height="{x:Bind VerticalBarLengthSlider.Value, Mode=OneWay}"
+                                  HorizontalShrinkEffect="{x:Bind HorizontalShrinkEffect, Mode=OneWay}"
+                                  FixedShrinkWidth="{x:Bind FixedShrinkWidth, Mode=OneWay}"
+                                  ShowOverflowButton="{x:Bind ShowsOverflowButton, Mode=OneWay}"
+                                  LabelOnlyShrinkEffect="{x:Bind VerticalLabelOnlyShrinkEffect, Mode=OneWay}">
+                    <ajut:AJutToolbarButton Label="Select" Priority="1" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="TouchPointer"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarButton Label="Draw" Priority="1" Click="Item_OnClick">
+                        <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Edit"/></ajut:AJutToolbarButton.Icon>
+                    </ajut:AJutToolbarButton>
+                    <ajut:AJutToolbarSeparator/>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom in" Click="ZoomIn_OnClick">
+                        <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol="ZoomIn"/></ajut:AJutToolbarRepeatButton.Icon>
+                    </ajut:AJutToolbarRepeatButton>
+                    <ajut:AJutToolbarRepeatButton Label="Zoom out" Click="ZoomOut_OnClick">
+                        <ajut:AJutToolbarRepeatButton.Icon><SymbolIconSource Symbol="ZoomOut"/></ajut:AJutToolbarRepeatButton.Icon>
+                    </ajut:AJutToolbarRepeatButton>
+                    <ajut:AJutToolbarButton Label="Reset zoom" Click="ResetZoom_OnClick"/>
+                    <ajut:AJutToolbarToggleButton Label="Grid" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                        <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="ViewAll"/></ajut:AJutToolbarToggleButton.Icon>
+                    </ajut:AJutToolbarToggleButton>
+                </ajut:AJutToolbar>
+                <TextBlock VerticalAlignment="Top">
+                    <Run Text="Zoom: "/><Run Text="{x:Bind ZoomPercent, Mode=OneWay}"/><Run Text="%"/>
+                </TextBlock>
+            </StackPanel>
+
+            <!-- ====[ Icon kinds ]==== -->
+            <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                       Text="Icon kinds: an IconSource, a Segoe symbol glyph given as text, an emoji given as text, a word, a Geometry, an SVG, a bitmap by Uri, and an IconTemplate. Shorten the bar to see each in the overflow menu."/>
+            <Slider x:Name="IconKindsLengthSlider" Width="320" HorizontalAlignment="Left" Minimum="{x:Bind IconKindsBar.SmallestSize.Width, Mode=OneWay}" Maximum="900" Value="900"/>
+            <ajut:AJutToolbar x:Name="IconKindsBar" Width="{x:Bind IconKindsLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left"
+                              LabelOnlyShrinkEffect="{x:Bind HorizontalLabelOnlyShrinkEffect, Mode=OneWay}">
+                <ajut:AJutToolbarButton Label="Source" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Copy"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Glyph" Icon="&#xE8C8;" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Emoji" Icon="&#x1F3A8;" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Word" Icon="Aa" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Geometry" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><EllipseGeometry Center="8,8" RadiusX="7" RadiusY="5"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="SVG" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SvgImageSource UriSource="ms-appx:///Assets/ToolbarIconExample.svg"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Bitmap" Icon="{x:Bind PenguinIconUri}" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Templated" Icon="anything" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.IconTemplate>
+                        <DataTemplate>
+                            <Ellipse Width="14" Height="14" Fill="#FFE0A030"/>
+                        </DataTemplate>
+                    </ajut:AJutToolbarButton.IconTemplate>
+                </ajut:AJutToolbarButton>
+            </ajut:AJutToolbar>
+
+            <!-- ====[ Recolored ]==== -->
+            <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                       Text="Recolored: the bar's own Background, BorderBrush and CornerRadius, and items recolored the AJut button way, through their per state brushes. Items are ghosted, drawing no surface at rest, so Bold turns IsGhost off to show its resting border."/>
+            <ajut:AJutToolbar HorizontalAlignment="Left" Background="#FF1B2A3A" BorderBrush="#FF2E8B57" BorderThickness="2" CornerRadius="6" Padding="2">
+                <ajut:AJutToolbarButton Label="Run" PointerOverBackground="#FF2E8B57" PressedBackground="#FF1F6B42" NormalForeground="#FF8FE3B0" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Play"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarSeparator Background="#FF2E8B57"/>
+                <ajut:AJutToolbarToggleButton Label="Bold" IsGhost="False" NormalBorderBrush="#FFE0A030" PointerOverBorderBrush="#FFFFC060" CheckedBorderBrush="#FFFFC060" Checked="Toggle_OnCheckChanged" Unchecked="Toggle_OnCheckChanged">
+                    <ajut:AJutToolbarToggleButton.Icon><SymbolIconSource Symbol="Bold"/></ajut:AJutToolbarToggleButton.Icon>
+                </ajut:AJutToolbarToggleButton>
+            </ajut:AJutToolbar>
+
+            <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="320"/>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

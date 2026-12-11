@@ -134,6 +134,24 @@
     <Compile Update="Controls\PopupMenuButton.cs">
       <DependentUpon>PopupMenuButton.xaml</DependentUpon>
     </Compile>
+    <Compile Update="Controls\AJutToolbar.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToolbarButton.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToolbarDropDownButton.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToolbarItemCore.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToolbarSeparator.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Update="Controls\AJutToolbarToggleButton.cs">
+      <DependentUpon>AJutToolbar.xaml</DependentUpon>
+    </Compile>
     <Compile Update="Controls\PathSelectionControl.cs">
       <DependentUpon>PathSelectionControl.xaml</DependentUpon>
     </Compile>

@@ -20,12 +20,33 @@
         </DockPanel>
 
         <TextBlock Text="Popup Button:" Margin="0,15,0,0"/>
+        <TextBlock Text="Entries with icons, a submenu, and checkable entries. The menu makes room for checks only while an entry is checked: uncheck Word wrap and the check column goes." TextWrapping="Wrap" Opacity="0.7"/>
         <ajut:PopupMenuButton Content="Click to open context menu" VerticalAlignment="Top" HorizontalAlignment="Left" Width="200"
                               MenuPopupAlignment="{Binding ElementName=PopupButtonController_Alignment, Path=SelectedItem, Mode=OneWay}"
                               MenuPopupAnimation="{Binding ElementName=PopupButtonController_Animation, Path=SelectedItem, Mode=OneWay}">
-            <MenuItem Header="_Test 1" Click="Test1_OnClick"/>
-            <MenuItem Header="Test 2 (disabled)" IsEnabled="False"/>
-            <MenuItem Header="Test 3 (does nothing)"/>
+            <MenuItem Header="_Open" Click="Item_OnClick">
+                <MenuItem.Icon>
+                    <TextBlock Text="&#xE8E5;" FontFamily="Segoe MDL2 Assets"/>
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="_Save" Click="Item_OnClick">
+                <MenuItem.Icon>
+                    <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets"/>
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Recent">
+                <MenuItem Header="notes.txt" Click="Item_OnClick"/>
+                <MenuItem Header="plan.md" Click="Item_OnClick"/>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="Word wrap" IsCheckable="True" IsChecked="True"/>
+            <MenuItem Header="Line numbers" IsCheckable="True"/>
+            <Separator/>
+            <MenuItem Header="Delete (disabled)" IsEnabled="False">
+                <MenuItem.Icon>
+                    <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets"/>
+                </MenuItem.Icon>
+            </MenuItem>
         </ajut:PopupMenuButton>
 
         <TextBlock Text="Ghosted, Dark Red accent:" Margin="0,15,0,0"/>
@@ -42,7 +63,7 @@
                     <TextBlock FontWeight="Bold" Text="Right Click to see this thing's ContextMenu" FontSize="22">
                         <TextBlock.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Test 1" Click="Test1_OnClick"/>
+                                <MenuItem Header="Test 1" Click="Item_OnClick"/>
                                 <MenuItem Header="_Test 2 (disabled)" IsEnabled="False"/>
                                 <MenuItem Header="Test 3 (does nothing)"/>
                             </ContextMenu>

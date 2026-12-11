@@ -3,7 +3,10 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Linq;
+    using AJut.UX.Helpers;
     using AJut.UX.Theming;
+    using Foundation;
     using ObjCRuntime;
     using UIKit;
 
@@ -12,11 +15,20 @@ namespace AJut.UX.Controls
     /// as WinUI3's PopupMenuButton does: it is an AJutToggleButton whose IsChecked is whether the menu is open, so it takes
     /// every AJut button's slots, IsGhost and accent, and its look is the stock toggle keys (MobileLook.PopupMenuButton's),
     /// which Android's PopupMenuButton draws too. The menu is UIKit's own pull-down menu, built from the items each time it
-    /// opens: a separator divides groups, an item with Items of its own opens a submenu, and a checkable item shows its
-    /// check. The menu itself is the system's whether the AJut theme is loaded or not.
+    /// opens: a separator divides groups, an item with Items of its own opens a submenu, a checkable item shows its check,
+    /// and an item's Icon shows beside its text (a UIImage, or path markup as a template image the menu tints). The menu
+    /// itself is the system's whether the AJut theme is loaded or not.
     /// </summary>
     public class PopupMenuButton : AJutToggleButton
     {
+        // UIMenuElement's preferredImageVisibility (iOS 27), set by name, and its UIMenuElementImageVisibilityVisible value
+        private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
+        private const nint kMenuImageVisible = 1;
+
+        // An icon's space with nothing in it, for an entry with no icon in a menu where others have one (CreateMenuElements
+        //  says why). One image serves every such entry, since it never changes.
+        private static readonly UIImage kBlankMenuIcon = CreateBlankMenuIcon();
+
         private bool m_isOpen;
         private bool m_isSyncingCheck;
 
@@ -132,46 +144,55 @@ namespace AJut.UX.Controls
         /// <summary>
         /// UIKit menu elements for <paramref name="items"/>, the way this button's menu shows them: each group between
         /// separators drawn inline with a divider, an item with Items of its own as a submenu, a checkable item with its
-        /// check, and an item that cannot be picked disabled. Picking one calls its <see cref="PopupMenuItem.Invoke"/>. For
-        /// building any other UIKit menu (a bar button item's, say) from the same items. The actions hold their items
-        /// weakly, so that a menu kept natively ties nothing into a cycle: keep the items, as this button's MenuItems does.
+        /// check, an item that cannot be picked disabled, and an item's Icon beside its text. Picking one calls its
+        /// <see cref="PopupMenuItem.Invoke"/>. For building any other UIKit menu (a bar button item's, say) from the same
+        /// items. The actions hold their items weakly, so that a menu kept natively ties nothing into a cycle: keep the
+        /// items, as this button's MenuItems does.
         /// </summary>
         public static UIMenuElement[] CreateMenuElements (IEnumerable<PopupMenuItem> items)
         {
             IReadOnlyList<IReadOnlyList<PopupMenuItem>> groups = PopupMenuItem.GroupBySeparators(items);
+
+            // A menu indents the title of an entry with an image and not of one without (iOS 27 puts the image before the
+            //  title), so in a menu where any entry has an icon, an entry with none would sit out of line with the rest.
+            //  Each such entry is given a blank image the icon's size, keeping every title in one column, as AppKit's
+            //  PopupMenuButton does and Android reserves its icon column. A menu with no icons at all reserves nothing, and
+            //  a submenu decides for itself.
+            bool reservesIconSpace = groups.Any(group => group.Any(HasIcon));
             if (groups.Count == 1)
             {
-                return _ElementsOf(groups[0]);
+                return _ElementsOf(groups[0], reservesIconSpace);
             }
 
             var elements = new UIMenuElement[groups.Count];
             for (int index = 0; index < groups.Count; ++index)
             {
-                elements[index] = UIMenu.Create(string.Empty, null, UIMenuIdentifier.None, UIMenuOptions.DisplayInline, _ElementsOf(groups[index]));
+                elements[index] = UIMenu.Create(string.Empty, null, UIMenuIdentifier.None, UIMenuOptions.DisplayInline, _ElementsOf(groups[index], reservesIconSpace));
             }
 
             return elements;
 
-            static UIMenuElement[] _ElementsOf (IReadOnlyList<PopupMenuItem> group)
+            static UIMenuElement[] _ElementsOf (IReadOnlyList<PopupMenuItem> group, bool reservesIconSpace)
             {
                 var elements = new UIMenuElement[group.Count];
                 for (int index = 0; index < group.Count; ++index)
                 {
-                    elements[index] = _ElementFor(group[index]);
+                    elements[index] = _ElementFor(group[index], reservesIconSpace);
                 }
 
                 return elements;
             }
 
             // A UIMenu has no disabled state, so a disabled item with a submenu shows as a disabled action instead
-            static UIMenuElement _ElementFor (PopupMenuItem item)
+            static UIMenuElement _ElementFor (PopupMenuItem item, bool reservesIconSpace)
             {
+                UIImage icon = CreateMenuIcon(item) ?? (reservesIconSpace ? kBlankMenuIcon : null);
                 if (item.HasSubmenu && item.IsEnabled)
                 {
-                    return UIMenu.Create(item.Text, CreateMenuElements(item.Items));
+                    return ShowsIcon(UIMenu.Create(item.Text, icon, UIMenuIdentifier.None, (UIMenuOptions)0, CreateMenuElements(item.Items)));
                 }
 
-                UIAction action = UIAction.Create(item.Text, null, null, new PickTarget(item).Run);
+                UIAction action = ShowsIcon(UIAction.Create(item.Text, icon, null, new PickTarget(item).Run));
                 if (!item.CanInvoke || item.HasSubmenu)
                 {
                     action.Attributes = UIMenuElementAttributes.Disabled;
@@ -184,6 +205,13 @@ namespace AJut.UX.Controls
 
                 return action;
             }
+        }
+
+        /// <summary>What the menu shows as it opens: <see cref="MenuItems"/> as they are then, after OnMenuOpening has had its chance to fill them</summary>
+        internal UIMenuElement[] ProvideMenuElements ()
+        {
+            this.OnMenuOpening();
+            return CreateMenuElements(this.MenuItems);
         }
 
         // The menu's interaction tells the button, its delegate, as the menu opens and closes; the check and IsOpen follow it
@@ -204,6 +232,72 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        /// <summary>
+        /// Runs as the menu is about to be built, before <see cref="MenuItems"/> is read, for a button in the library that
+        /// fills its menu as it opens (the toolbar's overflow button)
+        /// </summary>
+        private protected virtual void OnMenuOpening ()
+        {
+        }
+
+        // From iOS 27 a menu element has a preferred image visibility, and with the default (Automatic) the platform and
+        //  context decide whether its image shows, so in some contexts it is hidden (the UIMenuElement.h comments in the
+        //  iOS 27 SDK). An item given an Icon asked for it to show, so its element asks for Visible; one with no icon keeps
+        //  Automatic. AppKit's menus hide images under Automatic as a rule from macOS 27, and AppKit's PopupMenuButton asks
+        //  the same way. Before iOS 27 there is no such property.
+        //
+        // The property is set by key-value coding rather than through the typed binding: a library targeting plain
+        //  net10.0-ios compiles against the iOS 26.0 bindings, which do not have it, and raising this package's platform
+        //  version to 27 would make every app that uses it build with the iOS 27 workload. Key-value coding sets an
+        //  Objective-C property by name, boxing the enum's NSInteger in an NSNumber, and the version check keeps it off a
+        //  system with no such property. Once the package targets iOS 27 or later, the typed property replaces this.
+        private static TElement ShowsIcon<TElement> (TElement element) where TElement : UIMenuElement
+        {
+            if ((element.Image != null) && OperatingSystem.IsIOSVersionAtLeast(27))
+            {
+                element.SetValueForKey(NSNumber.FromNInt(kMenuImageVisible), kPreferredImageVisibilityKey);
+            }
+
+            return element;
+        }
+
+        private static bool HasIcon (PopupMenuItem item) => (item.Icon is UIImage) || ((item.Icon is PathMarkupData path) && !path.Bounds.IsEmpty);
+
+        // A clear square the size a path markup icon is drawn at, as a template so a menu treats it like the icons beside it
+        private static UIImage CreateBlankMenuIcon ()
+        {
+            float size = MobileLook.AJutToolbar.IconSize;
+            using var renderer = new UIGraphicsImageRenderer(new CoreGraphics.CGSize(size, size));
+            return renderer.CreateImage(_DrawNothing).ImageWithRenderingMode(UIImageRenderingMode.AlwaysTemplate);
+
+            static void _DrawNothing (UIGraphicsImageRendererContext context)
+            {
+            }
+        }
+
+        // An item's icon as its menu entry shows it. A UIImage goes in as it is, and the menu tints it or not by its own
+        //  rendering mode, as it does a system symbol. Path markup becomes a template image, so the menu draws it in the
+        //  entry's text color for its state, drawn at the touch icon size MobileLook.AJutToolbar gives, so a toolbar's
+        //  overflow entries show their icons the size the bar does. Anything else is no icon, and is logged.
+        private static UIImage CreateMenuIcon (PopupMenuItem item)
+        {
+            switch (item.Icon)
+            {
+                case null:
+                    return null;
+
+                case UIImage image:
+                    return image;
+
+                case PathMarkupData path:
+                    return path.ToTemplateImage(MobileLook.AJutToolbar.IconSize);
+
+                default:
+                    Logger.LogError($"PopupMenuButton cannot show a {item.Icon.GetType().Name} as the icon of '{item.Text}': an icon is a UIImage or a PathMarkupData");
+                    return null;
+            }
+        }
+
         /// <summary>IsChecked set from code opens or closes the menu, so it and IsOpen stay one value</summary>
         internal override void OnIsCheckedChanged ()
         {
@@ -241,7 +335,7 @@ namespace AJut.UX.Controls
 
             public void Provide (UIDeferredMenuElementCompletionHandler completion)
             {
-                completion(m_owner.TryGetTarget(out PopupMenuButton owner) ? CreateMenuElements(owner.MenuItems) : Array.Empty<UIMenuElement>());
+                completion(m_owner.TryGetTarget(out PopupMenuButton owner) ? owner.ProvideMenuElements() : Array.Empty<UIMenuElement>());
             }
         }
 

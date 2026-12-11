@@ -3,6 +3,8 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Linq;
+    using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using AppKit;
     using CoreGraphics;
@@ -15,10 +17,12 @@ namespace AJut.UX.Controls
     // is open, as WinUI3's PopupMenuButton does: it is an AJutToggleButton whose IsChecked is
     // whether the menu is open, so it takes every AJut button's slots, IsGhost and accent. The
     // menu is AppKit's own NSMenu, built from the items each time it opens: a separator divides
-    // groups, an item with Items of its own opens a submenu (as deep as they go), and a checkable
-    // item shows its check. So it is a menu like every other one on the Mac, and only the button
-    // takes the AJut look: the ToggleButton keys WinUI3's button takes, through ThemedColorKeys,
-    // with macOS control colors when no theme is loaded.
+    // groups, an item with Items of its own opens a submenu (as deep as they go), a checkable item
+    // shows its check, and an item's Icon shows beside its text: an NSImage at menu icon size, or
+    // path markup as a template image, which the menu tints for the item's state. So it is a menu
+    // like every other one on the Mac, and only the button takes the AJut look: the ToggleButton
+    // keys WinUI3's button takes, through ThemedColorKeys, with macOS control colors when no theme
+    // is loaded.
     //
     // The menu opens on the press, as a Mac pull-down button's does, and from there the press is the
     // menu's: holding, dragging to an item and letting go picks it. NSMenu.PopUpMenu runs the menu's
@@ -41,6 +45,17 @@ namespace AJut.UX.Controls
         private const double kChevronWidth = 8.0;
 
         private static readonly MenuPickTarget g_pickTarget = new MenuPickTarget();
+
+        // The size a Mac menu draws its icons
+        private const double kMenuIconSize = 16.0;
+
+        // An icon's space with nothing in it, for an entry with no icon in a menu where others have one (CreateMenu says
+        //  why). One image serves every such entry, since it never changes.
+        private static readonly NSImage kBlankMenuIcon = NSImage.ImageWithSize(new CGSize(kMenuIconSize, kMenuIconSize), false, static _ => true);
+
+        // NSMenuItem's preferredImageVisibility (macOS 27), set by name, and its NSMenuItemImageVisibilityVisible value
+        private static readonly NSString kPreferredImageVisibilityKey = new NSString("preferredImageVisibility");
+        private const nint kMenuImageVisible = 1;
 
         private NSMenu m_openMenu;
         private bool m_isOpen;
@@ -157,8 +172,10 @@ namespace AJut.UX.Controls
         /// An NSMenu for <paramref name="items"/>, the way this button's menu shows them: each group between separators with
         /// a separator line between it and the next, an item with Items of its own as a submenu, a checkable item with its
         /// check, and an item that cannot be picked disabled. Picking one calls its <see cref="PopupMenuItem.Invoke"/>. For
-        /// building any other AppKit menu (a toolbar item's, a context menu) from the same items. The menu items hold their
-        /// PopupMenuItems weakly, so a menu kept somewhere ties nothing into a cycle: keep the items yourself.
+        /// building any other AppKit menu (a toolbar item's, a context menu) from the same items. An item's Icon shows beside
+        /// its text: an NSImage at menu icon size, or path markup as a template image the menu tints; where any entry has an
+        /// icon, one without keeps an icon's space, so every entry's text lines up. The menu items hold
+        /// their PopupMenuItems weakly, so a menu kept somewhere ties nothing into a cycle: keep the items yourself.
         /// </summary>
         public static NSMenu CreateMenu (IEnumerable<PopupMenuItem> items)
         {
@@ -166,6 +183,12 @@ namespace AJut.UX.Controls
             // each item's own enabled state is set instead
             var menu = new NSMenu { AutoEnablesItems = false };
             IReadOnlyList<IReadOnlyList<PopupMenuItem>> groups = PopupMenuItem.GroupBySeparators(items);
+
+            // A Mac menu indents the text of an entry with an image and not of one without, so in a menu where any entry has
+            //  an icon, an entry with none would sit out of line with the rest. Each such entry is given a blank image the
+            //  icon's size, which keeps every entry's text in one column, the way Android reserves its icon column. A menu
+            //  with no icons at all reserves nothing, and a submenu decides for itself.
+            bool reservesIconSpace = groups.Any(group => group.Any(HasIcon));
             for (int groupIndex = 0; groupIndex < groups.Count; ++groupIndex)
             {
                 if (groupIndex > 0)
@@ -175,7 +198,7 @@ namespace AJut.UX.Controls
 
                 foreach (PopupMenuItem item in groups[groupIndex])
                 {
-                    menu.AddItem(CreateMenuItem(item));
+                    menu.AddItem(CreateMenuItem(item, reservesIconSpace));
                 }
             }
 
@@ -301,9 +324,37 @@ namespace AJut.UX.Controls
             }
         }
 
-        private static NSMenuItem CreateMenuItem (PopupMenuItem item)
+        /// <summary>
+        /// Runs as the menu is about to be built, before <see cref="MenuItems"/> is read, for a button in the library that
+        /// fills its menu as it opens (the toolbar's overflow button)
+        /// </summary>
+        private protected virtual void OnMenuOpening ()
+        {
+        }
+
+        private static bool HasIcon (PopupMenuItem item) => (item.Icon is NSImage) || ((item.Icon is PathMarkupData path) && !path.Bounds.IsEmpty);
+
+        private static NSMenuItem CreateMenuItem (PopupMenuItem item, bool reservesIconSpace)
         {
             var menuItem = new NSMenuItem(item.Text ?? String.Empty);
+            menuItem.Image = CreateMenuIcon(item) ?? (reservesIconSpace ? kBlankMenuIcon : null);
+
+            // From macOS 27, AppKit decides whether a menu item's image shows, and with the default visibility (Automatic)
+            //  it typically hides it, so a menu built from items with icons came out as a plain list of text. An item given
+            //  an Icon asked for it to show, so it asks for Visible, which AppKit may still override in some cases (the
+            //  NSMenuItem.h comments in the macOS 27 SDK). An item with no icon keeps Automatic, leaving the system's choice
+            //  alone. Before macOS 27 there is no such property, and images always show.
+            //
+            // The property is set by key-value coding rather than through NSMenuItem.PreferredImageVisibility: a library
+            //  targeting plain net10.0-macos compiles against the macOS 26.0 bindings, which do not have it, and raising
+            //  this package's platform version to 27 would make every app that uses it build with the macOS 27 workload.
+            //  Key-value coding sets an Objective-C property by name, boxing the enum's NSInteger in an NSNumber, and the
+            //  version check keeps it off a system with no such property. Once the package targets macOS 27 or later, the
+            //  typed property replaces this.
+            if ((menuItem.Image != null) && OperatingSystem.IsMacOSVersionAtLeast(27))
+            {
+                menuItem.SetValueForKey(NSNumber.FromNInt(kMenuImageVisible), kPreferredImageVisibilityKey);
+            }
 
             // A Mac menu can show a disabled submenu, which then does not open
             if (item.HasSubmenu)
@@ -325,6 +376,57 @@ namespace AJut.UX.Controls
             return menuItem;
         }
 
+        // An item's icon as its menu item shows it, at the size a Mac menu draws its icons. An NSImage is drawn through a
+        //  copy, since setting Size on the image itself would resize it wherever else it shows (a hidden toolbar item's
+        //  icon is the same image); a template image stays a template, so the menu tints it. Path markup becomes a template
+        //  image, so the menu draws it in the item's text color for its state, highlighted and disabled included. Anything
+        //  else is no icon, and is logged.
+        private static NSImage CreateMenuIcon (PopupMenuItem item)
+        {
+            switch (item.Icon)
+            {
+                case null:
+                    return null;
+
+                case NSImage image:
+                    var copy = (NSImage)image.Copy();
+                    CGSize size = image.Size;
+                    double scale = ((size.Width > 0) && (size.Height > 0))
+                        ? Math.Min(kMenuIconSize / (double)size.Width, kMenuIconSize / (double)size.Height)
+                        : 1.0;
+                    copy.Size = ((size.Width > 0) && (size.Height > 0))
+                        ? new CGSize((double)size.Width * scale, (double)size.Height * scale)
+                        : new CGSize(kMenuIconSize, kMenuIconSize);
+                    return copy;
+
+                case PathMarkupData path when !path.Bounds.IsEmpty:
+                    return CreateTemplateImage(path, kMenuIconSize);
+
+                default:
+                    Logger.LogError($"PopupMenuButton cannot show a {item.Icon.GetType().Name} as the icon of '{item.Text}': an icon is an NSImage or a PathMarkupData");
+                    return null;
+            }
+        }
+
+        // Path markup fitted uniformly into a square and filled in black, since a template image is only its alpha. The
+        //  drawing handler holds the fitted path, never the markup's owner, and draws flipped, so y-down path data draws the
+        //  right way up.
+        private static NSImage CreateTemplateImage (PathMarkupData path, double size)
+        {
+            PathFit fit = PathFit.Compute(path.Bounds, size, size, ePathStretch.Uniform);
+            NSBezierPath fitted = path.ToBezierPath(fit);
+            NSImage image = NSImage.ImageWithSize(new CGSize(size, size), true, _Draw);
+            image.Template = true;
+            return image;
+
+            bool _Draw (CGRect rect)
+            {
+                NSColor.Black.SetFill();
+                fitted.Fill();
+                return true;
+            }
+        }
+
         private void OpenMenu ()
         {
             const double kMenuGap = 2.0;
@@ -333,6 +435,8 @@ namespace AJut.UX.Controls
             {
                 return;
             }
+
+            this.OnMenuOpening();
 
             // At least as wide as the button, as a Mac pull-down menu is
             NSMenu menu = CreateMenu(this.MenuItems);

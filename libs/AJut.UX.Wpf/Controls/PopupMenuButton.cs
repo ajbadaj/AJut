@@ -1,9 +1,10 @@
 ﻿namespace AJut.UX.Controls
 {
     using System;
+    using System.Collections;
+    using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
-    using System.Linq;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
@@ -39,6 +40,9 @@
     public class PopupMenuButton : AJutToggleButton, IDisposable
     {
         private Window m_currWindow;
+
+        /// <summary>The menu entries this button has wired up, see <see cref="OnMenuItemsChanged"/></summary>
+        private readonly List<Control> m_takenMenuItems = new List<Control>();
 
         // ===========[ Setup/Construction/Teardown ]===================================
         static PopupMenuButton ()
@@ -80,6 +84,7 @@
             if (m_currWindow != null)
             {
                 m_currWindow.LocationChanged -= this.OnCurrWindowMoved;
+                m_currWindow.Deactivated -= this.OnCurrWindowDeactivated;
                 m_currWindow = null;
             }
         }
@@ -172,6 +177,27 @@
 
         public ObservableCollection<Control> MenuItems { get; } = new ObservableCollection<Control>();
 
+        /// <summary>The button's content, then the menu entries it parents</summary>
+        protected override IEnumerator LogicalChildren
+        {
+            get
+            {
+                IEnumerator baseChildren = base.LogicalChildren;
+                while (baseChildren != null && baseChildren.MoveNext())
+                {
+                    yield return baseChildren.Current;
+                }
+
+                foreach (Control item in m_takenMenuItems)
+                {
+                    if (item.Parent == this)
+                    {
+                        yield return item;
+                    }
+                }
+            }
+        }
+
         // ===========[ Public Interface Methods ]===================================
         // The menu's Popup is in this button's template, so a press anywhere in the open menu that nothing in it handles (its
         //  frame, padding or empty space, a Separator, a disabled item) bubbles up here. ButtonBase would take that as a
@@ -210,10 +236,11 @@
             {
                 m_currWindow = Window.GetWindow(this);
                 m_currWindow.LocationChanged += this.OnCurrWindowMoved;
+                m_currWindow.Deactivated += this.OnCurrWindowDeactivated;
             }
             catch (Exception exc)
             {
-                Logger.LogError($"Failed to handle loaded properly for {nameof(PopupMenuButton)} - likely error in determining current window, this will lead to window move NOT closing the popup.", exc);
+                Logger.LogError($"Failed to handle loaded properly for {nameof(PopupMenuButton)} - likely error in determining current window, this will lead to window move or focus loss NOT closing the popup.", exc);
             }
         }
 
@@ -228,23 +255,68 @@
             this.CloseMenu();
         }
 
+        // The menu is a Popup the button opens and closes itself, not a ContextMenu, so nothing closes it when the app
+        //  loses focus: a ContextMenu closes then because it loses mouse capture, and this Popup never takes capture (a
+        //  click away is watched for instead, see PopupXTA.StaysOpenUnlessClickAway). So it closes when its window stops
+        //  being the active one, which is what switching to another app or another of this app's windows does. The Popup's
+        //  own window never takes activation, so a click inside the open menu leaves the button's window active.
+        private void OnCurrWindowDeactivated (object sender, EventArgs e)
+        {
+            this.CloseMenu();
+        }
+
+        // The entries are this button's logical children, which is what makes them open their sub menus on hover. The
+        //  menu shows them by ItemsSource, which never parents its items, so without this an entry's logical parent is
+        //  the Menu it sits in, and a MenuItem whose parent is a Menu takes the top level roles of a menu bar's headers.
+        //  Those open a sub menu on hover only once the bar is in menu mode, which takes a click. Parented by the button,
+        //  the entries take the sub menu roles a ContextMenu's entries take, so a sub menu opens on hover after the
+        //  system's menu show delay and closes when another entry is hovered. An entry that already has a logical parent
+        //  stays with it.
+        //
+        // A Reset (Clear) carries no old items, so the entries are reconciled against what was taken in before, rather
+        //  than read from the change.
         private void OnMenuItemsChanged (object sender, NotifyCollectionChangedEventArgs e)
         {
-            if (e.OldItems != null)
+            // 1. Let go of what left
+            for (int index = m_takenMenuItems.Count - 1; index >= 0; --index)
             {
-                foreach (MenuItem item in e.OldItems.OfType<MenuItem>())
+                Control item = m_takenMenuItems[index];
+                if (!this.MenuItems.Contains(item))
                 {
-                    item.Click -= this.OnMenuItemClicked;
+                    if (item is MenuItem menuItem)
+                    {
+                        menuItem.Click -= this.OnMenuItemClicked;
+                    }
+
+                    if (item.Parent == this)
+                    {
+                        this.RemoveLogicalChild(item);
+                    }
+
+                    m_takenMenuItems.RemoveAt(index);
                 }
             }
 
-            if (e.NewItems != null)
+            // 2. Take in what arrived
+            foreach (Control item in this.MenuItems)
             {
-                foreach (MenuItem item in e.NewItems.OfType<MenuItem>())
+                if (m_takenMenuItems.Contains(item))
                 {
-                    item.Click -= this.OnMenuItemClicked;
-                    item.Click += this.OnMenuItemClicked;
+                    continue;
                 }
+
+                if (item is MenuItem menuItem)
+                {
+                    menuItem.Click -= this.OnMenuItemClicked;
+                    menuItem.Click += this.OnMenuItemClicked;
+                }
+
+                if (item.Parent == null)
+                {
+                    this.AddLogicalChild(item);
+                }
+
+                m_takenMenuItems.Add(item);
             }
         }
 

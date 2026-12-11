@@ -50,6 +50,9 @@ namespace AJut.UX.Controls
         public event EventHandler FlyoutOpened;
         public event EventHandler FlyoutClosed;
 
+        /// <summary>Raised just before the menu shows, so an owner can fill <see cref="MenuItems"/> fresh for it</summary>
+        internal event EventHandler FlyoutOpening;
+
         private void OnIsCheckedChanged (DependencyObject sender, DependencyProperty property)
         {
             if (m_blockReentrancy)
@@ -155,7 +158,7 @@ namespace AJut.UX.Controls
         /// <summary>The menu's items, in order</summary>
         public ObservableCollection<MenuFlyoutItemBase> MenuItems { get; }
 
-        // ===========[ Public Interface Methods ]===================================
+        // ===========[ Helper Methods ]===================================
         private void SyncOpenState (bool isOpen)
         {
             m_blockReentrancy = true;
@@ -179,6 +182,7 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            this.FlyoutOpening?.Invoke(this, EventArgs.Empty);
             m_flyout.ShowAt(this);
         }
 
@@ -193,15 +197,7 @@ namespace AJut.UX.Controls
             {
                 m_flyout.Opened -= this.Flyout_OnOpened;
                 m_flyout.Closed -= this.Flyout_OnClosed;
-                foreach (MenuFlyoutItemBase item in m_flyout.Items)
-                {
-                    if (item is MenuFlyoutItem flyoutItem)
-                    {
-                        flyoutItem.Click -= this.MenuItem_OnClick;
-                    }
-                }
-
-                m_flyout.Items.Clear();
+                this.DetachFlyoutItems();
             }
 
             m_flyout = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
@@ -219,6 +215,19 @@ namespace AJut.UX.Controls
                     flyoutItem.Click += this.MenuItem_OnClick;
                 }
             }
+        }
+
+        private void DetachFlyoutItems ()
+        {
+            foreach (MenuFlyoutItemBase item in m_flyout.Items)
+            {
+                if (item is MenuFlyoutItem flyoutItem)
+                {
+                    flyoutItem.Click -= this.MenuItem_OnClick;
+                }
+            }
+
+            m_flyout.Items.Clear();
         }
     }
 }

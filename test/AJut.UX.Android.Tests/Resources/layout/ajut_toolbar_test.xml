@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ajut.ux.controls.AJutToolbar xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/ajut_toolbar"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    app:ajutOrientation="vertical"
+    app:ajutMinItemSize="50dp"
+    app:ajutLabelOnlyShrinkEffect="clip"
+    app:ajutShowOverflowButton="false">
+
+    <ajut.ux.controls.AJutToolbarButton
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:ajutIcon="M0,0 L16,0 L16,16 L0,16 Z"
+        app:ajutLabel="Cut"
+        app:ajutInitials="CT"
+        app:ajutPriority="3" />
+
+    <ajut.ux.controls.AJutToolbarSeparator
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+
+    <ajut.ux.controls.AJutToolbarToggleButton
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:ajutLabel="Bold" />
+</ajut.ux.controls.AJutToolbar>

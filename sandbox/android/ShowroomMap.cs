@@ -19,6 +19,7 @@ namespace AJutShowRoomAndroid
         public static AreaPage CreateControlsArea () => new AreaPage(
             "Controls",
             new AreaEntry("AJutButton", () => new AJutButtonPage()),
+            new AreaEntry("AJutToolbar", () => new AJutToolbarPage()),
             new AreaEntry("Auto Brush", () => new AutoBrushPage()),
             new AreaEntry("AutoGrid", () => new AutoGridPage()),
             new AreaEntry("BusyWait", () => new BusyWaitPage()),
