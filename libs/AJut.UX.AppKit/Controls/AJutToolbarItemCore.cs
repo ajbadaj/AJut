@@ -33,11 +33,20 @@ namespace AJut.UX.Controls
         /// </summary>
         bool ReservesIconSlot { set; }
 
+        /// <summary>Set by the bar before it measures: the least the item is across and along the bar</summary>
+        double MinItemSize { set; }
+
+        /// <summary>Set by the bar before it measures: how the item's label shrinks when it has no icon and the bar makes it small</summary>
+        eToolbarLabelOnlyShrinkEffect LabelOnlyShrinkEffect { set; }
+
         /// <summary>The item's width with its label and when small, and its height, which is the same either way</summary>
         AJutToolbarItemSizes MeasureSizes ();
     }
 
-    /// <summary>An AJutToolbar item's natural size, in points: its width with its label and when small (icon only), and its height, which is the same either way</summary>
+    /// <summary>
+    /// An AJutToolbar item's natural size, in points: its width with its label and when small (icon only, or a label-only
+    /// item's shrunk label), and its height, which is the same either way. None is under the bar's MinItemSize.
+    /// </summary>
     internal readonly record struct AJutToolbarItemSizes (double FullWidth, double SmallWidth, double Height);
 
     /// <summary>
@@ -47,7 +56,10 @@ namespace AJut.UX.Controls
     /// </summary>
     /// <remarks>
     /// The item draws its own content (icon, then label, then a drop down's chevron, from its leading edge), so both looks'
-    /// sizes are worked out from the icon size and the label's text width, with nothing switched to measure. Sizes are
+    /// sizes are worked out from the icon size and the label's text width, with nothing switched to measure. An item with a
+    /// label and no icon has no icon to fall back on when small, so its label shrinks instead, as the bar's
+    /// LabelOnlyShrinkEffect says, into the icon column, and its whole label becomes its tooltip. No text ever crosses the
+    /// item's padding. Every size is at least the bar's MinItemSize, across and along. Sizes are
     /// desktop sizes: a 16 point icon, as WinUI3's and WPF's toolbars draw, rather than MobileLook's 20 point touch icon.
     /// The rest of MobileLook.AJutToolbar (item padding, the gap, separator sizes) is the same on every stack.
     ///
@@ -81,6 +93,9 @@ namespace AJut.UX.Controls
         private int m_priority;
         private bool m_isSmall;
         private bool m_reservesIconSlot;
+        private string m_initials;
+        private double m_minItemSize = MobileLook.AJutToolbar.DesktopMinItemSize;
+        private eToolbarLabelOnlyShrinkEffect m_labelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Initials;
 
         // The tooltip this core set, so a tooltip the app set is told apart and left alone
         private string m_appliedToolTip;
@@ -191,8 +206,63 @@ namespace AJut.UX.Controls
             }
         }
 
-        // The icon's square, whether an icon fills it or it is kept empty to line the label up
-        private bool HasIconSlot => this.HasIcon || m_reservesIconSlot;
+        /// <summary>The initials a label-only item shows once small, under Initials; null works them out from the label</summary>
+        public string Initials
+        {
+            get => m_initials;
+            set
+            {
+                m_initials = value;
+                this.OnLookChanged();
+            }
+        }
+
+        /// <summary>The least the item is across and along the bar, set by the bar as it measures</summary>
+        public double MinItemSize
+        {
+            get => m_minItemSize;
+            set
+            {
+                if (m_minItemSize != value)
+                {
+                    m_minItemSize = value;
+                    m_owner.InvalidateIntrinsicContentSize();
+                    m_owner.NeedsDisplay = true;
+                }
+            }
+        }
+
+        /// <summary>How a label-only item's label shrinks once small, set by the bar as it measures</summary>
+        public eToolbarLabelOnlyShrinkEffect LabelOnlyShrinkEffect
+        {
+            get => m_labelOnlyShrinkEffect;
+            set
+            {
+                if (m_labelOnlyShrinkEffect != value)
+                {
+                    m_labelOnlyShrinkEffect = value;
+                    m_owner.InvalidateIntrinsicContentSize();
+                    m_owner.NeedsDisplay = true;
+                }
+            }
+        }
+
+        // The icon's square, whether an icon fills it or it is kept empty to line the label up. A label-only item made small
+        //  has shrunk its label into the icon column, so it keeps no slot.
+        private bool HasIconSlot => (this.HasIcon || m_reservesIconSlot) && !this.IsCollapsed;
+
+        // A label with no icon: when small it shrinks its label rather than losing it
+        private bool IsLabelOnly => !this.HasIcon && this.HasLabel;
+
+        private bool IsCollapsed => m_isSmall && this.IsLabelOnly;
+
+        // The initials it shows once collapsed under Initials: its own, or those of its label
+        private string InitialsShown => m_initials ?? AJutToolbarRules.InitialsOf(m_label);
+
+        private bool ShrinksToInitials => m_labelOnlyShrinkEffect == eToolbarLabelOnlyShrinkEffect.Initials;
+
+        // The text the item shows: its label, or once collapsed under Initials, its initials
+        private string ShownText => (this.IsCollapsed && this.ShrinksToInitials) ? this.InitialsShown : m_label;
 
         private bool HasLabel => !String.IsNullOrEmpty(m_label);
 
@@ -202,17 +272,21 @@ namespace AJut.UX.Controls
 
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
-        /// The item's widths with its label and small, and its height, from the icon size and the label's text width.
-        /// Small is icon only; an item with no icon keeps its label, so its two widths are the same.
+        /// The item's widths with its label and small, and its height, from the icon size and the label's text width, each
+        /// at least the bar's MinItemSize. Small is icon only. A label-only item's small look is its shrunk label: its
+        /// initials under Initials, and under Ellipsis or Clip whatever fits, so nothing of the label counts.
         /// </summary>
         public AJutToolbarItemSizes MeasureSizes ()
         {
-            double fullWidth = (2.0 * this.Inset) + this.ContentWidth(showsLabel: this.HasLabel || !this.HasIcon);
-            double smallWidth = (2.0 * this.Inset) + this.ContentWidth(showsLabel: !this.HasIcon);
+            bool reservesSlot = this.HasIcon || m_reservesIconSlot;
+            double fullWidth = (2.0 * this.Inset) + this.ContentWidth(reservesSlot, (this.HasLabel || !this.HasIcon) ? m_label : null);
+            double smallWidth = (2.0 * this.Inset) + (this.IsLabelOnly
+                ? this.ContentWidth(false, this.ShrinksToInitials ? this.InitialsShown : null)
+                : this.ContentWidth(reservesSlot, null));
 
             // The height is the same in either look, so the bar never changes height as its labels go
             double contentHeight = 0.0;
-            if (this.HasIconSlot)
+            if (reservesSlot)
             {
                 contentHeight = kIconSize;
             }
@@ -227,7 +301,11 @@ namespace AJut.UX.Controls
                 contentHeight = Math.Max(contentHeight, kChevronWidth / 2.0);
             }
 
-            return new AJutToolbarItemSizes(fullWidth, smallWidth, (2.0 * this.InsetVertical) + contentHeight);
+            return new AJutToolbarItemSizes(
+                Math.Max(fullWidth, m_minItemSize),
+                Math.Max(smallWidth, m_minItemSize),
+                Math.Max((2.0 * this.InsetVertical) + contentHeight, m_minItemSize)
+            );
         }
 
         /// <summary>Tells the bar the item's size or priority may have changed, whether or not the item is on the bar now</summary>
@@ -242,9 +320,11 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Draws the item's content in the state's foreground, from its leading edge: the icon, the label unless small, and a
-        /// drop down's chevron. Path markup fills in the foreground, and so does a template image (as AppKit tints a template
-        /// image in a stock button); any other image draws as it is, dimmed while the item is disabled.
+        /// Draws the item's content in the state's foreground, from its leading edge: the icon, the label unless small (a
+        /// label-only item's shrunk label once small), and a drop down's chevron. Text stops at the item's padding: a label
+        /// that does not fit is cut off there, with an ellipsis under Ellipsis. Path markup fills in the foreground, and so
+        /// does a template image (as AppKit tints a template image in a stock button); any other image draws as it is,
+        /// dimmed while the item is disabled.
         /// </summary>
         public void DrawContent (CGRect bounds, NSColor foreground)
         {
@@ -252,6 +332,7 @@ namespace AJut.UX.Controls
             bool hasIconSlot = this.HasIconSlot;
             bool showsLabel = !showsIcon || (!m_isSmall && this.HasLabel);
             double left = this.Inset;
+            double right = (double)bounds.Width - this.Inset - (m_hasChevron ? kChevronWidth + MobileLook.AJutToolbar.IconLabelGap : 0.0);
             double centerY = (double)bounds.Height / 2.0;
 
             // 1. The icon, in its square
@@ -283,9 +364,12 @@ namespace AJut.UX.Controls
                     left += MobileLook.AJutToolbar.IconLabelGap;
                 }
 
-                NSAttributedString label = this.MakeLabel(foreground);
-                label.DrawAtPoint(new CGPoint(left, centerY - ((double)label.Size.Height / 2.0)));
-                left += Math.Ceiling((double)label.Size.Width);
+                // Drawn in a box that ends at the padding, so a label that does not fit is cut off or trimmed there
+                NSAttributedString label = this.MakeLabel(this.ShownText, foreground, this.TextLineBreak());
+                double labelWidth = Math.Min(Math.Ceiling((double)label.Size.Width), Math.Max(0.0, right - left));
+                double labelHeight = (double)label.Size.Height;
+                label.DrawInRect(new CGRect(left, centerY - (labelHeight / 2.0), labelWidth, labelHeight));
+                left += labelWidth;
             }
 
             // 3. A drop down's chevron, downward. This view is flipped, so a smaller y is higher up.
@@ -366,20 +450,20 @@ namespace AJut.UX.Controls
             );
         }
 
-        // The icon (or its empty slot), the label and the chevron, with a gap between each two that show
-        private double ContentWidth (bool showsLabel)
+        // The icon (or its empty slot), the text and the chevron, with a gap between each two that show
+        private double ContentWidth (bool hasIconSlot, string text)
         {
             double width = 0.0;
             int parts = 0;
-            if (this.HasIconSlot)
+            if (hasIconSlot)
             {
                 width += kIconSize;
                 ++parts;
             }
 
-            if (showsLabel && this.HasLabel)
+            if (!String.IsNullOrEmpty(text))
             {
-                width += Math.Ceiling((double)this.MakeLabel(NSColor.Black).Size.Width);
+                width += Math.Ceiling((double)this.MakeLabel(text, NSColor.Black, NSLineBreakMode.Clipping).Size.Width);
                 ++parts;
             }
 
@@ -398,9 +482,18 @@ namespace AJut.UX.Controls
             return Math.Ceiling((double)(font.Ascender - font.Descender + font.Leading));
         }
 
-        private NSAttributedString MakeLabel (NSColor foreground)
+        private NSAttributedString MakeLabel (string text, NSColor foreground, NSLineBreakMode lineBreak)
         {
-            return new NSAttributedString(m_label ?? String.Empty, new NSStringAttributes { Font = m_owner.TitleFont, ForegroundColor = foreground });
+            var paragraph = new NSMutableParagraphStyle { LineBreakMode = lineBreak };
+            return new NSAttributedString(text ?? String.Empty, new NSStringAttributes { Font = m_owner.TitleFont, ForegroundColor = foreground, ParagraphStyle = paragraph });
+        }
+
+        // Trimmed with an ellipsis only where the item was told to; everything else is cut off at the padding
+        private NSLineBreakMode TextLineBreak ()
+        {
+            return (this.IsCollapsed && (m_labelOnlyShrinkEffect == eToolbarLabelOnlyShrinkEffect.Ellipsis))
+                ? NSLineBreakMode.TruncatingTail
+                : NSLineBreakMode.Clipping;
         }
 
         // Path markup fitted uniformly into the icon's square once per square, and filled. The view is flipped, so y-down
@@ -437,7 +530,9 @@ namespace AJut.UX.Controls
             string current = m_owner.ToolTip;
             if (String.IsNullOrEmpty(current) || (current == m_appliedToolTip))
             {
-                bool isLabelHidden = m_isSmall && this.HasIcon && this.HasLabel;
+                // Small, an item with an icon hides its label and a label-only item shrinks it, so either way the label
+                //  becomes the tooltip
+                bool isLabelHidden = m_isSmall && this.HasLabel;
                 m_appliedToolTip = isLabelHidden ? m_label : null;
                 m_owner.ToolTip = m_appliedToolTip;
             }

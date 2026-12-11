@@ -16,6 +16,9 @@ namespace AJutShowRoomAppKit.UI.Controls
         private const double kVerticalHostWidth = 260.0;
         private const double kVerticalHostHeight = 320.0;
         private const double kSliderWidth = 320.0;
+
+        // The sliders' sizes sit just under required, so a bar's own minimum size wins over them rather than conflicting
+        private const float kBelowRequired = 999f;
         private const int kZoomStep = 10;
         private const int kStartingZoom = 100;
 
@@ -44,6 +47,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private readonly NSView m_iconsHost;
         private readonly NSSlider m_iconsWidth;
         private readonly AJutToolbarButton m_resetZoom;
+        private readonly NSSegmentedControl m_labelOnlyShrink;
         private readonly NSSlider m_verticalWidth;
         private readonly NSSlider m_verticalHeight;
         private readonly NSTextField m_value;
@@ -100,6 +104,9 @@ toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Labe
 toolbar.Items.Add(new AJutToolbarSeparator());
 toolbar.Items.Add(new AJutToolbarToggleButton { Icon = boldImage, Label = ""Bold"" });
 toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = zoomInImage, Label = ""Zoom in"" });
+toolbar.Items.Add(new AJutToolbarButton { Label = ""Reset zoom"", Initials = ""RZ"" });
+toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+toolbar.MinItemSize = 30;
 
 var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
 insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
@@ -112,7 +119,7 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so it keeps an icon's space before its label, lining it up with the others, at full size and small.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch says: its initials, its label trimmed with an ellipsis, or its label cut off. The switch sets every bar on the page, so Labeled only and No icon shrink the same way.");
             m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
@@ -140,6 +147,17 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
             m_verticalHeight = Slider();
             m_verticalHeight.Activated += this.OnVerticalSizeChanged;
             this.AddLabeledDemo("Height", m_verticalHeight);
+            // Every way a label-only item can shrink, set on every bar on the page
+            eToolbarLabelOnlyShrinkEffect[] effects = Enum.GetValues<eToolbarLabelOnlyShrinkEffect>();
+            m_labelOnlyShrink = new NSSegmentedControl { SegmentCount = effects.Length, TrackingMode = NSSegmentSwitchTracking.SelectOne };
+            for (int index = 0; index < effects.Length; ++index)
+            {
+                m_labelOnlyShrink.SetLabel(effects[index].ToString(), index);
+            }
+
+            m_labelOnlyShrink.SelectedSegment = (int)m_verticalToolbar.LabelOnlyShrinkEffect;
+            m_labelOnlyShrink.Activated += this.OnLabelOnlyShrinkChanged;
+            this.AddLabeledDemo("Label only shrink", m_labelOnlyShrink);
             this.AddDemo(verticalHost, eFillStackCrossAlignment.Start);
 
             // 3. Every kind of icon an item takes
@@ -205,6 +223,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             m_width.Activated -= this.OnWidthChanged;
             m_iconsWidth.Activated -= this.OnWidthChanged;
             m_resetZoom.Activated -= this.OnResetZoomActivated;
+            m_labelOnlyShrink.Activated -= this.OnLabelOnlyShrinkChanged;
             m_verticalWidth.Activated -= this.OnVerticalSizeChanged;
             m_verticalHeight.Activated -= this.OnVerticalSizeChanged;
             m_insertItems.Clear();
@@ -227,6 +246,14 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         private void OnZoomInActivated (object sender, EventArgs e) => this.Zoom(kZoomStep);
         private void OnZoomOutActivated (object sender, EventArgs e) => this.Zoom(-kZoomStep);
         private void OnResetZoomActivated (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
+
+        private void OnLabelOnlyShrinkChanged (object sender, EventArgs e)
+        {
+            foreach (AJutToolbar toolbar in m_toolbars)
+            {
+                toolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)(int)m_labelOnlyShrink.SelectedSegment;
+            }
+        }
 
         private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");
 
@@ -285,6 +312,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             }
 
             NSLayoutConstraint resized = dimension.ConstraintEqualTo((nfloat)(full * share / kFullShare));
+            resized.Priority = kBelowRequired;
             resized.Active = true;
             return resized;
         }
@@ -314,6 +342,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             }
 
             NSLayoutConstraint shared = toolbar.WidthAnchor.ConstraintEqualTo(host.WidthAnchor, (nfloat)(Math.Max(kSmallestShare, slider.DoubleValue) / kFullShare));
+            shared.Priority = kBelowRequired;
             shared.Active = true;
             return shared;
         }

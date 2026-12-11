@@ -1,6 +1,8 @@
 namespace AJut.UX.Controls
 {
     using System.Collections.Generic;
+    using System.Globalization;
+    using System.Text;
 
     // ===========[ AJutToolbarRules ]==============================================
     // The layout every stack's AJutToolbar runs: given each item's length along the bar with its label and small (its
@@ -125,6 +127,29 @@ namespace AJut.UX.Controls
             }
 
             return BuildLayout(items, isSmall, isOnBar);
+        }
+
+        /// <summary>
+        /// The initials a label-only item shows once it is small, under <see cref="eToolbarLabelOnlyShrinkEffect.Initials"/>:
+        /// the first character of each word, upper cased, so "Reset zoom" becomes "RZ". Words are split on white space, and a
+        /// character is a whole text element, so an accented letter or an emoji is never cut in half. Empty for a label with
+        /// no words.
+        /// </summary>
+        public static string InitialsOf (string? label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return string.Empty;
+            }
+
+            var initials = new StringBuilder();
+            foreach (string word in label.Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                string first = StringInfo.GetNextTextElement(word);
+                initials.Append(first.ToUpper(CultureInfo.CurrentCulture));
+            }
+
+            return initials.ToString();
         }
 
         // ===========[ Helper Methods ]===================================

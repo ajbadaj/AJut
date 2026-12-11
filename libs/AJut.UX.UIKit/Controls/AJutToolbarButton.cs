@@ -50,6 +50,16 @@ namespace AJut.UX.Controls
             set => m_toolbarCore.Priority = value;
         }
 
+        /// <summary>
+        /// The initials shown in place of the label once the bar makes this item small, when it has no icon and the bar's
+        /// LabelOnlyShrinkEffect is Initials. Null, the default, takes the first letter of each word of the label.
+        /// </summary>
+        public string Initials
+        {
+            get => m_toolbarCore.Initials;
+            set => m_toolbarCore.Initials = value;
+        }
+
         /// <summary>Whether the bar has made this button small: icon only, with its label as the tooltip. Set by the bar.</summary>
         public bool IsSmall => m_toolbarCore.IsSmall;
 
@@ -85,6 +95,16 @@ namespace AJut.UX.Controls
         bool IAJutToolbarItem.ReservesIconSlot
         {
             set => m_toolbarCore.ReservesIconSlot = value;
+        }
+
+        double IAJutToolbarItem.MinItemSize
+        {
+            set => m_toolbarCore.MinItemSize = value;
+        }
+
+        eToolbarLabelOnlyShrinkEffect IAJutToolbarItem.LabelOnlyShrinkEffect
+        {
+            set => m_toolbarCore.LabelOnlyShrinkEffect = value;
         }
 
         // ===========[ Public Interface Methods ]===================================

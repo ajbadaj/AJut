@@ -17,6 +17,9 @@ namespace AJutShowRoomUIKit.UI.Controls
         private const float kVerticalHostWidth = 220f;
         private const float kVerticalHostHeight = 300f;
         private const int kZoomStep = 10;
+
+        // The sliders' sizes sit just under required, so a bar's own minimum size wins over them rather than conflicting
+        private const float kBelowRequired = 999f;
         private const int kStartingZoom = 100;
 
         private const string kNewIcon = "M7,2 L9,2 L9,7 L14,7 L14,9 L9,9 L9,14 L7,14 L7,9 L2,9 L2,7 L7,7 Z";
@@ -39,6 +42,7 @@ namespace AJutShowRoomUIKit.UI.Controls
         private readonly AJutToolbar m_iconsToolbar = new AJutToolbar();
         private readonly UIView m_iconsHost = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
         private readonly UISlider m_iconsWidth = Slider();
+        private readonly UISegmentedControl m_labelOnlyShrink = new UISegmentedControl(Enum.GetNames<eToolbarLabelOnlyShrinkEffect>());
         private readonly UISlider m_verticalWidth = Slider();
         private readonly UISlider m_verticalHeight = Slider();
         private NSLayoutConstraint m_widthConstraint;
@@ -93,7 +97,7 @@ namespace AJutShowRoomUIKit.UI.Controls
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so it keeps an icon's space before its label, lining it up with the others, at full size and small.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch says: its initials, its label trimmed with an ellipsis, or its label cut off. The switch sets every bar on the page, so Labeled only and No icon shrink the same way.");
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
             m_verticalToolbar.Items.Add(new AJutToolbarSeparator());
@@ -119,6 +123,10 @@ namespace AJutShowRoomUIKit.UI.Controls
             m_verticalHeight.ValueChanged += this.OnVerticalSizeChanged;
             this.AddWide(m_verticalWidth);
             this.AddWide(m_verticalHeight);
+            // Every way a label-only item can shrink, set on every bar on the page
+            m_labelOnlyShrink.SelectedSegment = (int)m_verticalToolbar.LabelOnlyShrinkEffect;
+            m_labelOnlyShrink.ValueChanged += this.OnLabelOnlyShrinkChanged;
+            this.AddWide(m_labelOnlyShrink);
             this.AddDemo(verticalHost);
 
             // 3. Every kind of icon an item takes
@@ -148,6 +156,9 @@ toolbar.Items.Add(new AJutToolbarButton { Icon = PathMarkup.Parse(newIcon), Labe
 toolbar.Items.Add(new AJutToolbarSeparator());
 toolbar.Items.Add(new AJutToolbarToggleButton { Icon = UIImage.GetSystemImage(""bold""), Label = ""Bold"" });
 toolbar.Items.Add(new AJutToolbarRepeatButton { Icon = UIImage.GetSystemImage(""plus.magnifyingglass""), Label = ""Zoom in"" });
+toolbar.Items.Add(new AJutToolbarButton { Label = ""Reset zoom"", Initials = ""RZ"" });
+toolbar.LabelOnlyShrinkEffect = eToolbarLabelOnlyShrinkEffect.Ellipsis;
+toolbar.MinItemSize = 35;
 
 var insert = new AJutToolbarDropDownButton { Icon = insertImage, Label = ""Insert"" };
 insert.MenuItems.Add(new PopupMenuItem(""Table"", insertTableCommand));
@@ -176,6 +187,15 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
         private void OnZoomInTap (object sender, EventArgs e) => this.Zoom(kZoomStep);
         private void OnZoomOutTap (object sender, EventArgs e) => this.Zoom(-kZoomStep);
         private void OnResetZoomTap (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
+
+        private void OnLabelOnlyShrinkChanged (object sender, EventArgs e)
+        {
+            var effect = (eToolbarLabelOnlyShrinkEffect)(int)m_labelOnlyShrink.SelectedSegment;
+            foreach (AJutToolbar toolbar in new[] { m_toolbar, m_verticalToolbar, m_iconsToolbar })
+            {
+                toolbar.LabelOnlyShrinkEffect = effect;
+            }
+        }
 
         private void OnInsertItemClick (object sender, EventArgs e) => m_value.Text = $"Inserted a {((PopupMenuItem)sender).Text}.";
 
@@ -221,6 +241,7 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
             }
 
             NSLayoutConstraint resized = dimension.ConstraintEqualTo(full * share / kFullShare);
+            resized.Priority = kBelowRequired;
             resized.Active = true;
             return resized;
         }
@@ -247,6 +268,7 @@ new AJutToolbarButton { Icon = colorImage.ImageWithRenderingMode(UIImageRenderin
             }
 
             NSLayoutConstraint shared = toolbar.WidthAnchor.ConstraintEqualTo(host.WidthAnchor, Math.Max(kSmallestShare, slider.Value) / kFullShare);
+            shared.Priority = kBelowRequired;
             shared.Active = true;
             return shared;
         }

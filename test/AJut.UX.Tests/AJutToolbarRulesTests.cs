@@ -286,6 +286,35 @@ namespace AJut.UX.Tests
             CollectionAssert.AreEqual(new[] { 1, 2, 5 }, layout.OverflowMenuIndices.ToArray());
         }
 
+        // ===========[ Initials ]===================================
+        [TestMethod]
+        public void InitialsOf_EachWordsFirstLetter_UpperCased ()
+        {
+            Assert.AreEqual("RZ", AJutToolbarRules.InitialsOf("Reset zoom"));
+            Assert.AreEqual("P", AJutToolbarRules.InitialsOf("Paste"));
+        }
+
+        [TestMethod]
+        public void InitialsOf_ExtraWhiteSpace_AddsNoInitials ()
+        {
+            Assert.AreEqual("ZI", AJutToolbarRules.InitialsOf("  zoom \t  in  "));
+        }
+
+        [TestMethod]
+        public void InitialsOf_NoWords_IsEmpty ()
+        {
+            Assert.AreEqual(string.Empty, AJutToolbarRules.InitialsOf(null));
+            Assert.AreEqual(string.Empty, AJutToolbarRules.InitialsOf("   "));
+        }
+
+        [TestMethod]
+        public void InitialsOf_AWordStartingWithACombinedCharacter_KeepsItWhole ()
+        {
+            // An E with a combining acute accent is two chars and one letter; taking one char would drop the accent
+            string accented = "E\u0301cole";
+            Assert.AreEqual("E\u0301", AJutToolbarRules.InitialsOf(accented));
+        }
+
         // ===========[ Helper Methods ]===================================
         private static AJutToolbarRules.Layout Lay (List<AJutToolbarItemMeasure> items, double barLength, eToolbarShrinkEffect shrinkEffect = eToolbarShrinkEffect.RemoveLabelsOnOverflow, double? fixedShrinkWidth = null)
         {
