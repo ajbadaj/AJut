@@ -434,14 +434,14 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void MinimumSize_VerticalBar_IsItsSmallestLook_NotALabelOnlyItemsFullLabel ()
+        public void SmallestSize_VerticalBar_IsItsSmallestLook_NotALabelOnlyItemsFullLabel ()
         {
             AJutToolbarButton resetZoom = Button("Reset zoom");
             AJutToolbar toolbar = BuildToolbar(new AJutToolbarButton { Label = "Zoom in", Icon = PathMarkup.Parse(kSquare) }, resetZoom);
             toolbar.Orientation = UILayoutConstraintAxis.Vertical;
             toolbar.Padding = new UIEdgeInsets(0, 0, 0, 0);
 
-            CGSize minimum = toolbar.MinimumSize();
+            CGSize minimum = toolbar.SmallestSize;
             double widestSmall = toolbar.Items.Cast<IAJutToolbarItem>().Max(item => item.MeasureSizes().SmallWidth);
             double border = 2.0 * (double)toolbar.BorderThickness;
 
@@ -450,16 +450,60 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void MinimumSize_HorizontalBar_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
+        public void SmallestSize_HorizontalBar_IsItsTallestItemAcross_AndItsOverflowButtonAlong ()
         {
             AJutToolbar toolbar = BuildToolbar(Button("Cut"), Button("Paste"));
             toolbar.Padding = new UIEdgeInsets(0, 0, 0, 0);
 
-            CGSize minimum = toolbar.MinimumSize();
+            CGSize minimum = toolbar.SmallestSize;
             double border = 2.0 * (double)toolbar.BorderThickness;
 
             Assert.AreEqual((double)toolbar.MinItemSize + border, (double)minimum.Height, 0.001, "As tall as its items, each at least MinItemSize");
             Assert.IsTrue((double)minimum.Width < (2.0 * (double)toolbar.MinItemSize) + border, "As long as its overflow button, everything else hidden");
+        }
+
+        [TestMethod]
+        public void SmallestSize_VerticalBar_IsTheSharedRule_OnItsOwnMeasures ()
+        {
+            // Uneven padding, so a side counted on the wrong axis shows
+            const float kTop = 1f;
+            const float kLeft = 2f;
+            const float kBottom = 3f;
+            const float kRight = 4f;
+
+            AJutToolbar toolbar = BuildToolbar(
+                new AJutToolbarButton { Label = "Zoom in", Icon = PathMarkup.Parse(kSquare) },
+                new AJutToolbarSeparator(),
+                Button("Reset zoom")
+            );
+            toolbar.Orientation = UILayoutConstraintAxis.Vertical;
+            toolbar.Padding = new UIEdgeInsets(kTop, kLeft, kBottom, kRight);
+
+            // Read first, since the bar hands its items their settings before measuring them
+            CGSize smallest = toolbar.SmallestSize;
+
+            // A vertical bar's items are along it by their height, and across it by their width when small. The overflow
+            //  button has no label, so its own size is its small size.
+            List<AJutToolbarItemMeasure> measures = toolbar.Items.Cast<IAJutToolbarItem>().Select(_ToMeasure).ToList();
+            CGSize overflowButton = toolbar.OverflowButton.IntrinsicContentSize;
+            double border = 2.0 * (double)toolbar.BorderThickness;
+            AJutToolbarRules.BarSize expected = AJutToolbarRules.ComputeSmallestSize(
+                measures,
+                (double)toolbar.MinItemSize,
+                (double)overflowButton.Height,
+                (double)overflowButton.Width,
+                kTop + kBottom + border,
+                kLeft + kRight + border
+            );
+
+            Assert.AreEqual(expected.Across, (double)smallest.Width, 0.001, "A vertical bar is across by its width");
+            Assert.AreEqual(expected.Along, (double)smallest.Height, 0.001, "A vertical bar is along by its height");
+
+            static AJutToolbarItemMeasure _ToMeasure (IAJutToolbarItem item)
+            {
+                AJutToolbarItemSizes sizes = item.MeasureSizes();
+                return new AJutToolbarItemMeasure(sizes.Height, sizes.Height, item.Priority, item.IsSeparator, sizes.SmallWidth);
+            }
         }
 
         [TestMethod]

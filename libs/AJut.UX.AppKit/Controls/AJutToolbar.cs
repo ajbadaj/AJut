@@ -28,7 +28,7 @@ namespace AJut.UX.Controls
     // stack that narrows it removes labels and then hides items rather than clipping them. An item
     // with a label and no icon shrinks its label instead, as LabelOnlyShrinkEffect says, and every
     // item is at least MinItemSize across and along. Laid out by constraints, the bar never gets
-    // smaller than its smallest look, border and padding included (MinimumSize), even when its
+    // smaller than its smallest look, border and padding included (SmallestSize), even when its
     // container asks for less.
     //
     // With the AJut theme loaded the bar sits on the banner surface, outlined in the common border,
@@ -291,6 +291,52 @@ namespace AJut.UX.Controls
             }
         }
 
+        /// <summary>
+        /// The smallest the bar can be, measured now: every item in its smallest look across, only the overflow button
+        /// along, border and padding included. Laid out by constraints, the bar never gets smaller, even when its container
+        /// asks for less, so anything that sizes the bar (a slider, a splitter) stops here.
+        /// </summary>
+        public CGSize SmallestSize
+        {
+            get
+            {
+                // The arithmetic is AJutToolbarRules.ComputeSmallestSize, shared by every stack; the measuring is the bar's
+                //  own. An overflow button that is off adds nothing.
+                bool isHorizontal = m_orientation == NSUserInterfaceLayoutOrientation.Horizontal;
+                List<NSView> items = this.ItemsToLayOut();
+                this.ApplyItemSettings(items);
+                var measures = new List<AJutToolbarItemMeasure>(items.Count);
+                foreach (NSView item in items)
+                {
+                    var toolbarItem = (IAJutToolbarItem)item;
+                    measures.Add(ToMeasure(toolbarItem, toolbarItem.MeasureSizes(), isHorizontal));
+                }
+
+                double overflowButtonLength = 0.0;
+                double overflowButtonThickness = 0.0;
+                if (m_showOverflowButton && (m_overflowButton != null))
+                {
+                    AJutToolbarItemSizes overflowSizes = m_overflowButton.MeasureSizes();
+                    overflowButtonLength = isHorizontal ? overflowSizes.SmallWidth : overflowSizes.Height;
+                    overflowButtonThickness = isHorizontal ? overflowSizes.Height : overflowSizes.SmallWidth;
+                }
+
+                NSEdgeInsets insets = this.Insets();
+                AJutToolbarRules.BarSize smallest = AJutToolbarRules.ComputeSmallestSize(
+                    measures,
+                    m_minItemSize,
+                    overflowButtonLength,
+                    overflowButtonThickness,
+                    isHorizontal ? (double)(insets.Left + insets.Right) : (double)(insets.Top + insets.Bottom),
+                    isHorizontal ? (double)(insets.Top + insets.Bottom) : (double)(insets.Left + insets.Right)
+                );
+
+                return isHorizontal
+                    ? new CGSize((nfloat)smallest.Along, (nfloat)smallest.Across)
+                    : new CGSize((nfloat)smallest.Across, (nfloat)smallest.Along);
+            }
+        }
+
         // ===========[ Public Interface Methods ]==============================
         /// <summary>A change to what sizes the bar changes its minimum too, so the bar's own constraints are brought up to date</summary>
         public override void InvalidateIntrinsicContentSize ()
@@ -515,8 +561,8 @@ namespace AJut.UX.Controls
         private static AJutToolbarItemMeasure ToMeasure (IAJutToolbarItem item, AJutToolbarItemSizes sizes, bool isHorizontal)
         {
             return isHorizontal
-                ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, item.Priority, item.IsSeparator)
-                : new AJutToolbarItemMeasure(sizes.Height, sizes.Height, item.Priority, item.IsSeparator);
+                ? new AJutToolbarItemMeasure(sizes.FullWidth, sizes.SmallWidth, item.Priority, item.IsSeparator, sizes.Height)
+                : new AJutToolbarItemMeasure(sizes.Height, sizes.Height, item.Priority, item.IsSeparator, sizes.SmallWidth);
         }
 
         // The border and the padding, which the items sit inside
@@ -531,12 +577,10 @@ namespace AJut.UX.Controls
         // An item the app hid takes no part
         private List<NSView> ItemsToLayOut () => m_attachedItems.Where(item => !item.Hidden).ToList();
 
-        // The smallest the bar can be and still show what it must, border and padding included: across, its thickest item
-        //  (a vertical bar's widest item when small); along, its overflow button, the one thing left once everything else
-        //  hides. It is held by two required constraints of the bar's own while the bar is laid out by constraints, so a
-        //  container's size for it that is smaller loses, the way a XAML MinWidth beats Width. Set such a size below
-        //  required priority: two required constraints that disagree are a conflict Auto Layout settles by dropping one.
-        //  A bar placed by frame keeps no constraints, since its frame is the app's to set.
+        // The bar's SmallestSize is held by two required constraints of the bar's own while the bar is laid out by
+        //  constraints, so a container's size for it that is smaller loses, the way a XAML MinWidth beats Width. Set such a
+        //  size below required priority: two required constraints that disagree are a conflict Auto Layout settles by
+        //  dropping one. A bar placed by frame keeps no constraints, since its frame is the app's to set.
         private void UpdateMinimumSize ()
         {
             if (m_overflowButton == null)
@@ -544,7 +588,7 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            CGSize minimum = this.MinimumSize();
+            CGSize minimum = this.SmallestSize;
             m_minimumWidth ??= this.WidthAnchor.ConstraintGreaterThanOrEqualTo(0);
             m_minimumHeight ??= this.HeightAnchor.ConstraintGreaterThanOrEqualTo(0);
             m_minimumWidth.Constant = minimum.Width;
@@ -553,40 +597,6 @@ namespace AJut.UX.Controls
             bool isLaidOutByConstraints = !this.TranslatesAutoresizingMaskIntoConstraints;
             m_minimumWidth.Active = isLaidOutByConstraints;
             m_minimumHeight.Active = isLaidOutByConstraints;
-        }
-
-        /// <summary>
-        /// The smallest the bar can be once everything that gives way has: across, its thickest item in its smallest look
-        /// (labels removed, a label-only item's label shrunk, every item at least MinItemSize); along, its overflow button,
-        /// the one thing left once everything else hides. Border and padding included.
-        /// </summary>
-        internal CGSize MinimumSize ()
-        {
-            bool isHorizontal = m_orientation == NSUserInterfaceLayoutOrientation.Horizontal;
-            List<NSView> items = this.ItemsToLayOut();
-            this.ApplyItemSettings(items);
-            double across = 0.0;
-            foreach (NSView item in items)
-            {
-                AJutToolbarItemSizes sizes = ((IAJutToolbarItem)item).MeasureSizes();
-                across = Math.Max(across, isHorizontal ? sizes.Height : sizes.SmallWidth);
-            }
-
-            double along = 0.0;
-            if (m_showOverflowButton && (items.Count > 0))
-            {
-                AJutToolbarItemSizes overflowSizes = m_overflowButton.MeasureSizes();
-                along = isHorizontal ? overflowSizes.SmallWidth : overflowSizes.Height;
-                across = Math.Max(across, isHorizontal ? overflowSizes.Height : overflowSizes.SmallWidth);
-            }
-
-            NSEdgeInsets insets = this.Insets();
-            double insetsWide = (double)(insets.Left + insets.Right);
-            double insetsTall = (double)(insets.Top + insets.Bottom);
-            return new CGSize(
-                (nfloat)((isHorizontal ? along : across) + insetsWide),
-                (nfloat)((isHorizontal ? across : along) + insetsTall)
-            );
         }
 
         // Hands each item the bar's settings for how it sizes itself, before it is measured:

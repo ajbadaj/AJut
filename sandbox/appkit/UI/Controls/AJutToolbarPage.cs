@@ -5,6 +5,7 @@ namespace AJutShowRoomAppKit.UI.Controls
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
     using AppKit;
+    using CoreGraphics;
 
     // The AJutToolbar demo: a horizontal bar of buttons, toggles, a drop down and separators,
     // narrowed by a slider, a vertical bar sized by two, and a bar of every kind of icon, with a
@@ -12,7 +13,6 @@ namespace AJutShowRoomAppKit.UI.Controls
     public sealed class AJutToolbarPage : ShowroomPage
     {
         private const double kFullShare = 100.0;
-        private const double kSmallestShare = 5.0;
         private const double kVerticalHostWidth = 260.0;
         private const double kVerticalHostHeight = 320.0;
         private const double kSliderWidth = 320.0;
@@ -59,7 +59,7 @@ namespace AJutShowRoomAppKit.UI.Controls
         private int m_zoom = kStartingZoom;
 
         public AJutToolbarPage ()
-            : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the switch under the slider says, and the switch sets the Icons bar's No icon the same way.")
+            : base("AJutToolbar", "A bar of buttons, toggles and drop downs that gives way as it runs out of room. Narrow it with the slider: items lose their labels from the end of the bar, then hide, lowest priority first, into the overflow menu at its end. New, Save and Bold have a higher priority, so they stay longest. Labeled only has no icon, so once small it shrinks its label instead, as the switch under the slider says, and the switch sets the Icons bar's No icon the same way. The slider stops at the bar's SmallestSize, the least it can be.")
         {
             // 1. The horizontal bar, in a host it is narrowed inside
             m_toolbar = this.Track(new AJutToolbar());
@@ -123,7 +123,7 @@ toolbar.HiddenItemsChanged += OnHiddenItemsChanged;"
 
             // 2. The vertical bar, in a host of fixed size that the two sliders take a share of
             this.AddHeading("Vertical");
-            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch above the bar says: its initials, its label trimmed with an ellipsis, or its label cut off.");
+            this.AddText("A vertical bar: its width decides its labels, all together, and its height what hides. The first slider sets its width, the second its height. Zoom in and Zoom out are repeat buttons: hold one to keep zooming. Picked from the overflow menu, each zooms once. Reset zoom has no icon, so at full size it keeps an icon's space before its label, lining it up with the others. Small, it shrinks its label into the icon column as the switch above the bar says: its initials, its label trimmed with an ellipsis, or its label cut off. The sliders stop at the bar's SmallestSize, the least it can be.");
             m_verticalToolbar = this.Track(new AJutToolbar { Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             m_verticalToolbar.Items.Add(this.Button(kSelectIcon, "Select", 1));
             m_verticalToolbar.Items.Add(this.Button(kDrawIcon, "Draw", 1));
@@ -245,18 +245,22 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         private void OnZoomOutActivated (object sender, EventArgs e) => this.Zoom(-kZoomStep);
         private void OnResetZoomActivated (object sender, EventArgs e) => this.Zoom(kStartingZoom - m_zoom);
 
-        // The vertical bar's switch sets it alone; the first bar's switch sets it and the Icons bar, the two horizontal bars
+        // The vertical bar's switch sets it alone; the first bar's switch sets it and the Icons bar, the two horizontal bars.
+        //  A bar's SmallestSize changes with it, and its sliders run from that, so each bar it sets is sized again.
         private void OnLabelOnlyShrinkChanged (object sender, EventArgs e)
         {
             if (sender == m_labelOnlyShrink)
             {
                 m_verticalToolbar.LabelOnlyShrinkEffect = (eToolbarLabelOnlyShrinkEffect)m_labelOnlyShrink.SelectedItem;
+                this.OnVerticalSizeChanged(m_verticalWidth, EventArgs.Empty);
                 return;
             }
 
             var effect = (eToolbarLabelOnlyShrinkEffect)m_horizontalLabelOnlyShrink.SelectedItem;
             m_toolbar.LabelOnlyShrinkEffect = effect;
             m_iconsToolbar.LabelOnlyShrinkEffect = effect;
+            this.OnWidthChanged(m_width, EventArgs.Empty);
+            this.OnWidthChanged(m_iconsWidth, EventArgs.Empty);
         }
 
         private void OnInsertItemClick (object sender, EventArgs e) => this.ShowValue($"Inserted a {((PopupMenuItem)sender).Text}.");
@@ -282,8 +286,9 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
 
         private void OnVerticalSizeChanged (object sender, EventArgs e)
         {
-            m_verticalWidthConstraint = Resize(m_verticalWidthConstraint, m_verticalToolbar.WidthAnchor, kVerticalHostWidth, m_verticalWidth.DoubleValue);
-            m_verticalHeightConstraint = Resize(m_verticalHeightConstraint, m_verticalToolbar.HeightAnchor, kVerticalHostHeight, m_verticalHeight.DoubleValue);
+            CGSize smallest = m_verticalToolbar.SmallestSize;
+            m_verticalWidthConstraint = Resize(m_verticalWidthConstraint, m_verticalToolbar.WidthAnchor, (double)smallest.Width, kVerticalHostWidth, m_verticalWidth.DoubleValue);
+            m_verticalHeightConstraint = Resize(m_verticalHeightConstraint, m_verticalToolbar.HeightAnchor, (double)smallest.Height, kVerticalHostHeight, m_verticalHeight.DoubleValue);
         }
 
         // ===========[ Helper Methods ]========================================
@@ -292,7 +297,7 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
         {
             var slider = new NSSlider
             {
-                MinValue = kSmallestShare,
+                MinValue = 0.0,
                 MaxValue = kFullShare,
                 DoubleValue = kFullShare,
                 Continuous = true,
@@ -302,8 +307,9 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             return slider;
         }
 
-        // Full is the bar's own size; anything less is that share of the space it sits in
-        private static NSLayoutConstraint Resize (NSLayoutConstraint current, NSLayoutDimension dimension, double full, double share)
+        // Full is the bar's own size, and anything less runs from its SmallestSize up to the space it sits in, so the slider
+        //  never asks for less than the bar can be
+        private static NSLayoutConstraint Resize (NSLayoutConstraint current, NSLayoutDimension dimension, double smallest, double full, double share)
         {
             if (current != null)
             {
@@ -315,7 +321,8 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
                 return null;
             }
 
-            NSLayoutConstraint resized = dimension.ConstraintEqualTo((nfloat)(full * share / kFullShare));
+            double least = Math.Min(smallest, full);
+            NSLayoutConstraint resized = dimension.ConstraintEqualTo((nfloat)(least + ((full - least) * share / kFullShare)));
             resized.Priority = kBelowRequired;
             resized.Active = true;
             return resized;
@@ -337,7 +344,8 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
             return host;
         }
 
-        // Full is the page's width; anything less is that share of it
+        // Full is the page's width, and anything less runs from the bar's SmallestSize up to it: the host's width times the
+        //  share, plus the smallest times what is left of it
         private static NSLayoutConstraint ShareWidth (NSLayoutConstraint current, AJutToolbar toolbar, NSView host, NSSlider slider)
         {
             if (current != null)
@@ -345,7 +353,8 @@ new AJutToolbarButton { Icon = NSApplication.SharedApplication.ApplicationIconIm
                 current.Active = false;
             }
 
-            NSLayoutConstraint shared = toolbar.WidthAnchor.ConstraintEqualTo(host.WidthAnchor, (nfloat)(Math.Max(kSmallestShare, slider.DoubleValue) / kFullShare));
+            double share = slider.DoubleValue / kFullShare;
+            NSLayoutConstraint shared = toolbar.WidthAnchor.ConstraintEqualTo(host.WidthAnchor, (nfloat)share, (nfloat)((double)toolbar.SmallestSize.Width * (1.0 - share)));
             shared.Priority = kBelowRequired;
             shared.Active = true;
             return shared;
