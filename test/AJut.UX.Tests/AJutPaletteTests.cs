@@ -323,7 +323,7 @@ namespace AJut.UX.Tests
         private static readonly string[] kWinUI3TemplateKeysThatAreNotColors =
         [
             "ButtonBorderThemeThickness", "ButtonPadding", "ContentControlThemeFontFamily", "ControlContentThemeFontSize",
-            "ControlCornerRadius", "TextBoxTopHeaderMargin", "UseSystemFocusVisuals",
+            "ControlCornerRadius", "SymbolThemeFontFamily", "TextBoxTopHeaderMargin", "UseSystemFocusVisuals",
         ];
 
         // Colors in AJut's WinUI3 templates that are never shown: the text box description in NumericEditor and

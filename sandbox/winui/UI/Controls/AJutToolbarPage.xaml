@@ -19,7 +19,7 @@
             <Grid ColumnSpacing="16" RowSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="320"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -30,11 +30,11 @@
                 <TextBlock Text="HorizontalShrinkEffect" VerticalAlignment="Center"/>
                 <ajut:EnumToggleStrip Grid.Column="1" SelectedItem="{x:Bind HorizontalShrinkEffect, Mode=TwoWay}"/>
                 <TextBlock Grid.Row="1" Text="FixedShrinkWidth" VerticalAlignment="Center"/>
-                <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="900" StepFrequency="10" Value="{x:Bind FixedShrinkWidth, Mode=TwoWay}"/>
+                <Slider Grid.Row="1" Grid.Column="1" Width="320" HorizontalAlignment="Left" Minimum="0" Maximum="900" StepFrequency="10" Value="{x:Bind FixedShrinkWidth, Mode=TwoWay}"/>
                 <TextBlock Grid.Row="2" Text="ShowOverflowButton" VerticalAlignment="Center"/>
                 <ToggleSwitch Grid.Row="2" Grid.Column="1" IsOn="{x:Bind ShowsOverflowButton, Mode=TwoWay}"/>
                 <TextBlock Grid.Row="3" Text="Horizontal bar length" VerticalAlignment="Center"/>
-                <Slider x:Name="BarLengthSlider" Grid.Row="3" Grid.Column="1" Minimum="40" Maximum="900" Value="900"/>
+                <Slider x:Name="BarLengthSlider" Grid.Row="3" Grid.Column="1" Width="320" HorizontalAlignment="Left" Minimum="40" Maximum="900" Value="900"/>
             </Grid>
 
             <!-- ====[ Horizontal ]==== -->
@@ -120,6 +120,33 @@
                     </ajut:AJutToolbarToggleButton>
                 </ajut:AJutToolbar>
             </StackPanel>
+
+            <!-- ====[ Icon kinds ]==== -->
+            <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                       Text="Icon kinds: an IconSource, a Segoe symbol glyph given as text, an emoji given as text, a word, a Geometry, an SVG, a bitmap by Uri, and an IconTemplate. Shorten the bar to see each in the overflow menu, where a Geometry and a templated icon show their label alone."/>
+            <Slider x:Name="IconKindsLengthSlider" Width="320" HorizontalAlignment="Left" Minimum="40" Maximum="900" Value="900"/>
+            <ajut:AJutToolbar Width="{x:Bind IconKindsLengthSlider.Value, Mode=OneWay}" HorizontalAlignment="Left">
+                <ajut:AJutToolbarButton Label="Source" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SymbolIconSource Symbol="Copy"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Glyph" Icon="&#xE8C8;" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Emoji" Icon="&#x1F3A8;" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Word" Icon="Aa" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Geometry" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><EllipseGeometry Center="8,8" RadiusX="7" RadiusY="5"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="SVG" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.Icon><SvgImageSource UriSource="ms-appx:///Assets/ToolbarIconExample.svg"/></ajut:AJutToolbarButton.Icon>
+                </ajut:AJutToolbarButton>
+                <ajut:AJutToolbarButton Label="Bitmap" Icon="{x:Bind PenguinIconUri}" Click="Item_OnClick"/>
+                <ajut:AJutToolbarButton Label="Templated" Icon="anything" Click="Item_OnClick">
+                    <ajut:AJutToolbarButton.IconTemplate>
+                        <DataTemplate>
+                            <Ellipse Width="14" Height="14" Fill="#FFE0A030"/>
+                        </DataTemplate>
+                    </ajut:AJutToolbarButton.IconTemplate>
+                </ajut:AJutToolbarButton>
+            </ajut:AJutToolbar>
 
             <!-- ====[ Recolored ]==== -->
             <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.7"

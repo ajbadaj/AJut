@@ -1,5 +1,6 @@
 namespace AJutShowRoomWinUI.UI.Controls
 {
+    using System;
     using System.ComponentModel;
     using System.Linq;
     using AJut.UX.Controls;
@@ -59,6 +60,9 @@ namespace AJutShowRoomWinUI.UI.Controls
             set => this.SetAndNotify(ref m_fixedShrinkWidth, value, nameof(FixedShrinkWidth));
         }
 
+        /// <summary>An icon given as a Uri, loaded as a bitmap</summary>
+        public Uri PenguinIconUri { get; } = new Uri("ms-appx:///Assets/PenguinExample.png");
+
         public bool ShowsOverflowButton
         {
             get => m_showsOverflowButton;
@@ -100,7 +104,11 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:AJutToolbar HorizontalShrinkEffect=""RemoveLabelsBelowFixedWidth"" FixedShrinkWidth=""600"" .../>
 
 // An app showing the hidden items in its own menu turns the bar's off
-<ajut:AJutToolbar ShowOverflowButton=""False"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"" .../>";
+<ajut:AJutToolbar ShowOverflowButton=""False"" HiddenItemsChanged=""Bar_OnHiddenItemsChanged"" .../>
+
+// An icon can be an IconSource, an ImageSource (an SvgImageSource for an SVG), a Geometry, a Uri, or text: a Segoe
+//  symbol glyph or an emoji is drawn in its own font. Anything else is drawn by IconTemplate.
+<ajut:AJutToolbarButton Label=""Copy"" Icon=""&#xE8C8;""/>";
 
         private static string LabelOf (FrameworkElement item)
         {

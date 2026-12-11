@@ -2,7 +2,8 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:AJut.UX.Controls">
+    xmlns:local="using:AJut.UX.Controls"
+    xmlns:ajut_conv="using:AJut.UX.Converters">
 
     <!--
         AJutToolbar and its items. The items are AJut buttons, ghosted and symbol colored, so they paint through the
@@ -13,6 +14,49 @@
         The separator takes the stock menu separator brush, which the AJut theme maps. Every state sets each property it
         touches in every state of its group, since WinUI3 does not revert a state's setters.
     -->
+
+    <!-- ====[ Item icons ]==== -->
+    <!-- Each look an item's Icon can take, picked by what the icon is. Each sits in the item's 16 px icon box and takes
+         the color the item paints its content with, which text and icon elements inherit; an image keeps its own colors.
+         An item's IconTemplate takes over from all of these. -->
+    <ajut_conv:UriToImageSourceConverter x:Key="AJut_AJutToolbarIconUriConverter" />
+    <local:AJutToolbarIconTemplateSelector x:Key="AJut_AJutToolbarIconTemplateSelector">
+        <local:AJutToolbarIconTemplateSelector.IconSourceTemplate>
+            <DataTemplate>
+                <IconSourceElement IconSource="{Binding}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.IconSourceTemplate>
+        <local:AJutToolbarIconTemplateSelector.ImageSourceTemplate>
+            <DataTemplate>
+                <Image Source="{Binding}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.ImageSourceTemplate>
+        <local:AJutToolbarIconTemplateSelector.GeometryTemplate>
+            <DataTemplate>
+                <PathIcon Data="{Binding}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.GeometryTemplate>
+        <local:AJutToolbarIconTemplateSelector.UriTemplate>
+            <DataTemplate>
+                <Image Source="{Binding Converter={StaticResource AJut_AJutToolbarIconUriConverter}}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.UriTemplate>
+        <local:AJutToolbarIconTemplateSelector.SymbolGlyphTemplate>
+            <DataTemplate>
+                <TextBlock Text="{Binding}" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.SymbolGlyphTemplate>
+        <local:AJutToolbarIconTemplateSelector.EmojiTemplate>
+            <DataTemplate>
+                <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.EmojiTemplate>
+        <local:AJutToolbarIconTemplateSelector.TextTemplate>
+            <DataTemplate>
+                <TextBlock Text="{Binding}" />
+            </DataTemplate>
+        </local:AJutToolbarIconTemplateSelector.TextTemplate>
+    </local:AJutToolbarIconTemplateSelector>
 
     <!-- ====[ AJutToolbar ]==== -->
     <!-- The overflow button: a ghosted, symbol colored PopupMenuButton showing the "More" glyph, with no chevron -->
@@ -180,7 +224,9 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                                      ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
+                                                      ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
                                 <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
                                            Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
@@ -252,7 +298,9 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                                      ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
+                                                      ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
                                 <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
                                            Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />
@@ -325,7 +373,9 @@
                                           AutomationProperties.AccessibilityView="Raw">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ItemIcon" Width="16" Height="16" VerticalAlignment="Center">
-                                    <IconSourceElement IconSource="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}" />
+                                    <ContentPresenter Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Icon}"
+                                                      ContentTemplate="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=IconTemplate}"
+                                                      ContentTemplateSelector="{StaticResource AJut_AJutToolbarIconTemplateSelector}" />
                                 </Viewbox>
                                 <TextBlock x:Name="ItemLabel" VerticalAlignment="Center"
                                            Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Label}" />

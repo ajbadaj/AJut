@@ -61,13 +61,21 @@ namespace AJut.UX.Controls
         /// <summary>The item's last measured width with its label, which decides a vertical bar's labels</summary>
         public double FullWidth { get; private set; }
 
+        /// <summary>The item's last measured size across the bar with its label removed, which the bar is never thinner than</summary>
+        public double SmallThickness { get; private set; }
+
         // ===========[ Public Interface Methods ]===================================
         /// <summary>
         /// Keeps the lengths just measured. A hidden item is off the tree, where a measure can come back empty, so a 0
         /// keeps the last length instead.
         /// </summary>
-        public void RememberLengths (double fullLength, double smallLength, double fullWidth)
+        public void RememberLengths (double fullLength, double smallLength, double fullWidth, double smallThickness)
         {
+            if (smallThickness > 0.0)
+            {
+                this.SmallThickness = smallThickness;
+            }
+
             if (fullWidth > 0.0)
             {
                 this.FullWidth = fullWidth;
@@ -87,10 +95,10 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Shows the look for a size: small is icon only, and an item with no icon keeps its label either way
         /// </summary>
-        public void ShowLook (bool isSmall, IconSource icon, string label)
+        public void ShowLook (bool isSmall, object icon, string label)
         {
             string state = kLabelOnlyState;
-            if (icon != null)
+            if (HasIcon(icon))
             {
                 state = (isSmall || string.IsNullOrEmpty(label)) ? kIconOnlyState : kIconAndLabelState;
             }
@@ -102,13 +110,13 @@ namespace AJut.UX.Controls
         /// While the item is small with an icon, its label is its tooltip and its automation name, unless the app gave it
         /// either itself
         /// </summary>
-        public void UpdateLabelStandIns (bool isSmall, IconSource icon, string label)
+        public void UpdateLabelStandIns (bool isSmall, object icon, string label)
         {
             // 1. The tooltip: the label while it is hidden, and nothing of ours otherwise
             object currentToolTip = ToolTipService.GetToolTip(m_item);
             if (currentToolTip == null || ReferenceEquals(currentToolTip, m_appliedToolTip))
             {
-                bool isLabelHidden = isSmall && (icon != null) && !string.IsNullOrEmpty(label);
+                bool isLabelHidden = isSmall && HasIcon(icon) && !string.IsNullOrEmpty(label);
                 if (isLabelHidden)
                 {
                     m_appliedToolTip = label;
@@ -139,5 +147,9 @@ namespace AJut.UX.Controls
 
         /// <summary>Tells the bar the item's length or priority may have changed</summary>
         public void NotifyLayoutChanged () => this.Toolbar?.InvalidateMeasure();
+
+        // ===========[ Helper Methods ]===================================
+        // Text that is empty shows nothing, so it is no icon
+        private static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
     }
 }

@@ -5,11 +5,14 @@ namespace AJut.UX.Controls
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
     using System.Linq;
+    using AJut.UX.Converters;
+    using AJut.UX.Helpers;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Automation.Peers;
     using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Markup;
+    using Microsoft.UI.Xaml.Media;
     using Windows.Foundation;
     using DPUtils = AJut.UX.DPUtils<AJutToolbar>;
 
@@ -35,6 +38,11 @@ namespace AJut.UX.Controls
         private const string kVerticalState = "Vertical";
         private const string kOverflowShownState = "OverflowShown";
         private const string kOverflowHiddenState = "OverflowHidden";
+
+        // The fonts text icons are drawn in, as the item templates draw them (AJutToolbar.xaml): emoji in the color emoji font,
+        //  and plain text in the content font, since a FontIcon draws in the symbol font unless told otherwise
+        private const string kEmojiFontFamily = "Segoe UI Emoji";
+        private const string kTextFontFamily = "Segoe UI Variable, Segoe UI";
 
         // The items on this bar, in bar order: every one of Items that is a toolbar item
         private readonly List<FrameworkElement> m_attachedItems = new List<FrameworkElement>();
@@ -190,10 +198,12 @@ namespace AJut.UX.Controls
             double barHeight = availableSize.Height - (border.Top + border.Bottom + padding.Top + padding.Bottom);
             double barLength = this.Orientation == Orientation.Horizontal ? barWidth : barHeight;
 
-            // 2. Each item's length full and small, and the widest with its label. An item the app collapsed takes no part.
+            // 2. Each item's length full and small, the widest with its label, and the thickest across the bar with its label
+            //  removed. An item the app collapsed takes no part.
             var laidOut = new List<FrameworkElement>(m_attachedItems.Count);
             var measures = new List<AJutToolbarItemMeasure>(m_attachedItems.Count);
             double widestFullItemWidth = 0.0;
+            double thickestSmallItem = 0.0;
             foreach (FrameworkElement item in m_attachedItems)
             {
                 if (item.Visibility == Visibility.Collapsed)
@@ -203,14 +213,28 @@ namespace AJut.UX.Controls
 
                 laidOut.Add(item);
                 measures.Add(this.MeasureItem(item));
-                widestFullItemWidth = Math.Max(widestFullItemWidth, ((IAJutToolbarItem)item).ToolbarItemCore.FullWidth);
+                AJutToolbarItemCore core = ((IAJutToolbarItem)item).ToolbarItemCore;
+                widestFullItemWidth = Math.Max(widestFullItemWidth, core.FullWidth);
+                thickestSmallItem = Math.Max(thickestSmallItem, core.SmallThickness);
             }
 
             // 3. The overflow button's length, paid only once something hides
             double overflowButtonLength = this.ShowOverflowButton ? this.MeasureOverflowButton() : 0.0;
 
             this.LayOut(laidOut, measures, barLength, overflowButtonLength, barWidth, widestFullItemWidth);
-            return base.MeasureOverride(availableSize);
+            Size desired = base.MeasureOverride(availableSize);
+
+            // 4. The bar is never thinner across than its icons need: a horizontal bar as tall as its tallest item, and a
+            //  vertical one as wide as its widest item with its label removed, so a panel sized to it stops at its icons
+            //  rather than cutting them. A size the app sets still wins, and clips the bar as it would any control.
+            if (this.Orientation == Orientation.Horizontal)
+            {
+                double iconsHeight = thickestSmallItem + border.Top + border.Bottom + padding.Top + padding.Bottom;
+                return new Size(desired.Width, Math.Max(desired.Height, iconsHeight));
+            }
+
+            double iconsWidth = thickestSmallItem + border.Left + border.Right + padding.Left + padding.Right;
+            return new Size(Math.Max(desired.Width, iconsWidth), desired.Height);
         }
 
         /// <summary>
@@ -306,20 +330,20 @@ namespace AJut.UX.Controls
 
                     case AJutToolbarButton button:
                         entries.Add(this.TrackOverflowEntry(
-                            new MenuFlyoutItem { Text = button.Label, Icon = BuildMenuIcon(button.Icon), IsEnabled = button.IsEnabled },
+                            new MenuFlyoutItem { Text = button.Label, Icon = BuildMenuIcon(button.Icon, button.IconTemplate), IsEnabled = button.IsEnabled },
                             button
                         ));
                         break;
 
                     case AJutToolbarToggleButton toggle:
                         entries.Add(this.TrackOverflowEntry(
-                            new ToggleMenuFlyoutItem { Text = toggle.Label, Icon = BuildMenuIcon(toggle.Icon), IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
+                            new ToggleMenuFlyoutItem { Text = toggle.Label, Icon = BuildMenuIcon(toggle.Icon, toggle.IconTemplate), IsChecked = toggle.IsChecked == true, IsEnabled = toggle.IsEnabled },
                             toggle
                         ));
                         break;
 
                     case AJutToolbarDropDownButton dropDown:
-                        var submenu = new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon), IsEnabled = dropDown.IsEnabled };
+                        var submenu = new MenuFlyoutSubItem { Text = dropDown.Label, Icon = BuildMenuIcon(dropDown.Icon, dropDown.IconTemplate), IsEnabled = dropDown.IsEnabled };
                         this.AddMenuItemCopies(submenu.Items, dropDown.MenuItems);
                         entries.Add(submenu);
                         break;
@@ -397,6 +421,8 @@ namespace AJut.UX.Controls
 
         private double Along (Size size) => this.Orientation == Orientation.Horizontal ? size.Width : size.Height;
 
+        private double Across (Size size) => this.Orientation == Orientation.Horizontal ? size.Height : size.Width;
+
         // An item is measured with nothing limiting it at each size, by showing that size's look for the measure and then
         //  its own again. Changing the look under a measure is safe here because each item ends the pass measured clean,
         //  the way a virtualizing panel changes its children while it measures. A hidden item is off the tree, and was
@@ -410,7 +436,7 @@ namespace AJut.UX.Controls
             {
                 item.Measure(unlimited);
                 double length = this.Along(item.DesiredSize);
-                core.RememberLengths(length, length, item.DesiredSize.Width);
+                core.RememberLengths(length, length, item.DesiredSize.Width, 0.0);
                 return new AJutToolbarItemMeasure(core.FullLength, core.FullLength, 0, true);
             }
 
@@ -422,9 +448,10 @@ namespace AJut.UX.Controls
             toolbarItem.ShowSizeForMeasure(true);
             item.Measure(unlimited);
             double smallLength = this.Along(item.DesiredSize);
+            double smallThickness = this.Across(item.DesiredSize);
 
             toolbarItem.ShowSizeForMeasure(toolbarItem.IsSmall);
-            core.RememberLengths(fullLength, smallLength, fullWidth);
+            core.RememberLengths(fullLength, smallLength, fullWidth, smallThickness);
             return new AJutToolbarItemMeasure(core.FullLength, core.SmallLength, toolbarItem.Priority, false);
         }
 
@@ -515,8 +542,32 @@ namespace AJut.UX.Controls
             return entry;
         }
 
-        // One icon source can back any number of elements, so the menu shows the item's own
-        private static IconElement BuildMenuIcon (IconSource icon) => icon == null ? null : new IconSourceElement { IconSource = icon };
+        // The menu entry's icon, for each kind of item icon a menu can show. A menu item takes only an icon element, and
+        //  an element sits in one place at a time, so each entry gets its own, made from what the item shows: an icon
+        //  source or an image source can back any number of elements, and text becomes a FontIcon in the font the item
+        //  draws it in. A Geometry is left off, since it cannot be shared either and has no copy to make from it, and so is
+        //  a templated icon, which a menu has no way to draw.
+        private static IconElement BuildMenuIcon (object icon, DataTemplate iconTemplate)
+        {
+            if (iconTemplate != null)
+            {
+                return null;
+            }
+
+            return icon switch
+            {
+                IconSource iconSource => new IconSourceElement { IconSource = iconSource },
+                ImageSource image => new ImageIcon { Source = image },
+                Uri uri => new ImageIcon { Source = UriToImageSourceConverter.ImageSourceFor(uri) },
+                string text when text.Length > 0 => IconText.Classify(text) switch
+                {
+                    eIconTextKind.SymbolGlyph => new FontIcon { Glyph = text },
+                    eIconTextKind.Emoji => new FontIcon { Glyph = text, FontFamily = new FontFamily(kEmojiFontFamily) },
+                    _ => new FontIcon { Glyph = text, FontFamily = new FontFamily(kTextFontFamily) },
+                },
+                _ => null,
+            };
+        }
 
         // A hidden drop down's submenu holds copies of its items, never the items themselves. A menu item sits in one menu
         //  at a time, and once a submenu has shown an item, WinUI3 keeps it parented there for a while after the menu

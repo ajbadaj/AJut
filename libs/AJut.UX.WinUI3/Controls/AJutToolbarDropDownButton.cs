@@ -28,11 +28,25 @@ namespace AJut.UX.Controls
 
         // ===========[ Dependency Properties ]===================================
         public static readonly DependencyProperty IconProperty = DPUtils.Register(_ => _.Icon, (d, e) => d.OnLabelOrIconChanged());
-        /// <summary>The icon, shown at full size and when small</summary>
-        public IconSource Icon
+        /// <summary>
+        /// The icon, shown at full size and when small: an IconSource (a SymbolIconSource for the Segoe symbols), an
+        /// ImageSource (an SvgImageSource for an SVG), a Geometry (drawn in the item's text color), a Uri (an SVG when it ends
+        /// in .svg, otherwise a bitmap), or text (a symbol font glyph, an emoji or a word, each drawn in its own font, see
+        /// IconText). Anything else is drawn by <see cref="IconTemplate"/>. The overflow menu shows every kind but a Geometry
+        /// and a templated icon, which it lists by label alone.
+        /// </summary>
+        public object Icon
         {
-            get => (IconSource)this.GetValue(IconProperty);
+            get => this.GetValue(IconProperty);
             set => this.SetValue(IconProperty, value);
+        }
+
+        public static readonly DependencyProperty IconTemplateProperty = DPUtils.Register(_ => _.IconTemplate, (d, e) => d.m_toolbarCore.NotifyLayoutChanged());
+        /// <summary>Draws <see cref="Icon"/>, whatever it is, in place of the look its type gets</summary>
+        public DataTemplate IconTemplate
+        {
+            get => (DataTemplate)this.GetValue(IconTemplateProperty);
+            set => this.SetValue(IconTemplateProperty, value);
         }
 
         public static readonly DependencyProperty LabelProperty = DPUtils.Register(_ => _.Label, (d, e) => d.OnLabelOrIconChanged());

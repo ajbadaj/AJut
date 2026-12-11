@@ -12,6 +12,8 @@ namespace AJut.UX.WinUI3.Tests
     using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Hosting;
+    using Microsoft.UI.Xaml.Media;
+    using Microsoft.UI.Xaml.Media.Imaging;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
@@ -238,6 +240,82 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void BuildOverflowMenu_EachKindOfIcon_GetsAMenuIconItCanShow ()
+        {
+            MenuOutcome outcome = RunOnXamlThread(() =>
+            {
+                AJutToolbar toolbar = BuildToolbar(
+                    new AJutToolbarButton { Label = "Symbol source", Icon = new SymbolIconSource { Symbol = Symbol.Copy } },
+                    new AJutToolbarButton { Label = "Glyph", Icon = "" },
+                    new AJutToolbarButton { Label = "Emoji", Icon = "\U0001F3A8" },
+                    new AJutToolbarButton { Label = "Word", Icon = "B" },
+                    new AJutToolbarButton { Label = "Svg", Icon = new Uri("ms-appx:///Assets/Icon.svg") },
+                    new AJutToolbarButton { Label = "Geometry", Icon = new RectangleGeometry() },
+                    new AJutToolbarButton { Label = "Templated", Icon = "B", IconTemplate = new DataTemplate() }
+                );
+
+                LayOutButtons(toolbar, 0.0);
+                return new MenuOutcome(toolbar.BuildOverflowMenu().Cast<MenuFlyoutItem>().Select(entry => $"{entry.Text}: {DescribeIcon(entry.Icon)}").ToArray());
+            });
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "Symbol source: IconSourceElement",
+                    "Glyph: FontIcon symbol font",
+                    "Emoji: FontIcon Segoe UI Emoji",
+                    "Word: FontIcon Segoe UI Variable, Segoe UI",
+                    "Svg: ImageIcon SvgImageSource",
+                    "Geometry: none",
+                    "Templated: none",
+                },
+                outcome.Entries
+            );
+        }
+
+        [TestMethod]
+        public void IconTemplateSelector_PicksTheLookFromWhatTheIconIs ()
+        {
+            PickedOutcome outcome = RunOnXamlThread(() =>
+            {
+                var selector = new AJutToolbarIconTemplateSelector
+                {
+                    IconSourceTemplate = new DataTemplate(),
+                    ImageSourceTemplate = new DataTemplate(),
+                    GeometryTemplate = new DataTemplate(),
+                    UriTemplate = new DataTemplate(),
+                    SymbolGlyphTemplate = new DataTemplate(),
+                    EmojiTemplate = new DataTemplate(),
+                    TextTemplate = new DataTemplate(),
+                };
+
+                var names = new Dictionary<DataTemplate, string>
+                {
+                    { selector.IconSourceTemplate, "icon source" },
+                    { selector.ImageSourceTemplate, "image source" },
+                    { selector.GeometryTemplate, "geometry" },
+                    { selector.UriTemplate, "uri" },
+                    { selector.SymbolGlyphTemplate, "symbol glyph" },
+                    { selector.EmojiTemplate, "emoji" },
+                    { selector.TextTemplate, "text" },
+                };
+
+                object[] icons =
+                {
+                    new SymbolIconSource(), new SvgImageSource(), new RectangleGeometry(), new Uri("ms-appx:///Assets/Icon.png"),
+                    "", "\U0001F3A8", "B", 42,
+                };
+
+                return new PickedOutcome(icons.Select(icon => selector.SelectTemplate(icon) is DataTemplate picked ? names[picked] : "none").ToArray());
+            });
+
+            CollectionAssert.AreEqual(
+                new[] { "icon source", "image source", "geometry", "uri", "symbol glyph", "emoji", "text", "none" },
+                outcome.Picked
+            );
+        }
+
+        [TestMethod]
         public void PickOverflowItem_Button_ClicksAndRunsCommand ()
         {
             PickOutcome outcome = RunOnXamlThread(() =>
@@ -348,6 +426,19 @@ namespace AJut.UX.WinUI3.Tests
             );
         }
 
+        // A FontIcon with no font of its own draws in the symbol font
+        private static string DescribeIcon (IconElement icon)
+        {
+            return icon switch
+            {
+                null => "none",
+                FontIcon font when font.ReadLocalValue(FontIcon.FontFamilyProperty) == DependencyProperty.UnsetValue => "FontIcon symbol font",
+                FontIcon font => $"FontIcon {font.FontFamily.Source}",
+                ImageIcon image => $"ImageIcon {image.Source?.GetType().Name}",
+                _ => icon.GetType().Name,
+            };
+        }
+
         /// <summary>Runs work on a dispatcher queue thread with XAML started, and hands back what it returns</summary>
         private static TOutcome RunOnXamlThread<TOutcome> (Func<TOutcome> work)
         {
@@ -391,6 +482,7 @@ namespace AJut.UX.WinUI3.Tests
         // ===========[ Subclasses/structs ]===================================
         private sealed record HiddenOutcome (string[] HiddenNames, int HiddenItemsChangedCount, bool IsKeptItemSmall);
         private sealed record MenuOutcome (string[] Entries);
+        private sealed record PickedOutcome (string[] Picked);
         private sealed record PickOutcome (int Clicks, int CommandRuns, bool IsChecked);
         private sealed record CopyOutcome (string[] Entries, bool IsListedEntryTheOriginal, bool IsOriginalStillTheDropDowns);
         private sealed record VerticalOutcome (HiddenOutcome ShortOfHeight, HiddenOutcome Narrow);
