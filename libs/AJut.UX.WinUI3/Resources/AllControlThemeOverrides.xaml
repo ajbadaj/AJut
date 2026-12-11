@@ -165,16 +165,24 @@
     ===[ ComboBoxItem - AJut-themed override ]===
     As WPF's themed drop-down: an item draws an outline, so the one under the pointer is outlined in the list hover
     color over its faint fill (ComboBoxItemBorderBrushPointerOver). The stock items draw no border at all.
+
+    The BasedOn is required. XamlControlsResources restyles ComboBoxItem with its own implicit style, and an implicit
+    style here hides that one, so without the BasedOn the item falls back to the framework's older Reveal template. That
+    template draws no selection pill, reads none of the ComboBoxItem* keys SystemColorAliasing.xaml maps, and paints the
+    selected entry in the user's Windows accent rather than the theme's list selection.
     -->
-    <Style TargetType="ComboBoxItem">
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
 
     <!--
     ===[ ListBox - AJut-themed override ]===
     As WPF's themed ListBox: the list background, outlined with the list border
+
+    The BasedOn is required, as with ComboBoxItem above: XamlControlsResources restyles ListBox with its own implicit
+    style, and without the BasedOn this one hides it and the ListBox falls back to the framework's older built-in style.
     -->
-    <Style TargetType="ListBox">
+    <Style TargetType="ListBox" BasedOn="{StaticResource DefaultListBoxStyle}">
         <Setter Property="Background" Value="{ThemeResource AJut_Brush_ListBackground}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource AJut_Brush_ListBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
