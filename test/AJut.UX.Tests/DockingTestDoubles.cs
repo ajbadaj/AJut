@@ -25,6 +25,7 @@ namespace AJut.UX.Tests
         public int ActivationCount { get; set; }
         public bool IsMaximized { get; set; }
         public bool IsFullscreen { get; set; }
+        public string Title { get; set; }
 
         public override string ToString () => this.Name;
     }
@@ -155,6 +156,17 @@ namespace AJut.UX.Tests
         public IReadOnlyCollection<FakeDockWindow> AllWindows => this.WindowsWithZones;
         public bool IsTracked (FakeDockWindow window) => m_tracked.Contains(window);
 
+        /// <summary>How tearoffs are titled, the way each stack's manager keeps it</summary>
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle { get; set; } = eTearoffWindowTitleStyle.SelectedTab;
+
+        /// <summary>The fixed tearoff title, the way each stack's manager keeps it</summary>
+        public string FixedTearoffWindowTitle { get; set; } = string.Empty;
+
+        /// <summary>The name of every tearoff titled, in order. Names, so a leak test of a closed window is not kept alive by it.</summary>
+        public List<string> TitledWindows { get; } = new List<string>();
+
+        public void RefreshTitles () => this.RefreshTearoffWindowTitles();
+
         /// <summary>
         /// Closes a window the way something other than the docking manager would (a window manager closing the root's
         /// children with it, or code closing the window itself): it is closed and no longer tracked, and the docking manager
@@ -225,6 +237,17 @@ namespace AJut.UX.Tests
         }
 
         protected override void ActivateWindow (FakeDockWindow window) => ++window.ActivationCount;
+
+        protected override void ApplyTearoffWindowTitle (FakeDockWindow window, DockingContentAdapterModel titlePanel)
+        {
+            this.TitledWindows.Add(window.Name);
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                titlePanel,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Name
+            );
+        }
 
         protected override bool ResetLayoutFromFile (string filePath)
         {

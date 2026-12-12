@@ -33,6 +33,8 @@
     {
         private readonly List<UIElement> m_commandSources = new List<UIElement>();
         private MenuItem m_managedMenuItem;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
+        private string m_fixedTearoffWindowTitle = string.Empty;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -105,6 +107,35 @@
         /// An (optional) method for specifying how a tearoff window is shown (default is null which will result in <see cref="Window.Show"/>)
         /// </summary>
         public Action<Window> ShowTearoffWindowHandler { get; set; }
+
+        /// <summary>
+        /// How each tearoff window's title is chosen (see <see cref="eTearoffWindowTitleStyle"/>). Default:
+        /// <see cref="eTearoffWindowTitleStyle.SelectedTab"/>.
+        /// </summary>
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle
+        {
+            get => m_tearoffWindowTitleStyle;
+            set
+            {
+                m_tearoffWindowTitleStyle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// The title every tearoff window takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff whose
+        /// selected panel has no text title takes under <see cref="eTearoffWindowTitleStyle.SelectedTab"/>. Empty, the
+        /// default, uses the root window's title.
+        /// </summary>
+        public string FixedTearoffWindowTitle
+        {
+            get => m_fixedTearoffWindowTitle;
+            set
+            {
+                m_fixedTearoffWindowTitle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
 
         // ===========[ Menu Management ]=======================================
         /// <summary>
@@ -628,6 +659,11 @@
             try
             {
                 window = this.CreateNewTearoffWindowHandler();
+
+                // The window manager makes the root window each tearoff's owner, which keeps it above the root and closes it
+                //  with the root. An owned window still gets a taskbar entry of its own while ShowInTaskbar is true, since WPF
+                //  gives it WS_EX_APPWINDOW, so it is turned off before tracking first shows the window.
+                window.ShowInTaskbar = false;
                 window.CommandBindings.AddEach(this.EnumerateAllCommandBindings());
                 DockWindowConfig.SetDockingTearoffWindowRootZone(window, rootZone);
                 this.Windows.Track(window);
@@ -678,6 +714,17 @@
         protected override void OnRootZoneDeregistered (DockZone zone)
         {
             zone.Manager = null;
+        }
+
+        // A local value, so it replaces the title DefaultDockTearoffWindow's style binds to the root window's
+        protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
+        {
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                titlePanel,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Title
+            );
         }
 
         // Asks every panel rather than stopping at the first refusal, so each one that refuses can say so in its zone
