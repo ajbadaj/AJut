@@ -41,6 +41,8 @@ namespace AJut.UX.Docking
         private string m_fixedTearoffWindowTitle = string.Empty;
         private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
         private bool m_showTearoffWindowsInTaskbar = true;
+        private string m_tearoffWindowIconPath;
+        private nint m_tearoffWindowIcon;
 
         // ===========[ Construction / Disposal ]=========================================
         public DockingManager(
@@ -200,6 +202,25 @@ namespace AJut.UX.Docking
                 foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
                 {
                     this.ApplyTaskbarEntry(tearoff);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The icon every tearoff window takes: an .ico file path (relative to the app's folder when not rooted), or an
+        /// ms-appx:/// path into the app's folder. Empty, the default, or a path no icon loads from, and a tearoff takes the
+        /// root window's icon, or the app's own icon when the root window has none. Applies to tearoffs already open too.
+        /// </summary>
+        public string TearoffWindowIconPath
+        {
+            get => m_tearoffWindowIconPath;
+            set
+            {
+                m_tearoffWindowIconPath = value;
+                m_tearoffWindowIcon = DockTearoffWindowIcon.Load(value);
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    this.ApplyTearoffWindowIcon(tearoff);
                 }
             }
         }
@@ -849,6 +870,7 @@ namespace AJut.UX.Docking
                 window.AppWindow.SetPresenter(overlappedPresenter);
                 this.MakeOwnedByRootWindow(window);
                 this.ApplyTaskbarEntry(window);
+                this.ApplyTearoffWindowIcon(window);
 
                 var newDockZone = new DockZone { ViewModel = rootZone };
                 var panel = new DockTearoffContainerPanel
@@ -1042,6 +1064,25 @@ namespace AJut.UX.Docking
                 window.AppWindow.Hide();
                 window.AppWindow.Show(activateWindow: false);
             }
+        }
+
+        // A tearoff window was made with no icon (WM_GETICON gave none, where the root window's gave the app's), so it showed
+        //  as iconless in its taskbar entry and Alt+Tab. A tearoff always gets one: TearoffWindowIconPath's, else the root
+        //  window's, else the app's own (DockTearoffWindowIcon.AppIcon).
+        private void ApplyTearoffWindowIcon (Window window)
+        {
+            nint icon = m_tearoffWindowIcon;
+            if (icon == 0)
+            {
+                icon = DockTearoffWindowIcon.GetWindowIcon(this.RootWindow);
+            }
+
+            if (icon == 0)
+            {
+                icon = DockTearoffWindowIcon.AppIcon();
+            }
+
+            DockTearoffWindowIcon.Apply(window, icon);
         }
 
         // The root window is closing, and once its Closed handlers have run Windows destroys it, and every window it owns

@@ -23,7 +23,7 @@
 
         <TextBlock Grid.Row="0" Text="Docking framework" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <TextBlock Grid.Row="1" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12"
-                   Text="The docking framework content flow, the same one the WPF showroom shows. A DockingManager rooted to the main window owns the dock zone below: panels are registered by type, docked, split, torn off into their own windows, and saved and reloaded as a layout. The toolbar and the View menu are both driven by the manager's registrations. The switch and picker beside the menu set whether each tear-off gets a taskbar entry of its own, and whether its title is its first panel's, a summary of its panels, or fixed."/>
+                   Text="The docking framework content flow, the same one the WPF showroom shows. A DockingManager rooted to the main window owns the dock zone below: panels are registered by type, docked, split, torn off into their own windows, and saved and reloaded as a layout. The toolbar and the View menu are both driven by the manager's registrations. The switch and pickers beside the menu set whether each tear-off gets a taskbar entry of its own, whether its title is its first panel's, a summary of its panels, or fixed, and which .ico file it takes as its icon (none, or one that doesn't load, and it takes the main window's)."/>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="4,4,4,4">
             <Button Content="Save Layout" Click="DockZone_OnSaveLayoutClicked"/>
@@ -36,6 +36,9 @@
             <ToggleSwitch IsOn="{x:Bind ShowTearoffWindowsInTaskbar, Mode=TwoWay}" VerticalAlignment="Center"/>
             <TextBlock Text="Tear-off title" VerticalAlignment="Center"/>
             <ajut:EnumComboBox SelectedItem="{x:Bind TearoffWindowTitleStyle, Mode=TwoWay}" Width="140" VerticalAlignment="Center"/>
+            <TextBlock Text="Tear-off icon" VerticalAlignment="Center"/>
+            <ajut:PathSelectionControl SelectedPath="{x:Bind TearoffWindowIconPath, Mode=TwoWay}" PathType="File" FileFilter="Icons|*.ico"
+                                       UnsetTextPrompt="The main window's icon" BrowsePrompt="Tear-off icon" Width="280" VerticalAlignment="Center"/>
         </StackPanel>
         <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="3"/>
         <ajut:DockZone x:Name="TestDockZone" Grid.Row="4" Margin="5"/>

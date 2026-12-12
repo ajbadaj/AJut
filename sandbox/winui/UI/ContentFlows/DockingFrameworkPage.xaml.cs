@@ -17,6 +17,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
         private bool m_dockZoneInitialized = false;
         private bool m_showTearoffWindowsInTaskbar = true;
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
+        private string m_tearoffWindowIconPath;
 
         // ===========[ Setup/Construction/Teardown ]=====================================
 
@@ -38,6 +39,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
             m_dockingManager.FixedTearoffWindowTitle = "Show Room";
             m_dockingManager.ShowTearoffWindowsInTaskbar = this.ShowTearoffWindowsInTaskbar;
             m_dockingManager.TearoffWindowTitleStyle = this.TearoffWindowTitleStyle;
+            m_dockingManager.TearoffWindowIconPath = this.TearoffWindowIconPath;
             m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
             m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
             m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {
@@ -140,6 +142,28 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
             }
         }
 
+        /// <summary>
+        /// The manager's TearoffWindowIconPath, kept here since the manager is rebuilt each time the page loads
+        /// </summary>
+        public string TearoffWindowIconPath
+        {
+            get => m_tearoffWindowIconPath;
+            set
+            {
+                if (m_tearoffWindowIconPath == value)
+                {
+                    return;
+                }
+
+                m_tearoffWindowIconPath = value;
+                this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TearoffWindowIconPath)));
+                if (m_dockingManager != null)
+                {
+                    m_dockingManager.TearoffWindowIconPath = value;
+                }
+            }
+        }
+
         /// <summary>The dock zone markup and the manager setup behind it, shown beside the demo.</summary>
         public string DemoCode { get; } = @"<ajut:DockPanelAddRemoveToolbar x:Name=""DockToolbar""/>
 <ajut:DockZone x:Name=""TestDockZone""/>
@@ -148,6 +172,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
 m_dockingManager = new DockingManager(hostWindow, ""ShowRoomDock"");
 m_dockingManager.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
 m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary; // its panels' titles, up to 3, then ""Panel A +3"" (the default)
+m_dockingManager.TearoffWindowIconPath = @""Assets\app.ico""; // empty, or one that doesn't load, takes the main window's icon
 m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
 m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
 m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {
