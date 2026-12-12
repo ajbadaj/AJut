@@ -33,8 +33,9 @@
     {
         private readonly List<UIElement> m_commandSources = new List<UIElement>();
         private MenuItem m_managedMenuItem;
-        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
         private string m_fixedTearoffWindowTitle = string.Empty;
+        private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
         private bool m_showTearoffWindowsInTaskbar = true;
 
         // ===========[ Setup/Construction/Teardown ]===========================
@@ -111,7 +112,7 @@
 
         /// <summary>
         /// How each tearoff window's title is chosen (see <see cref="eTearoffWindowTitleStyle"/>). Default:
-        /// <see cref="eTearoffWindowTitleStyle.SelectedTab"/>.
+        /// <see cref="eTearoffWindowTitleStyle.Summary"/>.
         /// </summary>
         public eTearoffWindowTitleStyle TearoffWindowTitleStyle
         {
@@ -124,9 +125,23 @@
         }
 
         /// <summary>
-        /// The title every tearoff window takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff whose
-        /// selected panel has no text title takes under <see cref="eTearoffWindowTitleStyle.SelectedTab"/>. Empty, the
-        /// default, uses the root window's title.
+        /// Under <see cref="eTearoffWindowTitleStyle.Summary"/>, the most panel titles a tearoff's title lists by name; a
+        /// tearoff holding more is titled by its first panel and how many more ("Panel A +2"). Below 1 counts as 1.
+        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (3).
+        /// </summary>
+        public int TearoffWindowTitleSummaryLimit
+        {
+            get => m_tearoffWindowTitleSummaryLimit;
+            set
+            {
+                m_tearoffWindowTitleSummaryLimit = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// The title every tearoff window takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff with no
+        /// panel titled in text takes under the other styles. Empty, the default, uses the root window's title.
         /// </summary>
         public string FixedTearoffWindowTitle
         {
@@ -736,13 +751,14 @@
         }
 
         // A local value, so it replaces the title DefaultDockTearoffWindow's style binds to the root window's
-        protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
+        protected override void ApplyTearoffWindowTitle (Window window, IReadOnlyList<DockingContentAdapterModel> panels)
         {
             window.Title = DockTearoffWindowTitle.Pick(
                 this.TearoffWindowTitleStyle,
-                titlePanel,
+                panels,
                 this.FixedTearoffWindowTitle,
-                this.RootWindow.Title
+                this.RootWindow.Title,
+                this.TearoffWindowTitleSummaryLimit
             );
         }
 

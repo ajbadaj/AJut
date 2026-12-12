@@ -32,7 +32,7 @@
                                      Content="Tear-offs in Taskbar: " ToolTip="Each tear-off gets a taskbar entry of its own (checked), or shows only through the main window's entry"/>
             <TextBlock Text="Tear-off Title:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
             <ajut:EnumComboBox SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}" Width="115" VerticalAlignment="Bottom"
-                               ToolTip="SelectedTab: each tear-off is titled by its selected tab. Fixed: every tear-off takes the fixed title, or the main window's when that is empty"/>
+                               ToolTip="First: its first panel's title. Summary: its panels' titles, up to 3, then 'Panel A +3'. Fixed: the fixed title, or the main window's when that is empty"/>
         </StackPanel>
         <!-- Leak probe row. Each button builds the target type, disposes it, drops the
              strong ref, runs GC and reports whether the WeakReference is dead. PASS = the

@@ -157,7 +157,10 @@ namespace AJut.UX.Tests
         public bool IsTracked (FakeDockWindow window) => m_tracked.Contains(window);
 
         /// <summary>How tearoffs are titled, the way each stack's manager keeps it</summary>
-        public eTearoffWindowTitleStyle TearoffWindowTitleStyle { get; set; } = eTearoffWindowTitleStyle.SelectedTab;
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle { get; set; } = eTearoffWindowTitleStyle.Summary;
+
+        /// <summary>The summary limit, the way each stack's manager keeps it</summary>
+        public int TearoffWindowTitleSummaryLimit { get; set; } = DockTearoffWindowTitle.kDefaultSummaryLimit;
 
         /// <summary>The fixed tearoff title, the way each stack's manager keeps it</summary>
         public string FixedTearoffWindowTitle { get; set; } = string.Empty;
@@ -238,14 +241,15 @@ namespace AJut.UX.Tests
 
         protected override void ActivateWindow (FakeDockWindow window) => ++window.ActivationCount;
 
-        protected override void ApplyTearoffWindowTitle (FakeDockWindow window, DockingContentAdapterModel titlePanel)
+        protected override void ApplyTearoffWindowTitle (FakeDockWindow window, IReadOnlyList<DockingContentAdapterModel> panels)
         {
             this.TitledWindows.Add(window.Name);
             window.Title = DockTearoffWindowTitle.Pick(
                 this.TearoffWindowTitleStyle,
-                titlePanel,
+                panels,
                 this.FixedTearoffWindowTitle,
-                this.RootWindow.Name
+                this.RootWindow.Name,
+                this.TearoffWindowTitleSummaryLimit
             );
         }
 

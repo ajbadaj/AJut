@@ -37,8 +37,9 @@ namespace AJut.UX.Docking
         // ===========[ Fields ]===============================================
         private readonly WindowManager m_windowManager = new();
         private MenuBarItem m_managedMenuBarItem;
-        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
         private string m_fixedTearoffWindowTitle = string.Empty;
+        private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
         private bool m_showTearoffWindowsInTaskbar = true;
 
         // ===========[ Construction / Disposal ]=========================================
@@ -143,11 +144,8 @@ namespace AJut.UX.Docking
         public double DragThresholdPixels { get; set; } = DockDragRules.kDefaultDragThreshold;
 
         /// <summary>
-        /// Title text displayed in the title bar of every tearoff window, applied to DockTearoffContainerPanel.Title when the
-        /// tearoff window is created. Empty string by default (title bar shows only the icon and decorative lines).
-        /// It is also the window title every tearoff takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff
-        /// whose selected panel has no text title takes under <see cref="eTearoffWindowTitleStyle.SelectedTab"/>; empty, the
-        /// window title is the root window's.
+        /// The title every tearoff takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff with no panel
+        /// titled in text takes under the other styles. Empty, the default, uses the root window's title.
         /// </summary>
         public string FixedTearoffWindowTitle
         {
@@ -160,9 +158,9 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
-        /// How each tearoff's window title is chosen: the title Windows shows for it in the taskbar, Alt+Tab, Task View and to
-        /// screen readers (see <see cref="eTearoffWindowTitleStyle"/>).
-        /// Default: <see cref="eTearoffWindowTitleStyle.SelectedTab"/>.
+        /// How each tearoff's title is chosen: the title Windows shows for it in the taskbar, Alt+Tab, Task View and to screen
+        /// readers, and the one its own title bar draws (see <see cref="eTearoffWindowTitleStyle"/>).
+        /// Default: <see cref="eTearoffWindowTitleStyle.Summary"/>.
         /// </summary>
         public eTearoffWindowTitleStyle TearoffWindowTitleStyle
         {
@@ -170,6 +168,21 @@ namespace AJut.UX.Docking
             set
             {
                 m_tearoffWindowTitleStyle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Under <see cref="eTearoffWindowTitleStyle.Summary"/>, the most panel titles a tearoff's title lists by name; a
+        /// tearoff holding more is titled by its first panel and how many more ("Panel A +2"). Below 1 counts as 1.
+        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (3).
+        /// </summary>
+        public int TearoffWindowTitleSummaryLimit
+        {
+            get => m_tearoffWindowTitleSummaryLimit;
+            set
+            {
+                m_tearoffWindowTitleSummaryLimit = value;
                 this.RefreshTearoffWindowTitles();
             }
         }
@@ -766,16 +779,23 @@ namespace AJut.UX.Docking
 
         protected override void StopTrackingWindow (Window window) => m_windowManager.StopTracking(window);
 
-        // Window.Title, which the tearoff's own drawn title bar doesn't show (that is FixedTearoffWindowTitle's), is what
-        // Windows shows for it: its taskbar entry, Alt+Tab, Task View, screen readers
-        protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
+        // Window.Title is what Windows shows for the tearoff (its taskbar entry, Alt+Tab, Task View, screen readers), and the
+        // tearoff draws its own title bar (the OS one is off), so that takes the same title
+        protected override void ApplyTearoffWindowTitle (Window window, IReadOnlyList<DockingContentAdapterModel> panels)
         {
-            window.Title = DockTearoffWindowTitle.Pick(
+            string title = DockTearoffWindowTitle.Pick(
                 this.TearoffWindowTitleStyle,
-                titlePanel,
+                panels,
                 this.FixedTearoffWindowTitle,
-                this.RootWindow.Title
+                this.RootWindow.Title,
+                this.TearoffWindowTitleSummaryLimit
             );
+
+            window.Title = title;
+            if (window.Content is DockTearoffContainerPanel drawnTitleBar)
+            {
+                drawnTitleBar.Title = title;
+            }
         }
 
         protected override void CloseWindow (Window window) => window.Close();
@@ -835,7 +855,6 @@ namespace AJut.UX.Docking
                 {
                     DockZoneContent = newDockZone,
                     DragThresholdPixels = this.DragThresholdPixels,
-                    Title = this.FixedTearoffWindowTitle,
                 };
 
                 panel.TitleBarDragInitiated += this.OnTearoffPanelDragInitiated;

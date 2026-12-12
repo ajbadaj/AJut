@@ -37,7 +37,7 @@ namespace AJut.UX.Docking
         private readonly List<TZone> m_rootZones = new List<TZone>();
         private readonly Dictionary<TWindow, List<TZone>> m_zonesByWindow = new Dictionary<TWindow, List<TZone>>();
         private readonly Dictionary<TWindow, DockZoneViewModel> m_tearoffRootZones = new Dictionary<TWindow, DockZoneViewModel>();
-        private readonly Dictionary<TWindow, DockingContentAdapterModel?> m_tearoffTitlePanels = new Dictionary<TWindow, DockingContentAdapterModel?>();
+        private readonly Dictionary<TWindow, List<DockingContentAdapterModel>> m_tearoffTitlePanels = new Dictionary<TWindow, List<DockingContentAdapterModel>>();
         private readonly List<TWindow> m_windowsToCloseSilently = new List<TWindow>();
         private readonly List<TWindow> m_currentlyClosingWindows = new List<TWindow>();
         private bool m_isZoneDragDropUnderway;
@@ -95,7 +95,7 @@ namespace AJut.UX.Docking
             m_rootZones.Clear();
             m_tearoffRootZones.Clear();
 
-            // CloseAll(force) above forgot every tearoff, which stops following its title panel. Anything left is let go here.
+            // CloseAll(force) above forgot every tearoff, which stops following its panels' titles. Anything left is let go here.
             foreach (TWindow window in m_tearoffTitlePanels.Keys.ToList())
             {
                 this.StopFollowingTearoffTitle(window);
@@ -561,7 +561,7 @@ namespace AJut.UX.Docking
         {
             this.TriggerLayoutAutoSave();
 
-            // A change anywhere can move, select, add or remove the panel that titles a tearoff
+            // A change anywhere can move, add or remove the panels that title a tearoff
             foreach (TWindow window in m_tearoffRootZones.Keys.ToList())
             {
                 this.UpdateTearoffTitle(window, alwaysApply: false);
@@ -647,12 +647,12 @@ namespace AJut.UX.Docking
         protected virtual void OnRootZoneDeregistered (TZone zone) { }
 
         /// <summary>
-        /// Titles a tearoff window, given the panel that titles it (see <see cref="DockTearoffWindowTitle.FindTitlePanel"/>), or
-        /// null when it holds no panels. Called as the tearoff is recorded, whenever that panel changes or is renamed, and for
-        /// every tearoff from <see cref="RefreshTearoffWindowTitles"/>; never for a tearoff that has been closed or forgotten.
-        /// Does nothing by default.
+        /// Titles a tearoff window, given the panels it holds in layout order (see
+        /// <see cref="DockTearoffWindowTitle.FindPanels"/>), empty when it holds none. Called as the tearoff is recorded,
+        /// whenever its panels change or one is renamed, and for every tearoff from <see cref="RefreshTearoffWindowTitles"/>;
+        /// never for a tearoff that has been closed or forgotten. Does nothing by default.
         /// </summary>
-        protected virtual void ApplyTearoffWindowTitle (TWindow window, DockingContentAdapterModel? titlePanel) { }
+        protected virtual void ApplyTearoffWindowTitle (TWindow window, IReadOnlyList<DockingContentAdapterModel> panels) { }
 
         /// <summary>Called from <see cref="Dispose"/> after tearoffs close and before root zones are torn down, for the toolkit's own subscriptions</summary>
         protected virtual void OnDisposing () { }
@@ -678,7 +678,7 @@ namespace AJut.UX.Docking
         protected void RecordTearoffRootZone (TWindow window, DockZoneViewModel rootZone)
         {
             m_tearoffRootZones[window] = rootZone;
-            m_tearoffTitlePanels.TryAdd(window, null);
+            m_tearoffTitlePanels.TryAdd(window, new List<DockingContentAdapterModel>());
             this.UpdateTearoffTitle(window, alwaysApply: true);
         }
 
@@ -1219,26 +1219,31 @@ namespace AJut.UX.Docking
             }
         }
 
-        // Finds the panel that titles a followed tearoff and titles the window from it: when that panel changed, or always when
-        //  asked. A tearoff follows its title panel's renames from here, through the panel's PropertyChanged, and lets go of
-        //  the panel it followed before. A window no longer followed (closed, or partway through being forgotten) is left alone.
+        // Finds the panels a followed tearoff holds and titles the window from them: when they changed (added, removed or
+        //  moved), or always when asked. A tearoff follows each of its panels' renames from here, through the panel's
+        //  PropertyChanged, and lets go of the panels it no longer holds. A window no longer followed (closed, or partway
+        //  through being forgotten) is left alone.
         private void UpdateTearoffTitle (TWindow window, bool alwaysApply)
         {
-            if (!m_tearoffTitlePanels.TryGetValue(window, out DockingContentAdapterModel? previous)
+            if (!m_tearoffTitlePanels.TryGetValue(window, out List<DockingContentAdapterModel>? previous)
                 || !m_tearoffRootZones.TryGetValue(window, out DockZoneViewModel? rootZone))
             {
                 return;
             }
 
-            DockingContentAdapterModel? titlePanel = DockTearoffWindowTitle.FindTitlePanel(rootZone);
-            if (titlePanel != previous)
+            List<DockingContentAdapterModel> panels = DockTearoffWindowTitle.FindPanels(rootZone);
+            if (!panels.SequenceEqual(previous))
             {
-                m_tearoffTitlePanels[window] = titlePanel;
-                this.ReleaseTitlePanelIfUnfollowed(previous);
-                if (titlePanel != null)
+                m_tearoffTitlePanels[window] = panels;
+                foreach (DockingContentAdapterModel panel in panels)
                 {
-                    titlePanel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
-                    titlePanel.PropertyChanged += this.OnTearoffTitlePanelPropertyChanged;
+                    panel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
+                    panel.PropertyChanged += this.OnTearoffTitlePanelPropertyChanged;
+                }
+
+                foreach (DockingContentAdapterModel panel in previous)
+                {
+                    this.ReleaseTitlePanelIfUnfollowed(panel);
                 }
             }
             else if (!alwaysApply)
@@ -1246,40 +1251,43 @@ namespace AJut.UX.Docking
                 return;
             }
 
-            this.ApplyTearoffWindowTitle(window, titlePanel);
+            this.ApplyTearoffWindowTitle(window, panels);
         }
 
         private void StopFollowingTearoffTitle (TWindow window)
         {
-            if (m_tearoffTitlePanels.Remove(window, out DockingContentAdapterModel? titlePanel))
+            if (m_tearoffTitlePanels.Remove(window, out List<DockingContentAdapterModel>? panels))
             {
-                this.ReleaseTitlePanelIfUnfollowed(titlePanel);
+                foreach (DockingContentAdapterModel panel in panels)
+                {
+                    this.ReleaseTitlePanelIfUnfollowed(panel);
+                }
             }
         }
 
-        // A panel moving between tearoffs can be the new title panel of one before the other has let go of it, so it is only
-        //  unsubscribed once no tearoff follows it
-        private void ReleaseTitlePanelIfUnfollowed (DockingContentAdapterModel? titlePanel)
+        // A panel moving between tearoffs can be followed by the one it went to before the one it left has let go of it, so it
+        //  is only unsubscribed once no tearoff follows it
+        private void ReleaseTitlePanelIfUnfollowed (DockingContentAdapterModel panel)
         {
-            if ((titlePanel != null) && !m_tearoffTitlePanels.ContainsValue(titlePanel))
+            if (!m_tearoffTitlePanels.Values.Any(followed => followed.Contains(panel)))
             {
-                titlePanel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
+                panel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
             }
         }
 
         private void OnTearoffTitlePanelPropertyChanged (object? sender, PropertyChangedEventArgs e)
         {
             if ((e.PropertyName != nameof(DockingContentAdapterModel.TitleContent))
-                || (sender is not DockingContentAdapterModel titlePanel))
+                || (sender is not DockingContentAdapterModel renamed))
             {
                 return;
             }
 
-            foreach (KeyValuePair<TWindow, DockingContentAdapterModel?> followed in m_tearoffTitlePanels.ToList())
+            foreach (KeyValuePair<TWindow, List<DockingContentAdapterModel>> followed in m_tearoffTitlePanels.ToList())
             {
-                if (followed.Value == titlePanel)
+                if (followed.Value.Contains(renamed))
                 {
-                    this.ApplyTearoffWindowTitle(followed.Key, titlePanel);
+                    this.ApplyTearoffWindowTitle(followed.Key, followed.Value);
                 }
             }
         }

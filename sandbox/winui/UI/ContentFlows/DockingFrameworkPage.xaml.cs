@@ -16,7 +16,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
         private DockingManager m_dockingManager;
         private bool m_dockZoneInitialized = false;
         private bool m_showTearoffWindowsInTaskbar = true;
-        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
 
         // ===========[ Setup/Construction/Teardown ]=====================================
 
@@ -147,7 +147,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
 // Code-behind, in Loaded; Dispose the manager in Unloaded
 m_dockingManager = new DockingManager(hostWindow, ""ShowRoomDock"");
 m_dockingManager.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
-m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab; // titled by its selected tab (the default)
+m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary; // its panels' titles, up to 3, then ""Panel A +3"" (the default)
 m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
 m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
 m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {
