@@ -16,9 +16,10 @@
 
         public DockingFrameworkOverviewPage ()
         {
+            // The manager is made first, since the page's tear-off switches bind to it as the page's XAML loads
+            this.Docking = new DockingManager(App.Current.MainWindow, "ajut-showroom-docking-overview", autoSaveMethod: this.DockSaveMethod);
             this.InitializeComponent();
 
-            this.Docking = new DockingManager(App.Current.MainWindow, "ajut-showroom-docking-overview", autoSaveMethod: this.DockSaveMethod);
             this.Docking.AddCommandSource(this);
             this.Docking.AddCommandSource(Window.GetWindow(this));
             this.Docking.RegisterRootDockZones(this.RootZone);

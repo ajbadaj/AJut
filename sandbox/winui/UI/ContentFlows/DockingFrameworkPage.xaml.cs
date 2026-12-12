@@ -1,6 +1,7 @@
 namespace AJutShowRoomWinUI.UI.ContentFlows
 {
     using System;
+    using System.ComponentModel;
     using AJut.UX.Docking;
     using AJutShowRoomWinUI.UI.Samples;
     using Microsoft.UI.Xaml;
@@ -10,10 +11,12 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
     /// The docking framework demo: a DockingManager rooted to the main window, with registered panel types, a
     /// toolbar, a managed View menu, and layout save and load.
     /// </summary>
-    public sealed partial class DockingFrameworkPage : Page
+    public sealed partial class DockingFrameworkPage : Page, INotifyPropertyChanged
     {
         private DockingManager m_dockingManager;
         private bool m_dockZoneInitialized = false;
+        private bool m_showTearoffWindowsInTaskbar = true;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
 
         // ===========[ Setup/Construction/Teardown ]=====================================
 
@@ -33,6 +36,8 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
 
             m_dockingManager = new DockingManager(App.Instance.MainWindow, "ShowRoomDock");
             m_dockingManager.FixedTearoffWindowTitle = "Show Room";
+            m_dockingManager.ShowTearoffWindowsInTaskbar = this.ShowTearoffWindowsInTaskbar;
+            m_dockingManager.TearoffWindowTitleStyle = this.TearoffWindowTitleStyle;
             m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
             m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
             m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {
@@ -83,7 +88,57 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
             m_dockingManager = null;
         }
 
+        // ===========[ Events ]==========================================================
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
         // ===========[ Properties ]======================================================
+
+        /// <summary>
+        /// The manager's ShowTearoffWindowsInTaskbar, kept here since the manager is rebuilt each time the page loads
+        /// </summary>
+        public bool ShowTearoffWindowsInTaskbar
+        {
+            get => m_showTearoffWindowsInTaskbar;
+            set
+            {
+                if (m_showTearoffWindowsInTaskbar == value)
+                {
+                    return;
+                }
+
+                m_showTearoffWindowsInTaskbar = value;
+                this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowTearoffWindowsInTaskbar)));
+                if (m_dockingManager != null)
+                {
+                    m_dockingManager.ShowTearoffWindowsInTaskbar = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The manager's TearoffWindowTitleStyle, kept here since the manager is rebuilt each time the page loads. A plain
+        /// property with an equality check rather than a dependency property: WinUI treats every set of an enum-typed
+        /// dependency property as a change, so a two-way binding to EnumComboBox.SelectedItem would loop.
+        /// </summary>
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle
+        {
+            get => m_tearoffWindowTitleStyle;
+            set
+            {
+                if (m_tearoffWindowTitleStyle == value)
+                {
+                    return;
+                }
+
+                m_tearoffWindowTitleStyle = value;
+                this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TearoffWindowTitleStyle)));
+                if (m_dockingManager != null)
+                {
+                    m_dockingManager.TearoffWindowTitleStyle = value;
+                }
+            }
+        }
 
         /// <summary>The dock zone markup and the manager setup behind it, shown beside the demo.</summary>
         public string DemoCode { get; } = @"<ajut:DockPanelAddRemoveToolbar x:Name=""DockToolbar""/>
@@ -91,6 +146,8 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
 
 // Code-behind, in Loaded; Dispose the manager in Unloaded
 m_dockingManager = new DockingManager(hostWindow, ""ShowRoomDock"");
+m_dockingManager.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
+m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab; // titled by its selected tab (the default)
 m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
 m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
 m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {

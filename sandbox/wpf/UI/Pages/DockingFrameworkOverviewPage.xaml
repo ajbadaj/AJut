@@ -5,7 +5,8 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:TheAJutShowRoom.UI.Pages"
              xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
-             mc:Ignorable="d" 
+             mc:Ignorable="d"
+             x:Name="Self"
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.CommandBindings>
         <CommandBinding Command="{x:Static local:DockingFrameworkOverviewPage.ShowPopupCommand}" Executed="ShowPopup_OnExecuted"/>
@@ -26,6 +27,12 @@
                 </MenuItem>
                 <MenuItem x:Name="PanelsMenu" Header="Panels"/>
             </Menu>
+            <ajut:ToggleSwitchButton Margin="20,0,0,0" VerticalAlignment="Bottom"
+                                     IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
+                                     Content="Tear-offs in Taskbar: " ToolTip="Each tear-off gets a taskbar entry of its own (checked), or shows only through the main window's entry"/>
+            <TextBlock Text="Tear-off Title:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
+            <ajut:EnumComboBox SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}" Width="115" VerticalAlignment="Bottom"
+                               ToolTip="SelectedTab: each tear-off is titled by its selected tab. Fixed: every tear-off takes the fixed title, or the main window's when that is empty"/>
         </StackPanel>
         <!-- Leak probe row. Each button builds the target type, disposes it, drops the
              strong ref, runs GC and reports whether the WeakReference is dead. PASS = the
