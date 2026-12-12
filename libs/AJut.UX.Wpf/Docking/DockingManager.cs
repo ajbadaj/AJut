@@ -35,6 +35,7 @@
         private MenuItem m_managedMenuItem;
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
         private string m_fixedTearoffWindowTitle = string.Empty;
+        private bool m_showTearoffWindowsInTaskbar = true;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -134,6 +135,24 @@
             {
                 m_fixedTearoffWindowTitle = value;
                 this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window gets a taskbar entry of its own, titled by its window title (true, the default). Off,
+        /// a tearoff shows in the taskbar only through the root window's entry. Applies to tearoffs already open too, a
+        /// custom <see cref="CreateNewTearoffWindowHandler"/> window included.
+        /// </summary>
+        public bool ShowTearoffWindowsInTaskbar
+        {
+            get => m_showTearoffWindowsInTaskbar;
+            set
+            {
+                m_showTearoffWindowsInTaskbar = value;
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    tearoff.ShowInTaskbar = value;
+                }
             }
         }
 
@@ -661,9 +680,9 @@
                 window = this.CreateNewTearoffWindowHandler();
 
                 // The window manager makes the root window each tearoff's owner, which keeps it above the root and closes it
-                //  with the root. An owned window still gets a taskbar entry of its own while ShowInTaskbar is true, since WPF
-                //  gives it WS_EX_APPWINDOW, so it is turned off before tracking first shows the window.
-                window.ShowInTaskbar = false;
+                //  with the root. Owned, it still gets a taskbar entry of its own while ShowInTaskbar is true, since WPF gives
+                //  it WS_EX_APPWINDOW, so ShowInTaskbar alone decides that, set before tracking first shows the window.
+                window.ShowInTaskbar = this.ShowTearoffWindowsInTaskbar;
                 window.CommandBindings.AddEach(this.EnumerateAllCommandBindings());
                 DockWindowConfig.SetDockingTearoffWindowRootZone(window, rootZone);
                 this.Windows.Track(window);

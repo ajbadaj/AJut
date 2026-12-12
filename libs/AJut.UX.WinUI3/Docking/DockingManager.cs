@@ -39,6 +39,7 @@ namespace AJut.UX.Docking
         private MenuBarItem m_managedMenuBarItem;
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.SelectedTab;
         private string m_fixedTearoffWindowTitle = string.Empty;
+        private bool m_showTearoffWindowsInTaskbar = true;
 
         // ===========[ Construction / Disposal ]=========================================
         public DockingManager(
@@ -159,8 +160,9 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
-        /// How each tearoff's window title is chosen: the title Windows shows for it in Alt+Tab, Task View and to screen
-        /// readers (see <see cref="eTearoffWindowTitleStyle"/>). Default: <see cref="eTearoffWindowTitleStyle.SelectedTab"/>.
+        /// How each tearoff's window title is chosen: the title Windows shows for it in the taskbar, Alt+Tab, Task View and to
+        /// screen readers (see <see cref="eTearoffWindowTitleStyle"/>).
+        /// Default: <see cref="eTearoffWindowTitleStyle.SelectedTab"/>.
         /// </summary>
         public eTearoffWindowTitleStyle TearoffWindowTitleStyle
         {
@@ -169,6 +171,23 @@ namespace AJut.UX.Docking
             {
                 m_tearoffWindowTitleStyle = value;
                 this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window gets a taskbar entry of its own, titled by its window title (true, the default). Off,
+        /// a tearoff shows in the taskbar only through the root window's entry. Applies to tearoffs already open too.
+        /// </summary>
+        public bool ShowTearoffWindowsInTaskbar
+        {
+            get => m_showTearoffWindowsInTaskbar;
+            set
+            {
+                m_showTearoffWindowsInTaskbar = value;
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    this.ApplyTaskbarEntry(tearoff);
+                }
             }
         }
 
@@ -385,8 +404,8 @@ namespace AJut.UX.Docking
 
         public void HideAllTearoffWindows()
         {
-            // Hidden, not minimized (WindowXT's Hide): a tearoff is owned by the root window and has no taskbar entry, so
-            //  minimized it would sit as a stub in the corner of the desktop
+            // Hidden, not minimized (WindowXT's Hide): a tearoff is owned by the root window, and with no taskbar entry of
+            //  its own (ShowTearoffWindowsInTaskbar off) minimized it would sit as a stub in the corner of the desktop
             List<Window> tearoffs = this.WindowsWithZones.Where(w => w != this.RootWindow).ToList();
             foreach (Window window in tearoffs)
             {
@@ -748,7 +767,7 @@ namespace AJut.UX.Docking
         protected override void StopTrackingWindow (Window window) => m_windowManager.StopTracking(window);
 
         // Window.Title, which the tearoff's own drawn title bar doesn't show (that is FixedTearoffWindowTitle's), is what
-        // Windows shows for it: Alt+Tab, Task View, screen readers
+        // Windows shows for it: its taskbar entry, Alt+Tab, Task View, screen readers
         protected override void ApplyTearoffWindowTitle (Window window, DockingContentAdapterModel titlePanel)
         {
             window.Title = DockTearoffWindowTitle.Pick(
@@ -809,6 +828,7 @@ namespace AJut.UX.Docking
                 overlappedPresenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
                 window.AppWindow.SetPresenter(overlappedPresenter);
                 this.MakeOwnedByRootWindow(window);
+                this.ApplyTaskbarEntry(window);
 
                 var newDockZone = new DockZone { ViewModel = rootZone };
                 var panel = new DockTearoffContainerPanel
@@ -954,11 +974,10 @@ namespace AJut.UX.Docking
 
         // ===========[ Private Helpers ]======================================
 
-        // A tearoff is an owned window of the root window, the way Visual Studio's floating tool windows are: Windows gives an
-        // owned window no taskbar entry of its own (unless it has WS_EX_APPWINDOW, which a WinUI3 window doesn't), always
-        // keeps it above its owner, hides it while the owner is minimized, and destroys it when the owner is destroyed.
-        // Its title still shows in Alt+Tab and Task View (as the app's entry, while it is the app's last active window), and
-        // to screen readers.
+        // A tearoff is an owned window of the root window, the way Visual Studio's floating tool windows are: Windows always
+        // keeps an owned window above its owner, hides it while the owner is minimized, and destroys it when the owner is
+        // destroyed. Owning also takes away its taskbar entry, which ApplyTaskbarEntry gives back when
+        // ShowTearoffWindowsInTaskbar is on.
         //   https://learn.microsoft.com/windows/win32/winmsg/window-features#owned-windows
         //
         // The owner is the root window, never the window the panel was torn from: destroying an owner destroys every window
@@ -966,11 +985,10 @@ namespace AJut.UX.Docking
         //
         // WinAppSDK only takes an owner as it makes an AppWindow (AppWindow.Create with an owner id), and a XAML Window makes
         // its own, so the owner is set through Win32: SetWindowLongPtr with GWLP_HWNDPARENT sets a top-level window's owner,
-        // despite the name. It is set before the window is first shown, since the taskbar gives a window its entry as it
-        // shows. Owning changes what the rest of this manager can count on:
+        // despite the name. Owning changes what the rest of this manager can count on:
         //  - The root window is always behind every tearoff, so drag targeting keeps it last (DragSearchHost).
         //  - A minimized owned window with no taskbar entry sits as a stub in the corner of the desktop, so hiding tearoffs
-        //    hides them rather than minimizing them (HideAllTearoffWindows).
+        //    hides them rather than minimizing them (HideAllTearoffWindows), which holds whether they have an entry or not.
         //  - The root window's destruction would destroy the tearoffs before the deferred close gets to them, so they are let
         //    go first (ReleaseTearoffOwnershipForRootClose).
         //   https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowlongptrw
@@ -979,6 +997,32 @@ namespace AJut.UX.Docking
             nint rootHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this.RootWindow);
             nint tearoffHwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
             User32WindowFuncs.SetWindowLongPtr(tearoffHwnd, User32WindowFuncs.kGwlpHwndParent, rootHwnd);
+        }
+
+        // The taskbar gives an owned window an entry of its own only when it has WS_EX_APPWINDOW, the way WPF's ShowInTaskbar
+        // works, and a WinUI3 window doesn't have it, so it is added or taken off here to match ShowTearoffWindowsInTaskbar.
+        // The taskbar reads the style as a window shows, so for a new tearoff this runs before it first shows, and a tearoff
+        // already showing is hidden and shown again (without activating it) for the taskbar to see the change.
+        //   https://learn.microsoft.com/windows/win32/shell/taskbar#managing-taskbar-buttons
+        private void ApplyTaskbarEntry (Window window)
+        {
+            nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            nint exStyle = User32WindowFuncs.GetWindowLongPtr(hwnd, User32WindowFuncs.kGwlExStyle);
+            nint newExStyle = this.ShowTearoffWindowsInTaskbar
+                ? (exStyle | User32WindowFuncs.kWsExAppWindow)
+                : (exStyle & ~User32WindowFuncs.kWsExAppWindow);
+
+            if (newExStyle == exStyle)
+            {
+                return;
+            }
+
+            User32WindowFuncs.SetWindowLongPtr(hwnd, User32WindowFuncs.kGwlExStyle, newExStyle);
+            if (window.AppWindow.IsVisible)
+            {
+                window.AppWindow.Hide();
+                window.AppWindow.Show(activateWindow: false);
+            }
         }
 
         // The root window is closing, and once its Closed handlers have run Windows destroys it, and every window it owns
@@ -1298,6 +1342,7 @@ namespace AJut.UX.Docking
             internal const int kGwlExStyle = -20;
             internal const int kGwlpHwndParent = -8;
             internal const int kWsExLayered = 0x80000;
+            internal const int kWsExAppWindow = 0x40000;
             internal const uint kLwaAlpha = 0x2;
             internal const int kVkLButton = 0x01;
             internal const int kVkEscape = 0x1B;
