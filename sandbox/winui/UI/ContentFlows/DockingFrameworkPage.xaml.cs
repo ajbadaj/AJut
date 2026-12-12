@@ -18,6 +18,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
         private bool m_showTearoffWindowsInTaskbar = true;
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
         private string m_tearoffWindowIconPath;
+        private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
 
         // ===========[ Setup/Construction/Teardown ]=====================================
 
@@ -40,6 +41,7 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
             m_dockingManager.ShowTearoffWindowsInTaskbar = this.ShowTearoffWindowsInTaskbar;
             m_dockingManager.TearoffWindowTitleStyle = this.TearoffWindowTitleStyle;
             m_dockingManager.TearoffWindowIconPath = this.TearoffWindowIconPath;
+            m_dockingManager.TearoffWindowTitleSummaryLimit = m_tearoffWindowTitleSummaryLimit;
             m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
             m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();
             m_dockingManager.RegisterDisplayFactory<SingleInstanceShowRoomPanel>(new DockPanelRegistrationRules {
@@ -164,6 +166,33 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
             }
         }
 
+        /// <summary>
+        /// The manager's TearoffWindowTitleSummaryLimit, kept here since the manager is rebuilt each time the page loads. An
+        /// object, since that is what NumericEditor.Value is, so the two-way binding needs no cast; EnforceNumericType keeps
+        /// it an int.
+        /// </summary>
+        public object TearoffWindowTitleSummaryLimit
+        {
+            get => m_tearoffWindowTitleSummaryLimit;
+            set
+            {
+                if (value is not int limit || (limit == m_tearoffWindowTitleSummaryLimit))
+                {
+                    return;
+                }
+
+                m_tearoffWindowTitleSummaryLimit = limit;
+                this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TearoffWindowTitleSummaryLimit)));
+                if (m_dockingManager != null)
+                {
+                    m_dockingManager.TearoffWindowTitleSummaryLimit = limit;
+                }
+            }
+        }
+
+        /// <summary>The type the summary limit's NumericEditor keeps its value in</summary>
+        public Type IntegerType { get; } = typeof(int);
+
         /// <summary>The dock zone markup and the manager setup behind it, shown beside the demo.</summary>
         public string DemoCode { get; } = @"<ajut:DockPanelAddRemoveToolbar x:Name=""DockToolbar""/>
 <ajut:DockZone x:Name=""TestDockZone""/>
@@ -171,7 +200,8 @@ namespace AJutShowRoomWinUI.UI.ContentFlows
 // Code-behind, in Loaded; Dispose the manager in Unloaded
 m_dockingManager = new DockingManager(hostWindow, ""ShowRoomDock"");
 m_dockingManager.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
-m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary; // its panels' titles, up to 3, then ""Panel A +3"" (the default)
+m_dockingManager.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary; // its panels' titles, up to 2, then ""Panel A +2"" (the default)
+m_dockingManager.TearoffWindowTitleSummaryLimit = 2; // the most titles Summary lists by name (the default)
 m_dockingManager.TearoffWindowIconPath = @""Assets\app.ico""; // empty, or one that doesn't load, takes the main window's icon
 m_dockingManager.RegisterMainWindowRootDockZones(this.TestDockZone);
 m_dockingManager.RegisterDisplayFactory<ShowRoomPanel>();

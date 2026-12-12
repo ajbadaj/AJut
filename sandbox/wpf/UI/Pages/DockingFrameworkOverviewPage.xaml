@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:TheAJutShowRoom.UI.Pages"
              xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d"
              x:Name="Self"
              d:DesignHeight="450" d:DesignWidth="800">
@@ -32,7 +33,11 @@
                                      Content="Tear-offs in Taskbar: " ToolTip="Each tear-off gets a taskbar entry of its own (checked), or shows only through the main window's entry"/>
             <TextBlock Text="Tear-off Title:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
             <ajut:EnumComboBox SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}" Width="115" VerticalAlignment="Bottom"
-                               ToolTip="First: its first panel's title. Summary: its panels' titles, up to 3, then 'Panel A +3'. Fixed: the fixed title, or the main window's when that is empty"/>
+                               ToolTip="First: its first panel's title. Summary: its panels' titles, up to the limit, then 'Panel A +2'. Fixed: the fixed title, or the main window's when that is empty"/>
+            <TextBlock Text="Summary Limit:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
+            <ajut:NumericEditor Value="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleSummaryLimit, Mode=TwoWay}"
+                                EnforceNumericType="{x:Type sys:Int32}" Minimum="1" Width="70" VerticalAlignment="Bottom"
+                                ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
             <TextBlock Text="Tear-off Icon:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
             <ajut:PathSelectionControl SelectedPath="{Binding ElementName=Self, Path=Docking.TearoffWindowIconPath, Mode=TwoWay}"
                                        PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon" Width="280" VerticalAlignment="Bottom"

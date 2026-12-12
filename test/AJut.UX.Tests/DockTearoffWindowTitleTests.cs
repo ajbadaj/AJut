@@ -84,7 +84,7 @@ namespace AJut.UX.Tests
         public void DockTearoffTitle_Summary_IsTheDefault ()
         {
             Assert.AreEqual(eTearoffWindowTitleStyle.Summary, new TestDockingManager().TearoffWindowTitleStyle);
-            Assert.AreEqual(3, DockTearoffWindowTitle.kDefaultSummaryLimit);
+            Assert.AreEqual(2, DockTearoffWindowTitle.kDefaultSummaryLimit);
         }
 
         [TestMethod]
@@ -100,7 +100,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void DockTearoffTitle_Summary_UpToTheLimitListsEveryPanelInOrder ()
+        public void DockTearoffTitle_Summary_UpToTheLimitListsEveryPanelInOrderThenCountsTheRest ()
         {
             var manager = new TestDockingManager();
             FakeDockZone root = manager.RegisterRoot();
@@ -112,7 +112,7 @@ namespace AJut.UX.Tests
             Assert.AreEqual("Panel A, Panel B", tearoff.Title);
 
             AddToZone(manager, tearoffZone, "Panel C");
-            Assert.AreEqual("Panel A, Panel B, Panel C", tearoff.Title);
+            Assert.AreEqual("Panel A +2", tearoff.Title);
         }
 
         [TestMethod]
@@ -142,10 +142,10 @@ namespace AJut.UX.Tests
             AddToZone(manager, tearoffZone, "Panel B");
             AddToZone(manager, tearoffZone, "Panel C");
 
-            manager.TearoffWindowTitleSummaryLimit = 2;
+            manager.TearoffWindowTitleSummaryLimit = 3;
             manager.RefreshTitles();
 
-            Assert.AreEqual("Panel A +2", tearoff.Title);
+            Assert.AreEqual("Panel A, Panel B, Panel C", tearoff.Title);
         }
 
         [TestMethod]

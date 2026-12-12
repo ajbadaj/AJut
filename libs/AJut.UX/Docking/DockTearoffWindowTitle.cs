@@ -14,7 +14,7 @@ namespace AJut.UX.Docking
         /// <summary>
         /// The most panel titles a <see cref="eTearoffWindowTitleStyle.Summary"/> title lists by name, by default
         /// </summary>
-        public const int kDefaultSummaryLimit = 3;
+        public const int kDefaultSummaryLimit = 2;
 
         /// <summary>
         /// The panels a tearoff whose root zone is <paramref name="rootZone"/> holds, in layout order: zone by zone through

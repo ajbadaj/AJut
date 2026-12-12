@@ -129,7 +129,7 @@
         /// <summary>
         /// Under <see cref="eTearoffWindowTitleStyle.Summary"/>, the most panel titles a tearoff's title lists by name; a
         /// tearoff holding more is titled by its first panel and how many more ("Panel A +2"). Below 1 counts as 1.
-        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (3).
+        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (2).
         /// </summary>
         public int TearoffWindowTitleSummaryLimit
         {
