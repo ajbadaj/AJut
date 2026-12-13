@@ -46,6 +46,13 @@ namespace AJut.UX.Docking
     //
     // Raising the tearoffs when the app comes back to the front needs nothing here, unlike on
     // WinUI3: activating a Mac app brings all of its windows forward.
+    //
+    // Tearoffs belong to the root window the way owned windows do on Windows: they stay above it, go into the Dock and
+    // come back with it, and close with it. macOS has no owner relationship that does that. A child window
+    // (addChildWindow) is the nearest, but it moves with its parent, so moving the root would drag every tearoff along.
+    // So the tearoffs are tracked by AJut's WindowManager, as they are on WPF and WinUI3, which keeps its children above
+    // the root whenever the root is raised, and hides and shows them as the root is miniaturized and restored. Closing
+    // them with the root stays this manager's (OnRootWindowWillClose), so the WindowManager is told not to.
     public class DockingManager : DockingManagerBase<NSWindow, DockZoneView>
     {
         // The height of a tearoff window's title strip, above its zone, which creation adds to the zone's height
@@ -63,6 +70,9 @@ namespace AJut.UX.Docking
 
         private readonly List<NSWindow> m_tearoffWindows = new List<NSWindow>();
         private NSObject m_rootWindowWillCloseObserver;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
+        private string m_fixedTearoffWindowTitle = String.Empty;
+        private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -73,11 +83,19 @@ namespace AJut.UX.Docking
         public DockingManager (NSWindow rootWindow, string uniqueId, string persistentStorageFilePath = null, eDockingAutoSaveMethod autoSaveMethod = eDockingAutoSaveMethod.None)
             : base(rootWindow, uniqueId, persistentStorageFilePath, autoSaveMethod)
         {
+            this.Windows = new WindowManager(rootWindow)
+            {
+                CloseChildrenWithRoot = false,
+                ShowHideChildrenWhen = eChildWindowDisplayCoordinationStyle.RootMinimizationRestoration,
+            };
+
             m_rootWindowWillCloseObserver = NSWindow.Notifications.ObserveWillClose(rootWindow, this.OnRootWindowWillClose);
         }
 
         protected override void OnDisposing ()
         {
+            // The window manager's notification watches hold it, and through it this manager, until it is disposed
+            this.Windows.Dispose();
             m_rootWindowWillCloseObserver?.Dispose();
             m_rootWindowWillCloseObserver = null;
             this.CreateNewTearoffWindowHandler = null;
@@ -125,8 +143,54 @@ namespace AJut.UX.Docking
         /// </summary>
         public Func<ThemedWindow> CreateNewTearoffWindowHandler { get; set; }
 
-        /// <summary>The title every tearoff window shows; empty, the default, shows none</summary>
-        public string FixedTearoffWindowTitle { get; set; } = String.Empty;
+        /// <summary>
+        /// The window manager tracking the root window and its tearoffs, which keeps the tearoffs above the root and has them
+        /// follow it into and out of the Dock
+        /// </summary>
+        public WindowManager Windows { get; }
+
+        /// <summary>
+        /// How each tearoff window's title is chosen (see <see cref="eTearoffWindowTitleStyle"/>). Default:
+        /// <see cref="eTearoffWindowTitleStyle.Summary"/>.
+        /// </summary>
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle
+        {
+            get => m_tearoffWindowTitleStyle;
+            set
+            {
+                m_tearoffWindowTitleStyle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Under <see cref="eTearoffWindowTitleStyle.Summary"/>, the most panel titles a tearoff's title lists by name; a
+        /// tearoff holding more is titled by its first panel and how many more ("Panel A +2"). Below 1 counts as 1.
+        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (2).
+        /// </summary>
+        public int TearoffWindowTitleSummaryLimit
+        {
+            get => m_tearoffWindowTitleSummaryLimit;
+            set
+            {
+                m_tearoffWindowTitleSummaryLimit = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// The title every tearoff window takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff with no
+        /// panel titled in text takes under the other styles. Empty, the default, uses the root window's title.
+        /// </summary>
+        public string FixedTearoffWindowTitle
+        {
+            get => m_fixedTearoffWindowTitle;
+            set
+            {
+                m_fixedTearoffWindowTitle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
 
         /// <summary>When true, the default, the tab of each closable panel shows an X that closes it, as on WinUI3</summary>
         public bool ShowTabHeaderClose { get; set; } = true;
@@ -300,7 +364,11 @@ namespace AJut.UX.Docking
 
         protected override bool IsWindowTracked (NSWindow window) => window == this.RootWindow || m_tearoffWindows.Contains(window);
 
-        protected override void StopTrackingWindow (NSWindow window) => m_tearoffWindows.Remove(window);
+        protected override void StopTrackingWindow (NSWindow window)
+        {
+            m_tearoffWindows.Remove(window);
+            this.Windows.StopTracking(window);
+        }
 
         // Waits for the main thread to get past the work already queued, so a burst of changes saves once
         protected override void RunAfterLayoutChangesSettle (Action save) => NSApplication.SharedApplication.BeginInvokeOnMainThread(save);
@@ -313,7 +381,9 @@ namespace AJut.UX.Docking
         // already run does not run again
         protected override void CloseWindow (NSWindow window) => window.Close();
 
-        protected override void ActivateWindow (NSWindow window) => window.MakeKeyAndOrderFront(null);
+        // Through the window manager, which raises the root's tearoffs back over it. A root that is already key hears no
+        //  new activation, so ordering it front alone would leave it over its tearoffs.
+        protected override void ActivateWindow (NSWindow window) => this.Windows.BringToFront(window);
 
         protected override Result<NSWindow> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
         {
@@ -325,7 +395,6 @@ namespace AJut.UX.Docking
                 // A window made from C# is owned by its managed object; letting AppKit release it on
                 // close as well would free it twice
                 window.ReleaseWhenClosed(false);
-                window.Title = this.FixedTearoffWindowTitle ?? String.Empty;
                 window.TitleBarHeight = kTearoffTitleBarHeight;
 
                 var zoneView = new DockZoneView(rootZone);
@@ -340,7 +409,9 @@ namespace AJut.UX.Docking
                 m_tearoffWindows.Add(window);
                 this.RecordTearoffRootZone(window, rootZone);
                 this.RegisterRootDockZones(window, zoneView);
-                window.MakeKeyAndOrderFront(null);
+
+                // Tracking it shows it, in front and key
+                this.Windows.Track(window);
 
                 rootZone.ClearPassAlongUISize();
                 return Result<NSWindow>.Success(window);
@@ -350,6 +421,7 @@ namespace AJut.UX.Docking
                 if (window != null)
                 {
                     m_tearoffWindows.Remove(window);
+                    this.Windows.StopTracking(window);
                     this.DetachTearoffSubscriptions(window);
                     window.Close();
                 }
@@ -357,6 +429,18 @@ namespace AJut.UX.Docking
                 Logger.LogError("Window tearoff creation failed!", exc);
                 return Result<NSWindow>.Error("DockingManager: Window tearoff failed");
             }
+        }
+
+        // Recording a tearoff titles it, so this runs before it is first shown
+        protected override void ApplyTearoffWindowTitle (NSWindow window, IReadOnlyList<DockingContentAdapterModel> panels)
+        {
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                panels,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Title,
+                this.TearoffWindowTitleSummaryLimit
+            );
         }
 
         // The window's Closing and TitleStripDragging are the manager's only hooks on a tearoff, and

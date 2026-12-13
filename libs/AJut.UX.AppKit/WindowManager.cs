@@ -159,6 +159,10 @@ namespace AJut.UX
         //  the root over them. So raising the root raises its visible children back over it, each just above the root,
         //  front most child first, which leaves them in their activation order. Clicking the root comes through here too
         //  (the base raises a window as it activates), so the children come back up over it.
+        //
+        // The children are raised again once the main run loop gets past the work already queued. makeKeyAndOrderFront:
+        //  called from code makes the root key, which posts its became-key (and so its activation here) before the root is
+        //  ordered front, so the root lands over the children raised during it. The second pass puts them back over it.
         protected override void RaiseToFront (NSWindow window)
         {
             if (!window.IsVisible)
@@ -172,14 +176,8 @@ namespace AJut.UX
                 return;
             }
 
-            nint rootNumber = window.WindowNumber;
-            foreach (NSWindow child in this.Items)
-            {
-                if ((child != window) && this.IsWindowVisible(child))
-                {
-                    child.OrderWindow(NSWindowOrderingMode.Above, rootNumber);
-                }
-            }
+            this.RaiseChildrenOverRoot();
+            NSApplication.SharedApplication.BeginInvokeOnMainThread(this.RaiseChildrenOverRoot);
         }
 
         protected override void ShowWindow (NSWindow window) => window.OrderFront(null);
@@ -191,6 +189,27 @@ namespace AJut.UX
 
         // One window resigns key before the next becomes key, so the check waits for the next pass of the main run loop
         protected override void RunAfterActivationSettles (Action action) => NSApplication.SharedApplication.BeginInvokeOnMainThread(action);
+
+        // ===========[ Helper Methods ]========================================
+        // Each visible child just above the root, front most child first, which leaves them in their activation order. A
+        //  manager let go of, or a root put away, since this was queued has nothing to raise.
+        private void RaiseChildrenOverRoot ()
+        {
+            NSWindow root = this.Root;
+            if ((root == null) || !this.IsWindowVisible(root))
+            {
+                return;
+            }
+
+            nint rootNumber = root.WindowNumber;
+            foreach (NSWindow child in this.Items)
+            {
+                if ((child != root) && this.IsWindowVisible(child))
+                {
+                    child.OrderWindow(NSWindowOrderingMode.Above, rootNumber);
+                }
+            }
+        }
 
         // ===========[ Subclasses/structs ]====================================
         // The notification watches on one tracked window, disposed together when it stops being tracked
