@@ -830,6 +830,11 @@ namespace AJut.UX.Controls
                 return hit is NSTextField ? this : hit;
             }
 
+            // A press on a window that isn't key only makes it key unless the view takes the first mouse, and a header
+            //  dragged out of a background window should tear off the way it does on WinUI3 and WPF, where the first
+            //  click both activates and acts
+            public override bool AcceptsFirstMouse (NSEvent theEvent) => true;
+
             public override void MouseDown (NSEvent theEvent)
             {
                 m_owner.TakeFocusForPress();
@@ -1043,6 +1048,17 @@ namespace AJut.UX.Controls
                 }
 
                 this.ScrollBy(-delta);
+            }
+
+            // Takes the first mouse, as the header does, so a tab in a background window selects and drags on the first
+            //  press. The first mouse is asked of the view under the press, so a press anywhere but on a control (a tab's
+            //  close X) is the strip's own, which is where every tab's presses come once the window is key anyway.
+            public override bool AcceptsFirstMouse (NSEvent theEvent) => true;
+
+            public override NSView HitTest (CGPoint point)
+            {
+                NSView hit = base.HitTest(point);
+                return ((hit == null) || (hit is NSControl and not NSTextField)) ? hit : this;
             }
 
             public override void MouseDown (NSEvent theEvent)

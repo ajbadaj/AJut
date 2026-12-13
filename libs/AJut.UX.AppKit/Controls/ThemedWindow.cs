@@ -455,6 +455,14 @@ namespace AJut.UX.Controls
             });
         }
 
+        // The views the title strip is laid out with, which hold no content of their own
+        private bool IsTitleStripFraming (NSView view)
+        {
+            return (view == m_titleStripStack)
+                || (view == m_titleLabel)
+                || (view == m_titleBarContentHost);
+        }
+
         // ===========[ Subclasses/structs ]====================================
         // The title strip drags the window (unless a TitleStripDragging handler takes the press, the
         // way a docking manager drags its tearoffs) and answers a double-click the way the user has set
@@ -474,6 +482,22 @@ namespace AJut.UX.Controls
             }
 
             public override bool MouseDownCanMoveWindow => false;
+
+            // A view that doesn't accept the first mouse lets a press on a window that isn't key only make it key: the
+            //  press never reaches MouseDown. Then a TitleStripDragging handler never hears it, and the system moves the
+            //  window by its transparent title bar instead, so a docking manager's tearoff moved without its drop
+            //  targets whenever another window was key. Taking the first press is what a native title bar does too: a
+            //  window in the background drags by its title bar straight away.
+            public override bool AcceptsFirstMouse (NSEvent theEvent) => true;
+
+            // The first mouse is asked of the view under the press, so a press on the strip's own framing (its stack, the
+            //  title text, or an empty title bar content host) is the strip's, as it is once the window is key, when those
+            //  pass their presses up. Whatever is put in the title bar content host keeps its presses.
+            public override NSView HitTest (CGPoint point)
+            {
+                NSView hit = base.HitTest(point);
+                return ((this.Window as ThemedWindow)?.IsTitleStripFraming(hit) == true) ? this : hit;
+            }
 
             public override void MouseDown (NSEvent theEvent)
             {

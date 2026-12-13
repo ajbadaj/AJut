@@ -100,7 +100,8 @@ docking.Dispose();";
             this.AddTab(tabArea, m_codeDisplay, this.IsCodeTabHidden);
             this.AddDemo(tabArea);
 
-            // 3. The dock zone
+            // 3. The dock zone, under a line that sets it off from the tabs
+            this.AddDemo(ShowroomStyle.HorizontalDivider());
             m_dockArea.TranslatesAutoresizingMaskIntoConstraints = false;
             m_dockArea.HeightAnchor.ConstraintEqualTo((nfloat)kDockAreaHeight).Active = true;
             this.AddDemo(m_dockArea);
