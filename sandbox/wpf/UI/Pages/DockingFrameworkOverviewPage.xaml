@@ -15,12 +15,15 @@
         <CommandBinding Command="{x:Static local:DockingFrameworkOverviewPage.ShowPopupCommand}" Executed="ShowPopup_OnExecuted"/>
     </UserControl.CommandBindings>
     <!-- The page runs top to bottom: a menu bar across the whole page with the panel toolbar on its right, a tab control
-         holding the tear-off customizations, the leak probes and the code behind the page, then the dock zone -->
+         holding the tear-off customizations, the leak probes and the code behind the page, a splitter, then the dock zone.
+         The tabs start at a fixed height, so the dock zone does not move when the tab changes, and the splitter trades room
+         between the two. -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="250" MinHeight="120"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="*" MinHeight="150"/>
         </Grid.RowDefinitions>
 
         <!-- ===========[ Menu bar ]=========================================== -->
@@ -40,7 +43,7 @@
         <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,8,2"
                                         Background="Transparent" BorderThickness="0"/>
 
-        <TabControl Grid.Row="1" Height="250" Margin="20,8,20,0">
+        <TabControl Grid.Row="1" Margin="20,8,20,0">
             <!-- ===========[ Customizations ]=================================== -->
             <TabItem Header="Customizations">
                 <Grid Margin="8">
@@ -48,71 +51,85 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Grid.IsSharedSizeScope="True">
-                        <Grid Margin="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Tear-off Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ajut:EnumComboBox x:Name="TitleStylePicker" Grid.Column="1" Width="140" HorizontalAlignment="Left"
-                                               SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}"
-                                               ToolTip="Summary: its panels' titles, up to the limit, then 'Panel A +2'. First: its first panel's title. Fixed: the fixed title, or the main window's when that is empty"/>
-                        </Grid>
-                        <!-- Shown only while the title style is Fixed, the one style that uses it -->
-                        <Grid Margin="0,2">
-                            <Grid.Style>
-                                <Style TargetType="{x:Type Grid}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ElementName=TitleStylePicker, Path=SelectedItem}" Value="{x:Static docking:eTearoffWindowTitleStyle.Fixed}">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Grid.Style>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Fixed Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Grid.Column="1" Width="280" HorizontalAlignment="Left"
-                                     Text="{Binding ElementName=Self, Path=Docking.FixedTearoffWindowTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="The title every tear-off takes. Empty, and they take the main window's title"/>
-                        </Grid>
-                        <Grid Margin="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Summary Limit:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ajut:NumericEditor Grid.Column="1" Width="70" HorizontalAlignment="Left"
-                                                Value="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleSummaryLimit, Mode=TwoWay}"
-                                                EnforceNumericType="{x:Type sys:Int32}" Minimum="1"
-                                                ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
-                        </Grid>
-                        <Grid Margin="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Tear-offs in Taskbar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ajut:ToggleSwitchButton Grid.Column="1" HorizontalAlignment="Left"
-                                                     IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
-                                                     ToolTip="Each tear-off gets a taskbar entry of its own (on), or shows only through the main window's entry"/>
-                        </Grid>
-                        <Grid Margin="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Tear-off Icon:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ajut:PathSelectionControl Grid.Column="1" Width="280" HorizontalAlignment="Left"
-                                                       SelectedPath="{Binding ElementName=Self, Path=Docking.TearoffWindowIconPath, Mode=TwoWay}"
-                                                       PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon"
-                                                       UnsetTextPrompt="The main window's icon, or the app's"/>
-                        </Grid>
-                    </StackPanel>
+                    <!-- The options scroll vertically once there are more than the tabs' height shows. Horizontal scrolling is
+                         off, as the theme turns it on for every ScrollViewer. -->
+                    <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,8,0">
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Tear-off Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ajut:EnumComboBox x:Name="TitleStylePicker" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                                   SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}"
+                                                   ToolTip="Summary: its panels' titles, up to the limit, then 'Panel A +2'. First: its first panel's title. Fixed: the fixed title, or the main window's when that is empty"/>
+                            </Grid>
+                            <!-- Shown only while the title style is Fixed, the one style that uses it -->
+                            <Grid Margin="0,2">
+                                <Grid.Style>
+                                    <Style TargetType="{x:Type Grid}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ElementName=TitleStylePicker, Path=SelectedItem}" Value="{x:Static docking:eTearoffWindowTitleStyle.Fixed}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Fixed Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                         Text="{Binding ElementName=Self, Path=Docking.FixedTearoffWindowTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The title every tear-off takes. Empty, and they take the main window's title"/>
+                            </Grid>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Summary Limit:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ajut:NumericEditor Grid.Column="1" Width="70" HorizontalAlignment="Left"
+                                                    Value="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleSummaryLimit, Mode=TwoWay}"
+                                                    EnforceNumericType="{x:Type sys:Int32}" Minimum="1"
+                                                    ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
+                            </Grid>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Tear-offs in Taskbar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ajut:ToggleSwitchButton Grid.Column="1" HorizontalAlignment="Left"
+                                                         IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
+                                                         ToolTip="Each tear-off gets a taskbar entry of its own (on), or shows only through the main window's entry"/>
+                            </Grid>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Tear-off Icon:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ajut:PathSelectionControl Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                                           SelectedPath="{Binding ElementName=Self, Path=Docking.TearoffWindowIconPath, Mode=TwoWay}"
+                                                           PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon"
+                                                           UnsetTextPrompt="The main window's icon, or the app's"/>
+                            </Grid>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Icon in Title Bar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ajut:ToggleSwitchButton Grid.Column="1" HorizontalAlignment="Left"
+                                                         IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowIconInTitleBar, Mode=TwoWay}"
+                                                         ToolTip="Each tear-off draws its icon in its own title bar, beside its title"/>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
                     <Border Grid.Column="1" Margin="20,0,0,0" Padding="8" BorderThickness="1"
                             Style="{DynamicResource Showroom_Style_InfoPane}">
                         <!-- Horizontal scrolling off (the theme turns it on for every ScrollViewer), so the text wraps to the
@@ -130,8 +147,11 @@
                                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,6">
                                     <Run Text="Tear-offs in Taskbar" FontWeight="Bold"/><Run Text=" (ShowTearoffWindowsInTaskbar) gives each tear-off a taskbar entry of its own, on by default. Either way a tear-off belongs to the main window: it stays above it, and minimizes and closes with it."/>
                                 </TextBlock>
-                                <TextBlock TextWrapping="Wrap">
+                                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6">
                                     <Run Text="Tear-off Icon" FontWeight="Bold"/><Run Text=" (TearoffWindowIconPath) is the icon every tear-off takes. Empty, or a file that doesn't load, and a tear-off takes the main window's icon, or the app's own."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Icon in Title Bar" FontWeight="Bold"/><Run Text=" (ShowTearoffWindowIconInTitleBar) draws that icon in each tear-off's own title bar, beside its title, on by default."/>
                                 </TextBlock>
                             </StackPanel>
                         </ScrollViewer>
@@ -167,6 +187,7 @@
             </TabItem>
         </TabControl>
 
-        <ajut:DockZone x:Name="RootZone" Grid.Row="2" Margin="20"/>
+        <GridSplitter Grid.Row="2" Height="4" Margin="20,6" HorizontalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"/>
+        <ajut:DockZone x:Name="RootZone" Grid.Row="3" Margin="20,0,20,20"/>
     </Grid>
 </UserControl>

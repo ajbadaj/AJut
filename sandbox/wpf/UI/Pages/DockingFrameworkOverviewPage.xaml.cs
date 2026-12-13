@@ -160,6 +160,7 @@ this.Docking.TearoffWindowTitleSummaryLimit = 2; // the most titles Summary list
 this.Docking.FixedTearoffWindowTitle = ""Docking Example""; // the title under Fixed; empty takes the main window's
 this.Docking.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
 this.Docking.TearoffWindowIconPath = @""Images\app.ico""; // empty, or one that doesn't load, takes the main window's icon, or the app's
+this.Docking.ShowTearoffWindowIconInTitleBar = true; // each tear-off draws its icon in its title bar (the default)
 this.Docking.RegisterRootDockZones(this.RootZone);
 this.Docking.RegisterDisplayFactory(() => new ColorController(this));
 this.Docking.RegisterDisplayFactory(new() { SingleInstanceOnly = true }, () => new CommandSender());

@@ -39,6 +39,7 @@
         private bool m_showTearoffWindowsInTaskbar = true;
         private string m_tearoffWindowIconPath;
         private ImageSource m_tearoffWindowIcon;
+        private bool m_showTearoffWindowIconInTitleBar = true;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -189,6 +190,24 @@
                 foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
                 {
                     this.ApplyTearoffWindowIcon(tearoff);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window draws its icon in its title bar, beside its title (true, the default). Applies to
+        /// tearoffs already open too. A custom <see cref="CreateNewTearoffWindowHandler"/> window draws its own title bar, so
+        /// only a <see cref="DefaultDockTearoffWindow"/> follows it.
+        /// </summary>
+        public bool ShowTearoffWindowIconInTitleBar
+        {
+            get => m_showTearoffWindowIconInTitleBar;
+            set
+            {
+                m_showTearoffWindowIconInTitleBar = value;
+                foreach (DefaultDockTearoffWindow tearoff in this.WindowsWithZones.OfType<DefaultDockTearoffWindow>().ToList())
+                {
+                    tearoff.ShowIconInTitleBar = value;
                 }
             }
         }
@@ -721,6 +740,11 @@
                 //  it WS_EX_APPWINDOW, so ShowInTaskbar alone decides that, set before tracking first shows the window.
                 window.ShowInTaskbar = this.ShowTearoffWindowsInTaskbar;
                 this.ApplyTearoffWindowIcon(window);
+                if (window is DefaultDockTearoffWindow defaultTearoff)
+                {
+                    defaultTearoff.ShowIconInTitleBar = this.ShowTearoffWindowIconInTitleBar;
+                }
+
                 window.CommandBindings.AddEach(this.EnumerateAllCommandBindings());
                 DockWindowConfig.SetDockingTearoffWindowRootZone(window, rootZone);
                 this.Windows.Track(window);

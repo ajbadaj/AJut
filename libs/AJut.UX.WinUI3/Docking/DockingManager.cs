@@ -43,6 +43,7 @@ namespace AJut.UX.Docking
         private bool m_showTearoffWindowsInTaskbar = true;
         private string m_tearoffWindowIconPath;
         private nint m_tearoffWindowIcon;
+        private bool m_showTearoffWindowIconInTitleBar = true;
 
         // ===========[ Construction / Disposal ]=========================================
         public DockingManager(
@@ -221,6 +222,26 @@ namespace AJut.UX.Docking
                 foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
                 {
                     this.ApplyTearoffWindowIcon(tearoff);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window draws its icon in its title bar, beside its title (true, the default). Applies to
+        /// tearoffs already open too.
+        /// </summary>
+        public bool ShowTearoffWindowIconInTitleBar
+        {
+            get => m_showTearoffWindowIconInTitleBar;
+            set
+            {
+                m_showTearoffWindowIconInTitleBar = value;
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    if (tearoff.Content is DockTearoffContainerPanel drawnTitleBar)
+                    {
+                        drawnTitleBar.ShowIcon = value;
+                    }
                 }
             }
         }
@@ -870,13 +891,13 @@ namespace AJut.UX.Docking
                 window.AppWindow.SetPresenter(overlappedPresenter);
                 this.MakeOwnedByRootWindow(window);
                 this.ApplyTaskbarEntry(window);
-                this.ApplyTearoffWindowIcon(window);
 
                 var newDockZone = new DockZone { ViewModel = rootZone };
                 var panel = new DockTearoffContainerPanel
                 {
                     DockZoneContent = newDockZone,
                     DragThresholdPixels = this.DragThresholdPixels,
+                    ShowIcon = this.ShowTearoffWindowIconInTitleBar,
                 };
 
                 panel.TitleBarDragInitiated += this.OnTearoffPanelDragInitiated;
@@ -893,6 +914,7 @@ namespace AJut.UX.Docking
                 }
 
                 window.Content = panel;
+                this.ApplyTearoffWindowIcon(window); // after Content, so the drawn title bar gets the icon too
                 panel.SetupForWindow(window); // wire activation tracking + maximize-glyph updates
                 m_windowManager.ApplyTheme(window); // belt-and-suspenders for any later theme change
 
@@ -1068,9 +1090,12 @@ namespace AJut.UX.Docking
 
         // A tearoff window was made with no icon (WM_GETICON gave none, where the root window's gave the app's), so it showed
         //  as iconless in its taskbar entry and Alt+Tab. A tearoff always gets one: TearoffWindowIconPath's, else the root
-        //  window's, else the app's own (DockTearoffWindowIcon.AppIcon).
+        //  window's, else the app's own (DockTearoffWindowIcon.AppIcon). The drawn title bar shows the same icon.
         private void ApplyTearoffWindowIcon (Window window)
         {
+            // Drawn at twice the title bar's 16 so it stays sharp up to 200% display scaling, and is scaled down below that
+            const int kTitleBarIconPixelSize = 32;
+
             nint icon = m_tearoffWindowIcon;
             if (icon == 0)
             {
@@ -1083,6 +1108,10 @@ namespace AJut.UX.Docking
             }
 
             DockTearoffWindowIcon.Apply(window, icon);
+            if (window.Content is DockTearoffContainerPanel drawnTitleBar)
+            {
+                drawnTitleBar.Icon = DockTearoffWindowIcon.CreateImageSource(icon, kTitleBarIconPixelSize);
+            }
         }
 
         // The root window is closing, and once its Closed handlers have run Windows destroys it, and every window it owns

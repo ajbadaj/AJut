@@ -28,17 +28,19 @@ namespace AJut.UX.Controls
     //
     // Template parts:
     //   PART_TitleBarArea          - FrameworkElement receiving drag pointer events
+    //   PART_Icon                  - Image showing the Icon DP value, while ShowIcon is on
     //   PART_TitleText             - TextBlock showing the Title DP value
     //   PART_MaximizeRestoreButton - TitleBarCaptionButton that toggles maximize/restore
     //   PART_CloseButton           - TitleBarCaptionButton that raises CloseRequested
     //   PART_ZonePresenter         - ContentPresenter displaying DockZoneContent
     //
     // WinUI3 TemplateBinding does not backfill values set before template
-    // application, so DockZoneContent is pushed to PART_ZonePresenter.Content
-    // and Title is pushed to PART_TitleText.Text in both OnApplyTemplate and
-    // the DP change handlers.
+    // application, so DockZoneContent is pushed to PART_ZonePresenter.Content,
+    // Title to PART_TitleText.Text, and Icon and ShowIcon to PART_Icon, in both
+    // OnApplyTemplate and the DP change handlers.
 
     [TemplatePart(Name = nameof(PART_TitleBarArea),          Type = typeof(FrameworkElement))]
+    [TemplatePart(Name = nameof(PART_Icon),                  Type = typeof(Image))]
     [TemplatePart(Name = nameof(PART_TitleText),             Type = typeof(TextBlock))]
     [TemplatePart(Name = nameof(PART_MaximizeRestoreButton), Type = typeof(TitleBarCaptionButton))]
     [TemplatePart(Name = nameof(PART_CloseButton),           Type = typeof(TitleBarCaptionButton))]
@@ -77,6 +79,7 @@ namespace AJut.UX.Controls
         // ===========[ Template Parts ]=======================================
 
         public FrameworkElement PART_TitleBarArea { get; private set; }
+        public Image PART_Icon { get; private set; }
         public TextBlock PART_TitleText { get; private set; }
         public TitleBarCaptionButton PART_MaximizeRestoreButton { get; private set; }
         public TitleBarCaptionButton PART_CloseButton { get; private set; }
@@ -96,6 +99,25 @@ namespace AJut.UX.Controls
         {
             get => (string)this.GetValue(TitleProperty);
             set => this.SetValue(TitleProperty, value);
+        }
+
+        /// <summary>The window's icon, drawn in the title bar beside the title while <see cref="ShowIcon"/> is on</summary>
+        public static readonly DependencyProperty IconProperty = DPUtils.Register(_ => _.Icon, (d, e) => d.ApplyIcon());
+        public ImageSource Icon
+        {
+            get => (ImageSource)this.GetValue(IconProperty);
+            set => this.SetValue(IconProperty, value);
+        }
+
+        /// <summary>
+        /// Whether the title bar draws <see cref="Icon"/> (true, the default). The docking manager sets it from
+        /// <see cref="DockingManager.ShowTearoffWindowIconInTitleBar"/>.
+        /// </summary>
+        public static readonly DependencyProperty ShowIconProperty = DPUtils.Register(_ => _.ShowIcon, true, (d, e) => d.ApplyIcon());
+        public bool ShowIcon
+        {
+            get => (bool)this.GetValue(ShowIconProperty);
+            set => this.SetValue(ShowIconProperty, value);
         }
 
         public static readonly DependencyProperty TitleBarBackgroundProperty = DPUtils.Register(_ => _.TitleBarBackground);
@@ -152,6 +174,7 @@ namespace AJut.UX.Controls
 
             // Resolve new parts
             this.PART_TitleBarArea          = m_titleBarArea          = this.GetTemplateChild(nameof(PART_TitleBarArea))          as FrameworkElement;
+            this.PART_Icon                  =                            this.GetTemplateChild(nameof(PART_Icon))                  as Image;
             this.PART_TitleText             =                            this.GetTemplateChild(nameof(PART_TitleText))             as TextBlock;
             this.PART_MaximizeRestoreButton = m_maximizeRestoreButton  = this.GetTemplateChild(nameof(PART_MaximizeRestoreButton)) as TitleBarCaptionButton;
             this.PART_CloseButton           = m_closeButton            = this.GetTemplateChild(nameof(PART_CloseButton))           as TitleBarCaptionButton;
@@ -177,6 +200,7 @@ namespace AJut.UX.Controls
             }
 
             this.ApplyDockZoneContent();
+            this.ApplyIcon();
             this.ApplyTitle();
             this.UpdateMaximizeRestoreGlyph();
         }
@@ -296,6 +320,16 @@ namespace AJut.UX.Controls
             if (this.PART_ZonePresenter != null)
             {
                 this.PART_ZonePresenter.Content = this.DockZoneContent;
+            }
+        }
+
+        private void ApplyIcon()
+        {
+            if (this.PART_Icon != null)
+            {
+                this.PART_Icon.Source = this.Icon;
+                // Collapsed with no icon too, so its column takes no room beside the glyph
+                this.PART_Icon.Visibility = (this.ShowIcon && this.Icon != null) ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 

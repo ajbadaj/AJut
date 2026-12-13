@@ -3037,8 +3037,9 @@
                                                 </Grid.ColumnDefinitions>
                                                 <ajut_ctrls:DockWholeWindowDragStartControl Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="3,0" Padding="4"/>
                                                 <!-- The icon is drawn the size of the drag glyph beside it (18), so a large icon
-                                                     frame doesn't stretch the title bar -->
-                                                <ContentControl Grid.Column="1" Content="{TemplateBinding Icon}" Height="18" VerticalAlignment="Center" Margin="0,0,3,0">
+                                                     frame doesn't stretch the title bar, and collapses with ShowIconInTitleBar off -->
+                                                <ContentControl Grid.Column="1" Content="{TemplateBinding Icon}" Height="18" VerticalAlignment="Center" Margin="0,0,3,0"
+                                                                Visibility="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=ShowIconInTitleBar, Converter={ajut_conv:BooleanToVisibilityConverter}}">
                                                     <ContentControl.Resources>
                                                         <DataTemplate DataType="{x:Type ImageSource}">
                                                             <Image Source="{Binding}" RenderOptions.BitmapScalingMode="HighQuality"/>

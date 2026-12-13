@@ -6,46 +6,166 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:ajut="using:AJut.UX.Controls"
+    xmlns:ajut_conv="using:AJut.UX.Converters"
     xmlns:ui="using:AJutShowRoomWinUI.UI"
     mc:Ignorable="d"
     Loaded="Page_OnLoaded"
     Unloaded="Page_OnUnloaded">
+    <Page.Resources>
+        <ajut_conv:BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+    </Page.Resources>
 
-    <Grid Padding="16">
+    <!-- The page runs top to bottom, as the WPF showroom's does: a menu bar across the whole page with the panel toolbar on
+         its right, a tab view holding the tear-off customizations, the leak probes and the code behind the page, a splitter,
+         then the dock zone. The tabs start at a fixed height, so the dock zone does not move when the tab changes, and the
+         splitter trades room between the two. -->
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="250" MinHeight="120"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="150"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Docking framework" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock Grid.Row="1" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12"
-                   Text="The docking framework content flow, the same one the WPF showroom shows. A DockingManager rooted to the main window owns the dock zone below: panels are registered by type, docked, split, torn off into their own windows, and saved and reloaded as a layout. The toolbar and the View menu are both driven by the manager's registrations. The switch and pickers beside the menu set whether each tear-off gets a taskbar entry of its own, whether its title is its first panel's, a summary of its panels (listed by name up to the summary limit, then counted), or fixed, and which .ico file it takes as its icon (none, or one that doesn't load, and it takes the main window's)."/>
+        <!-- ===========[ Menu bar ]=========================================== -->
+        <MenuBar Grid.Row="0">
+            <MenuBarItem Title="File">
+                <MenuFlyoutItem Text="Save Layout" Click="SaveLayout_OnClick"/>
+                <MenuFlyoutItem Text="Reload Layout" Click="ReloadLayout_OnClick"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="Set All Values (test)" Click="SetAllValues_OnClick"/>
+            </MenuBarItem>
+            <MenuBarItem x:Name="PanelsMenu" Title="Panels"/>
+        </MenuBar>
+        <!-- No background or border of its own, so its buttons sit on the menu bar rather than in a bar beside the menu. The
+             toolbar's template takes its background from this key in a visual state, not from Background, so the key is
+             overridden here for this toolbar alone. -->
+        <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,8,2"
+                                        BorderThickness="0">
+            <ajut:DockPanelAddRemoveToolbar.Resources>
+                <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBackground" Color="Transparent"/>
+            </ajut:DockPanelAddRemoveToolbar.Resources>
+        </ajut:DockPanelAddRemoveToolbar>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="4,4,4,4">
-            <Button Content="Save Layout" Click="DockZone_OnSaveLayoutClicked"/>
-            <Button Content="Load Layout" Click="DockZone_OnLoadLayoutClicked"/>
-            <Button Content="Set All Values (test)" Click="DockZone_OnSetAllValuesTestClicked"/>
-            <MenuBar>
-                <MenuBarItem x:Name="ViewMenu" Title="View" />
-            </MenuBar>
-            <TextBlock Text="Tear-offs in the taskbar" VerticalAlignment="Center" Margin="16,0,0,0"/>
-            <ToggleSwitch IsOn="{x:Bind ShowTearoffWindowsInTaskbar, Mode=TwoWay}" VerticalAlignment="Center"/>
-            <TextBlock Text="Tear-off title" VerticalAlignment="Center"/>
-            <ajut:EnumComboBox SelectedItem="{x:Bind TearoffWindowTitleStyle, Mode=TwoWay}" Width="140" VerticalAlignment="Center"/>
-            <TextBlock Text="Summary limit" VerticalAlignment="Center"/>
-            <ajut:NumericEditor Value="{x:Bind TearoffWindowTitleSummaryLimit, Mode=TwoWay}" EnforceNumericType="{x:Bind IntegerType}"
-                                Minimum="1" Width="90" VerticalAlignment="Center"/>
-            <TextBlock Text="Tear-off icon" VerticalAlignment="Center"/>
-            <ajut:PathSelectionControl SelectedPath="{x:Bind TearoffWindowIconPath, Mode=TwoWay}" PathType="File" FileFilter="Icons|*.ico"
-                                       UnsetTextPrompt="The main window's icon" BrowsePrompt="Tear-off icon" Width="280" VerticalAlignment="Center"/>
-        </StackPanel>
-        <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="3"/>
-        <ajut:DockZone x:Name="TestDockZone" Grid.Row="4" Margin="5"/>
+        <!-- WinUI3's default TabView style sets VerticalAlignment Top, so without Stretch the tabs only take the height of their
+             content rather than the row the splitter sizes -->
+        <TabView Grid.Row="1" Margin="20,8,20,0" VerticalAlignment="Stretch" CanDragTabs="False" CanReorderTabs="False" IsAddTabButtonVisible="False" TabWidthMode="SizeToContent">
+            <!-- ===========[ Customizations ]=================================== -->
+            <TabViewItem Header="Customizations" IsClosable="False" VerticalContentAlignment="Stretch">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <!-- The options scroll vertically once there are more than the tabs' height shows -->
+                    <ScrollViewer Grid.Column="0" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <Grid ColumnSpacing="8" RowSpacing="4" Margin="0,0,16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-        <ui:ShowroomCodeDisplay Grid.Row="5" CodeText="{x:Bind DemoCode}" Height="220" Margin="0,12,0,0"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Tear-off Title:" VerticalAlignment="Center"/>
+                            <ajut:EnumComboBox Grid.Row="0" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                               SelectedItem="{x:Bind TearoffWindowTitleStyle, Mode=TwoWay}"
+                                               ToolTipService.ToolTip="Summary: its panels' titles, up to the limit, then 'Panel A +2'. First: its first panel's title. Fixed: the fixed title, or the main window's when that is empty"/>
+
+                            <!-- Shown only while the title style is Fixed, the one style that uses it -->
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Fixed Title:" VerticalAlignment="Center"
+                                       Visibility="{x:Bind IsFixedTitleStyle, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                     Text="{x:Bind FixedTearoffWindowTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Visibility="{x:Bind IsFixedTitleStyle, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                     ToolTipService.ToolTip="The title every tear-off takes. Empty, and they take the main window's title"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Summary Limit:" VerticalAlignment="Center"/>
+                            <ajut:NumericEditor Grid.Row="2" Grid.Column="1" Width="90" HorizontalAlignment="Left"
+                                                Value="{x:Bind TearoffWindowTitleSummaryLimit, Mode=TwoWay}" EnforceNumericType="{x:Bind IntegerType}" Minimum="1"
+                                                ToolTipService.ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Tear-offs in Taskbar:" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="3" Grid.Column="1" HorizontalAlignment="Left"
+                                          IsOn="{x:Bind ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
+                                          ToolTipService.ToolTip="Each tear-off gets a taskbar entry of its own (on), or shows only through the main window's entry"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Tear-off Icon:" VerticalAlignment="Center"/>
+                            <ajut:PathSelectionControl Grid.Row="4" Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                                       SelectedPath="{x:Bind TearoffWindowIconPath, Mode=TwoWay}"
+                                                       PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon"
+                                                       UnsetTextPrompt="The main window's icon"/>
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Icon in Title Bar:" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left"
+                                          IsOn="{x:Bind ShowTearoffWindowIconInTitleBar, Mode=TwoWay}"
+                                          ToolTipService.ToolTip="Each tear-off draws its icon in its own title bar, beside its title"/>
+                        </Grid>
+                    </ScrollViewer>
+                    <Border Grid.Column="1" Margin="20,0,0,0" Padding="8" BorderThickness="1"
+                            BorderBrush="{ThemeResource AJut_Brush_BorderCommon}" Background="{ThemeResource AJut_Brush_PanelBackground}">
+                        <!-- Horizontal scrolling off, so the text wraps to the pane's width, grows downward, and scrolls vertically
+                             once it runs past the bottom -->
+                        <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="6">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="A tear-off is the window a panel goes into when it's dragged out of the main window. Each option here is a property on the DockingManager, and a change applies to the tear-offs already open as well as new ones."/>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Tear-off Title" FontWeight="Bold"/><Run Text=" (TearoffWindowTitleStyle) is what the taskbar, Alt+Tab and Task View call each tear-off, and what its own title bar shows. Summary, the default, lists its panels' titles, and past the summary limit reads like 'Panel A +2'. First takes its first panel's title. Fixed gives every tear-off the fixed title (FixedTearoffWindowTitle), or the main window's title while that is empty."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Summary Limit" FontWeight="Bold"/><Run Text=" (TearoffWindowTitleSummaryLimit) is the most panel titles a Summary title lists by name, 2 by default."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Tear-offs in Taskbar" FontWeight="Bold"/><Run Text=" (ShowTearoffWindowsInTaskbar) gives each tear-off a taskbar entry of its own, on by default. Either way a tear-off belongs to the main window: it stays above it, and minimizes and closes with it."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Tear-off Icon" FontWeight="Bold"/><Run Text=" (TearoffWindowIconPath) is the icon every tear-off takes, an .ico file or an ms-appx:/// path. Empty, or a file that doesn't load, and a tear-off takes the main window's icon."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Icon in Title Bar" FontWeight="Bold"/><Run Text=" (ShowTearoffWindowIconInTitleBar) draws that icon in each tear-off's own title bar, beside its title, on by default."/>
+                                </TextBlock>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabViewItem>
+
+            <!-- ===========[ Leak Probes ]====================================== -->
+            <!-- Each button builds the target type, disposes it, drops the strong ref, runs GC and reports whether the
+                 WeakReference is dead. PASS = the instance got collected. FAIL = something is pinning it past Dispose. -->
+            <TabViewItem Header="Leak Probes" IsClosable="False" VerticalContentAlignment="Stretch">
+                <StackPanel Margin="8" Spacing="4">
+                    <TextBlock Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Text="Each probe builds a fresh instance against the main window, disposes it, and checks the WeakReference after GC. PASS = collected, FAIL = pinned (likely a missing -=)."/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Probe DockingManager" Click="LeakProbe_OnDockingManagerClicked" MinWidth="220"/>
+                        <TextBlock VerticalAlignment="Center" FontFamily="Consolas" Text="{x:Bind LeakProbeDockingManagerStatus, Mode=OneWay}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Probe WindowManager" Click="LeakProbe_OnWindowManagerClicked" MinWidth="220"/>
+                        <TextBlock VerticalAlignment="Center" FontFamily="Consolas" Text="{x:Bind LeakProbeWindowManagerStatus, Mode=OneWay}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Probe x5 (open/close cycles)" Click="LeakProbe_OnCycleClicked" MinWidth="220"/>
+                        <TextBlock VerticalAlignment="Center" FontFamily="Consolas" Text="{x:Bind LeakProbeCycleStatus, Mode=OneWay}"/>
+                    </StackPanel>
+                </StackPanel>
+            </TabViewItem>
+
+            <!-- ===========[ Code ]============================================= -->
+            <TabViewItem Header="Code" IsClosable="False" VerticalContentAlignment="Stretch">
+                <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Margin="4"/>
+            </TabViewItem>
+        </TabView>
+
+        <ajut:GridSplitter Grid.Row="2" Orientation="Rows" Thickness="6" HorizontalAlignment="Stretch" Margin="20,6,20,6"/>
+        <ajut:DockZone x:Name="TestDockZone" Grid.Row="3" Margin="20,0,20,20"/>
     </Grid>
 </Page>
