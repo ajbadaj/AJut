@@ -50,9 +50,10 @@ namespace AJut.UX.Docking
     // Tearoffs belong to the root window the way owned windows do on Windows: they stay above it, go into the Dock and
     // come back with it, and close with it. macOS has no owner relationship that does that. A child window
     // (addChildWindow) is the nearest, but it moves with its parent, so moving the root would drag every tearoff along.
-    // So the tearoffs are tracked by AJut's WindowManager, as they are on WPF and WinUI3, which keeps its children above
-    // the root whenever the root is raised, and hides and shows them as the root is miniaturized and restored. Closing
-    // them with the root stays this manager's (OnRootWindowWillClose), so the WindowManager is told not to.
+    // So the tearoffs are tracked by AJut's WindowManager, as they are on WPF and WinUI3, which keeps its children a
+    // window level above the root while the app is active, and hides and shows them as the root is miniaturized and
+    // restored. Closing them with the root stays this manager's (OnRootWindowWillClose), so the WindowManager is told not
+    // to.
     public class DockingManager : DockingManagerBase<NSWindow, DockZoneView>
     {
         // The height of a tearoff window's title strip, above its zone, which creation adds to the zone's height
@@ -381,8 +382,7 @@ namespace AJut.UX.Docking
         // already run does not run again
         protected override void CloseWindow (NSWindow window) => window.Close();
 
-        // Through the window manager, which raises the root's tearoffs back over it. A root that is already key hears no
-        //  new activation, so ordering it front alone would leave it over its tearoffs.
+        // Through the window manager, so the activation order it keeps, and the tearoffs' order over the root, follow it
         protected override void ActivateWindow (NSWindow window) => this.Windows.BringToFront(window);
 
         protected override Result<NSWindow> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)

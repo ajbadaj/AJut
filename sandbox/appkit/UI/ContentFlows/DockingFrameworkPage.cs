@@ -26,6 +26,7 @@ namespace AJutShowRoomAppKit.UI.ContentFlows
     {
         private const double kDockAreaHeight = 420.0;
         private const double kTabAreaHeight = 250.0;
+        private const double kSplitterThickness = 4.0;
         private const string kCustomizationsTab = "Customizations";
         private const string kLeakProbesTab = "Leak Probes";
         private const string kCodeTab = "Code";
@@ -93,18 +94,24 @@ docking.Dispose();";
             m_bindings.BindSelectedItem(tabStrip, m_settings, nameof(DockingSettings.SelectedTab), this.ReadSelectedTab, this.WriteSelectedTab);
             this.AddDemo(tabStrip, eFillStackCrossAlignment.Start);
 
-            var tabArea = new ThemedView { TranslatesAutoresizingMaskIntoConstraints = false };
-            tabArea.HeightAnchor.ConstraintEqualTo((nfloat)kTabAreaHeight).Active = true;
+            var tabArea = new ThemedView();
             this.AddTab(tabArea, this.BuildCustomizationsTab(), this.IsCustomizationsTabHidden);
             this.AddTab(tabArea, this.BuildLeakProbesTab(), this.IsLeakProbesTabHidden);
             this.AddTab(tabArea, m_codeDisplay, this.IsCodeTabHidden);
-            this.AddDemo(tabArea);
 
-            // 3. The dock zone, under a line that sets it off from the tabs
-            this.AddDemo(ShowroomStyle.HorizontalDivider());
-            m_dockArea.TranslatesAutoresizingMaskIntoConstraints = false;
-            m_dockArea.HeightAnchor.ConstraintEqualTo((nfloat)kDockAreaHeight).Active = true;
-            this.AddDemo(m_dockArea);
+            // 3. The dock zone, under a splitter that trades room between it and the tabs, as on the WPF and WinUI3 pages.
+            //  The page scrolls, so the two keep a fixed height between them.
+            double splitHeight = kTabAreaHeight + kSplitterThickness + kDockAreaHeight;
+            var split = new ThemedSplitView(isVertical: false)
+            {
+                Thickness = kSplitterThickness,
+                InitialSplitRatio = kTabAreaHeight / splitHeight,
+                TranslatesAutoresizingMaskIntoConstraints = false,
+            };
+            split.HeightAnchor.ConstraintEqualTo((nfloat)splitHeight).Active = true;
+            split.AddArrangedSubview(tabArea);
+            split.AddArrangedSubview(m_dockArea);
+            this.AddDemo(split);
 
             m_settings.PropertyChanged += this.OnSettingsPropertyChanged;
 
