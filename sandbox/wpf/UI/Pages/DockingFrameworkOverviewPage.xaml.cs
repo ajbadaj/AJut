@@ -146,6 +146,43 @@
         public DockingManager Docking { get; }
         public StackNavAdapter? PageNav { get; private set; }
 
+        /// <summary>The page's docking markup and the manager setup behind it, shown on the Code tab</summary>
+        public string DemoCode { get; } = @"<Menu>
+    <MenuItem x:Name=""PanelsMenu"" Header=""Panels""/>
+</Menu>
+<ajut:DockPanelAddRemoveToolbar x:Name=""DockToolbar""/>
+<ajut:DockZone x:Name=""RootZone""/>
+
+// Code-behind, in the constructor; Dispose the manager when the page goes
+this.Docking = new DockingManager(App.Current.MainWindow, ""ajut-showroom-docking-overview"", autoSaveMethod: eDockingAutoSaveMethod.AutoSaveOnAllChanges);
+this.Docking.TearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary; // its panels' titles, up to the limit, then ""Panel A +2"" (the default)
+this.Docking.TearoffWindowTitleSummaryLimit = 2; // the most titles Summary lists by name (the default)
+this.Docking.FixedTearoffWindowTitle = ""Docking Example""; // the title under Fixed; empty takes the main window's
+this.Docking.ShowTearoffWindowsInTaskbar = true; // each tear-off gets a taskbar entry (the default)
+this.Docking.TearoffWindowIconPath = @""Images\app.ico""; // empty, or one that doesn't load, takes the main window's icon, or the app's
+this.Docking.RegisterRootDockZones(this.RootZone);
+this.Docking.RegisterDisplayFactory(() => new ColorController(this));
+this.Docking.RegisterDisplayFactory(new() { SingleInstanceOnly = true }, () => new CommandSender());
+this.DockToolbar.DockingManager = this.Docking;
+this.Docking.ManageMenu(this.PanelsMenu);
+
+// Adding a panel through the manager keeps the toolbar and the Panels menu in step
+this.Docking.AddPanel(typeof(ColorController));
+
+// File > Save Layout, and File > Reload Layout
+this.Docking.SaveDockLayoutToPersistentStorage();
+this.Docking.ReloadDockLayoutFromPersistentStorage();";
+
+        private void SaveLayout_OnClick (object sender, RoutedEventArgs e)
+        {
+            this.Docking.SaveDockLayoutToPersistentStorage();
+        }
+
+        private void ReloadLayout_OnClick (object sender, RoutedEventArgs e)
+        {
+            this.Docking.ReloadDockLayoutFromPersistentStorage();
+        }
+
         private async void ShowPopup_OnExecuted (object sender, ExecutedRoutedEventArgs e)
         {
             if (this.PageNav != null)

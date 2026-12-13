@@ -1,10 +1,12 @@
 ﻿<UserControl x:Class="TheAJutShowRoom.UI.Pages.DockingFrameworkOverviewPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:TheAJutShowRoom.UI.Pages"
+             xmlns:ctrls="clr-namespace:TheAJutShowRoom.UI.Controls"
              xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
+             xmlns:docking="clr-namespace:AJut.UX.Docking;assembly=AJut.UX"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d"
              x:Name="Self"
@@ -12,60 +14,159 @@
     <UserControl.CommandBindings>
         <CommandBinding Command="{x:Static local:DockingFrameworkOverviewPage.ShowPopupCommand}" Executed="ShowPopup_OnExecuted"/>
     </UserControl.CommandBindings>
+    <!-- The page runs top to bottom: a menu bar across the whole page with the panel toolbar on its right, a tab control
+         holding the tear-off customizations, the leak probes and the code behind the page, then the dock zone -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal">
-            <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="0" Margin="20,20,20,0"
-                                            VerticalAlignment="Bottom"/>
-            <Menu VerticalAlignment="Bottom">
-                <MenuItem Header="File">
-                    <MenuItem Header="Open"/>
-                    <MenuItem Header="Save"/>
-                </MenuItem>
-                <MenuItem x:Name="PanelsMenu" Header="Panels"/>
-            </Menu>
-            <ajut:ToggleSwitchButton Margin="20,0,0,0" VerticalAlignment="Bottom"
-                                     IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
-                                     Content="Tear-offs in Taskbar: " ToolTip="Each tear-off gets a taskbar entry of its own (checked), or shows only through the main window's entry"/>
-            <TextBlock Text="Tear-off Title:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
-            <ajut:EnumComboBox SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}" Width="115" VerticalAlignment="Bottom"
-                               ToolTip="First: its first panel's title. Summary: its panels' titles, up to the limit, then 'Panel A +2'. Fixed: the fixed title, or the main window's when that is empty"/>
-            <TextBlock Text="Summary Limit:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
-            <ajut:NumericEditor Value="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleSummaryLimit, Mode=TwoWay}"
-                                EnforceNumericType="{x:Type sys:Int32}" Minimum="1" Width="70" VerticalAlignment="Bottom"
-                                ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
-            <TextBlock Text="Tear-off Icon:" VerticalAlignment="Bottom" Margin="20,0,5,3"/>
-            <ajut:PathSelectionControl SelectedPath="{Binding ElementName=Self, Path=Docking.TearoffWindowIconPath, Mode=TwoWay}"
-                                       PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon" Width="280" VerticalAlignment="Bottom"
-                                       UnsetTextPrompt="The main window's icon, or the app's"/>
-        </StackPanel>
-        <!-- Leak probe row. Each button builds the target type, disposes it, drops the
-             strong ref, runs GC and reports whether the WeakReference is dead. PASS = the
-             instance got collected. FAIL = something is pinning it past Dispose. -->
-        <Border Grid.Row="1" Margin="20,8,20,0" Padding="8" BorderThickness="1"
-                Style="{DynamicResource Showroom_Style_InfoPane}">
-            <StackPanel>
-                <TextBlock Text="Leak Probes" FontWeight="Bold"/>
-                <TextBlock Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,8"
-                           Text="Each probe builds a fresh instance against the root window, disposes it, and checks the WeakReference after GC. PASS = collected, FAIL = pinned (likely a missing -=)."/>
-                <StackPanel Orientation="Horizontal" Margin="0,2">
-                    <Button Content="Probe DockingManager" Click="LeakProbe_OnDockingManagerClicked" MinWidth="220" Padding="8,3"/>
-                    <TextBlock x:Name="LeakProbeDockingManagerStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
+
+        <!-- ===========[ Menu bar ]=========================================== -->
+        <Menu Grid.Row="0">
+            <Menu.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"/>
+                </ItemsPanelTemplate>
+            </Menu.ItemsPanel>
+            <MenuItem Header="File">
+                <MenuItem Header="Save Layout" Click="SaveLayout_OnClick"/>
+                <MenuItem Header="Reload Layout" Click="ReloadLayout_OnClick"/>
+            </MenuItem>
+            <MenuItem x:Name="PanelsMenu" Header="Panels"/>
+        </Menu>
+        <!-- No background or border of its own, so its buttons sit on the menu bar rather than in a bar beside the menu -->
+        <ajut:DockPanelAddRemoveToolbar x:Name="DockToolbar" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,8,2"
+                                        Background="Transparent" BorderThickness="0"/>
+
+        <TabControl Grid.Row="1" Height="250" Margin="20,8,20,0">
+            <!-- ===========[ Customizations ]=================================== -->
+            <TabItem Header="Customizations">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Grid.IsSharedSizeScope="True">
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Tear-off Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ajut:EnumComboBox x:Name="TitleStylePicker" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                               SelectedItem="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleStyle, Mode=TwoWay}"
+                                               ToolTip="Summary: its panels' titles, up to the limit, then 'Panel A +2'. First: its first panel's title. Fixed: the fixed title, or the main window's when that is empty"/>
+                        </Grid>
+                        <!-- Shown only while the title style is Fixed, the one style that uses it -->
+                        <Grid Margin="0,2">
+                            <Grid.Style>
+                                <Style TargetType="{x:Type Grid}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ElementName=TitleStylePicker, Path=SelectedItem}" Value="{x:Static docking:eTearoffWindowTitleStyle.Fixed}">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Fixed Title:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                     Text="{Binding ElementName=Self, Path=Docking.FixedTearoffWindowTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="The title every tear-off takes. Empty, and they take the main window's title"/>
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Summary Limit:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ajut:NumericEditor Grid.Column="1" Width="70" HorizontalAlignment="Left"
+                                                Value="{Binding ElementName=Self, Path=Docking.TearoffWindowTitleSummaryLimit, Mode=TwoWay}"
+                                                EnforceNumericType="{x:Type sys:Int32}" Minimum="1"
+                                                ToolTip="The most panel titles a Summary title lists by name, past which it reads 'Panel A +2'"/>
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Tear-offs in Taskbar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ajut:ToggleSwitchButton Grid.Column="1" HorizontalAlignment="Left"
+                                                     IsChecked="{Binding ElementName=Self, Path=Docking.ShowTearoffWindowsInTaskbar, Mode=TwoWay}"
+                                                     ToolTip="Each tear-off gets a taskbar entry of its own (on), or shows only through the main window's entry"/>
+                        </Grid>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="OptionLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Tear-off Icon:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ajut:PathSelectionControl Grid.Column="1" Width="280" HorizontalAlignment="Left"
+                                                       SelectedPath="{Binding ElementName=Self, Path=Docking.TearoffWindowIconPath, Mode=TwoWay}"
+                                                       PathType="File" FileFilter="Icons|*.ico" BrowsePrompt="Tear-off icon"
+                                                       UnsetTextPrompt="The main window's icon, or the app's"/>
+                        </Grid>
+                    </StackPanel>
+                    <Border Grid.Column="1" Margin="20,0,0,0" Padding="8" BorderThickness="1"
+                            Style="{DynamicResource Showroom_Style_InfoPane}">
+                        <!-- Horizontal scrolling off (the theme turns it on for every ScrollViewer), so the text wraps to the
+                             pane's width, grows downward, and scrolls vertically once it runs past the bottom -->
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"
+                                           Text="A tear-off is the window a panel goes into when it's dragged out of the main window. Each option here is a property on the DockingManager, and a change applies to the tear-offs already open as well as new ones."/>
+                                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6">
+                                    <Run Text="Tear-off Title" FontWeight="Bold"/><Run Text=" (TearoffWindowTitleStyle) is what the taskbar, Alt+Tab and Task View call each tear-off, and what its own title bar shows. Summary, the default, lists its panels' titles, and past the summary limit reads like 'Panel A +2'. First takes its first panel's title. Fixed gives every tear-off the fixed title (FixedTearoffWindowTitle), or the main window's title while that is empty."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6">
+                                    <Run Text="Summary Limit" FontWeight="Bold"/><Run Text=" (TearoffWindowTitleSummaryLimit) is the most panel titles a Summary title lists by name, 2 by default."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6">
+                                    <Run Text="Tear-offs in Taskbar" FontWeight="Bold"/><Run Text=" (ShowTearoffWindowsInTaskbar) gives each tear-off a taskbar entry of its own, on by default. Either way a tear-off belongs to the main window: it stays above it, and minimizes and closes with it."/>
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="Tear-off Icon" FontWeight="Bold"/><Run Text=" (TearoffWindowIconPath) is the icon every tear-off takes. Empty, or a file that doesn't load, and a tear-off takes the main window's icon, or the app's own."/>
+                                </TextBlock>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ===========[ Leak Probes ]====================================== -->
+            <!-- Each button builds the target type, disposes it, drops the strong ref, runs GC and reports whether the
+                 WeakReference is dead. PASS = the instance got collected. FAIL = something is pinning it past Dispose. -->
+            <TabItem Header="Leak Probes">
+                <StackPanel Margin="8">
+                    <TextBlock Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Each probe builds a fresh instance against the root window, disposes it, and checks the WeakReference after GC. PASS = collected, FAIL = pinned (likely a missing -=)."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Content="Probe DockingManager" Click="LeakProbe_OnDockingManagerClicked" MinWidth="220" Padding="8,3"/>
+                        <TextBlock x:Name="LeakProbeDockingManagerStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Content="Probe WindowManager" Click="LeakProbe_OnWindowManagerClicked" MinWidth="220" Padding="8,3"/>
+                        <TextBlock x:Name="LeakProbeWindowManagerStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Content="Probe x5 (open/close cycles)" Click="LeakProbe_OnCycleClicked" MinWidth="220" Padding="8,3"/>
+                        <TextBlock x:Name="LeakProbeCycleStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,2">
-                    <Button Content="Probe WindowManager" Click="LeakProbe_OnWindowManagerClicked" MinWidth="220" Padding="8,3"/>
-                    <TextBlock x:Name="LeakProbeWindowManagerStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,2">
-                    <Button Content="Probe x5 (open/close cycles)" Click="LeakProbe_OnCycleClicked" MinWidth="220" Padding="8,3"/>
-                    <TextBlock x:Name="LeakProbeCycleStatus" VerticalAlignment="Center" Margin="8,0" FontFamily="Consolas" Text="(not run yet)"/>
-                </StackPanel>
-            </StackPanel>
-        </Border>
+            </TabItem>
+
+            <!-- ===========[ Code ]============================================= -->
+            <TabItem Header="Code">
+                <ctrls:BasicCodeDisplay CodeText="{Binding ElementName=Self, Path=DemoCode, Mode=OneWay}" Margin="4"/>
+            </TabItem>
+        </TabControl>
+
         <ajut:DockZone x:Name="RootZone" Grid.Row="2" Margin="20"/>
     </Grid>
 </UserControl>
