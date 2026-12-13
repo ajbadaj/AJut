@@ -19,7 +19,8 @@ namespace AJut.UX
     //    and keeps copying as the root's changes.
     //  - RootActivationDeactivation hides the children (orders them out) once no tracked window is key, which is when the
     //    app goes to the background or another of its windows takes over, and shows them when the root is key again.
-    //  - The children stay above the root in every style, as owned windows do on Windows (see RaiseToFront).
+    //  - The children stay above the root in every style, as owned windows do on Windows, by window level (see
+    //    ApplyChildLevel).
     //  - RootMinimizationRestoration follows the root into and out of the Dock.
     //  - There are no global accelerators to hand out (WinUI3's GlobalAccelerators) and no commands to retarget (WPF's):
     //    the app's main menu and its key equivalents already reach whichever window is key, through the responder chain.
@@ -40,6 +41,11 @@ namespace AJut.UX
         private NSObject m_rootMiniaturizeWatch;
         private NSObject m_rootDeminiaturizeWatch;
         private IDisposable m_rootAppearanceWatch;
+        private NSObject m_appDidBecomeActiveWatch;
+        private NSObject m_appDidResignActiveWatch;
+
+        // Each child's level from before it was tracked, so it gets that back when it stops being tracked
+        private readonly Dictionary<NSWindow, NSWindowLevel> m_childLevelsBeforeTracking = new Dictionary<NSWindow, NSWindowLevel>();
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>A manager with no root yet: call <see cref="WindowManagerBase{TWindow}.Setup"/> to give it one</summary>
@@ -89,6 +95,15 @@ namespace AJut.UX
         private void OnRootDidMiniaturize (object sender, NSNotificationEventArgs e) => this.OnRootMinimized();
         private void OnRootDidDeminiaturize (object sender, NSNotificationEventArgs e) => this.OnRootRestored();
 
+        // The children sit above the root only while the app is active (see ApplyChildLevel)
+        private void OnAppActiveChanged (object sender, NSNotificationEventArgs e)
+        {
+            foreach (NSWindow window in this.Items)
+            {
+                this.ApplyChildLevel(window);
+            }
+        }
+
         private void OnRootAppearanceChanged (NSObservedChange change)
         {
             foreach (NSWindow window in this.Items)
@@ -134,6 +149,8 @@ namespace AJut.UX
             m_rootMiniaturizeWatch = NSWindow.Notifications.ObserveDidMiniaturize(root, this.OnRootDidMiniaturize);
             m_rootDeminiaturizeWatch = NSWindow.Notifications.ObserveDidDeminiaturize(root, this.OnRootDidDeminiaturize);
             m_rootAppearanceWatch = root.AddObserver("appearance", NSKeyValueObservingOptions.New, this.OnRootAppearanceChanged);
+            m_appDidBecomeActiveWatch = NSApplication.Notifications.ObserveDidBecomeActive(this.OnAppActiveChanged);
+            m_appDidResignActiveWatch = NSApplication.Notifications.ObserveDidResignActive(this.OnAppActiveChanged);
         }
 
         protected override void OnRootTeardown (NSWindow root)
@@ -144,9 +161,26 @@ namespace AJut.UX
             m_rootDeminiaturizeWatch = null;
             m_rootAppearanceWatch?.Dispose();
             m_rootAppearanceWatch = null;
+            m_appDidBecomeActiveWatch?.Dispose();
+            m_appDidBecomeActiveWatch = null;
+            m_appDidResignActiveWatch?.Dispose();
+            m_appDidResignActiveWatch = null;
         }
 
-        protected override void OnChildTracked (NSWindow window) => this.ApplyTheme(window);
+        protected override void OnChildTracked (NSWindow window)
+        {
+            this.ApplyTheme(window);
+            m_childLevelsBeforeTracking[window] = window.Level;
+            this.ApplyChildLevel(window);
+        }
+
+        protected override void OnStoppedTracking (NSWindow window)
+        {
+            if (m_childLevelsBeforeTracking.Remove(window, out NSWindowLevel levelBefore))
+            {
+                window.Level = levelBefore;
+            }
+        }
 
         protected override void PresentWindow (NSWindow window) => window.MakeKeyAndOrderFront(null);
 
@@ -158,7 +192,8 @@ namespace AJut.UX
         //  RootActivationDeactivation, coming back to the app by clicking the root showed the hidden children and then put
         //  the root over them. So raising the root raises its visible children back over it, each just above the root,
         //  front most child first, which leaves them in their activation order. Clicking the root comes through here too
-        //  (the base raises a window as it activates), so the children come back up over it.
+        //  (the base raises a window as it activates), so the children come back up over it. While the app is active their
+        //  level keeps them above the root anyway (see ApplyChildLevel); this keeps them in their activation order.
         protected override void RaiseToFront (NSWindow window)
         {
             if (!window.IsVisible)
@@ -172,14 +207,7 @@ namespace AJut.UX
                 return;
             }
 
-            nint rootNumber = window.WindowNumber;
-            foreach (NSWindow child in this.Items)
-            {
-                if ((child != window) && this.IsWindowVisible(child))
-                {
-                    child.OrderWindow(NSWindowOrderingMode.Above, rootNumber);
-                }
-            }
+            this.RaiseChildrenOverRoot();
         }
 
         protected override void ShowWindow (NSWindow window) => window.OrderFront(null);
@@ -191,6 +219,49 @@ namespace AJut.UX
 
         // One window resigns key before the next becomes key, so the check waits for the next pass of the main run loop
         protected override void RunAfterActivationSettles (Action action) => NSApplication.SharedApplication.BeginInvokeOnMainThread(action);
+
+        // ===========[ Helper Methods ]========================================
+        // Window levels are layers: the window server draws every window of a higher level above every window of a lower
+        //  one, whatever order they are clicked in. While the app is active each child sits one level above the root, so
+        //  nothing can bring the root over it. Ordering alone can't hold that: AppKit orders a window front on every click
+        //  in it, and only says so when the click changes which window is key, so a click on a dropdown or a scroll bar
+        //  in a root that was already key covered the children, and raising them after the fact showed the root flash in
+        //  front first. A child window (addChildWindow) would stay above natively, but it moves with its parent.
+        //
+        // While the app is in the background each child goes back to the root's level, so it doesn't float over other
+        //  apps' windows. The cost: while the app is active the children sit above all of its ordinary windows, not only
+        //  the root, where an owned window on Windows is above only its owner. Menus, sheets, alerts and open and save
+        //  panels are higher levels, so they still come above the children.
+        private void ApplyChildLevel (NSWindow window)
+        {
+            NSWindow root = this.Root;
+            if ((root == null) || (window == root))
+            {
+                return;
+            }
+
+            long rootLevel = (long)root.Level;
+            window.Level = (NSWindowLevel)(NSApplication.SharedApplication.Active ? rootLevel + 1 : rootLevel);
+        }
+
+        // Each visible child just above the root, front most child first, which leaves them in their activation order
+        private void RaiseChildrenOverRoot ()
+        {
+            NSWindow root = this.Root;
+            if ((root == null) || !this.IsWindowVisible(root))
+            {
+                return;
+            }
+
+            nint rootNumber = root.WindowNumber;
+            foreach (NSWindow child in this.Items)
+            {
+                if ((child != root) && this.IsWindowVisible(child))
+                {
+                    child.OrderWindow(NSWindowOrderingMode.Above, rootNumber);
+                }
+            }
+        }
 
         // ===========[ Subclasses/structs ]====================================
         // The notification watches on one tracked window, disposed together when it stops being tracked

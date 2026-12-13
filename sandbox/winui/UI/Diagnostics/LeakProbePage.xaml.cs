@@ -27,7 +27,7 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
 
         private void LeakProbe_OnDockingManagerClicked (object sender, RoutedEventArgs e)
         {
-            bool collected = LeakProbe_BuildAndDisposeDockingManager(App.Instance.MainWindow);
+            bool collected = LeakProbeHelpers.ProbeDockingManagerCollects(App.Instance.MainWindow);
             this.LeakProbe_AppendOutput("Probe DockingManager", collected
                 ? "PASS - DockingManager was collected after Dispose"
                 : "FAIL - DockingManager survived Dispose + GC (something is still pinning it)");
@@ -35,7 +35,7 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
 
         private void LeakProbe_OnWindowManagerClicked (object sender, RoutedEventArgs e)
         {
-            bool collected = LeakProbe_BuildAndDisposeWindowManager(App.Instance.MainWindow);
+            bool collected = LeakProbeHelpers.ProbeWindowManagerCollects(App.Instance.MainWindow);
             this.LeakProbe_AppendOutput("Probe WindowManager", collected
                 ? "PASS - WindowManager was collected after Dispose"
                 : "FAIL - WindowManager survived Dispose + GC (something is still pinning it)");
@@ -43,65 +43,11 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
 
         private void LeakProbe_OnCycleClicked (object sender, RoutedEventArgs e)
         {
-            int passes = 0;
-            for (int i = 0; i < 5; ++i)
-            {
-                if (LeakProbe_BuildAndDisposeDockingManager(App.Instance.MainWindow))
-                {
-                    ++passes;
-                }
-            }
-
-            this.LeakProbe_AppendOutput("Probe x5 (open/close cycles)", passes == 5
+            const int kCycles = 5;
+            int passes = LeakProbeHelpers.ProbeDockingManagerCyclesCollected(App.Instance.MainWindow, kCycles);
+            this.LeakProbe_AppendOutput("Probe x5 (open/close cycles)", passes == kCycles
                 ? "PASS - all 5 cycles collected cleanly"
-                : $"FAIL - only {passes}/5 cycles collected (later iterations should still pass if the first one does)");
-        }
-
-        // Build a real DockingManager against the live root window, dispose it, drop the
-        // strong ref, and check the WeakReference. Static so the local `manager` variable
-        // is the only place a strong ref lives - the JIT sometimes keeps locals from the
-        // enclosing instance method alive longer than expected.
-        private static bool LeakProbe_BuildAndDisposeDockingManager (Window root)
-        {
-            WeakReference weak = LeakProbe_BuildAndDisposeDockingManager_Inner(root);
-            return LeakProbe_ConfirmCollected(weak);
-        }
-
-        private static WeakReference LeakProbe_BuildAndDisposeDockingManager_Inner (Window root)
-        {
-            var manager = new DockingManager(root, "leak-probe-" + Guid.NewGuid().ToString("N"));
-            var weak = new WeakReference(manager);
-            manager.Dispose();
-            return weak;
-        }
-
-        private static bool LeakProbe_BuildAndDisposeWindowManager (Window root)
-        {
-            WeakReference weak = LeakProbe_BuildAndDisposeWindowManager_Inner(root);
-            return LeakProbe_ConfirmCollected(weak);
-        }
-
-        private static WeakReference LeakProbe_BuildAndDisposeWindowManager_Inner (Window root)
-        {
-            var manager = new WindowManager();
-            manager.Setup(root);
-            var weak = new WeakReference(manager);
-            manager.Dispose();
-            return weak;
-        }
-
-        private static bool LeakProbe_ConfirmCollected (WeakReference weak)
-        {
-            // Two pass GC + finalizer wait. Single pass usually does it but second pass
-            // catches anything that pulled itself off the finalizer queue on the way out.
-            for (int i = 0; i < 2; ++i)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-            }
-
-            return !weak.IsAlive;
+                : $"FAIL - only {passes}/{kCycles} cycles collected (later iterations should still pass if the first one does)");
         }
 
         // ===========[ Leak Probe - Docking host scenario ]==============================

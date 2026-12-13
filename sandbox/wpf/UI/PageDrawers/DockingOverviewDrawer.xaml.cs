@@ -13,26 +13,16 @@
             this.InitializeComponent();
         }
 
+        // AddPanel goes through the manager's add/remove sync, rather than building a panel and adding it to a zone
+        // directly: the toolbar and Panels menu stay in step, and the single-instance command panel is shown, not doubled
         private void AddColorPanel_OnClick (object sender, RoutedEventArgs e)
         {
-            DockZoneViewModel rootAdd = m_docking.FindFirstAvailableDockZone();
-            if (rootAdd == null)
-            {
-                return;
-            }
-
-            rootAdd.AddDockedContent(m_docking.BuildNewDisplayElement<Pages.DockExampleControls.ColorController>());
+            m_docking.AddPanel(typeof(Pages.DockExampleControls.ColorController));
         }
 
         private void AddCommandPanel_OnClick (object sender, RoutedEventArgs e)
         {
-            DockZoneViewModel rootAdd = m_docking.FindFirstAvailableDockZone();
-            if (rootAdd == null)
-            {
-                return;
-            }
-
-            rootAdd.AddDockedContent(m_docking.BuildNewDisplayElement<Pages.DockExampleControls.CommandSender>());
+            m_docking.AddPanel(typeof(Pages.DockExampleControls.CommandSender));
         }
     }
 }

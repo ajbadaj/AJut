@@ -3,6 +3,8 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
     using System;
     using System.Collections.Generic;
     using System.Threading.Tasks;
+    using AJut.UX;
+    using AJut.UX.Docking;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Media;
 
@@ -149,6 +151,78 @@ namespace AJutShowRoomWinUI.UI.Diagnostics
             return leaked
                 ? $"FAIL - survivors after GC: {detail}"
                 : $"PASS - all collected ({detail})";
+        }
+
+        /// <summary>
+        /// Builds a DockingManager against <paramref name="root"/>, disposes it, drops the strong ref, and says whether it
+        /// was collected. Used by the Leak Probes page and the docking page's Leak Probes tab.
+        /// </summary>
+        public static bool ProbeDockingManagerCollects (Window root)
+        {
+            WeakReference weak = BuildAndDisposeDockingManager(root);
+            return ConfirmCollected(weak);
+        }
+
+        /// <summary>
+        /// Builds a WindowManager set up on <paramref name="root"/>, disposes it, drops the strong ref, and says whether
+        /// it was collected
+        /// </summary>
+        public static bool ProbeWindowManagerCollects (Window root)
+        {
+            WeakReference weak = BuildAndDisposeWindowManager(root);
+            return ConfirmCollected(weak);
+        }
+
+        /// <summary>
+        /// Runs the DockingManager probe <paramref name="cycles"/> times and gives how many of them collected
+        /// </summary>
+        public static int ProbeDockingManagerCyclesCollected (Window root, int cycles)
+        {
+            int passes = 0;
+            for (int i = 0; i < cycles; ++i)
+            {
+                if (ProbeDockingManagerCollects(root))
+                {
+                    ++passes;
+                }
+            }
+
+            return passes;
+        }
+
+        // Each build is its own static method so its local `manager` is the only place a strong ref lives - the JIT
+        //  sometimes keeps locals from the enclosing method alive longer than expected.
+        private static WeakReference BuildAndDisposeDockingManager (Window root)
+        {
+            var manager = new DockingManager(root, "leak-probe-" + Guid.NewGuid().ToString("N"));
+            var weak = new WeakReference(manager);
+            manager.Dispose();
+            return weak;
+        }
+
+        private static WeakReference BuildAndDisposeWindowManager (Window root)
+        {
+            var manager = new WindowManager();
+            manager.Setup(root);
+            var weak = new WeakReference(manager);
+            manager.Dispose();
+            return weak;
+        }
+
+        // A bare manager holds no elements, so there is nothing for the framework to release on a later tick, and the
+        //  synchronous collect is a valid read here (SettleAndCollectAsync is for probes that build UI). Two passes with a
+        //  finalizer wait: one usually does it, and the second catches anything that pulled itself off the finalizer
+        //  queue on the way out.
+        private static bool ConfirmCollected (WeakReference weak)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+
+            return !weak.IsAlive;
         }
 
         /// <summary>

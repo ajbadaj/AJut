@@ -4,7 +4,7 @@
 
     <!-- ===========[ DockTearoffContainerPanel: Default Style ]================ -->
     <!-- Window content for DockingManager tearoff windows. Two-row layout:
-         row 0 = custom title bar (stacked-windows icon + title + decorative lines +
+         row 0 = custom title bar (stacked-windows glyph + window icon + title + decorative lines +
                  maximize/restore button + close button),
          row 1 = the DockZone.
 
@@ -52,27 +52,29 @@
 
                         <!-- Row 0: Title bar.
                              The outer Grid is PART_TitleBarArea and receives drag pointer events
-                             in code-behind. Caption buttons capture pointer events in columns 2
-                             and 3 before they bubble to the Grid, so button clicks never start
-                             a drag. The title bar has four columns:
-                               0 = stacked-windows icon (Viewbox + Path)
-                               1 = title TextBlock flanked by semi-transparent decorative lines
-                               2 = PART_MaximizeRestoreButton (TitleBarCaptionButton, default style)
-                               3 = PART_CloseButton (TitleBarCaptionButton, red hover) -->
+                             in code-behind. Caption buttons capture pointer events in columns 3
+                             and 4 before they bubble to the Grid, so button clicks never start
+                             a drag. The title bar has five columns:
+                               0 = stacked-windows glyph (Viewbox + Path)
+                               1 = PART_Icon, the window's icon (collapsed with ShowIcon off, or no icon)
+                               2 = title TextBlock flanked by semi-transparent decorative lines
+                               3 = PART_MaximizeRestoreButton (TitleBarCaptionButton, default style)
+                               4 = PART_CloseButton (TitleBarCaptionButton, red hover) -->
                         <Grid x:Name="PART_TitleBarArea"
                               Grid.Row="0"
                               Height="{TemplateBinding TitleBarHeight}"
                               Background="{TemplateBinding TitleBarBackground}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>   <!-- icon -->
+                                <ColumnDefinition Width="Auto"/>   <!-- glyph -->
+                                <ColumnDefinition Width="Auto"/>   <!-- window icon -->
                                 <ColumnDefinition Width="*"/>      <!-- title + decorative lines -->
                                 <ColumnDefinition Width="Auto"/>   <!-- maximize/restore -->
                                 <ColumnDefinition Width="Auto"/>   <!-- close -->
                             </Grid.ColumnDefinitions>
 
-                            <!-- Column 0: Stacked-windows icon (two overlapping rectangles).
-                                 Path data: bottom rect (0,4)→(12,4)→(12,12)→(0,12), top rect
-                                 (4,0)→(16,0)→(16,8)→(4,8). Viewbox scales to 14×14 logical px. -->
+                            <!-- Column 0: Stacked-windows glyph (two overlapping rectangles).
+                                 Path data: bottom rect (0,4) -> (12,4) -> (12,12) -> (0,12), top rect
+                                 (4,0) -> (16,0) -> (16,8) -> (4,8). Viewbox scales to 14x14 logical px. -->
                             <Viewbox Grid.Column="0"
                                      Width="14" Height="14"
                                      Margin="8,0,4,0"
@@ -84,12 +86,21 @@
                                       Fill="Transparent"/>
                             </Viewbox>
 
-                            <!-- Column 1: Title text flanked by three stacked decorative lines on each side.
+                            <!-- Column 1: The window's icon, drawn 16 square beside the glyph. Source and Visibility are
+                                 set by code-behind (ApplyIcon), like the title. -->
+                            <Image x:Name="PART_Icon"
+                                   Grid.Column="1"
+                                   Width="16" Height="16"
+                                   Margin="4,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Stretch="Uniform"/>
+
+                            <!-- Column 2: Title text flanked by three stacked decorative lines on each side.
                                  Three sub-columns: [lines * | PART_TitleText Auto | lines *].
                                  Each side is a vertical StackPanel of 3 thin Rectangles (Spacing=3)
                                  at Opacity="0.3" to appear as subtle separators.
                                  PART_TitleText.Text is set by code-behind (ApplyTitle). -->
-                            <Grid Grid.Column="1" VerticalAlignment="Center" Margin="5,0">
+                            <Grid Grid.Column="2" VerticalAlignment="Center" Margin="5,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -126,22 +137,22 @@
                                 </StackPanel>
                             </Grid>
 
-                            <!-- Column 2: Maximize/Restore button.
+                            <!-- Column 3: Maximize/Restore button.
                                  Content (maximize or restore glyph) is set by code-behind via
                                  UpdateMaximizeRestoreGlyph. SetupForWindow wires window-activation
                                  tracking. FontSize="10" overrides the default Style Setter (16) so
                                  the glyph matches the close button size. -->
                             <local:TitleBarCaptionButton x:Name="PART_MaximizeRestoreButton"
-                                                         Grid.Column="2"
+                                                         Grid.Column="3"
                                                          FontSize="10"/>
 
-                            <!-- Column 3: Close button with red chrome-close hover.
+                            <!-- Column 4: Close button with red chrome-close hover.
                                  Inline ControlTemplate mirrors TitleBarCaptionButton's default
                                  template with PointerOver changed to the red hover brush.
                                  Content (ChromeClose glyph E8BB) is fixed in XAML.
                                  SetupForWindow wires window-activation tracking. -->
                             <local:TitleBarCaptionButton x:Name="PART_CloseButton"
-                                                         Grid.Column="3"
+                                                         Grid.Column="4"
                                                          Content="&#xE8BB;">
                                 <local:TitleBarCaptionButton.Style>
                                     <Style TargetType="local:TitleBarCaptionButton">

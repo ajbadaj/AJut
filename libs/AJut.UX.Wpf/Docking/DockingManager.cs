@@ -33,6 +33,13 @@
     {
         private readonly List<UIElement> m_commandSources = new List<UIElement>();
         private MenuItem m_managedMenuItem;
+        private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
+        private string m_fixedTearoffWindowTitle = string.Empty;
+        private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
+        private bool m_showTearoffWindowsInTaskbar = true;
+        private string m_tearoffWindowIconPath;
+        private ImageSource m_tearoffWindowIcon;
+        private bool m_showTearoffWindowIconInTitleBar = true;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -105,6 +112,105 @@
         /// An (optional) method for specifying how a tearoff window is shown (default is null which will result in <see cref="Window.Show"/>)
         /// </summary>
         public Action<Window> ShowTearoffWindowHandler { get; set; }
+
+        /// <summary>
+        /// How each tearoff window's title is chosen (see <see cref="eTearoffWindowTitleStyle"/>). Default:
+        /// <see cref="eTearoffWindowTitleStyle.Summary"/>.
+        /// </summary>
+        public eTearoffWindowTitleStyle TearoffWindowTitleStyle
+        {
+            get => m_tearoffWindowTitleStyle;
+            set
+            {
+                m_tearoffWindowTitleStyle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Under <see cref="eTearoffWindowTitleStyle.Summary"/>, the most panel titles a tearoff's title lists by name; a
+        /// tearoff holding more is titled by its first panel and how many more ("Panel A +2"). Below 1 counts as 1.
+        /// Default: <see cref="DockTearoffWindowTitle.kDefaultSummaryLimit"/> (2).
+        /// </summary>
+        public int TearoffWindowTitleSummaryLimit
+        {
+            get => m_tearoffWindowTitleSummaryLimit;
+            set
+            {
+                m_tearoffWindowTitleSummaryLimit = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// The title every tearoff window takes under <see cref="eTearoffWindowTitleStyle.Fixed"/>, and any tearoff with no
+        /// panel titled in text takes under the other styles. Empty, the default, uses the root window's title.
+        /// </summary>
+        public string FixedTearoffWindowTitle
+        {
+            get => m_fixedTearoffWindowTitle;
+            set
+            {
+                m_fixedTearoffWindowTitle = value;
+                this.RefreshTearoffWindowTitles();
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window gets a taskbar entry of its own, titled by its window title (true, the default). Off,
+        /// a tearoff shows in the taskbar only through the root window's entry. Applies to tearoffs already open too, a
+        /// custom <see cref="CreateNewTearoffWindowHandler"/> window included.
+        /// </summary>
+        public bool ShowTearoffWindowsInTaskbar
+        {
+            get => m_showTearoffWindowsInTaskbar;
+            set
+            {
+                m_showTearoffWindowsInTaskbar = value;
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    tearoff.ShowInTaskbar = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The icon every tearoff window takes: a file path (relative to the app's folder when not rooted), or a URI WPF can
+        /// load an image from, such as a pack URI. Empty, the default, or a path nothing loads from, and a tearoff takes the
+        /// root window's icon, or the app's own icon when the root window has none. Applies to tearoffs already open too, a
+        /// custom <see cref="CreateNewTearoffWindowHandler"/> window included.
+        /// </summary>
+        public string TearoffWindowIconPath
+        {
+            get => m_tearoffWindowIconPath;
+            set
+            {
+                m_tearoffWindowIconPath = value;
+                m_tearoffWindowIcon = DockTearoffWindowIcon.Load(value);
+                foreach (Window tearoff in this.WindowsWithZones.Where(w => w != this.RootWindow).ToList())
+                {
+                    this.ApplyTearoffWindowIcon(tearoff);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether each tearoff window draws its icon in its title bar, beside its title (true, the default). Applies to
+        /// tearoffs already open too. A custom <see cref="CreateNewTearoffWindowHandler"/> window draws its own title bar, so
+        /// only a <see cref="DefaultDockTearoffWindow"/> follows it.
+        /// </summary>
+        public bool ShowTearoffWindowIconInTitleBar
+        {
+            get => m_showTearoffWindowIconInTitleBar;
+            set
+            {
+                m_showTearoffWindowIconInTitleBar = value;
+                foreach (DefaultDockTearoffWindow tearoff in this.WindowsWithZones.OfType<DefaultDockTearoffWindow>().ToList())
+                {
+                    tearoff.ShowIconInTitleBar = value;
+                }
+            }
+        }
 
         // ===========[ Menu Management ]=======================================
         /// <summary>
@@ -628,6 +734,17 @@
             try
             {
                 window = this.CreateNewTearoffWindowHandler();
+
+                // The window manager makes the root window each tearoff's owner, which keeps it above the root and closes it
+                //  with the root. Owned, it still gets a taskbar entry of its own while ShowInTaskbar is true, since WPF gives
+                //  it WS_EX_APPWINDOW, so ShowInTaskbar alone decides that, set before tracking first shows the window.
+                window.ShowInTaskbar = this.ShowTearoffWindowsInTaskbar;
+                this.ApplyTearoffWindowIcon(window);
+                if (window is DefaultDockTearoffWindow defaultTearoff)
+                {
+                    defaultTearoff.ShowIconInTitleBar = this.ShowTearoffWindowIconInTitleBar;
+                }
+
                 window.CommandBindings.AddEach(this.EnumerateAllCommandBindings());
                 DockWindowConfig.SetDockingTearoffWindowRootZone(window, rootZone);
                 this.Windows.Track(window);
@@ -678,6 +795,18 @@
         protected override void OnRootZoneDeregistered (DockZone zone)
         {
             zone.Manager = null;
+        }
+
+        // A local value, so it replaces the title DefaultDockTearoffWindow's style binds to the root window's
+        protected override void ApplyTearoffWindowTitle (Window window, IReadOnlyList<DockingContentAdapterModel> panels)
+        {
+            window.Title = DockTearoffWindowTitle.Pick(
+                this.TearoffWindowTitleStyle,
+                panels,
+                this.FixedTearoffWindowTitle,
+                this.RootWindow.Title,
+                this.TearoffWindowTitleSummaryLimit
+            );
         }
 
         // Asks every panel rather than stopping at the first refusal, so each one that refuses can say so in its zone
@@ -756,6 +885,14 @@
         }
 
         // ===========[ Private Helpers ]=======================================
+        // A window whose Icon is null has no icon of its own (WM_GETICON gives none), and a tearoff showed as iconless in its
+        //  taskbar entry and Alt+Tab, so a tearoff always gets one: TearoffWindowIconPath's, else the root window's, else the
+        //  app's own (DockTearoffWindowIcon.AppIcon)
+        private void ApplyTearoffWindowIcon (Window window)
+        {
+            window.Icon = m_tearoffWindowIcon ?? this.RootWindow.Icon ?? DockTearoffWindowIcon.AppIcon();
+        }
+
         private void OnDockTearoffWindowClosing (object sender, CancelEventArgs e)
         {
             if (!this.DoTearoffWindowClose((Window)sender))

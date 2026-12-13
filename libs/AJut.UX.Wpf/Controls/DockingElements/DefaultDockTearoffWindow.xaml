@@ -37,19 +37,40 @@
                                     <ColumnDefinition Width="Auto" MinWidth="100"/>
                                 </Grid.ColumnDefinitions>
                                 <local:DockWholeWindowDragStartControl Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="3,0"/>
-                                <ContentControl Grid.Column="1" Content="{TemplateBinding Icon}">
+                                <!-- The icon is drawn the size of the drag glyph beside it (18), so a large icon frame doesn't
+                                     stretch the title bar, and collapses with ShowIconInTitleBar off -->
+                                <ContentControl Grid.Column="1" Content="{TemplateBinding Icon}" Height="18" VerticalAlignment="Center" Margin="0,0,3,0"
+                                                Visibility="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=ShowIconInTitleBar, Converter={ajc:BooleanToVisibilityConverter}}">
                                     <ContentControl.Resources>
                                         <DataTemplate DataType="{x:Type ImageSource}">
-                                            <Image Source="{Binding}"/>
+                                            <Image Source="{Binding}" RenderOptions.BitmapScalingMode="HighQuality"/>
                                         </DataTemplate>
                                         <DataTemplate DataType="{x:Type sys:String}">
-                                            <TextBlock Text="{Binding}" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="2"
+                                            <TextBlock Text="{Binding}" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
                                                        FontSize="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:DefaultDockTearoffWindow}}, Path=TitleBarFontSize}"/>
                                         </DataTemplate>
                                     </ContentControl.Resources>
                                 </ContentControl>
-                                <TextBlock Grid.Column="2" Text="{TemplateBinding Title}" 
-                                           TextAlignment="Center" FontSize="14" VerticalAlignment="Center" Margin="3,0"/>
+                                <!-- The title, flanked by three faint lines on each side -->
+                                <Grid Grid.Column="2" VerticalAlignment="Center" Margin="5,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Opacity="0.3">
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}"/>
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}" Margin="0,3,0,0"/>
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TitleText" Grid.Column="1" Text="{TemplateBinding Title}"
+                                               FontSize="14" VerticalAlignment="Center" Margin="8,0"/>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Opacity="0.3">
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}"/>
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}" Margin="0,3,0,0"/>
+                                        <Rectangle Height="1" Fill="{Binding ElementName=TitleText, Path=Foreground}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Grid>
                                 <local:WindowChromeButtonStrip Grid.Column="3" Padding="3,1,0,3" ajap:BorderXTA.CornerRadius="0,0,0,4"/>
                             </Grid>
                             <ContentPresenter Content="{TemplateBinding Content}" WindowChrome.IsHitTestVisibleInChrome="True"/>

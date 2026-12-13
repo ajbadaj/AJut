@@ -55,7 +55,8 @@ namespace AJut.UX.Controls
         /// The icon shown beside the item's text, or null for none: AJut's <see cref="Helpers.PathMarkupData"/>, filled in the
         /// menu's text color, or the toolkit's own image (a Drawable on Android, an NSImage on AppKit, a UIImage on UIKit).
         /// It is an object because this library cannot name a toolkit's image type: each toolkit draws what it recognizes
-        /// and logs anything else as no icon. Android shows menu icons from Android 10 (API 29) on.
+        /// and logs anything else as no icon. Android draws the icon inside the entry's title, so it shows on every Android
+        /// version this library supports.
         /// </summary>
         public object? Icon
         {

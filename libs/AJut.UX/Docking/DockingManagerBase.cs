@@ -2,6 +2,7 @@ namespace AJut.UX.Docking
 {
     using System;
     using System.Collections.Generic;
+    using System.ComponentModel;
     using System.Diagnostics.CodeAnalysis;
     using System.IO;
     using System.Linq;
@@ -36,6 +37,7 @@ namespace AJut.UX.Docking
         private readonly List<TZone> m_rootZones = new List<TZone>();
         private readonly Dictionary<TWindow, List<TZone>> m_zonesByWindow = new Dictionary<TWindow, List<TZone>>();
         private readonly Dictionary<TWindow, DockZoneViewModel> m_tearoffRootZones = new Dictionary<TWindow, DockZoneViewModel>();
+        private readonly Dictionary<TWindow, List<DockingContentAdapterModel>> m_tearoffTitlePanels = new Dictionary<TWindow, List<DockingContentAdapterModel>>();
         private readonly List<TWindow> m_windowsToCloseSilently = new List<TWindow>();
         private readonly List<TWindow> m_currentlyClosingWindows = new List<TWindow>();
         private bool m_isZoneDragDropUnderway;
@@ -92,6 +94,13 @@ namespace AJut.UX.Docking
 
             m_rootZones.Clear();
             m_tearoffRootZones.Clear();
+
+            // CloseAll(force) above forgot every tearoff, which stops following its panels' titles. Anything left is let go here.
+            foreach (TWindow window in m_tearoffTitlePanels.Keys.ToList())
+            {
+                this.StopFollowingTearoffTitle(window);
+            }
+
             m_windowsToCloseSilently.Clear();
             m_currentlyClosingWindows.Clear();
             m_factory.Clear();
@@ -548,7 +557,16 @@ namespace AJut.UX.Docking
         }
 
         // ===========[ IDockLayoutChangeListener Implementations ]=============
-        void IDockLayoutChangeListener.OnDockLayoutChanged () => this.TriggerLayoutAutoSave();
+        void IDockLayoutChangeListener.OnDockLayoutChanged ()
+        {
+            this.TriggerLayoutAutoSave();
+
+            // A change anywhere can move, add or remove the panels that title a tearoff
+            foreach (TWindow window in m_tearoffRootZones.Keys.ToList())
+            {
+                this.UpdateTearoffTitle(window, alwaysApply: false);
+            }
+        }
 
         // ===========[ Toolkit Hooks ]=========================================
         /// <summary>
@@ -628,6 +646,14 @@ namespace AJut.UX.Docking
         /// <summary>Called as a root zone leaves the registry, for the toolkit to unset its manager</summary>
         protected virtual void OnRootZoneDeregistered (TZone zone) { }
 
+        /// <summary>
+        /// Titles a tearoff window, given the panels it holds in layout order (see
+        /// <see cref="DockTearoffWindowTitle.FindPanels"/>), empty when it holds none. Called as the tearoff is recorded,
+        /// whenever its panels change or one is renamed, and for every tearoff from <see cref="RefreshTearoffWindowTitles"/>;
+        /// never for a tearoff that has been closed or forgotten. Does nothing by default.
+        /// </summary>
+        protected virtual void ApplyTearoffWindowTitle (TWindow window, IReadOnlyList<DockingContentAdapterModel> panels) { }
+
         /// <summary>Called from <see cref="Dispose"/> after tearoffs close and before root zones are torn down, for the toolkit's own subscriptions</summary>
         protected virtual void OnDisposing () { }
 
@@ -652,6 +678,17 @@ namespace AJut.UX.Docking
         protected void RecordTearoffRootZone (TWindow window, DockZoneViewModel rootZone)
         {
             m_tearoffRootZones[window] = rootZone;
+            m_tearoffTitlePanels.TryAdd(window, new List<DockingContentAdapterModel>());
+            this.UpdateTearoffTitle(window, alwaysApply: true);
+        }
+
+        /// <summary>Titles every tearoff again (<see cref="ApplyTearoffWindowTitle"/>), for a toolkit whose title settings changed</summary>
+        protected void RefreshTearoffWindowTitles ()
+        {
+            foreach (TWindow window in m_tearoffRootZones.Keys.ToList())
+            {
+                this.UpdateTearoffTitle(window, alwaysApply: true);
+            }
         }
 
         /// <summary>The root zone controls registered for a window</summary>
@@ -941,6 +978,7 @@ namespace AJut.UX.Docking
                     vm.Teardown();
                 }
 
+                this.StopFollowingTearoffTitle(window);
                 m_tearoffRootZones.Remove(window);
                 m_zonesByWindow.Remove(window);
                 this.StopTrackingWindow(window);
@@ -1181,11 +1219,87 @@ namespace AJut.UX.Docking
             }
         }
 
+        // Finds the panels a followed tearoff holds and titles the window from them: when they changed (added, removed or
+        //  moved), or always when asked. A tearoff follows each of its panels' renames from here, through the panel's
+        //  PropertyChanged, and lets go of the panels it no longer holds. A window no longer followed (closed, or partway
+        //  through being forgotten) is left alone.
+        private void UpdateTearoffTitle (TWindow window, bool alwaysApply)
+        {
+            if (!m_tearoffTitlePanels.TryGetValue(window, out List<DockingContentAdapterModel>? previous)
+                || !m_tearoffRootZones.TryGetValue(window, out DockZoneViewModel? rootZone))
+            {
+                return;
+            }
+
+            List<DockingContentAdapterModel> panels = DockTearoffWindowTitle.FindPanels(rootZone);
+            if (!panels.SequenceEqual(previous))
+            {
+                m_tearoffTitlePanels[window] = panels;
+                foreach (DockingContentAdapterModel panel in panels)
+                {
+                    panel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
+                    panel.PropertyChanged += this.OnTearoffTitlePanelPropertyChanged;
+                }
+
+                foreach (DockingContentAdapterModel panel in previous)
+                {
+                    this.ReleaseTitlePanelIfUnfollowed(panel);
+                }
+            }
+            else if (!alwaysApply)
+            {
+                return;
+            }
+
+            this.ApplyTearoffWindowTitle(window, panels);
+        }
+
+        private void StopFollowingTearoffTitle (TWindow window)
+        {
+            if (m_tearoffTitlePanels.Remove(window, out List<DockingContentAdapterModel>? panels))
+            {
+                foreach (DockingContentAdapterModel panel in panels)
+                {
+                    this.ReleaseTitlePanelIfUnfollowed(panel);
+                }
+            }
+        }
+
+        // A panel moving between tearoffs can be followed by the one it went to before the one it left has let go of it, so it
+        //  is only unsubscribed once no tearoff follows it
+        private void ReleaseTitlePanelIfUnfollowed (DockingContentAdapterModel panel)
+        {
+            if (!m_tearoffTitlePanels.Values.Any(followed => followed.Contains(panel)))
+            {
+                panel.PropertyChanged -= this.OnTearoffTitlePanelPropertyChanged;
+            }
+        }
+
+        private void OnTearoffTitlePanelPropertyChanged (object? sender, PropertyChangedEventArgs e)
+        {
+            if ((e.PropertyName != nameof(DockingContentAdapterModel.TitleContent))
+                || (sender is not DockingContentAdapterModel renamed))
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<TWindow, List<DockingContentAdapterModel>> followed in m_tearoffTitlePanels.ToList())
+            {
+                if (followed.Value.Contains(renamed))
+                {
+                    this.ApplyTearoffWindowTitle(followed.Key, followed.Value);
+                }
+            }
+        }
+
         // Drops a tearoff window from the registry: its root zones are deregistered and their view model trees torn down
         //  (see DoTearoffWindowClose), and the window itself is not touched. The trees are still intact on every path that
         //  comes here, since none of them closes content first.
         private void ForgetTearoffWindow (TWindow window)
         {
+            // First, since tearing the zones down reports layout changes, and a window that may already be gone must not be
+            //  titled again
+            this.StopFollowingTearoffTitle(window);
             if (m_zonesByWindow.TryGetValue(window, out List<TZone>? closingZones))
             {
                 this.DeRegisterAndTeardownRootZones(closingZones.ToArray());
