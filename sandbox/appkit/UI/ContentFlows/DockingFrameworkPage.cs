@@ -14,6 +14,7 @@ namespace AJutShowRoomAppKit.UI.ContentFlows
     using AJut.UX.PropertyInteraction;
     using AJut.UX.Theming;
     using AppKit;
+    using CoreGraphics;
 
     /// <summary>
     /// The docking framework demo, the same as the WPF and WinUI3 showrooms': a strip across the top with the File menu and
@@ -65,6 +66,7 @@ docking.Dispose();";
         private readonly NSTextField m_dockingManagerProbeStatus = ShowroomStyle.Understated("(not run yet)");
         private readonly NSTextField m_windowManagerProbeStatus = ShowroomStyle.Understated("(not run yet)");
         private readonly NSTextField m_cycleProbeStatus = ShowroomStyle.Understated("(not run yet)");
+        private readonly NSTextField m_panelsProbeStatus = ShowroomStyle.Understated("(not run yet)");
         private DockingManager m_dockingManager;
         private bool m_isProbing;
 
@@ -271,6 +273,7 @@ docking.Dispose();";
             tab.Add(this.MakeProbeRow("Probe DockingManager", this.ProbeDockingManager, m_dockingManagerProbeStatus));
             tab.Add(this.MakeProbeRow("Probe WindowManager", this.ProbeWindowManager, m_windowManagerProbeStatus));
             tab.Add(this.MakeProbeRow("Probe x5 (open/close cycles)", this.ProbeCycles, m_cycleProbeStatus));
+            tab.Add(this.MakeProbeRow("Probe with panels and a tearoff", this.ProbeWithPanels, m_panelsProbeStatus));
             return tab;
         }
 
@@ -379,6 +382,7 @@ docking.Dispose();";
         private void ProbeDockingManager () => _ = this.ProbeAsync(m_dockingManagerProbeStatus, 1, this.BuildAndDropDockingManager);
         private void ProbeWindowManager () => _ = this.ProbeAsync(m_windowManagerProbeStatus, 1, this.BuildAndDropWindowManager);
         private void ProbeCycles () => _ = this.ProbeAsync(m_cycleProbeStatus, 5, this.BuildAndDropDockingManager);
+        private void ProbeWithPanels () => _ = this.ProbeAsync(m_panelsProbeStatus, 1, this.BuildAndDropDockingManagerWithPanels);
 
         // Builds and drops a manager per cycle, then collects, the way the Leak Probes page does: a pause between passes
         //  lets the run loop drain its autorelease pool, so AppKit has let go of the notification watches before a
@@ -430,6 +434,33 @@ docking.Dispose();";
         private WeakReference BuildAndDropDockingManager (NSWindow root)
         {
             var manager = new DockingManager(root, "leak-probe-" + Guid.NewGuid().ToString("N"));
+            var weak = new WeakReference(manager);
+            manager.Dispose();
+            return weak;
+        }
+
+        // A panel docked in the root zone and another torn off, both still open when the manager is disposed: a panel the
+        //  manager leaves behind can't keep it alive, and a panel that closes with it has to let go of its own bindings
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private WeakReference BuildAndDropDockingManagerWithPanels (NSWindow root)
+        {
+            const double kTearoffOffset = 40.0;
+            const double kTearoffSize = 240.0;
+
+            var manager = new DockingManager(root, "leak-probe-" + Guid.NewGuid().ToString("N"));
+            manager.RegisterDisplayFactory<ShowRoomPanel>();
+            DockZoneView rootZone = manager.CreateRootDockZone();
+            manager.DockNewPanel<ShowRoomPanel>(rootZone.ViewModel).Label = "Probe A";
+            ShowRoomPanel tornOff = manager.DockNewPanel<ShowRoomPanel>(rootZone.ViewModel);
+            tornOff.Label = "Probe B";
+
+            // Just inside the root's top-left corner, measured down from the top of the primary screen as DoTearoff takes it
+            CGRect rootFrame = root.Frame;
+            nfloat left = rootFrame.X + (nfloat)kTearoffOffset;
+            nfloat top = NSScreen.Screens[0].Frame.Height - rootFrame.GetMaxY() + (nfloat)kTearoffOffset;
+            var topLeft = new CGPoint(left, top);
+            manager.DoTearoff(tornOff, topLeft, new CGSize((nfloat)kTearoffSize, (nfloat)kTearoffSize));
+
             var weak = new WeakReference(manager);
             manager.Dispose();
             return weak;

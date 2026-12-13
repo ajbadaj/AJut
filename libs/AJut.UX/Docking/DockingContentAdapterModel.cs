@@ -39,6 +39,12 @@ namespace AJut.UX.Docking
             this.TabOrderChanged = null;
             this.CanClose = null;
             this.Closed = null;
+
+            // The panel holds this adapter for as long as the panel lives, which can be past its manager: an app can keep
+            //  the panel, and on AppKit a view bound to its own subviews lives until its bindings are let go of. Holding
+            //  the manager here would keep a disposed manager, and everything it reaches, alive with the panel. This is
+            //  the same severing DockZoneViewModel.Teardown does for a zone's Manager.
+            this.DockingOwner = null;
         }
 
         // ===========[ Events ]===================================
@@ -99,10 +105,11 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
-        /// The owning DockingManager - typed as <c>object</c> to keep this class platform-agnostic.
-        /// Cast to the concrete manager type when platform-specific operations are needed.
+        /// The owning DockingManager, as <see cref="IDockingManager"/> to keep this class platform-agnostic: cast to the
+        /// concrete manager type when platform-specific operations are needed. Null once the adapter is disposed, when its
+        /// panel closes for good or its manager is disposed.
         /// </summary>
-        public IDockingManager DockingOwner { get; }
+        public IDockingManager? DockingOwner { get; private set; }
 
         public IDockableDisplayElement Display { get; set; }
 

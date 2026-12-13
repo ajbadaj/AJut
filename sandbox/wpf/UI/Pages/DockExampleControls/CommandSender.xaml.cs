@@ -24,12 +24,12 @@
 
         private void SaveLayout_OnClick(object sender, RoutedEventArgs e)
         {
-            this.DockingAdapter.DockingOwner.SaveDockLayoutToPersistentStorage();
+            this.DockingAdapter.DockingOwner?.SaveDockLayoutToPersistentStorage();
         }
 
         private void LoadLayout_OnClick(object sender, RoutedEventArgs e)
         {
-            this.DockingAdapter.DockingOwner.ReloadDockLayoutFromPersistentStorage();
+            this.DockingAdapter.DockingOwner?.ReloadDockLayoutFromPersistentStorage();
         }
     }
 }

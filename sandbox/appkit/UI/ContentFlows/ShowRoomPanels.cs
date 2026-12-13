@@ -30,8 +30,10 @@ namespace AJutShowRoomAppKit.UI.ContentFlows
     [TypeId("ShowRoomPanel")]
     public class ShowRoomPanel : ThemedView, IDockableDisplayElement
     {
-        // The panel and its model hold each other only through these bindings, and both go together, so the
-        // bindings need no teardown of their own
+        // The bindings are let go of when the panel closes. On AppKit a view whose subview is bound back to it is never
+        //  collected: the panel retains the text field natively, the runtime keeps a natively retained view's managed side
+        //  alive, and the field's binding reaches back to the panel, so neither side can go. Disposing the bindings breaks
+        //  that loop.
         private readonly PanelModel m_model = new PanelModel();
         private readonly BindingSet m_bindings = new BindingSet();
 
@@ -89,13 +91,15 @@ namespace AJutShowRoomAppKit.UI.ContentFlows
         public DockingContentAdapterModel DockingAdapter { get; private set; }
 
         // ===========[ IDockableDisplayElement Implementations ]===============
-        // The adapter is built for this panel and dropped with it, so the CanClose subscription lives
-        // exactly as long as the panel does
+        // The adapter is built for this panel and dropped with it, so its subscriptions live exactly as long as the panel
+        //  does, and go when it closes
         public virtual void Setup (DockingContentAdapterModel adapter)
         {
             this.DockingAdapter = adapter;
             adapter.CanClose -= this.OnCanClose;
             adapter.CanClose += this.OnCanClose;
+            adapter.Closed -= this.OnClosed;
+            adapter.Closed += this.OnClosed;
             adapter.TitleContent = m_model.Label;
         }
 
@@ -116,6 +120,14 @@ namespace AJutShowRoomAppKit.UI.ContentFlows
             {
                 e.IsReadyToClose = false;
             }
+        }
+
+        // Closed for good, by the user or by the manager being disposed (see m_bindings)
+        private void OnClosed (object sender, ClosedEventArgs e)
+        {
+            this.DockingAdapter.CanClose -= this.OnCanClose;
+            this.DockingAdapter.Closed -= this.OnClosed;
+            m_bindings.Dispose();
         }
 
         private string ReadLabel () => m_model.Label;
