@@ -331,6 +331,23 @@ namespace AJut.UX.Tests
             GC.KeepAlive(manager);
         }
 
+        // A panel can outlive its manager: an app can hold on to it, or a toolkit's view can be kept alive by something the
+        //  manager never sees. Disposing the manager must not leave it held through the panel's adapter.
+        [TestMethod]
+        public void DMB_Dispose_APanelThatOutlivesTheManagerDoesNotKeepItAlive ()
+        {
+            var keptPanels = new List<FakeDockPanel>();
+            WeakReference dockedInRoot = BuildDockAndDispose(keptPanels, tearOff: false);
+            WeakReference inTearoff = BuildDockAndDispose(keptPanels, tearOff: true);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.IsFalse(dockedInRoot.IsAlive, "A panel docked in the root zone keeps its disposed manager alive");
+            Assert.IsFalse(inTearoff.IsAlive, "A panel in a tearoff keeps its disposed manager alive");
+            GC.KeepAlive(keptPanels);
+        }
+
         [TestMethod]
         public void DMB_UserClosesTearoff_AVetoKeepsItOpen ()
         {
@@ -979,6 +996,25 @@ namespace AJut.UX.Tests
 
             Assert.IsTrue(tearoff.IsClosed);
             return new WeakReference(tearoff);
+        }
+
+        // Docks a panel in a new manager's root zone, or in a tearoff, keeps the panel in keptPanels and disposes the manager,
+        //  handing back only a weak reference to the manager. Not inlined, so no local of this method outlives the call.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference BuildDockAndDispose (List<FakeDockPanel> keptPanels, bool tearOff)
+        {
+            var manager = new TestDockingManager();
+            FakeDockZone root = manager.RegisterRoot();
+            var panel = manager.BuildNewDisplayElement<FakeDockPanel>();
+            root.ViewModel.AddDockedContent(panel.DockingAdapter);
+            if (tearOff)
+            {
+                manager.CreateTearoffForPanel(panel.DockingAdapter, 0, 0, 10, 10);
+            }
+
+            keptPanels.Add(panel);
+            manager.Dispose();
+            return new WeakReference(manager);
         }
 
         // CaptureHideState finds a panel's window through its zone's UI, so give a window's registered
