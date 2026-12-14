@@ -47,7 +47,14 @@
         }
 
         // ===========[ Properties ]===================================
+        /// <summary>
+        /// True when there is anything to undo; raises a property change whenever that changes, so an undo button can bind to it
+        /// </summary>
         public bool AnyUndos => m_undoStack.Count > 0;
+
+        /// <summary>
+        /// True when there is anything to redo; raises a property change whenever that changes, so a redo button can bind to it
+        /// </summary>
         public bool AnyRedos => m_redoStack.Count > 0;
 
         /// <summary>
