@@ -308,7 +308,12 @@
         /// <param name="substack">The substack to commit</param>
         public void ApplySubstackAsSingleUndoableEntry (string name, object type, UndoRedoManager substack)
         {
-            this.AddAction(new UndoableGroupAction(name, type, substack));
+            // A keep-last batch is built from its first step's undo and its latest step's do, so neither step's name describes
+            //  it: it keeps the name it was committed with, rather than being unwrapped down to its one entry like a plain batch
+            this.AddAction(
+                new UndoableGroupAction(name, type, substack),
+                unwrapSingleChildGroup: substack.m_retention != eSubstackRetention.KeepLast
+            );
         }
 
         /// <summary>
@@ -334,70 +339,7 @@
         /// </summary>
         public void AddAction (IUndoableAction action)
         {
-            if (action is UndoableGroupAction group)
-            {
-                switch (group.Children.Count)
-                {
-                    // No children, don't save anything
-                    case 0:
-                        return;
-
-                    // One child, don't save the group
-                    case 1:
-                        action = group.Children.First();
-                        break;
-                }
-            }
-
-            // A substack acting as primary takes the action through its own AddAction, so that a
-            //  substack with an override of its own routes it on, the same way Undo and Redo do
-            if (m_substackActingAsPrimary != null && m_subStacks.TryGetValue(m_substackActingAsPrimary.Value, out UndoRedoManager actingStack))
-            {
-                actingStack.AddAction(action);
-                return;
-            }
-
-            bool hadUndos = this.AnyUndos;
-            bool hadRedos = this.AnyRedos;
-
-            // 1. Adding an action changes the future, so the redos go
-            var dropped = new List<IUndoableAction>(m_redoStack);
-            m_redoStack.Clear();
-            long memoryChange = 0;
-            foreach (IUndoableAction redo in dropped)
-            {
-                memoryChange += this.ForgetSize(redo);
-            }
-
-            // 2. A keep-last batch folds the action into the one entry it holds (first and latest), releasing the latest it replaces
-            if (m_retention == eSubstackRetention.KeepLast && m_undoStack.Count > 0)
-            {
-                IUndoableAction top = m_undoStack[0];
-                memoryChange += this.ForgetSize(top);
-                if (top is KeepLastEntry keepLast)
-                {
-                    dropped.Add(keepLast.Latest);
-                    keepLast.Latest = action;
-                    memoryChange += this.RecordSize(keepLast);
-                }
-                else
-                {
-                    var entry = new KeepLastEntry(top, action);
-                    m_undoStack[0] = entry;
-                    memoryChange += this.RecordSize(entry);
-                }
-            }
-            else
-            {
-                m_undoStack.Insert(0, action);
-                memoryChange += this.RecordSize(action);
-            }
-
-            // 3. Notify, trim (which happens at the top manager, never inside a batch), and release last, so a release
-            //    that throws still leaves the history consistent
-            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
-            this.OnHistoryMemoryChanged(memoryChange, allowTrim: true);
-            ReleaseAll(dropped);
+            this.AddAction(action, unwrapSingleChildGroup: true);
         }
 
         /// <summary>
@@ -504,6 +446,78 @@
             {
                 (action as IDisposable)?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Adds the action (see <see cref="AddAction(IUndoableAction)"/>). A group with no children is not added, and with
+        /// <paramref name="unwrapSingleChildGroup"/> a group with one child is added as that child.
+        /// </summary>
+        private void AddAction (IUndoableAction action, bool unwrapSingleChildGroup)
+        {
+            if (action is UndoableGroupAction group)
+            {
+                // No children, don't save anything
+                if (group.Children.Count == 0)
+                {
+                    return;
+                }
+
+                // One child, don't save the group
+                if (unwrapSingleChildGroup && group.Children.Count == 1)
+                {
+                    action = group.Children.First();
+                }
+            }
+
+            // A substack acting as primary takes the action through its own AddAction, so that a
+            //  substack with an override of its own routes it on, the same way Undo and Redo do
+            if (m_substackActingAsPrimary != null && m_subStacks.TryGetValue(m_substackActingAsPrimary.Value, out UndoRedoManager actingStack))
+            {
+                actingStack.AddAction(action, unwrapSingleChildGroup);
+                return;
+            }
+
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
+
+            // 1. Adding an action changes the future, so the redos go
+            var dropped = new List<IUndoableAction>(m_redoStack);
+            m_redoStack.Clear();
+            long memoryChange = 0;
+            foreach (IUndoableAction redo in dropped)
+            {
+                memoryChange += this.ForgetSize(redo);
+            }
+
+            // 2. A keep-last batch folds the action into the one entry it holds (first and latest), releasing the latest it replaces
+            if (m_retention == eSubstackRetention.KeepLast && m_undoStack.Count > 0)
+            {
+                IUndoableAction top = m_undoStack[0];
+                memoryChange += this.ForgetSize(top);
+                if (top is KeepLastEntry keepLast)
+                {
+                    dropped.Add(keepLast.Latest);
+                    keepLast.Latest = action;
+                    memoryChange += this.RecordSize(keepLast);
+                }
+                else
+                {
+                    var entry = new KeepLastEntry(top, action);
+                    m_undoStack[0] = entry;
+                    memoryChange += this.RecordSize(entry);
+                }
+            }
+            else
+            {
+                m_undoStack.Insert(0, action);
+                memoryChange += this.RecordSize(action);
+            }
+
+            // 3. Notify, trim (which happens at the top manager, never inside a batch), and release last, so a release
+            //    that throws still leaves the history consistent
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
+            this.OnHistoryMemoryChanged(memoryChange, allowTrim: true);
+            ReleaseAll(dropped);
         }
 
         private void VerifyLimitsCanBeSet (long value)

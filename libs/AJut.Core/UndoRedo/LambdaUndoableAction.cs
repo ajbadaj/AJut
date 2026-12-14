@@ -13,26 +13,32 @@
         private Action m_undo;
         private Action m_release;
 
+        public LambdaUndoableAction(string name, Action doAction, Action undoAction, object typing = null)
+        {
+            this.DisplayName = name;
+            this.DisplayTyping = typing;
+            m_do = doAction;
+            m_undo = undoAction;
+        }
+
         /// <summary>
-        /// Creates the action from its do and undo
+        /// Creates an action that reports its approximate size, and optionally releases what it holds once it leaves undo history
+        /// for good. The typing and size are required here so that a four argument call always binds the constructor above, and an
+        /// int typing can never land in the size.
         /// </summary>
-        /// <param name="typing">An optional tag for grouping or choosing an icon (see <see cref="IUndoableAction.DisplayTyping"/>)</param>
+        /// <param name="typing">An optional tag for grouping or choosing an icon (see <see cref="IUndoableAction.DisplayTyping"/>), can be null</param>
         /// <param name="approximateMemorySize">The approximate number of bytes the action holds (see <see cref="IUndoableAction.ApproximateMemorySize"/>)</param>
         /// <param name="release">Called once, when the action leaves undo history for good (or is disposed), to release what it holds</param>
         public LambdaUndoableAction (
             string name,
             Action doAction,
             Action undoAction,
-            object typing = null,
-            long approximateMemorySize = 0,
+            object typing,
+            long approximateMemorySize,
             Action release = null
-        )
+        ) : this(name, doAction, undoAction, typing)
         {
-            this.DisplayName = name;
-            this.DisplayTyping = typing;
             this.ApproximateMemorySize = approximateMemorySize;
-            m_do = doAction;
-            m_undo = undoAction;
             m_release = release;
         }
 

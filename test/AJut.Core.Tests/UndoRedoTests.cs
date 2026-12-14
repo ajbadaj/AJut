@@ -637,6 +637,7 @@
                 "Sized",
                 () => { },
                 () => { },
+                typing: null,
                 approximateMemorySize: 64,
                 release: () => ++releases
             );
@@ -645,6 +646,16 @@
             action.Dispose();
             action.Dispose();
             Assert.AreEqual(1, releases);
+        }
+
+        [TestMethod]
+        public void UndoRedo_LambdaUndoableAction_FourArgumentForm_StillSetsTheTyping ()
+        {
+            const int kTyping = 7;
+            var action = new LambdaUndoableAction("Typed", () => { }, () => { }, kTyping);
+
+            Assert.AreEqual(kTyping, action.DisplayTyping);
+            Assert.AreEqual(0, action.ApproximateMemorySize);
         }
 
         [TestMethod]
@@ -657,8 +668,8 @@
 
             using (UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack())
             {
-                undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5, release: CountRelease));
-                undoRedo.ExecuteAction(new LambdaUndoableAction("Double", () => value *= 2, () => value /= 2, release: CountRelease));
+                undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5, null, 0, CountRelease));
+                undoRedo.ExecuteAction(new LambdaUndoableAction("Double", () => value *= 2, () => value /= 2, null, 0, CountRelease));
                 Assert.AreEqual(30, value);
             }
 
@@ -763,6 +774,7 @@
                 "Add 5",
                 () => value += 5,
                 () => value -= 5,
+                typing: null,
                 approximateMemorySize: 8,
                 release: () => ++releases
             );
@@ -795,6 +807,7 @@
                     "Move",
                     () => position = next,
                     () => position = previous,
+                    typing: null,
                     approximateMemorySize: 100,
                     release: () => released.Add(capturedFrame)
                 ));
@@ -838,6 +851,37 @@
             Assert.AreEqual(0, position);
             Assert.IsTrue(undoRedo.Redo());
             Assert.AreEqual(5, position);
+        }
+
+        [TestMethod]
+        public void UndoRedo_KeepLast_TheCommittedEntryKeepsItsCommitName_WhereAPlainSingleStepBatchUnwraps ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int position = 0;
+
+            UndoRedoManager.SubstackOverride drag = undoRedo.OverrideUndoRedoCallsToUseNewSubstack(eSubstackRetention.KeepLast);
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 10, () => position = 0));
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 20, () => position = 10));
+            Assert.IsTrue(drag.CommitAndEndOverride("Move node"));
+            Assert.AreEqual("Move node", undoRedo.UndoStack[0].DisplayName);
+
+            UndoRedoManager.SubstackOverride singleStepDrag = undoRedo.OverrideUndoRedoCallsToUseNewSubstack(eSubstackRetention.KeepLast);
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 30, () => position = 20));
+            Assert.IsTrue(singleStepDrag.CommitAndEndOverride("Nudge node"));
+            Assert.AreEqual("Nudge node", undoRedo.UndoStack[0].DisplayName);
+
+            UndoRedoManager.SubstackOverride plain = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Rename", () => { }, () => { }));
+            Assert.IsTrue(plain.CommitAndEndOverride("Rename node"));
+            Assert.AreEqual("Rename", undoRedo.UndoStack[0].DisplayName);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(20, position);
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(0, position);
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(20, position);
         }
 
         // ===========[ Subclasses/structs ]===================================
