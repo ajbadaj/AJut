@@ -45,28 +45,18 @@
 
         public void ClearUndos()
         {
-            bool anyUndos = this.AnyRedos;
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
             m_undoStack.Clear();
-
-            // AnyRedos will change if there used to be any (adding actions kills the redo stack, 
-            //  because now we've changed the future)
-            if (anyUndos)
-            {
-                this.RaisePropertiesChanged(nameof(AnyUndos));
-            }
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
         }
 
         public void ClearRedos()
         {
-            bool anyRedos = this.AnyRedos;
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
             m_redoStack.Clear();
-
-            // AnyRedos will change if there used to be any (adding actions kills the redo stack, 
-            //  because now we've changed the future)
-            if (anyRedos)
-            {
-                this.RaisePropertiesChanged(nameof(AnyRedos));
-            }
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
         }
 
         /// <summary>
@@ -153,6 +143,13 @@
         {
             if (m_subStacks.TryGetValue(substackId, out UndoRedoManager substack))
             {
+                // A substack being committed stops being the one calls route to, before its group is added,
+                //  so the group lands here and not back inside the substack
+                if (m_substackActingAsPrimary == substackId)
+                {
+                    m_substackActingAsPrimary = null;
+                }
+
                 this.ApplySubstackAsSingleUndoableEntry(name, typing, substack);
                 m_subStacks.Remove(substackId);
                 return true;
@@ -210,23 +207,22 @@
                 }
             }
 
-            // Determine the stack target (incase it's a different target)
-            UndoRedoManager stack = this;
+            // A substack acting as primary takes the action through its own AddAction, so that a
+            //  substack with an override of its own routes it on, the same way Undo and Redo do
             if (m_substackActingAsPrimary != null && m_subStacks.TryGetValue(m_substackActingAsPrimary.Value, out UndoRedoManager actingStack))
             {
-                stack = actingStack;
+                actingStack.AddAction(action);
+                return;
             }
 
-            stack.m_undoStack.Insert(0, action);
-            stack.ClearRedos();
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
 
-            // AnyUndos will change if we're adding the first one
-            bool anyUndosChange = stack.m_undoStack.Count == 1;
+            // Adding an action changes the future, so the redos go
+            m_undoStack.Insert(0, action);
+            m_redoStack.Clear();
 
-            if (anyUndosChange)
-            {
-                stack.RaisePropertiesChanged(nameof(AnyUndos));
-            }
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
         }
 
         /// <summary>
@@ -255,27 +251,16 @@
                 return false;
             }
 
-            // AnyUndos changes if we had some undos, and we're about to undo the last one
-            bool anyUndosChange = m_undoStack.Count == 1;
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
 
-            // AnyRedos changes if we had NO redos, and we're about to create our first one by undoing
-            bool anyRedosChange = m_redoStack.Count == 0;
-
+            // The action runs before it moves, so one that throws stays where it was
             IUndoableAction action = m_undoStack[0];
-            m_undoStack.RemoveAt(0);
-
             action.Undo();
+            m_undoStack.RemoveAt(0);
             m_redoStack.Insert(0, action);
 
-            if (anyUndosChange)
-            {
-                this.RaisePropertiesChanged(nameof(AnyUndos));
-            }
-            if (anyRedosChange)
-            {
-                this.RaisePropertiesChanged(nameof(AnyRedos));
-            }
-
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
             return true;
         }
 
@@ -304,25 +289,16 @@
                 return false;
             }
 
-            bool anyUndosChange = m_undoStack.Count == 0;
-            bool anyRedosChange = m_redoStack.Count == 1;
+            bool hadUndos = this.AnyUndos;
+            bool hadRedos = this.AnyRedos;
 
+            // The action runs before it moves, so one that throws stays where it was
             IUndoableAction action = m_redoStack[0];
-            m_redoStack.RemoveAt(0);
-
             action.Do();
+            m_redoStack.RemoveAt(0);
             m_undoStack.Insert(0, action);
 
-
-            if (anyUndosChange)
-            {
-                this.RaisePropertiesChanged(nameof(AnyUndos));
-            }
-            else if (anyRedosChange)
-            {
-                this.RaisePropertiesChanged(nameof(AnyRedos));
-            }
-
+            this.RaiseAnyUndosOrRedosChanges(hadUndos, hadRedos);
             return true;
         }
 
@@ -341,6 +317,22 @@
         public void EnsureSubstackOverrideIsCleared ()
         {
             m_substackActingAsPrimary = null;
+        }
+
+        /// <summary>
+        /// Raises <see cref="AnyUndos"/> and <see cref="AnyRedos"/> for whichever of them differs from what it was before a change
+        /// </summary>
+        private void RaiseAnyUndosOrRedosChanges (bool hadUndos, bool hadRedos)
+        {
+            if (hadUndos != this.AnyUndos)
+            {
+                this.RaisePropertiesChanged(nameof(AnyUndos));
+            }
+
+            if (hadRedos != this.AnyRedos)
+            {
+                this.RaisePropertiesChanged(nameof(AnyRedos));
+            }
         }
 
         /// <summary>
