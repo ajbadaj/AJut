@@ -373,7 +373,497 @@
             Assert.AreEqual(10, value);
         }
 
+        [TestMethod]
+        public void UndoRedo_HistoryCountLimit_DropsAndReleasesTheOldestUndo ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryCountLimit = 2 };
+            var first = new TrackedAction("First");
+            var second = new TrackedAction("Second");
+            var third = new TrackedAction("Third");
+
+            undoRedo.AddAction(first);
+            undoRedo.AddAction(second);
+            undoRedo.AddAction(third);
+
+            CollectionAssert.AreEqual(new[] { third, second }, undoRedo.UndoStack.ToList());
+            Assert.AreEqual(1, first.ReleaseCount);
+            Assert.AreEqual(0, second.ReleaseCount);
+            Assert.AreEqual(0, third.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_HistoryMemoryLimit_DropsOldestUntilWithin_AndKeepsTheNewestEvenWhenItAloneIsOver ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryMemoryLimit = 100 };
+            var a = new TrackedAction("A", 40);
+            var b = new TrackedAction("B", 40);
+            var c = new TrackedAction("C", 40);
+            var huge = new TrackedAction("Huge", 500);
+
+            undoRedo.AddAction(a);
+            undoRedo.AddAction(b);
+            Assert.AreEqual(80, undoRedo.ApproximateHistoryMemorySize);
+
+            undoRedo.AddAction(c);
+            CollectionAssert.AreEqual(new[] { c, b }, undoRedo.UndoStack.ToList());
+            Assert.AreEqual(80, undoRedo.ApproximateHistoryMemorySize);
+            Assert.AreEqual(1, a.ReleaseCount);
+
+            undoRedo.AddAction(huge);
+            CollectionAssert.AreEqual(new[] { huge }, undoRedo.UndoStack.ToList());
+            Assert.AreEqual(500, undoRedo.ApproximateHistoryMemorySize);
+            Assert.AreEqual(1, b.ReleaseCount);
+            Assert.AreEqual(1, c.ReleaseCount);
+            Assert.AreEqual(0, huge.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_LoweringALimit_TrimsRightAway_OldestUndosThenFarthestRedos ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var a = new TrackedAction("A");
+            var b = new TrackedAction("B");
+            var c = new TrackedAction("C");
+            var d = new TrackedAction("D");
+            undoRedo.AddAction(a);
+            undoRedo.AddAction(b);
+            undoRedo.AddAction(c);
+            undoRedo.AddAction(d);
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.IsTrue(undoRedo.Undo());
+
+            // Undos: B, A; Redos: C, D
+            undoRedo.HistoryCountLimit = 3;
+            CollectionAssert.AreEqual(new[] { b }, undoRedo.UndoStack.ToList());
+            CollectionAssert.AreEqual(new[] { c, d }, undoRedo.RedoStack.ToList());
+            Assert.AreEqual(1, a.ReleaseCount);
+
+            undoRedo.HistoryCountLimit = 1;
+            CollectionAssert.AreEqual(new[] { b }, undoRedo.UndoStack.ToList());
+            Assert.AreEqual(0, undoRedo.RedoStack.Count);
+            Assert.AreEqual(1, c.ReleaseCount);
+            Assert.AreEqual(1, d.ReleaseCount);
+            Assert.AreEqual(0, b.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_UndoAndRedo_NeverTrim ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryCountLimit = 2 };
+            var a = new TrackedAction("A");
+            var b = new TrackedAction("B");
+            undoRedo.AddAction(a);
+            undoRedo.AddAction(b);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.IsTrue(undoRedo.Redo());
+
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+            Assert.AreEqual(1, undoRedo.RedoStack.Count);
+            Assert.AreEqual(0, a.ReleaseCount);
+            Assert.AreEqual(0, b.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_AddAction_ReleasesTheRedosItDiscards ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var undone = new TrackedAction("Undone", 30);
+            undoRedo.AddAction(undone);
+            Assert.IsTrue(undoRedo.Undo());
+
+            undoRedo.AddAction(new TrackedAction("New future", 5));
+
+            Assert.AreEqual(1, undone.ReleaseCount);
+            Assert.AreEqual(0, undoRedo.RedoStack.Count);
+            Assert.AreEqual(5, undoRedo.ApproximateHistoryMemorySize);
+        }
+
+        [TestMethod]
+        public void UndoRedo_Clear_ReleasesEverything_EvenWithNoLimits ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var stillDone = new TrackedAction("Still done", 10);
+            var undone = new TrackedAction("Undone", 20);
+            undoRedo.AddAction(stillDone);
+            undoRedo.AddAction(undone);
+            Assert.IsTrue(undoRedo.Undo());
+
+            undoRedo.Clear();
+
+            Assert.AreEqual(1, stillDone.ReleaseCount);
+            Assert.AreEqual(1, undone.ReleaseCount);
+            Assert.AreEqual(0, undoRedo.ApproximateHistoryMemorySize);
+        }
+
+        [TestMethod]
+        public void UndoRedo_ASizeThatChangesAfterAdding_DoesNotThrowOffTheTotal ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var growing = new TrackedAction("Growing", 10);
+            undoRedo.AddAction(growing);
+
+            growing.Size = 1000;
+            Assert.AreEqual(10, undoRedo.ApproximateHistoryMemorySize);
+
+            undoRedo.ClearUndos();
+            Assert.AreEqual(0, undoRedo.ApproximateHistoryMemorySize);
+        }
+
+        [TestMethod]
+        public void UndoRedo_GroupAction_SizeIsItsChildrenSummed_AndReleasingItReleasesThem ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryCountLimit = 1 };
+            var childA = new TrackedAction("Child A", 15);
+            var childB = new TrackedAction("Child B", 25);
+            var group = new UndoableGroupAction("Group");
+            group.Add(childA);
+            group.Add(childB);
+
+            undoRedo.AddAction(group);
+            Assert.AreEqual(40, undoRedo.ApproximateHistoryMemorySize);
+
+            undoRedo.AddAction(new TrackedAction("Next"));
+            Assert.AreEqual(1, childA.ReleaseCount);
+            Assert.AreEqual(1, childB.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_AnOpenBatch_CountsTowardTheMemoryLimit_AndTrimsOlderHistoryButNeverItself ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryMemoryLimit = 100 };
+            var older = new TrackedAction("Older", 30);
+            var old = new TrackedAction("Old", 30);
+            undoRedo.AddAction(older);
+            undoRedo.AddAction(old);
+
+            UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            var step1 = new TrackedAction("Step 1", 50);
+            var step2 = new TrackedAction("Step 2", 50);
+            var step3 = new TrackedAction("Step 3", 50);
+
+            undoRedo.AddAction(step1);
+            Assert.AreEqual(1, older.ReleaseCount);
+            Assert.AreEqual(0, old.ReleaseCount);
+            Assert.AreEqual(80, undoRedo.ApproximateHistoryMemorySize);
+
+            // The newest committed undo stays, and nothing in the open batch is dropped, so the history sits over the limit
+            undoRedo.AddAction(step2);
+            undoRedo.AddAction(step3);
+            Assert.AreEqual(0, old.ReleaseCount);
+            Assert.AreEqual(180, undoRedo.ApproximateHistoryMemorySize);
+            Assert.AreEqual(3, undoRedo.GetSubstack(batch.Id).UndoStack.Count);
+
+            // Once committed, the batch is the newest entry, and the older history makes room for it
+            Assert.IsTrue(batch.CommitAndEndOverride("Batch"));
+            Assert.AreEqual(1, old.ReleaseCount);
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+            Assert.AreEqual(150, undoRedo.ApproximateHistoryMemorySize);
+            Assert.AreEqual(0, step1.ReleaseCount + step2.ReleaseCount + step3.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_HistoryCountLimit_DoesNotCountAnOpenBatchsEntries ()
+        {
+            var undoRedo = new UndoRedoManager { HistoryCountLimit = 2 };
+            var a = new TrackedAction("A");
+            undoRedo.AddAction(a);
+
+            UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.AddAction(new TrackedAction("Step 1"));
+            undoRedo.AddAction(new TrackedAction("Step 2"));
+            undoRedo.AddAction(new TrackedAction("Step 3"));
+            Assert.AreEqual(0, a.ReleaseCount);
+
+            Assert.IsTrue(batch.CommitAndEndOverride("Batch"));
+            Assert.AreEqual(2, undoRedo.UndoStack.Count);
+            Assert.AreEqual(0, a.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_CommittingABatch_ReleasesTheStepsUndoneWithinIt ()
+        {
+            var undoRedo = new UndoRedoManager();
+            UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            var kept = new TrackedAction("Kept", 10);
+            var undone = new TrackedAction("Undone", 20);
+            undoRedo.AddAction(kept);
+            undoRedo.AddAction(undone);
+            Assert.IsTrue(undoRedo.Undo());
+
+            Assert.IsTrue(batch.CommitAndEndOverride("Batch"));
+
+            Assert.AreEqual(1, undone.ReleaseCount);
+            Assert.AreEqual(0, kept.ReleaseCount);
+            Assert.AreEqual(10, undoRedo.ApproximateHistoryMemorySize);
+        }
+
+        [TestMethod]
+        public void UndoRedo_SettingLimitsOnASubstack_Throws ()
+        {
+            var undoRedo = new UndoRedoManager();
+            UndoRedoManager substack = undoRedo.GetSubstack(undoRedo.CreateSubsidiaryStack());
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => substack.HistoryCountLimit = 5);
+            Assert.ThrowsExactly<InvalidOperationException>(() => substack.HistoryMemoryLimit = 5);
+        }
+
+        [TestMethod]
+        public void UndoRedo_ANegativeLimit_Throws ()
+        {
+            var undoRedo = new UndoRedoManager();
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => undoRedo.HistoryCountLimit = -1);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => undoRedo.HistoryMemoryLimit = -1);
+        }
+
+        [TestMethod]
+        public void UndoRedo_ApproximateHistoryMemorySize_RaisesWhenItChanges ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var recorder = new PropertyChangeRecorder();
+            undoRedo.PropertyChanged += recorder.OnPropertyChanged;
+            undoRedo.AddAction(new TrackedAction("Sized", 10));
+            undoRedo.PropertyChanged -= recorder.OnPropertyChanged;
+
+            CollectionAssert.Contains(recorder.PropertyNames, nameof(UndoRedoManager.ApproximateHistoryMemorySize));
+        }
+
+        [TestMethod]
+        public void UndoRedo_LambdaUndoableAction_RunsItsReleaseOnce ()
+        {
+            int releases = 0;
+            var action = new LambdaUndoableAction(
+                "Sized",
+                () => { },
+                () => { },
+                approximateMemorySize: 64,
+                release: () => ++releases
+            );
+            Assert.AreEqual(64, action.ApproximateMemorySize);
+
+            action.Dispose();
+            action.Dispose();
+            Assert.AreEqual(1, releases);
+        }
+
+        [TestMethod]
+        public void UndoRedo_DisposingAnUncommittedOverride_RollsTheBatchBack ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+            int releases = 0;
+            void CountRelease () => ++releases;
+
+            using (UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack())
+            {
+                undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5, release: CountRelease));
+                undoRedo.ExecuteAction(new LambdaUndoableAction("Double", () => value *= 2, () => value /= 2, release: CountRelease));
+                Assert.AreEqual(30, value);
+            }
+
+            Assert.AreEqual(10, value);
+            Assert.AreEqual(2, releases);
+            Assert.IsFalse(undoRedo.AnyUndos);
+
+            // The routing ended, so calls reach the manager again
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 1", () => value += 1, () => value -= 1));
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+        }
+
+        [TestMethod]
+        public void UndoRedo_DisposingACommittedOverride_DoesNothing ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+            var step = new TrackedAction("Step");
+
+            using (UndoRedoManager.SubstackOverride batch = undoRedo.OverrideUndoRedoCallsToUseNewSubstack())
+            {
+                undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+                undoRedo.AddAction(step);
+                Assert.IsTrue(batch.CommitAndEndOverride("Batch"));
+            }
+
+            Assert.AreEqual(15, value);
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+            Assert.AreEqual(0, step.ReleaseCount);
+        }
+
+        [TestMethod]
+        public void UndoRedo_DisposingAnOverrideOfAnExistingSubstack_OnlyEndsTheRouting ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+            Guid substackId = undoRedo.CreateSubsidiaryStack();
+
+            UndoRedoManager.SubstackOverride routing = undoRedo.OverrideUndoRedoCallsToUse(substackId);
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+            routing.Dispose();
+
+            Assert.IsFalse(routing.IsActive);
+            Assert.AreEqual(15, value);
+            Assert.AreEqual(1, undoRedo.GetSubstack(substackId).UndoStack.Count);
+        }
+
+        [TestMethod]
+        public void UndoRedo_NestedOverrides_TheInnerBatchCommitsIntoTheOuter ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+
+            UndoRedoManager.SubstackOverride outer = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+
+            UndoRedoManager.SubstackOverride inner = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            Assert.IsTrue(inner.IsActive);
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Double", () => value *= 2, () => value /= 2));
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 1", () => value += 1, () => value -= 1));
+            Assert.AreEqual(31, value);
+
+            Assert.IsTrue(inner.CommitAndEndOverride("Inner"));
+            Assert.AreEqual(2, undoRedo.GetSubstack(outer.Id).UndoStack.Count);
+
+            Assert.IsTrue(outer.CommitAndEndOverride("Outer"));
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(10, value);
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(31, value);
+        }
+
+        [TestMethod]
+        public void UndoRedo_NestedOverrides_DisposingTheOuterRollsBackTheOpenInnerToo ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+
+            UndoRedoManager.SubstackOverride outer = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+            undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Double", () => value *= 2, () => value /= 2));
+            Assert.AreEqual(30, value);
+
+            outer.Dispose();
+
+            Assert.AreEqual(10, value);
+            Assert.IsFalse(undoRedo.AnyUndos);
+            Assert.AreEqual(0, undoRedo.ApproximateHistoryMemorySize);
+        }
+
+        [TestMethod]
+        public void UndoRedo_DiscardSubstack_UndoesAndReleasesWhatItHeld ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+            int releases = 0;
+            Guid substackId = undoRedo.CreateSubsidiaryStack();
+            var addFive = new LambdaUndoableAction(
+                "Add 5",
+                () => value += 5,
+                () => value -= 5,
+                approximateMemorySize: 8,
+                release: () => ++releases
+            );
+            undoRedo.ExecuteAction(substackId, addFive);
+            Assert.AreEqual(8, undoRedo.ApproximateHistoryMemorySize);
+
+            Assert.IsTrue(undoRedo.DiscardSubstack(substackId));
+
+            Assert.AreEqual(10, value);
+            Assert.AreEqual(1, releases);
+            Assert.IsNull(undoRedo.GetSubstack(substackId));
+            Assert.AreEqual(0, undoRedo.ApproximateHistoryMemorySize);
+            Assert.IsFalse(undoRedo.DiscardSubstack(substackId));
+        }
+
+        [TestMethod]
+        public void UndoRedo_KeepLast_KeepsTheFirstUndoAndTheLatestDo_ReleasingEachStepInBetween ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int position = 0;
+            var released = new List<int>();
+
+            UndoRedoManager.SubstackOverride drag = undoRedo.OverrideUndoRedoCallsToUseNewSubstack(eSubstackRetention.KeepLast);
+            for (int frame = 1; frame <= 5; ++frame)
+            {
+                int previous = position;
+                int next = frame * 10;
+                int capturedFrame = frame;
+                undoRedo.ExecuteAction(new LambdaUndoableAction(
+                    "Move",
+                    () => position = next,
+                    () => position = previous,
+                    approximateMemorySize: 100,
+                    release: () => released.Add(capturedFrame)
+                ));
+            }
+
+            // The first frame and the latest are held; frames 2 to 4 were released as each was replaced
+            CollectionAssert.AreEqual(new[] { 2, 3, 4 }, released);
+            Assert.AreEqual(200, undoRedo.ApproximateHistoryMemorySize);
+
+            Assert.IsTrue(drag.CommitAndEndOverride("Move node"));
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+            Assert.AreEqual(50, position);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(0, position);
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(50, position);
+        }
+
+        [TestMethod]
+        public void UndoRedo_KeepLast_UndoMidBatch_GoesBackToTheStart_AndANewStepStartsTheBatchOver ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int position = 0;
+
+            UndoRedoManager.SubstackOverride drag = undoRedo.OverrideUndoRedoCallsToUseNewSubstack(eSubstackRetention.KeepLast);
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 10, () => position = 0));
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 20, () => position = 10));
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(0, position);
+            Assert.IsFalse(undoRedo.Undo());
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(20, position);
+            Assert.IsTrue(undoRedo.Undo());
+
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Move", () => position = 5, () => position = 0));
+            Assert.IsTrue(drag.CommitAndEndOverride("Move node"));
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(0, position);
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(5, position);
+        }
+
         // ===========[ Subclasses/structs ]===================================
+        /// <summary>
+        /// An action that does nothing, reports a size that can change, and counts its releases
+        /// </summary>
+        private sealed class TrackedAction : IUndoableAction, IDisposable
+        {
+            public TrackedAction (string name, long size = 0)
+            {
+                this.DisplayName = name;
+                this.Size = size;
+            }
+
+            public string DisplayName { get; }
+            public object DisplayTyping => null;
+            public long Size { get; set; }
+            public int ReleaseCount { get; private set; }
+
+            public long ApproximateMemorySize => this.Size;
+
+            public void Do () { }
+            public void Undo () { }
+            public void Dispose () => ++this.ReleaseCount;
+        }
+
         private sealed class PropertyChangeRecorder
         {
             public List<string> PropertyNames { get; } = new List<string>();
