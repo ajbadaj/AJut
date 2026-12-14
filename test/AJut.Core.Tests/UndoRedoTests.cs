@@ -4,6 +4,8 @@
     using AJut.UndoRedo;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using System;
+    using System.Collections.Generic;
+    using System.ComponentModel;
     using System.Linq;
 
     [TestClass]
@@ -249,6 +251,137 @@
             Assert.AreEqual(2, undoRedo.UndoStack.Count);
             Assert.AreEqual(0, undoRedo.RedoStack.Count);
             Assert.IsFalse(undoRedo.Redo());
+        }
+
+        [TestMethod]
+        public void UndoRedo_ClearUndos_WithNoRedos_RaisesAnyUndosChange ()
+        {
+            var undoRedo = new UndoRedoManager();
+            undoRedo.AddAction(new LambdaUndoableAction("Nothing", () => { }, () => { }));
+            Assert.IsFalse(undoRedo.AnyRedos);
+
+            var recorder = new PropertyChangeRecorder();
+            undoRedo.PropertyChanged += recorder.OnPropertyChanged;
+            undoRedo.ClearUndos();
+            undoRedo.PropertyChanged -= recorder.OnPropertyChanged;
+
+            Assert.IsFalse(undoRedo.AnyUndos);
+            CollectionAssert.Contains(recorder.PropertyNames, nameof(UndoRedoManager.AnyUndos));
+        }
+
+        [TestMethod]
+        public void UndoRedo_Redo_OfLastRedoOntoEmptyUndoStack_RaisesAnyRedosChange ()
+        {
+            var undoRedo = new UndoRedoManager();
+            undoRedo.AddAction(new LambdaUndoableAction("Nothing", () => { }, () => { }));
+            Assert.IsTrue(undoRedo.Undo());
+
+            var recorder = new PropertyChangeRecorder();
+            undoRedo.PropertyChanged += recorder.OnPropertyChanged;
+            Assert.IsTrue(undoRedo.Redo());
+            undoRedo.PropertyChanged -= recorder.OnPropertyChanged;
+
+            Assert.IsFalse(undoRedo.AnyRedos);
+            CollectionAssert.Contains(recorder.PropertyNames, nameof(UndoRedoManager.AnyUndos));
+            CollectionAssert.Contains(recorder.PropertyNames, nameof(UndoRedoManager.AnyRedos));
+        }
+
+        [TestMethod]
+        public void UndoRedo_CommitSubstack_OfOverridingSubstack_RoutesUndoBackToMainStack ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+
+            UndoRedoManager.SubstackOverride substackOverride = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+
+            // Committed by id on the manager, rather than through the override
+            Assert.IsTrue(undoRedo.CommitSubstack(substackOverride.Id, "Batch"));
+            Assert.IsFalse(substackOverride.IsActive);
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(10, value);
+            Assert.IsTrue(undoRedo.Redo());
+            Assert.AreEqual(15, value);
+        }
+
+        [TestMethod]
+        public void UndoRedo_Undo_WhenTheActionThrows_KeepsItOnTheUndoStack ()
+        {
+            var undoRedo = new UndoRedoManager();
+            var failing = new LambdaUndoableAction(
+                "Fails to undo",
+                () => { },
+                () => throw new InvalidOperationException("undo failed")
+            );
+            undoRedo.AddAction(failing);
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => undoRedo.Undo());
+
+            Assert.AreEqual(1, undoRedo.UndoStack.Count);
+            Assert.AreSame(failing, undoRedo.UndoStack[0]);
+            Assert.AreEqual(0, undoRedo.RedoStack.Count);
+            Assert.IsTrue(undoRedo.AnyUndos);
+        }
+
+        [TestMethod]
+        public void UndoRedo_Redo_WhenTheActionThrows_KeepsItOnTheRedoStack ()
+        {
+            var undoRedo = new UndoRedoManager();
+            bool failRedo = false;
+            var failing = new LambdaUndoableAction(
+                "Fails to redo",
+                () =>
+                {
+                    if (failRedo)
+                    {
+                        throw new InvalidOperationException("redo failed");
+                    }
+                },
+                () => { }
+            );
+
+            undoRedo.ExecuteAction(failing);
+            Assert.IsTrue(undoRedo.Undo());
+            failRedo = true;
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => undoRedo.Redo());
+
+            Assert.AreEqual(0, undoRedo.UndoStack.Count);
+            Assert.AreEqual(1, undoRedo.RedoStack.Count);
+            Assert.AreSame(failing, undoRedo.RedoStack[0]);
+            Assert.IsTrue(undoRedo.AnyRedos);
+        }
+
+        [TestMethod]
+        public void UndoRedo_AddAction_ThroughTheParent_FollowsASubstacksOwnOverride ()
+        {
+            var undoRedo = new UndoRedoManager();
+            int value = 10;
+
+            UndoRedoManager.SubstackOverride outer = undoRedo.OverrideUndoRedoCallsToUseNewSubstack();
+            UndoRedoManager outerSubstack = undoRedo.GetSubstack(outer.Id);
+            UndoRedoManager.SubstackOverride inner = outerSubstack.OverrideUndoRedoCallsToUseNewSubstack();
+
+            // Undo through the parent already follows the substack's own override, so adding must too
+            undoRedo.ExecuteAction(new LambdaUndoableAction("Add 5", () => value += 5, () => value -= 5));
+            Assert.AreEqual(1, outerSubstack.GetSubstack(inner.Id).UndoStack.Count);
+            Assert.AreEqual(0, outerSubstack.UndoStack.Count);
+
+            Assert.IsTrue(undoRedo.Undo());
+            Assert.AreEqual(10, value);
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        private sealed class PropertyChangeRecorder
+        {
+            public List<string> PropertyNames { get; } = new List<string>();
+
+            public void OnPropertyChanged (object sender, PropertyChangedEventArgs e)
+            {
+                this.PropertyNames.Add(e.PropertyName);
+            }
         }
     }
 }
