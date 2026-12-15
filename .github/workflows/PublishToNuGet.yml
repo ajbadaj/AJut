@@ -1,0 +1,158 @@
+name: Publish to nuget.org
+
+# Packs every AJut package whose version nuget.org doesn't have yet and pushes it, with nuget.org's Trusted Publishing in
+#  place of an API key. Started by hand (gh workflow run PublishToNuGet.yml, or Run workflow on the Actions tab) after
+#  the publish commit is on main, never by a push. The bump and publish commit stay manual, and so do the tags, which
+#  wait until nuget.org lists every version (the package-versions publish routine).
+#
+# How Trusted Publishing works here (https://learn.microsoft.com/nuget/nuget-org/trusted-publishing):
+#
+# * The publish job asks GitHub for an OpenID Connect (OIDC) token, which GitHub signs and fills with where the job is
+#   running: the repository, the workflow file and the environment. That is what id-token: write allows, and only the
+#   publish job has it.
+# * NuGet/login sends that token to nuget.org, which checks it against a trusted publishing policy on the package
+#   owner's account naming this repository, this workflow file (PublishToNuGet.yml) and the nuget-publish environment.
+#   A match gets back an API key that lasts an hour and can push that owner's packages. Each token buys one key, so
+#   the login sits right before the push.
+# * So no long-lived key exists anywhere: not on a dev machine, not in a repository secret. Renaming this file or the
+#   environment breaks the policy's match, and nuget.org refuses the login until the policy is changed to match.
+#
+# Packing and pushing are separate jobs so that the build, which runs build code from every package it restores, never
+#  runs where a token to nuget.org can be had. The publish job only downloads the packages the pack job made and runs
+#  publish-targets.ps1 on them.
+#
+# dryRun packs and lists what would go up, and pushes nothing. It runs from any branch, to try out a change to this
+#  workflow. A real publish runs only from main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: Pack and list what would go to nuget.org, and push nothing
+        type: boolean
+        default: false
+
+# Two publishes at once would race to push the same versions, so a second one waits for the first
+concurrency:
+  group: publish-to-nuget
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    # Windows, since the WPF and WinUI3 packages only build there. With the android, ios and macos workloads it builds
+    #  the other three as well, the same way they're packed on a Windows dev machine (none of them links a native app,
+    #  so no Mac or Xcode is needed).
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      packageCount: ${{ steps.pack.outputs.packageCount }}
+
+    steps:
+    - name: Refuse a publish from anything but main
+      if: ${{ !inputs.dryRun && github.ref != 'refs/heads/main' }}
+      run: |
+        Write-Error "A publish runs only from main, and this is $env:GITHUB_REF. A dry run can run from any branch."
+        exit 1
+
+    # The whole history, so publish-targets.ps1 can tell which tags already exist
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    # global.json pins the .NET 10 SDK, so the packages build with the same major version as a local build does
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    # Workloads install per SDK band, so this runs after setup-dotnet, from the repository root where global.json picks
+    #  the SDK they install into
+    - name: Install the Android, iOS and macOS workloads
+      run: |
+        dotnet workload install android ios macos
+        if ($LASTEXITCODE -ne 0) {
+          exit 1
+        }
+
+    # Outside the checkout, so the packages don't make the working tree look changed to pack-targets.ps1
+    - name: Pack the versions nuget.org doesn't have
+      id: pack
+      run: |
+        $packageDirectory = Join-Path $env:RUNNER_TEMP "packages"
+        ./.github/scripts/pack-targets.ps1 -outputDirectory $packageDirectory
+        if ($LASTEXITCODE -ne 0) {
+          exit 1
+        }
+
+        $count = @(Get-ChildItem -Path $packageDirectory -Filter *.nupkg -ErrorAction SilentlyContinue).Count
+        "packageCount=$count" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+    # Checks every .nupkg and .snupkg the push needs is here, and prints the order they'll go in and the tag lines
+    - name: List what would go to nuget.org
+      if: ${{ steps.pack.outputs.packageCount != '0' }}
+      run: |
+        ./.github/scripts/publish-targets.ps1 -packageDirectory (Join-Path $env:RUNNER_TEMP "packages") -dryRun
+        if ($LASTEXITCODE -ne 0) {
+          exit 1
+        }
+
+    - name: Keep the packages for the publish job
+      if: ${{ steps.pack.outputs.packageCount != '0' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: packages
+        path: |
+          ${{ runner.temp }}/packages/*.nupkg
+          ${{ runner.temp }}/packages/*.snupkg
+        if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: ${{ !inputs.dryRun && github.ref == 'refs/heads/main' && needs.pack.outputs.packageCount != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The environment is named in the trusted publishing policy, and limited to main in the repository's settings, so a
+    #  token from anywhere else gets no key
+    environment: nuget-publish
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - name: Get the packages
+      uses: actions/download-artifact@v8
+      with:
+        name: packages
+        path: ${{ runner.temp }}/packages
+
+    # NUGET_USER, a secret on the nuget-publish environment, is the nuget.org profile name of the account that owns the
+    #  packages, not its email address
+    - name: Get a short-lived nuget.org API key
+      id: login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
+    - name: Push to nuget.org
+      shell: pwsh
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: |
+        ./.github/scripts/publish-targets.ps1 -apiKey $env:NUGET_API_KEY -packageDirectory (Join-Path $env:RUNNER_TEMP "packages")
+        if ($LASTEXITCODE -ne 0) {
+          exit 1
+        }

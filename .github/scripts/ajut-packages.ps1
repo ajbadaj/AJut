@@ -1,5 +1,5 @@
-# Dot sourced by set-version-numbers.ps1 and publish-targets.ps1, so both read the AJut packages and their versions the
-#  same way. Like them, it expects to run from the repository root.
+# Dot sourced by set-version-numbers.ps1, pack-targets.ps1 and publish-targets.ps1, so they all read the AJut packages
+#  and their versions the same way. Like them, it expects to run from the repository root.
 #
 # The versions live in libs/Directory.Build.props: <AJutVersionMajorMinor> holds the major and minor every package
 #  shares, and one <AJutVersionPatch> line per package holds that package's patch. The patterns below are the shape of
@@ -139,4 +139,25 @@ function Get-AJutPackageVersion {
     )
 
     return "$($Versions.Major).$($Versions.Minor).$([int]$Versions.Patches[$Name].Groups[2].Value)"
+}
+
+# The versions nuget.org has for a package, from its package index (the flat container). A package nuget.org has never
+#  had has no index at all (a 404), which means no versions rather than a failure. Anything else going wrong throws,
+#  since a pack or a push can't be decided without knowing what's already up.
+#
+# A version nuget.org has just accepted is validated for a few minutes before its index lists it, so for that long a
+#  version can be on nuget.org and missing from this.
+function Get-AJutPublishedVersions {
+    param([string]$PackageId)
+
+    $url = "https://api.nuget.org/v3-flatcontainer/$($PackageId.ToLowerInvariant())/index.json"
+    try {
+        return @((Invoke-RestMethod -Uri $url -UseBasicParsing -ErrorAction Stop).versions)
+    } catch {
+        $response = $_.Exception.Response
+        if (($null -ne $response) -and ([int]$response.StatusCode -eq 404)) {
+            return @()
+        }
+        throw "Couldn't read which versions of $PackageId nuget.org has from $url`: $($_.Exception.Message)"
+    }
 }
