@@ -6,6 +6,10 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
+    <Page.Resources>
+        <!-- An app's own dialog style that skips the AJut theme's, the way one BasedOn WinUI's default does -->
+        <Style x:Key="OwnDialogStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}"/>
+    </Page.Resources>
 
     <ScrollViewer Padding="16">
         <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
@@ -40,6 +44,15 @@
                             </MenuFlyout>
                         </SplitButton.Flyout>
                     </SplitButton>
+                </StackPanel>
+
+                <!-- Dialogs -->
+                <TextBlock Text="ContentDialog" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                <TextBlock TextWrapping="Wrap" MaxWidth="700" HorizontalAlignment="Left" FontStyle="Italic" Opacity="0.7"
+                           Text="A dialog is drawn outside the window's content, so it takes the window's theme only through the AJut theme's dialog style, or ContentDialogService. Check it with the theme picker on Light and on Dark, and with one that differs from Windows'. The first is a plain ContentDialog shown with ShowAsync. The second has a style of its own, BasedOn WinUI's DefaultContentDialogStyle, so it skips the AJut theme's dialog style, and is shown through ContentDialogService."/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Open a dialog" Click="OpenDialog_OnClick"/>
+                    <Button Content="Open one with its own style, through the service" Click="OpenOwnStyleDialogThroughService_OnClick"/>
                 </StackPanel>
 
                 <!-- Text Input -->

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AJutShowRoomWinUI.UI.Diagnostics.StockControlsInADialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ajut="using:AJut.UX.Controls">
+
+    <StackPanel Spacing="12" MaxWidth="460">
+        <TextBlock TextWrapping="Wrap"
+                   Text="Hover and press each button, these and the dialog's own below: the background should go straight to its hover color with no lighter flash, the same as on the page. The dialog should be in the app's theme, and should follow the theme picked here while it stays open."/>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Button"/>
+            <ToggleButton Content="Toggle"/>
+            <Button Content="Accent" Style="{ThemeResource AccentButtonStyle}"/>
+            <ajut:AJutButton Content="AJutButton"/>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <DropDownButton Content="Menu">
+                <DropDownButton.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Option One"/>
+                        <MenuFlyoutItem Text="Option Two"/>
+                        <MenuFlyoutSeparator/>
+                        <MenuFlyoutItem Text="Disabled option" IsEnabled="False"/>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button Content="Flyout">
+                <Button.Flyout>
+                    <Flyout>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="A flyout opened from the dialog"/>
+                            <Button Content="A button in it"/>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <ComboBox ItemsSource="{x:Bind Path=Choices}" SelectedIndex="0" Width="140"/>
+            <Button Content="Disabled" IsEnabled="False"/>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Theme" VerticalAlignment="Center"/>
+            <ajut:EnumComboBox SelectedItem="{x:Bind Path=ThemeManager.ThemeConfiguration, Mode=TwoWay}"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>
