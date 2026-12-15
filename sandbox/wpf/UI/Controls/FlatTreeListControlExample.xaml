@@ -24,7 +24,7 @@
                 <TextBlock.Inlines>
                     <Run Text="The"/>
                     <Run Text="flat tree list" FontWeight="Bold"/>
-                    <Run Text="is essentially a tree that works like a list. This not only allows proper virtualization, but also allows you to define DataTemplates without having to use hierarchical data templates. Navigate with the arrow keys, expanding with → and collapsing with ←"/>
+                    <Run Text="is essentially a tree that works like a list. This not only allows proper virtualization, but also allows you to define DataTemplates without having to use hierarchical data templates. Navigate with the arrow keys, expanding with Right and collapsing with Left. Enter or a double click opens a row."/>
                 </TextBlock.Inlines>
             </TextBlock>
             <TextBlock TextWrapping="WrapWithOverflow" Margin="0,5,0,0">
@@ -38,9 +38,14 @@
                 <TextBlock Text="Enable Drag Drop"/>
                 <ajut:ToggleSwitchButton x:Name="EnableDragDrop" InsetLabelTrue="On" InsetLabelFalse="Off" HorizontalAlignment="Left"/>
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="3,0,3,5">
+                <TextBlock Text="Enter or a double click opens a row (ItemActivated). Last opened: "/>
+                <TextBlock Text="{Binding ElementName=Self, Path=LastActivated}" FontWeight="Bold"/>
+            </StackPanel>
         </StackPanel>
         <ajut:FlatTreeListControl Grid.Row="1" Root="{Binding ElementName=Self, Path=Root}" TreeDepthIndentSize="10" Margin="10" BorderThickness="1"
-                                  IsDragDropReorderEnabled="{Binding ElementName=EnableDragDrop, Path=IsChecked}" StartItemsExpanded="True" SelectionMode="Extended">
+                                  IsDragDropReorderEnabled="{Binding ElementName=EnableDragDrop, Path=IsChecked}" StartItemsExpanded="True" SelectionMode="Extended"
+                                  ItemActivated="Tree_OnItemActivated">
             <ajut:FlatTreeListControl.Resources>
                 <DataTemplate DataType="{x:Type local:TestTreeItem}">
                     <DockPanel>

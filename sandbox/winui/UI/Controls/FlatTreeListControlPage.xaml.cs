@@ -6,16 +6,30 @@ namespace AJutShowRoomWinUI.UI.Controls
     using AJutShowRoomWinUI.UI.Samples;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
+    using DPUtils = AJut.UX.DPUtils<FlatTreeListControlPage>;
 
     /// <summary>
-    /// FlatTreeListControl demos: the plain tree, drag and drop reordering with SetSelection, and the Forward
-    /// and Reversed sibling display orders side by side.
+    /// FlatTreeListControl demos: the plain tree with ItemActivated, drag and drop reordering with SetSelection, and the
+    /// Forward and Reversed sibling display orders side by side.
     /// </summary>
     public sealed partial class FlatTreeListControlPage : Page
     {
+        private int m_activationCount;
+
         public FlatTreeListControlPage ()
         {
             this.InitializeComponent();
+        }
+
+        // ===========[ Dependency Properties ]===========================================
+        public static readonly DependencyProperty LastActivatedProperty = DPUtils.Register(_ => _.LastActivated, "Nothing opened yet");
+        /// <summary>
+        /// The row the overview tree last raised ItemActivated for, and a running count, so a held Enter shows it raised once
+        /// </summary>
+        public string LastActivated
+        {
+            get => (string)this.GetValue(LastActivatedProperty);
+            set => this.SetValue(LastActivatedProperty, value);
         }
 
         // ===========[ Properties ]======================================================
@@ -44,6 +58,14 @@ namespace AJutShowRoomWinUI.UI.Controls
         </DataTemplate>
     </ajut:FlatTreeListControl.ItemTemplate>
 </ajut:FlatTreeListControl>";
+
+        // ===========[ Activation ]======================================================
+        private void OverviewTree_OnItemActivated (object sender, FlatTreeItem item)
+        {
+            ++m_activationCount;
+            string name = item.Source is ShowRoomTreeNode node ? node.NodeName : item.Source?.ToString();
+            this.LastActivated = $"{name} (activation #{m_activationCount})";
+        }
 
         // ===========[ Sibling order ]===================================================
 
