@@ -75,6 +75,15 @@ namespace AJut.UX.Controls
         public event EventHandler<EventArgs<FlatTreeItem>> StorageItemRemoved;
         public event EventHandler<EventArgs<SelectionChange<IObservableTreeNode>>> SelectionChanged;
 
+        /// <summary>
+        /// Raised when the user opens a row: Enter (the main key or the keypad's) while the selected row has focus, or a
+        /// double click on a row, after any expand or collapse it caused. One place to listen for a row being opened by
+        /// mouse or keyboard. Enter does not expand or collapse; the arrow keys do that. It carries the row's
+        /// <see cref="FlatTreeItem"/>, as the event does on the other stacks, so the same handler serves every one; its
+        /// source node is <see cref="FlatTreeItem.Source"/>.
+        /// </summary>
+        public event EventHandler<FlatTreeItem> ItemActivated;
+
         /// Fires before a drag/drop reorder is executed. Set Cancel=true to prevent
         /// the default reorder (e.g. to wrap in undo/redo instead).
         public event EventHandler<FlatTreeReorderEventArgs> DragDropReorderRequested;
@@ -579,6 +588,58 @@ namespace AJut.UX.Controls
             base.OnKeyUp(e);
         }
 
+        protected override void OnKeyDown (KeyEventArgs e)
+        {
+            // Only Enter on a row itself (or the list, or this control, when it holds focus) opens it. An editor or button
+            // inside a row takes Enter for its own use, and its unhandled Enter still bubbles up here, so its source is
+            // left alone.
+            bool isFromRowOrList = e.OriginalSource is ListBoxItem
+                || e.OriginalSource == this.PART_ListBoxDisplay
+                || e.OriginalSource == this;
+            if (isFromRowOrList && this.HandleActivationKey(e.Key, e.IsRepeat))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            base.OnKeyDown(e);
+        }
+
+        /// <summary>
+        /// Enter (the main key or the keypad's, which Windows reports as the same key) opens the selected row, once for a
+        /// key held down: its repeats are taken without opening it again. Returns whether the key was taken, which it is
+        /// not with nothing selected.
+        /// </summary>
+        internal bool HandleActivationKey (Key key, bool isRepeat)
+        {
+            FlatTreeItem selected = this.SelectedItem != null ? this.StorageItemForNode(this.SelectedItem) : null;
+            if (key != Key.Enter || selected == null)
+            {
+                return false;
+            }
+
+            if (!isRepeat)
+            {
+                this.ItemActivated?.Invoke(this, selected);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A double click landed on a row: toggles its expansion when that is on, then raises <see cref="ItemActivated"/>
+        /// for it
+        /// </summary>
+        internal void OnRowDoubleClicked (FlatTreeItem item)
+        {
+            if (this.ShouldToggleExpandableItemExpansionOnDoubleClick && item.IsExpandable)
+            {
+                item.IsExpanded = !item.IsExpanded;
+            }
+
+            this.ItemActivated?.Invoke(this, item);
+        }
+
         // ============================[Private helpers]================================
         private void OnItemRemoved (FlatTreeItem item)
         {
@@ -750,34 +811,32 @@ namespace AJut.UX.Controls
 
         private void ListBox_OnMouseDoubleClick (object sender, MouseButtonEventArgs e)
         {
-            if (this.ShouldToggleExpandableItemExpansionOnDoubleClick
-                && !IsDoubleClickFromInteractiveControl(e.OriginalSource as DependencyObject)
-                && this.PART_ListBoxDisplay.SelectedItem is FlatTreeItem item
-                && item.IsExpandable)
+            FlatTreeItem item = this.FindDoubleClickedRow(e.OriginalSource as DependencyObject);
+            if (item != null)
             {
-                item.IsExpanded = !item.IsExpanded;
+                this.OnRowDoubleClicked(item);
             }
         }
 
-        // Returns true if the click source is inside a ButtonBase or TextBoxBase before
-        // reaching a ListBoxItem - used to prevent double-click expand/collapse from firing
-        // when the user rapidly clicks inside an editor (NumericEditor buttons, TextBox, etc.).
-        private static bool IsDoubleClickFromInteractiveControl (DependencyObject source)
+        // The row a double click landed on, or null when it landed off every row (the empty space below them) or inside a
+        // ButtonBase or TextBoxBase in a row. Those are left alone so quick clicks inside an editor (NumericEditor buttons,
+        // a TextBox) leave the row's expansion alone and do not open it.
+        private FlatTreeItem FindDoubleClickedRow (DependencyObject source)
         {
             var current = source;
             while (current != null)
             {
                 if (current is ButtonBase || current is TextBoxBase)
                 {
-                    return true;
+                    return null;
                 }
-                if (current is ListBoxItem)
+                if (current is ListBoxItem container)
                 {
-                    return false;
+                    return this.PART_ListBoxDisplay.ItemContainerGenerator.ItemFromContainer(container) as FlatTreeItem;
                 }
                 current = VisualTreeHelper.GetParent(current);
             }
-            return false;
+            return null;
         }
 
         private void SelectedItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)

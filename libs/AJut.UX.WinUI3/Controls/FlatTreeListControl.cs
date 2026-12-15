@@ -80,6 +80,13 @@ namespace AJut.UX.Controls
         public event EventHandler<SelectionChange<FlatTreeItem>> SelectionChanged;
         public event EventHandler<FlatTreeItem> ItemDoubleClicked;
 
+        /// <summary>
+        /// Raised when the user opens a row: Enter (the main key or the keypad's) while the selected row has focus, or a
+        /// double click on a row, after <see cref="ItemDoubleClicked"/>. One place to listen for a row being opened by
+        /// mouse or keyboard. Enter does not expand or collapse; the arrow keys do that.
+        /// </summary>
+        public event EventHandler<FlatTreeItem> ItemActivated;
+
         /// Fires before a drag/drop reorder is executed. Set Cancel=true to prevent
         /// the default reorder (e.g. to wrap in undo/redo instead).
         public event EventHandler<FlatTreeReorderEventArgs> DragDropReorderRequested;
@@ -379,6 +386,7 @@ namespace AJut.UX.Controls
                 this.PART_ListView.SelectionChanged -= this.ListView_OnSelectionChanged;
                 this.PART_ListView.DoubleTapped -= this.ListView_OnDoubleTapped;
                 this.PART_ListView.KeyUp -= this.ListView_OnKeyUp;
+                this.PART_ListView.RemoveHandler(KeyDownEvent, (KeyEventHandler)this.ListView_OnKeyDown);
                 this.PART_ListView.ContainerContentChanging -= this.ListView_OnContainerContentChanging;
                 this.PART_ListView.RemoveHandler(PointerPressedEvent, (PointerEventHandler)this.ListView_OnPointerPressed);
                 this.PART_ListView.RemoveHandler(PointerMovedEvent, (PointerEventHandler)this.ListView_OnPointerMoved);
@@ -402,8 +410,9 @@ namespace AJut.UX.Controls
             this.PART_ListView.DoubleTapped += this.ListView_OnDoubleTapped;
             this.PART_ListView.KeyUp += this.ListView_OnKeyUp;
             this.PART_ListView.ContainerContentChanging += this.ListView_OnContainerContentChanging;
-            // Use AddHandler with handledEventsToo so we receive pointer events even
+            // Use AddHandler with handledEventsToo so we receive pointer and key events even
             // after the ListView marks them Handled for its own selection/scroll logic.
+            this.PART_ListView.AddHandler(KeyDownEvent, (KeyEventHandler)this.ListView_OnKeyDown, true);
             this.PART_ListView.AddHandler(PointerPressedEvent, (PointerEventHandler)this.ListView_OnPointerPressed, true);
             this.PART_ListView.AddHandler(PointerMovedEvent, (PointerEventHandler)this.ListView_OnPointerMoved, true);
             this.PART_ListView.AddHandler(PointerReleasedEvent, (PointerEventHandler)this.ListView_OnPointerReleased, true);
@@ -726,13 +735,55 @@ namespace AJut.UX.Controls
 
             if (tappedItem != null)
             {
-                if (this.ShouldToggleExpansionOnDoubleClick && tappedItem.IsExpandable)
-                {
-                    tappedItem.IsExpanded = !tappedItem.IsExpanded;
-                }
-
-                this.ItemDoubleClicked?.Invoke(this, tappedItem);
+                this.OnRowDoubleClicked(tappedItem);
             }
+        }
+
+        /// <summary>
+        /// A double click landed on a row: toggles its expansion when that is on, then raises
+        /// <see cref="ItemDoubleClicked"/> and <see cref="ItemActivated"/> for it
+        /// </summary>
+        internal void OnRowDoubleClicked (FlatTreeItem item)
+        {
+            if (this.ShouldToggleExpansionOnDoubleClick && item.IsExpandable)
+            {
+                item.IsExpanded = !item.IsExpanded;
+            }
+
+            this.ItemDoubleClicked?.Invoke(this, item);
+            this.ItemActivated?.Invoke(this, item);
+        }
+
+        private void ListView_OnKeyDown (object sender, KeyRoutedEventArgs e)
+        {
+            // Only Enter on the row itself (or the list, when it holds focus) opens it. An editor or button inside a row
+            // takes Enter for its own use, and its unhandled Enter still bubbles up here, so its source is left alone.
+            bool isFromRowOrList = e.OriginalSource is ListViewItem || e.OriginalSource == this.PART_ListView;
+            if (isFromRowOrList && this.HandleActivationKey(e.Key, e.KeyStatus.WasKeyDown))
+            {
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Enter (the main key or the keypad's, which Windows reports as the same key) opens the selected row, once for a
+        /// key held down: its repeats are taken without opening it again. Returns whether the key was taken, which it is
+        /// not with nothing selected.
+        /// </summary>
+        internal bool HandleActivationKey (Windows.System.VirtualKey key, bool isRepeat)
+        {
+            FlatTreeItem selected = this.SelectedItem;
+            if (key != Windows.System.VirtualKey.Enter || selected == null)
+            {
+                return false;
+            }
+
+            if (!isRepeat)
+            {
+                this.ItemActivated?.Invoke(this, selected);
+            }
+
+            return true;
         }
 
         private void ListView_OnKeyUp (object sender, KeyRoutedEventArgs e)
