@@ -24,6 +24,10 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Content="Normal Button"/>
                     <Button Content="Disabled" IsEnabled="False"/>
+                    <RepeatButton Content="Repeat"/>
+                    <RepeatButton Content="Disabled repeat" IsEnabled="False"/>
+                    <HyperlinkButton Content="Hyperlink"/>
+                    <HyperlinkButton Content="Disabled hyperlink" IsEnabled="False"/>
                     <ToggleButton Content="Toggle (Off)"/>
                     <ToggleButton Content="Toggle (On)" IsChecked="True"/>
                     <DropDownButton Content="Dropdown">
@@ -119,6 +123,9 @@
                     <TabViewItem Header="Closable">
                         <TextBlock Text="A closable tab." Padding="8"/>
                     </TabViewItem>
+                    <TabViewItem Header="Disabled" IsEnabled="False">
+                        <TextBlock Text="A disabled tab." Padding="8"/>
+                    </TabViewItem>
                 </TabView>
 
                 <!-- Toggle -->
@@ -140,6 +147,9 @@
                 </Expander>
                 <Expander Header="Section B - starts open" IsExpanded="True" HorizontalAlignment="Left" MinWidth="340">
                     <TextBlock Text="Content visible on load." Padding="8"/>
+                </Expander>
+                <Expander Header="Section C - disabled" IsEnabled="False" HorizontalAlignment="Left" MinWidth="340">
+                    <TextBlock Text="Never seen: the expander is disabled." Padding="8"/>
                 </Expander>
 
                 <!-- Menu -->

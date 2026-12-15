@@ -212,6 +212,6 @@
     <SolidColorBrush x:Key="AJut_ToggleStripButton_CheckedDisabledBackground"    Color="{ThemeResource AJut_Color_PrimaryHighlightDesat}" Opacity="0.55"/>
     <SolidColorBrush x:Key="AJut_ToggleStripButton_HighlightForeground"          Color="{ThemeResource AJut_Color_HighContrastText}"/>
     <!-- A disabled strip's text: the understated text, faded further, so it reads as set aside in Light as well as Dark -->
-    <SolidColorBrush x:Key="AJut_ToggleStrip_DisabledForeground"                 Color="{ThemeResource AJut_Color_UnderstatedText}" Opacity="0.6"/>
+    <SolidColorBrush x:Key="AJut_ToggleStrip_DisabledForeground"                 Color="{ThemeResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
 
 </ResourceDictionary>
