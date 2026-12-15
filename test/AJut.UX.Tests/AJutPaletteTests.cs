@@ -264,6 +264,12 @@ namespace AJut.UX.Tests
             "HyperlinkButtonForegroundPointerOver", "HyperlinkButtonForegroundPressed", "HyperlinkButtonForegroundDisabled",
             "HyperlinkButtonBackground", "HyperlinkButtonBackgroundPointerOver", "HyperlinkButtonBackgroundPressed", "HyperlinkButtonBackgroundDisabled",
             "HyperlinkButtonBorderBrush", "HyperlinkButtonBorderBrushPointerOver", "HyperlinkButtonBorderBrushPressed", "HyperlinkButtonBorderBrushDisabled",
+
+            // AccentButton: AccentButtonStyle, which a ContentDialog's default button also takes, at rest, pointer over,
+            // pressed and disabled
+            "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBackgroundDisabled",
+            "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed", "AccentButtonForegroundDisabled",
+            "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed", "AccentButtonBorderBrushDisabled",
         ];
 
         // Stock keys the Windows App SDK's templates read where only a Color will do: ToggleSwitch animates its track and

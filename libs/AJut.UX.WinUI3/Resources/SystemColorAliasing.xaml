@@ -189,6 +189,23 @@
     <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="AJut_Brush_ButtonBorder"/>
     <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="AJut_Brush_ControlBackgroundDisabled"/>
 
+    <!-- ===[ AccentButton ]=== -->
+    <!-- AccentButtonStyle, which a ContentDialog's default button also takes. Filled in the highlight the way a checked
+         ToggleButton is, brighter under the pointer and darker pressed. The text stays one color through hover and press:
+         the text a checked toggle takes under the pointer is near black in Light, which doesn't read on the highlight. -->
+    <StaticResource x:Key="AccentButtonBackground" ResourceKey="AJut_Brush_PrimaryHighlight"/>
+    <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="AJut_Brush_PrimaryHighlightBright"/>
+    <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="AJut_Brush_PrimaryHighlightDark"/>
+    <StaticResource x:Key="AccentButtonBackgroundDisabled" ResourceKey="AJut_Brush_PrimaryHighlightDesat"/>
+    <SolidColorBrush x:Key="AccentButtonForeground" Color="{ThemeResource AJut_Color_HighContrastText}"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource AJut_Color_HighContrastText}"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource AJut_Color_HighContrastText}"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{ThemeResource AJut_Color_UnderstatedText}"/>
+    <StaticResource x:Key="AccentButtonBorderBrush" ResourceKey="AJut_Brush_ButtonBorderPressed"/>
+    <StaticResource x:Key="AccentButtonBorderBrushPointerOver" ResourceKey="AJut_Brush_ButtonBorderPressed"/>
+    <StaticResource x:Key="AccentButtonBorderBrushPressed" ResourceKey="AJut_Brush_ButtonBorderPressed"/>
+    <StaticResource x:Key="AccentButtonBorderBrushDisabled" ResourceKey="AJut_Brush_ButtonBorderPressed"/>
+
     <!-- ===[ ToggleButton ]=== -->
     <StaticResource x:Key="ToggleButtonBackground" ResourceKey="AJut_Brush_ControlBackground"/>
     <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="AJut_Brush_ControlBackgroundHover"/>
@@ -441,10 +458,12 @@
     <StaticResource x:Key="MenuBarItemBorderBrushSelected" ResourceKey="AJut_Brush_PrimaryHighlight"/>
 
     <!-- ===[ DropDownButton ]=== -->
-    <!-- The button itself takes the Button keys; this is the chevron, as a glyph -->
+    <!-- The button itself takes the Button keys; this is the chevron, as a glyph. Under the pointer and pressed it takes
+         the button text's colors, as AJutDropDownButton's chevron does. The symbol highlight colors are for a glyph on a
+         highlight, and in Light they are white and near white, which vanish on the light hover and press fills. -->
     <StaticResource x:Key="DropDownButtonForegroundSecondary" ResourceKey="AJut_Brush_SymbolForeground"/>
-    <StaticResource x:Key="DropDownButtonForegroundSecondaryPointerOver" ResourceKey="AJut_Brush_SymbolForegroundHighlight"/>
-    <StaticResource x:Key="DropDownButtonForegroundSecondaryPressed" ResourceKey="AJut_Brush_SymbolForegroundPressed"/>
+    <SolidColorBrush x:Key="DropDownButtonForegroundSecondaryPointerOver" Color="{ThemeResource AJut_Color_HighlightText}"/>
+    <SolidColorBrush x:Key="DropDownButtonForegroundSecondaryPressed" Color="{ThemeResource AJut_Color_ImportantText}"/>
 
     <!-- ===[ CheckBox ]=== -->
     <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="AJut_Brush_TextBoxBackground"/>
