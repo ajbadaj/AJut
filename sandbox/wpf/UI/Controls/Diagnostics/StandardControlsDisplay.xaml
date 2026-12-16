@@ -29,8 +29,10 @@
                 <Button Content="Disabled" IsEnabled="False" Margin="0,0,8,8" Padding="8,3"/>
                 <ToggleButton Content="ToggleButton" Margin="0,0,8,8" Padding="8,3"/>
                 <ToggleButton Content="ToggleButton, on" IsChecked="True" Margin="0,0,8,8" Padding="8,3"/>
+                <ToggleButton Content="Disabled, off" IsEnabled="False" Margin="0,0,8,8" Padding="8,3"/>
                 <ToggleButton Content="Disabled, on" IsChecked="True" IsEnabled="False" Margin="0,0,8,8" Padding="8,3"/>
                 <RepeatButton Content="RepeatButton" Margin="0,0,8,8" Padding="8,3"/>
+                <RepeatButton Content="Disabled repeat" IsEnabled="False" Margin="0,0,8,8" Padding="8,3"/>
             </WrapPanel>
 
             <TextBlock Text="Text input" FontSize="16" Margin="0,16,0,6"/>
@@ -121,8 +123,11 @@
             <Expander Header="Expanded on load" IsExpanded="True" Width="420" HorizontalAlignment="Left" Margin="0,0,0,8">
                 <TextBlock Text="The expander's content area." Margin="8"/>
             </Expander>
-            <Expander Header="Collapsed" Width="420" HorizontalAlignment="Left">
+            <Expander Header="Collapsed" Width="420" HorizontalAlignment="Left" Margin="0,0,0,8">
                 <TextBlock Text="Hidden until expanded." Margin="8"/>
+            </Expander>
+            <Expander Header="Disabled" IsEnabled="False" Width="420" HorizontalAlignment="Left">
+                <TextBlock Text="Never seen: the expander is disabled." Margin="8"/>
             </Expander>
 
             <TextBlock Text="Menu" FontSize="16" Margin="0,16,0,6"/>
