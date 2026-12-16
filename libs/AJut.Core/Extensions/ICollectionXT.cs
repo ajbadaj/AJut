@@ -88,7 +88,7 @@
             foreach (T otherItem in others)
             {
                 runOnEach?.Invoke(otherItem);
-                This.Add(otherItem);
+                This.Remove(otherItem);
             }
         }
 
