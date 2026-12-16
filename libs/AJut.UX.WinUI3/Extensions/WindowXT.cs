@@ -116,10 +116,15 @@
             return window.DetermineActiveDPI() / 96.0; // Assuming 96 DPI is the base scale 
         }
 
+        /// <summary>
+        /// The window's state, read from its presenter. A closed window reports <see cref="eWindowState.Unknown"/>.
+        /// </summary>
         public static eWindowState GetWindowState (this Window window)
         {
-            // Get the AppWindow from a WinUI Window
-            if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+            // AppWindow is null once the window has closed, and anything still holding the window (a deferred
+            //  refresh, a consumer's own handler) can ask after that
+            AppWindowPresenter windowPresenter = window.AppWindow?.Presenter;
+            if (windowPresenter is OverlappedPresenter presenter)
             {
                 if (presenter.State == OverlappedPresenterState.Maximized)
                 {
@@ -134,7 +139,7 @@
                     return eWindowState.Restored;
                 }
             }
-            else if (window.AppWindow.Presenter is FullScreenPresenter)
+            else if (windowPresenter is FullScreenPresenter)
             {
                 return eWindowState.FullScreened;
             }
@@ -142,9 +147,13 @@
             return eWindowState.Unknown;
         }
 
+        /// <summary>
+        /// Whether the window is using a <see cref="FullScreenPresenter"/>. A closed window reports false.
+        /// </summary>
         public static bool IsFullScreened(this Window window)
         {
-            return window.AppWindow.Presenter is FullScreenPresenter;
+            // AppWindow is null once the window has closed, same as in GetWindowState
+            return window.AppWindow?.Presenter is FullScreenPresenter;
         }
 
         public static bool EnterFullscreen (this Window window)
