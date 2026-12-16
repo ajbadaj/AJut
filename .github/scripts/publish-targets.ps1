@@ -28,29 +28,14 @@ param (
 # At the end it prints the git tags this clone doesn't have yet for the versions now on nuget.org (or about to be, in a
 #  dry run): <PackageId>/v<version> for each package, and v<major>.<minor>.0 when every package is at <major>.<minor>.0.
 #  They go on the commit that was packed, once the upload has gone through.
+#
+# The Publish to nuget.org workflow (.github/workflows/PublishToNuGet.yml) is what runs this for real. It packs with
+#  pack-targets.ps1, then passes the short-lived API key nuget.org's Trusted Publishing hands that workflow, so no
+#  long-lived key exists anywhere. Run by hand, it's for -dryRun.
 
 . "$PSScriptRoot/ajut-packages.ps1"
 
 $kNuGetSource = "https://api.nuget.org/v3/index.json"
-$kFlatContainer = "https://api.nuget.org/v3-flatcontainer"
-
-# The versions nuget.org has for a package. A package nuget.org has never had has no index at all (a 404), which means
-#  no versions rather than a failure. Anything else going wrong stops the publish, since there'd be no telling what's
-#  already up.
-function Get-PublishedVersions {
-    param([string]$PackageId)
-
-    $url = "$kFlatContainer/$($PackageId.ToLowerInvariant())/index.json"
-    try {
-        return @((Invoke-RestMethod -Uri $url -UseBasicParsing -ErrorAction Stop).versions)
-    } catch {
-        $response = $_.Exception.Response
-        if (($null -ne $response) -and ([int]$response.StatusCode -eq 404)) {
-            return @()
-        }
-        throw "Couldn't read which versions of $PackageId nuget.org has from $url`: $($_.Exception.Message)"
-    }
-}
 
 try {
     Write-Host "Starting publish process..."
@@ -88,7 +73,7 @@ try {
     $toPush = @()
     foreach ($projectName in $targetProjects) {
         $version = Get-AJutPackageVersion -Versions $versions -Name $projectName
-        if (@(Get-PublishedVersions -PackageId $projectName) -contains $version) {
+        if (@(Get-AJutPublishedVersions -PackageId $projectName) -contains $version) {
             Write-Host "$projectName $version is already on nuget.org. Skipping."
         } else {
             $toPush += [pscustomobject]@{
