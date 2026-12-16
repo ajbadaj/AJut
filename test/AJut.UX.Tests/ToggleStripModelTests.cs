@@ -293,6 +293,21 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void ApplySourceChange_Reset_InMultiSelect_KeepsEverySelectedItemStillThere ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            var source = new List<string> { "A", "B", "C" };
+            var items = new ToggleStripItemCollection(host);
+            items.ResetFromSource(source, previousSelection: null);
+            items[2].IsSelected = true;
+
+            source.Insert(0, "Z");
+            items.ApplySourceChange(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+
+            CollectionAssert.AreEqual(new[] { "A", "C" }, items.Where(item => item.IsSelected).Select(item => item.Data).ToList());
+        }
+
+        [TestMethod]
         public void SingleSelectSwap_PreviousSelection_HasTheItemSwappedOut ()
         {
             var host = new TestHost();

@@ -1,0 +1,254 @@
+namespace AJut.UX.WinUI3.Tests
+{
+    using System;
+    using System.Collections;
+    using System.Collections.Generic;
+    using System.Collections.ObjectModel;
+    using System.Linq;
+    using System.Runtime.CompilerServices;
+    using System.Threading;
+    using AJut.UX.Controls;
+    using Microsoft.UI.Dispatching;
+    using Microsoft.UI.Xaml.Hosting;
+    using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+    /// <summary>
+    /// The WinUI3 ToggleStrip's selection set from outside, through SelectedItems and SelectedItem, before and after its
+    /// items arrive, and what the strip holds on to. The strip is made without a template, the way it is before it loads.
+    /// </summary>
+    [TestClass]
+    public class ToggleStripSelectionTests
+    {
+        private static readonly TimeSpan kGenerousWait = TimeSpan.FromSeconds(60);
+
+        private static DispatcherQueueController g_xamlThread;
+        private static WindowsXamlManager g_xaml;
+
+        // ===========[ Setup/Construction/Teardown ]===================================
+        [ClassInitialize]
+        public static void StartXamlThread (TestContext context)
+        {
+            g_xamlThread = DispatcherQueueController.CreateOnDedicatedThread();
+            RunOnXamlThread(() => g_xaml = WindowsXamlManager.InitializeForCurrentThread());
+        }
+
+        [ClassCleanup]
+        public static void StopXamlThread ()
+        {
+            RunOnXamlThread(() =>
+            {
+                g_xaml.Dispose();
+                return true;
+            });
+
+            g_xamlThread.ShutdownQueueAsync().AsTask().Wait(kGenerousWait);
+        }
+
+        // ===========[ SelectedItems set from outside ]===================================
+        [TestMethod]
+        public void SelectedItems_SetFromOutside_SelectsExactlyThoseItems_AsOneChange ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeStrip(allowMultiSelect: true, "A", "B", "C");
+                int raised = 0;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.SelectedItems = new List<object> { "B", "C" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+                return SelectionOutcome.Of(strip, raised);
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
+            });
+
+            CollectionAssert.AreEqual(new[] { "B", "C" }, outcome.Selected, outcome.Describe());
+            Assert.AreEqual(1, outcome.Raised, "Setting the selection is one change");
+        }
+
+        [TestMethod]
+        public void SelectedItems_SetFromOutside_InSingleSelect_SelectsThatItem ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeStrip(allowMultiSelect: false, "A", "B", "C");
+                strip.SelectedItems = new List<object> { "C" };
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            CollectionAssert.AreEqual(new[] { "C" }, outcome.Selected, outcome.Describe());
+            Assert.AreEqual("C", outcome.SelectedItem);
+        }
+
+        [TestMethod]
+        public void SelectedItems_ChangedInPlace_SelectsWhatItNames ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeStrip(allowMultiSelect: true, "A", "B", "C");
+                var selection = new ObservableCollection<object> { "A" };
+                strip.SelectedItems = selection;
+
+                selection.Add("C");
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            CollectionAssert.AreEqual(new[] { "A", "C" }, outcome.Selected, outcome.Describe());
+        }
+
+        [TestMethod]
+        public void SelectedItems_SetBeforeTheItems_SelectsThemWhenTheItemsArrive ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                // Bindings in XAML can land in either order, so the selection may come before ItemsSource.
+                var strip = new ToggleStrip { AllowMultiSelect = true };
+                strip.SelectedItems = new List<object> { "B", "C" };
+                strip.ItemsSource = new[] { "A", "B", "C" };
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            CollectionAssert.AreEqual(new[] { "B", "C" }, outcome.Selected, outcome.Describe());
+        }
+
+        [TestMethod]
+        public void SelectedItems_NamingDataTheStripDoesNotHave_SelectsTheRest_AndListsWhatIsSelected ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeStrip(allowMultiSelect: true, "A", "B", "C");
+                strip.SelectedItems = new List<object> { "B", "Zed" };
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            CollectionAssert.AreEqual(new[] { "B" }, outcome.Selected, outcome.Describe());
+            CollectionAssert.AreEqual(new[] { "B" }, outcome.SelectedItems, "SelectedItems says what the strip actually selected");
+        }
+
+        [TestMethod]
+        public void SelectedItems_SetFromOutside_HoldsAsTheSourceChangesInPlace ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                var source = new ObservableCollection<string> { "A", "B", "C" };
+                var strip = new ToggleStrip { AllowMultiSelect = true, ItemsSource = source };
+                strip.SelectedItems = new List<object> { "A", "C" };
+
+                source.Remove("B");
+                source.Insert(0, "Z");
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            CollectionAssert.AreEqual(new[] { "A", "C" }, outcome.Selected, outcome.Describe());
+        }
+
+        // ===========[ SelectedItem set from outside ]===================================
+        [TestMethod]
+        public void SelectedItem_SetToNull_WithNoSelectionAllowed_DeselectsEverything ()
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true, ItemsSource = new[] { "A", "B" } };
+                strip.SelectedItems = new List<object> { "A", "B" };
+
+                strip.SelectedItem = null;
+                return SelectionOutcome.Of(strip, 0);
+            });
+
+            Assert.AreEqual(0, outcome.Selected.Length, "Nothing is left selected; " + outcome.Describe());
+            Assert.AreEqual(0, outcome.SelectedItems.Length);
+        }
+
+        // ===========[ What the strip holds on to ]===================================
+        [TestMethod]
+        public void ItemsSource_ThatOutlivesTheStrip_DoesNotKeepItAlive ()
+        {
+            const int kCollectionPasses = 4;
+            bool[] alive = RunOnXamlThread(() =>
+            {
+                // A view model's list outlives each view that shows it, and a view rebuilt on navigating back makes a new strip.
+                var source = new ObservableCollection<string> { "A", "B" };
+                WeakReference withoutSource = MakeAbandonedStrip(null);
+                WeakReference withSource = MakeAbandonedStrip(source);
+                for (int pass = 0; pass < kCollectionPasses; ++pass)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                GC.KeepAlive(source);
+                return new[] { withoutSource.IsAlive, withSource.IsAlive };
+            });
+
+            Assert.IsFalse(alive[0], "A strip with no items source is collected, so the check itself can see a strip go");
+            Assert.IsFalse(alive[1], "The items source does not keep the strip alive");
+        }
+
+        // ===========[ Helper Methods ]===================================
+        private static ToggleStrip MakeStrip (bool allowMultiSelect, params string[] data)
+        {
+            return new ToggleStrip { AllowMultiSelect = allowMultiSelect, ItemsSource = data };
+        }
+
+        // Kept out of line so no local in the caller holds the strip.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference MakeAbandonedStrip (IEnumerable source)
+        {
+            var strip = new ToggleStrip { ItemsSource = source };
+            return new WeakReference(strip);
+        }
+
+        /// <summary>
+        /// Runs work on the class's one XAML thread, and hands back what it returns. Every test shares the thread: once a
+        /// XAML thread has been shut down, a strip made on a new one no longer hears its own property changes (its
+        /// ItemsSource never builds its items), so a thread per test passes only the first test that runs.
+        /// </summary>
+        private static TOutcome RunOnXamlThread<TOutcome> (Func<TOutcome> work)
+        {
+            var finished = new ManualResetEventSlim(false);
+            TOutcome outcome = default;
+            Exception failure = null;
+
+            bool queued = g_xamlThread.DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    outcome = work();
+                }
+                catch (Exception e)
+                {
+                    failure = e;
+                }
+                finally
+                {
+                    finished.Set();
+                }
+            });
+
+            Assert.IsTrue(queued, "The work was queued");
+            bool didFinish = finished.Wait(kGenerousWait);
+
+            if (failure != null)
+            {
+                throw new AssertFailedException("The work on the XAML thread threw: " + failure);
+            }
+
+            Assert.IsTrue(didFinish, "The work on the XAML thread finished");
+            return outcome;
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        private sealed record SelectionOutcome (object[] Selected, object[] SelectedItems, object SelectedItem, int Raised)
+        {
+            public static SelectionOutcome Of (ToggleStrip strip, int raised)
+            {
+                return new SelectionOutcome(
+                    strip.Items.Where(item => item.IsSelected).Select(item => item.Data).ToArray(),
+                    strip.SelectedItems?.Cast<object>().ToArray() ?? Array.Empty<object>(),
+                    strip.SelectedItem,
+                    raised
+                );
+            }
+
+            public string Describe () => $"selected [{string.Join(", ", this.Selected)}], SelectedItems [{string.Join(", ", this.SelectedItems)}], SelectedItem {this.SelectedItem ?? "null"}, raised {this.Raised}";
+        }
+    }
+}
