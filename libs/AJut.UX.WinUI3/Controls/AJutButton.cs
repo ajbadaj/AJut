@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using AJut.UX.Helpers;
+    using AJut.UX.Theming;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Input;
@@ -24,7 +25,7 @@ namespace AJut.UX.Controls
     [TemplatePart(Name = nameof(PART_Surface), Type = typeof(Border))]
     [TemplatePart(Name = nameof(PART_Shape), Type = typeof(Path))]
     [TemplatePart(Name = nameof(PART_ContentPresenter), Type = typeof(ContentPresenter))]
-    public class AJutButton : Button
+    public class AJutButton : Button, IPaintsThemeFromCode
     {
         private static AJutButtonSlots g_slots;
         private readonly AJutButtonCore m_core;
@@ -277,5 +278,8 @@ namespace AJut.UX.Controls
             base.OnPointerCanceled(e);
             m_core.RefreshFacts();
         }
+
+        // ===========[ IPaintsThemeFromCode Implementations ]===================================
+        void IPaintsThemeFromCode.OnActualThemeChanged () => m_core.OnThemeChanged();
     }
 }

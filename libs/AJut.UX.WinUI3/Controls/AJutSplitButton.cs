@@ -2,6 +2,7 @@ namespace AJut.UX.Controls
 {
     using System.Linq;
     using AJut.UX.Helpers;
+    using AJut.UX.Theming;
     using Microsoft.UI;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
@@ -36,7 +37,7 @@ namespace AJut.UX.Controls
     [TemplateVisualState(Name = "PrimaryPressed", GroupName = "CommonStates")]
     [TemplateVisualState(Name = "SecondaryPointerOver", GroupName = "CommonStates")]
     [TemplateVisualState(Name = "SecondaryPressed", GroupName = "CommonStates")]
-    public class AJutSplitButton : SplitButton
+    public class AJutSplitButton : SplitButton, IPaintsThemeFromCode
     {
         private const string kCommonStatesGroup = "CommonStates";
 
@@ -263,6 +264,10 @@ namespace AJut.UX.Controls
             this.RepaintHalves();
         }
 
+        // ===========[ IPaintsThemeFromCode Implementations ]===================================
+        void IPaintsThemeFromCode.OnActualThemeChanged () => m_core.OnThemeChanged();
+
+        // ===========[ Helper Methods ]===================================
         /// <summary>Re-resolves and re-paints both halves for their current states</summary>
         private void RepaintHalves ()
         {

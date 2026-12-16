@@ -133,11 +133,7 @@ namespace AJut.UX.Controls
 
         private void Owner_OnUnloaded (object sender, RoutedEventArgs e) => this.LeaveHighContrastWatch();
 
-        private void Owner_OnActualThemeChanged (FrameworkElement sender, object args)
-        {
-            m_themeBrushes.Clear();
-            m_repaintOwner();
-        }
+        private void Owner_OnActualThemeChanged (FrameworkElement sender, object args) => this.OnThemeChanged();
 
         // ThemeSettings does not say which thread it raises Changed on, so the repaint is queued to the button's own. It
         //  runs at once, so holding the core until then pins nothing worth guarding against.
@@ -146,11 +142,7 @@ namespace AJut.UX.Controls
             m_owner.DispatcherQueue?.TryEnqueue(this.OnHighContrastChangedOnOwnerThread);
         }
 
-        private void OnHighContrastChangedOnOwnerThread ()
-        {
-            m_themeBrushes.Clear();
-            m_repaintOwner();
-        }
+        private void OnHighContrastChangedOnOwnerThread () => this.OnThemeChanged();
 
         private void OnOwnerFactChanged (DependencyObject sender, DependencyProperty property) => this.RefreshFacts();
 
@@ -274,6 +266,17 @@ namespace AJut.UX.Controls
                 : this.Transparent;
             Brush foreground = this.ResolveSlot(look, state, isCheckedSet, eButtonSlotRole.Foreground, hasAccent, derived.Foreground, !drawsSurface);
             return new ManagedSurfaceBrushes(background, foreground, border);
+        }
+
+        /// <summary>
+        /// The button's theme changed: drop the brushes looked up for the old one and repaint. The owner's ActualThemeChanged
+        /// calls this, and so does <see cref="PopupTheming"/> through <see cref="IPaintsThemeFromCode"/> for a button in an
+        /// open popup, where WinUI doesn't raise ActualThemeChanged.
+        /// </summary>
+        public void OnThemeChanged ()
+        {
+            m_themeBrushes.Clear();
+            m_repaintOwner();
         }
 
         /// <summary>The accent changed: re-derive its palette and repaint</summary>

@@ -1,5 +1,8 @@
 namespace AJut.UX.Theming
 {
+    using System.Collections.Generic;
+    using System.Linq;
+    using AJut.Tree;
     using Microsoft.UI.Xaml;
 
     /// <summary>
@@ -93,6 +96,33 @@ namespace AJut.UX.Theming
             private void WindowContent_OnActualThemeChanged (FrameworkElement sender, object args)
             {
                 m_target.RequestedTheme = sender.ActualTheme;
+
+                // WinUI gives everything in the open popup the new theme (its ActualTheme, and every {ThemeResource}), but
+                //  raises ActualThemeChanged on none of it: not on the elements in a ContentDialog when its RequestedTheme
+                //  changes while it is open, nor when the RequestedTheme of the dialog's own template root changes. On a
+                //  page the same change raises it all the way down. So whatever repaints from ActualThemeChanged keeps the
+                //  old theme's look until something else repaints it. AJutButton's family paints brushes looked up from
+                //  code, so a theme switch while a dialog was open left them resting in the old theme's background until
+                //  hovered. A foreground can still look right, since a stock brush whose color is a {ThemeResource} is
+                //  recolored in place. Measured in the showroom, 2026-12-16 (the debug fact
+                //  stock-buttons-in-a-contentdialog).
+                //
+                //  So this tells every AJut control in the element that paints from code. An app's own control in a dialog
+                //  that repaints on ActualThemeChanged still has the gap, since the interface is AJut's own and internal.
+                IEnumerable<DependencyObject> inTarget = TreeTraversal<DependencyObject>.All(
+                    m_target,
+                    m_target,
+                    eTraversalFlowDirection.ThroughChildren,
+                    eTraversalStrategy.DepthFirst,
+                    includeSelf: false,
+                    getChildrenMethodOverride: DependencyObjectXT.GetVisualChildren,
+                    getParentMethodOverride: DependencyObjectXT.GetVisualParent
+                );
+
+                foreach (IPaintsThemeFromCode control in inTarget.OfType<IPaintsThemeFromCode>())
+                {
+                    control.OnActualThemeChanged();
+                }
             }
 
             private void TakeWindowTheme ()
