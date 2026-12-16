@@ -33,16 +33,18 @@
         internal static IReadOnlyList<Assembly> TrackedAssemblies => Volatile.Read(ref g_trackedAssemblies);
 
         /// <summary>
-        /// Register a type to be associated with the given type id
+        /// Register a type to be associated with the given type id. The first registration for an id wins.
         /// </summary>
+        /// <returns>True if the id maps to <typeparamref name="T"/> now (newly registered, or already registered to it), false if a different type already holds the id</returns>
         public static bool RegisterTypeId<T> (string id)
         {
             return RegisterTypeId(id, typeof(T));
         }
 
         /// <summary>
-        /// Register a type to be associated with the given type id
+        /// Register a type to be associated with the given type id. The first registration for an id wins.
         /// </summary>
+        /// <returns>True if the id maps to <paramref name="type"/> now (newly registered, or already registered to it), false if a different type already holds the id</returns>
         public static bool RegisterTypeId (string id, Type type)
         {
             // The first registration for an id wins, as it always has
@@ -51,7 +53,7 @@
                 return true;
             }
 
-            return g_typeAliases.TryGetValue(id, out Type existing) && existing != type;
+            return g_typeAliases.TryGetValue(id, out Type existing) && existing == type;
         }
 
         /// <summary>
