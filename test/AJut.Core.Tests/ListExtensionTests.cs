@@ -231,5 +231,17 @@
                 return inserting - existing;
             }
         }
+
+        [TestMethod]
+        public void ICollectionXT_RemoveEach_WithRunOnEach_RemovesEachItemAndRunsTheCallbackForIt ()
+        {
+            List<int> target = new List<int> { 1, 2, 3, 4 };
+            List<int> callbackRanFor = new List<int>();
+
+            target.RemoveEach(new[] { 2, 4 }, callbackRanFor.Add);
+
+            CollectionAssert.AreEqual(new[] { 1, 3 }, target, $"Expected 1, 3 but the collection holds: {string.Join(", ", target)}");
+            CollectionAssert.AreEqual(new[] { 2, 4 }, callbackRanFor);
+        }
     }
 }
