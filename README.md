@@ -14,14 +14,16 @@ C# / dotnet 10 / wpf, winui3, macOS, iOS & android - utility libraries, created 
 ## Greetings
 I hope you enjoy this library. AJut is short for AJ Utilities, (pronounced like the dipping sauce Au Jus).
 
-The primary libraries **`ajut.core`**, **`ajut.ux.wpf`**, **`ajut.ux.winui3`**, **`ajut.ux.appkit`** (macOS), **`ajut.ux.uikit`** (iOS), and **`ajut.ux.android`** are intended to be effectively standalone project enhancers. They are controls, utilities, and paridigms I've built dating back to when I first got into C# and refined over the years.
+AJut ships as seven NuGet packages. **`AJut.Core`** is pure C#: data structures, math, algorithms, and utilities, and any logic that could work outside a UI. **`AJut.UX`** holds what the UI libraries share, with no UI framework dependency of its own: the property grid model, flat tree, docking models, selection, and the parts of a control that are the same on every stack. Each UI stack then has its own library: **`AJut.UX.Wpf`**, **`AJut.UX.WinUI3`**, **`AJut.UX.AppKit`** (macOS), **`AJut.UX.UIKit`** (iOS), and **`AJut.UX.Android`**. Each of those builds on AJut.UX, which builds on AJut.Core, so a reference to one UI library brings its whole chain along.
+
+The libraries are intended to be effectively standalone project enhancers. They are controls, utilities, and paradigms I've built dating back to when I first got into C# and refined over the years.
 
 The goal was to provide a simple project reference that will allow you to build and innovate without having to start completely from scratch or to have to bring in many many libraries to get things done.
 
 Many of these utilities are my takes on ideas that *aren't* new - and yet those ideas have to be rewritten everywhere we develop... and I find that a shame. Other ideas and controls in here are of my own innovation! The unique difference is that everything is in support of how I like to develop, and I hope you will enjoy doing things the AJut way too!
 
 ## Licensing
-This software uses an MIT License, see [LICENSE](/LICENSE) - terms and conditions contained therin.
+This software uses an MIT License, see [LICENSE](/LICENSE) - terms and conditions contained therein.
 
 ## Thanks
 As a matter of attribution, several of these utilities I have refined some with a friend, [Ian Good](https://github.com/IGood). Thanks Ian!
