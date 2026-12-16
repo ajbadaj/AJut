@@ -602,9 +602,33 @@ namespace AJut.UX.Controls
                 else if (selected.Parent != null && this.Items.Contains(selected.Parent))
                 {
                     this.SelectedItem = selected.Parent.Source;
-                    this.PART_ListBoxDisplay?.ScrollIntoView(selected.Parent);
                 }
             }
+
+            // Keyboard focus follows the selection, as in a tree view. If focus stays on the row the selection moved off, a
+            //  later collapse above it removes that row and focus falls to the ListBox, whose own Left and Right move focus
+            //  and selection to the first row, so the next Left collapsed the whole tree.
+            this.FocusRow(this.SelectedItem != null ? this.StorageItemForNode(this.SelectedItem) : null);
+        }
+
+        /// <summary>Scrolls a row into view and gives it keyboard focus</summary>
+        private void FocusRow (FlatTreeItem item)
+        {
+            if (item == null || this.PART_ListBoxDisplay == null)
+            {
+                return;
+            }
+
+            this.PART_ListBoxDisplay.ScrollIntoView(item);
+            var row = this.PART_ListBoxDisplay.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+            if (row == null)
+            {
+                // A row scrolled in from outside the virtualized range has no container until the next layout pass
+                this.PART_ListBoxDisplay.UpdateLayout();
+                row = this.PART_ListBoxDisplay.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+            }
+
+            row?.Focus();
         }
 
         protected override void OnKeyDown (KeyEventArgs e)

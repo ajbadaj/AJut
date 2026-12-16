@@ -162,8 +162,9 @@ namespace AJut.UX.WinUI3.Tests
                 control.SelectedItems.Add(leaf);
                 control.SelectedItem = leaf;
 
-                control.HandleExpansionKey(isLeft: true);
-                return control.SelectedItem?.Source.ToString();
+                // The selection itself moves through the templated ListView, so read where Left sends it
+                List<FlatTreeItem> selectionAfter = control.HandleExpansionKey(isLeft: true);
+                return string.Join(",", selectionAfter.Select(item => item.Source.ToString()));
             });
 
             Assert.AreEqual("Branch", selectedAfter, "Left on a row with no children moves the selection to its parent");

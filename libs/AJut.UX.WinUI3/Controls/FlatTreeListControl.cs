@@ -840,13 +840,17 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Left collapses each selected row that is expanded with children showing, or else (collapsed, or with no
         /// children) moves the selection to its parent; Right expands each selected row that is collapsed, or moves the
-        /// selection to its first child
+        /// selection to its first child. Returns the selection the key leaves, in order, the first being the primary.
         /// </summary>
-        internal void HandleExpansionKey (bool isLeft)
+        internal List<FlatTreeItem> HandleExpansionKey (bool isLeft)
         {
-            if (isLeft)
+            // 1. Expand or collapse in place, and work out where each selected row's selection goes
+            var newSelection = new List<FlatTreeItem>();
+            bool didSelectionMove = false;
+            foreach (FlatTreeItem item in this.SelectedItems.ToList())
             {
-                foreach (FlatTreeItem item in this.SelectedItems.ToList())
+                FlatTreeItem target = item;
+                if (isLeft)
                 {
                     // A row with no children can still say it is expanded (a tree built with StartItemsExpanded starts
                     //  every row expanded), so only a row with children showing collapses
@@ -856,38 +860,36 @@ namespace AJut.UX.Controls
                     }
                     else if (item.Parent != null && m_store.Contains(item.Parent))
                     {
-                        // Navigate to parent when collapsed or childless
-                        this.SelectedItem = item.Parent;
-                        if (this.PART_ListView != null)
-                        {
-                            this.PART_ListView.SelectedItem = item.Parent;
-                            this.PART_ListView.ScrollIntoView(item.Parent);
-                        }
+                        target = item.Parent;
                     }
                 }
-
-                return;
-            }
-
-            foreach (FlatTreeItem item in this.SelectedItems.ToList())
-            {
-                if (item.IsExpandable && !item.IsExpanded)
+                else if (item.IsExpandable && !item.IsExpanded)
                 {
-                    // Expand collapsed node
                     item.IsExpanded = true;
                 }
                 else if (item.IsExpanded && item.Children.Count > 0)
                 {
-                    // Navigate to first child when already expanded
-                    var firstChild = (FlatTreeItem)item.Children[0];
-                    this.SelectedItem = firstChild;
-                    if (this.PART_ListView != null)
-                    {
-                        this.PART_ListView.SelectedItem = firstChild;
-                        this.PART_ListView.ScrollIntoView(firstChild);
-                    }
+                    target = (FlatTreeItem)item.Children[0];
+                }
+
+                didSelectionMove |= target != item;
+                if (!newSelection.Contains(target))
+                {
+                    newSelection.Add(target);
                 }
             }
+
+            // 2. Move the selection through SetSelection, which keeps SelectedItems, each row's IsSelected and the
+            //  ListView in step. Setting SelectedItem alone changes the ListView with its SelectionChanged blocked, so
+            //  SelectedItems kept the row the selection left, and the next Left acted on that row again: it selected the
+            //  same parent over and over and never collapsed it.
+            if (didSelectionMove && this.PART_ListView != null)
+            {
+                this.SetSelection(newSelection);
+                this.PART_ListView.ScrollIntoView(newSelection[0]);
+            }
+
+            return newSelection;
         }
 
         private void ListView_OnContainerContentChanging (ListViewBase sender, ContainerContentChangingEventArgs e)
