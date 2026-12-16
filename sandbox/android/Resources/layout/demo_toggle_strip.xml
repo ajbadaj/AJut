@@ -114,4 +114,57 @@
             app:ajutOverflowBehavior="overflowPopup"
             app:ajutOrientation="vertical" />
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Wrap: what does not fit flows onto the next row (column, when vertical), and every row fills the strip. These two are sized by their items in a 220dp wide and a 120dp tall space, so each is as long as its longest row."
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="220dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp">
+
+            <ajut.ux.controls.ToggleStrip
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:ajutAllowMultiSelect="true"
+                app:ajutItems="@array/demo_seven"
+                app:ajutOverflowBehavior="wrap" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="120dp">
+
+            <ajut.ux.controls.ToggleStrip
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:ajutItems="@array/demo_seven"
+                app:ajutOrientation="vertical"
+                app:ajutOverflowBehavior="wrap" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Wrap across the page: it wraps at the page's width, and turning the device lays the rows out again"
+        android:textStyle="bold" />
+
+    <ajut.ux.controls.ToggleStrip
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:ajutItems="@array/demo_months"
+        app:ajutOverflowBehavior="wrap" />
 </LinearLayout>

@@ -61,5 +61,23 @@ namespace AJut.UX.Tests
             ToggleStripItemEdges only = ToggleStripItemEdges.For(0, 1, isVertical: true, trailingSeparator: false);
             Assert.AreEqual(new ToggleStripItemEdges(false, false, false, false, true, true, true, true), only);
         }
+
+        // ===[ Wrapped ]===
+
+        [TestMethod]
+        public void Wrapped_OneRow_IsAStripOfOneRow ()
+        {
+            foreach (bool isVertical in new[] { false, true })
+            {
+                for (int index = 0; index < 3; ++index)
+                {
+                    Assert.AreEqual(
+                        ToggleStripItemEdges.For(index, 3, isVertical, trailingSeparator: false),
+                        ToggleStripItemEdges.ForWrapped(index, 3, row: 0, rowCount: 1, isVertical),
+                        $"button {index}, vertical {isVertical}"
+                    );
+                }
+            }
+        }
     }
 }

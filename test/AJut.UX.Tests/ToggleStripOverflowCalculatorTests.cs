@@ -27,6 +27,30 @@ namespace AJut.UX.Tests
             Assert.IsTrue(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: true, offeredLength: 500), "Stretched to a parent with a length");
         }
 
+        // ===[ Wrapping ]===
+
+        [TestMethod]
+        public void TSOC_Wrap_StartsANewRowForAnItemThatWouldRunPast_AndKeepsTheOrder ()
+        {
+            // 100 + 100 fits in 250, a third would make 300.
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { kItemWidth, kItemWidth, kItemWidth, kItemWidth, kItemWidth }, 250);
+            CollectionAssert.AreEqual(new[] { 0, 0, 1, 1, 2 }, rows);
+        }
+
+        [TestMethod]
+        public void TSOC_Wrap_AnItemLongerThanARow_StillTakesARowOfItsOwn ()
+        {
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { 50.0, 400.0, 50.0 }, 250);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, rows, "The long item starts its own row and nothing follows it on there");
+        }
+
+        [TestMethod]
+        public void TSOC_Wrap_WithNoLimit_KeepsOneRow ()
+        {
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { kItemWidth, kItemWidth, kItemWidth }, double.PositiveInfinity);
+            CollectionAssert.AreEqual(new[] { 0, 0, 0 }, rows);
+        }
+
         // ===[ Nothing to do ]===
 
         [TestMethod]

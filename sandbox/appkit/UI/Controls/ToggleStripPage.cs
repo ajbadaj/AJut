@@ -10,6 +10,7 @@ namespace AJutShowRoomAppKit.UI.Controls
     {
         private static readonly string[] kSizes = new[] { "Small", "Medium", "Large" };
         private static readonly string[] kManyItems = new[] { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett" };
+        private static readonly string[] kSevenItems = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
 
         private readonly ToggleStrip m_single;
         private readonly NSTextField m_singleSelection;
@@ -36,6 +37,11 @@ namespace AJutShowRoomAppKit.UI.Controls
             this.AddHeading("Vertical");
             this.AddLabeledDemo("Single select", new ToggleStrip { ItemsSource = kSizes, Orientation = NSUserInterfaceLayoutOrientation.Vertical });
             this.AddLabeledDemo("OverflowPopup, 90pt tall", MakeShortVerticalStrip());
+
+            this.AddHeading("Wrap");
+            this.AddText("Held to a max width (a max height, when vertical), the items that do not fit flow onto the next row (column). The strip is as long as its longest row, and every row stretches to fill it.");
+            this.AddLabeledDemo("Multi select, 220pt wide at most", MakeWrapStrip(isVertical: false));
+            this.AddLabeledDemo("Vertical, 120pt tall at most", MakeWrapStrip(isVertical: true));
 
             this.AddHeading("Following its source");
             this.AddLabeledDemo("Observable source", new ToggleStrip { ItemsSource = m_growingItems });
@@ -84,14 +90,14 @@ bindings.BindSelectedItem(sizes, viewModel, nameof(ViewModel.Size), () => viewMo
         // width strip only ever shows one amount of overflow, and the window cannot be made narrow enough to show more.
         private static ThemedSplitView MakeOverflowSplit ()
         {
-            const double kSplitHeight = 260.0;
+            const double kSplitHeight = 360.0;
             const double kStartRatio = 0.45;
             const double kPanePadding = 8.0;
             const double kRowSpacing = 6.0;
 
             var padding = new NSEdgeInsets((nfloat)kPanePadding, (nfloat)kPanePadding, (nfloat)kPanePadding, (nfloat)kPanePadding);
             var strips = new FillStack(NSUserInterfaceLayoutOrientation.Vertical, kRowSpacing) { Padding = padding };
-            foreach (eToggleStripOverflow overflow in new[] { eToggleStripOverflow.Clip, eToggleStripOverflow.Scroll, eToggleStripOverflow.OverflowPopup })
+            foreach (eToggleStripOverflow overflow in new[] { eToggleStripOverflow.Clip, eToggleStripOverflow.Scroll, eToggleStripOverflow.OverflowPopup, eToggleStripOverflow.Wrap })
             {
                 strips.Add(ShowroomStyle.Understated(overflow.ToString()));
                 strips.Add(new ToggleStrip { ItemsSource = kManyItems, OverflowBehavior = overflow });
@@ -146,6 +152,26 @@ bindings.BindSelectedItem(sizes, viewModel, nameof(ViewModel.Size), () => viewMo
             };
             strip.TranslatesAutoresizingMaskIntoConstraints = false;
             strip.HeightAnchor.ConstraintEqualTo((nfloat)kShortHeight).Active = true;
+            return strip;
+        }
+
+        private static ToggleStrip MakeWrapStrip (bool isVertical)
+        {
+            const double kMaxWidth = 220.0;
+            const double kMaxHeight = 120.0;
+
+            var strip = new ToggleStrip
+            {
+                ItemsSource = kSevenItems,
+                AllowMultiSelect = !isVertical,
+                OverflowBehavior = eToggleStripOverflow.Wrap,
+                Orientation = isVertical ? NSUserInterfaceLayoutOrientation.Vertical : NSUserInterfaceLayoutOrientation.Horizontal,
+            };
+            strip.TranslatesAutoresizingMaskIntoConstraints = false;
+            NSLayoutConstraint limit = isVertical
+                ? strip.HeightAnchor.ConstraintLessThanOrEqualTo((nfloat)kMaxHeight)
+                : strip.WidthAnchor.ConstraintLessThanOrEqualTo((nfloat)kMaxWidth);
+            limit.Active = true;
             return strip;
         }
     }

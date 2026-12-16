@@ -221,6 +221,26 @@
                         </DockPanel>
                     </GroupBox>
 
+                    <GroupBox Header="Wrap" Margin="0,0,20,0" Padding="10" ToolTip="OverflowBehavior=Wrap">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">
+                                <TextBlock.Inlines>
+                                    <Run Text="These are constrained by MaxWidth (MaxHeight, when vertical) with"/>
+                                    <Run Text="OverflowBehavior=Wrap" FontWeight="Bold" FontFamily="Consolas" FontStyle="Normal"/>
+                                    <Run Text="- items that do not fit flow onto the next row (column), the strip is as long as its longest row, and every row stretches to fill it."/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal">
+                                <ajut:ToggleStrip MaxWidth="220" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,15,0"
+                                                  AllowMultiSelect="True" OverflowBehavior="Wrap"
+                                                  ItemsSource="{StaticResource SevenItems}"/>
+                                <ajut:ToggleStrip Orientation="Vertical" MaxHeight="120" VerticalAlignment="Top"
+                                                  OverflowBehavior="Wrap"
+                                                  ItemsSource="{StaticResource SevenItems}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </GroupBox>
+
                     <GroupBox Header="Disabled" Margin="0,0,20,0" Padding="10" ToolTip="IsEnabled=False">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">

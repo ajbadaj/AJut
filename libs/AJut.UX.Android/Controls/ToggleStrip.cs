@@ -33,6 +33,10 @@ namespace AJut.UX.Controls
     /// switches, ajutCornerRadius, ajutSeparatorThickness, ajutItemPadding, ajutItemPaddingHorizontal and
     /// ajutItemPaddingVertical the look, android:enabled disables the strip, and ajutItems takes a string array resource
     /// as the items.
+    ///
+    /// In Wrap mode the buttons leave the scroller's row for a view of their own, which lays them out in rows by AJut.UX's
+    /// <see cref="ToggleStripWrapLayout"/>, the same rows, edges and fill as every stack's, and draws the separators
+    /// itself, since the row's dividers only run between the buttons of one row.
     /// </remarks>
     [Register("ajut.ux.controls.ToggleStrip")]
     public class ToggleStrip : FrameLayout, IToggleStripHost
@@ -135,6 +139,7 @@ namespace AJut.UX.Controls
         private FrameLayout m_scroll = null!;
         private LinearLayout m_row = null!;
         private TextView m_overflowButton = null!;
+        private WrapHost m_wrapHost = null!;
         private IEnumerable? m_itemsSource;
         private INotifyCollectionChanged? m_observedSource;
         private object? m_selectedItem;
@@ -360,8 +365,10 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// What the strip does when its buttons do not fit its length (its width, or its height when vertical): clip them
-        /// (the default), scroll them, or move the ones that do not fit into a popup behind a trailing button, keeping
-        /// selected items in the strip where it can. A strip sized to its content never overflows.
+        /// (the default), scroll them, move the ones that do not fit into a popup behind a trailing button, keeping
+        /// selected items in the strip where it can, or wrap them onto the next row (column, when vertical), every row
+        /// filled to the strip's length. A strip sized to its content never overflows, and in Wrap mode it wraps at the
+        /// length its parent offers it, keeping one row where it is offered no limit.
         /// </summary>
         /// <remarks>
         /// Scrolling, the strip shows a small dot just past each end it can still scroll toward, by AJut.UX's
@@ -373,7 +380,15 @@ namespace AJut.UX.Controls
             get => m_overflowBehavior;
             set
             {
+                // A Wrap strip holds its buttons in the wrap host and every other mode in the row, so moving between the
+                // two makes the buttons again in the other
+                bool isMovingHost = (m_overflowBehavior == eToggleStripOverflow.Wrap) != (value == eToggleStripOverflow.Wrap);
                 m_overflowBehavior = value;
+                if (isMovingHost)
+                {
+                    this.RebuildButtons();
+                }
+
                 this.RequestLayout();
                 this.UpdateScrollIndicators();
             }
@@ -422,7 +437,7 @@ namespace AJut.UX.Controls
                     m_overflowButton.Enabled = value;
                 }
 
-                if ((m_row != null) && (m_overflowButton != null))
+                if ((m_row != null) && (m_overflowButton != null) && (m_wrapHost != null))
                 {
                     this.PaintSurface();
                 }
@@ -455,6 +470,9 @@ namespace AJut.UX.Controls
             {
                 m_separatorThickness = value;
                 this.PaintSurface();
+
+                // The wrap host leaves room for each separator, so its rows are measured again
+                m_wrapHost.RequestLayout();
             }
         }
 
@@ -586,6 +604,11 @@ namespace AJut.UX.Controls
             m_overflowButton = new TextView(context) { Text = "...", Gravity = GravityFlags.Center, Visibility = ViewStates.Gone };
             this.AddView(m_overflowButton);
             this.PlaceOverflowButton();
+
+            // Wrap mode's host, which holds the buttons in rows in place of the scroller. It fills the strip, so a strip
+            // sized by its content is measured again at its rows' length, and every row fills to it.
+            m_wrapHost = new WrapHost(this) { Visibility = ViewStates.Gone };
+            this.AddView(m_wrapHost, new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
             this.PaintSurface();
 
             // 4. Layout attributes
@@ -654,6 +677,7 @@ namespace AJut.UX.Controls
             }
 
             m_row.SetDividerDrawable(divider);
+            m_wrapHost.SetSeparatorColor(ThemeColors.Resolve(context, border).ToAndroidColor());
             this.PaintOverflowButton(context, ThemeColors.Resolve(context, border).ToAndroidColor());
 
             // The shared dot opacity applies over the indicator color's own
@@ -825,17 +849,29 @@ namespace AJut.UX.Controls
 
             m_buttons.Clear();
             m_row.RemoveAllViews();
+            m_wrapHost.RemoveAllViews();
             bool isVertical = this.IsVertical;
+            bool isWrapped = m_overflowBehavior == eToggleStripOverflow.Wrap;
             foreach (ToggleStripItem item in m_items)
             {
                 var button = new ItemButton(this, item) { Enabled = this.Enabled };
                 m_buttons.Add(button);
-                m_row.AddView(button, isVertical
-                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent)
-                );
+                if (isWrapped)
+                {
+                    // The wrap host sizes and places its buttons itself
+                    m_wrapHost.AddView(button);
+                }
+                else
+                {
+                    m_row.AddView(button, isVertical
+                        ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                        : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent)
+                    );
+                }
             }
 
+            m_scroll.Visibility = isWrapped ? ViewStates.Gone : ViewStates.Visible;
+            m_wrapHost.Visibility = isWrapped ? ViewStates.Visible : ViewStates.Gone;
             this.ApplyUniformSize();
             this.Post(this.ApplyOverflowLayout);
         }
@@ -1041,9 +1077,15 @@ namespace AJut.UX.Controls
 
         // The visible buttons round their outer corners to match the strip, by AJut.UX's shared ToggleStripItemEdges: the
         // first rounds the strip's leading corners, the last its trailing ones unless the overflow button follows it. The
-        // separators are the row's dividers, so only the corners are taken from it here.
+        // separators are the row's dividers, so only the corners are taken from it here. A Wrap strip's buttons take
+        // their edges from their place in their row, which the wrap host gives them as it measures.
         private void ApplyCorners ()
         {
+            if (m_overflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                return;
+            }
+
             int visibleCount = 0;
             foreach (ItemButton button in m_buttons)
             {
@@ -1202,6 +1244,177 @@ namespace AJut.UX.Controls
 
             // A tap flips the item, the way a toggle button does; the model refuses a deselect it does not allow.
             private void OnClicked (object? sender, EventArgs e) => m_item.IsSelected = !m_item.IsSelected;
+        }
+
+        /// <summary>
+        /// Holds the buttons in Wrap mode, in place of the scroller and its row, and lays them out in rows by AJut.UX's
+        /// <see cref="ToggleStripWrapLayout"/>: split against the length it is measured with, every row filled to that
+        /// length, and a separator drawn in the room the layout leaves before each button that follows another in its row,
+        /// and under every row but the last.
+        /// </summary>
+        /// <remarks>
+        /// Android's measure pass offers a length, so the rows split against it: an exact length (match_parent, a fixed
+        /// size, a weight) or a limit (wrap_content under a parent) wraps there, and no limit keeps one row. Offered a
+        /// limit, it is as long as its longest row. The host fills the strip (match_parent both ways), so a strip sized by
+        /// its content is measured again at exactly its rows' length (FrameLayout's second pass for its match_parent
+        /// children), which splits into the same rows and fills every one to it.
+        /// </remarks>
+        private sealed class WrapHost : ViewGroup
+        {
+            private readonly ToggleStrip m_owner;
+            private readonly Paint m_separatorPaint = new Paint();
+
+            // Reused for every slot's bounds, since DispatchDraw runs every frame
+            private readonly Rect m_bounds = new Rect();
+            private ToggleStripWrapLayout? m_layout;
+            private bool m_isVertical;
+
+            public WrapHost (ToggleStrip owner) : base(owner.Context)
+            {
+                m_owner = owner;
+            }
+
+            public void SetSeparatorColor (Android.Graphics.Color color)
+            {
+                m_separatorPaint.Color = color;
+                this.Invalidate();
+            }
+
+            protected override void OnMeasure (int widthMeasureSpec, int heightMeasureSpec)
+            {
+                // 1. Each button at its natural size; ApplyUniformSize already set the least length uniform sizing needs.
+                //    Each length counts a leading separator, which the layout takes back off the first in a row, so a
+                //    separator can't move a button between rows.
+                m_isVertical = m_owner.IsVertical;
+                int separator = m_owner.m_separatorThickness;
+                int count = this.ChildCount;
+                var lengths = new double[count];
+                var crossLengths = new double[count];
+                int unspecified = MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+                for (int index = 0; index < count; ++index)
+                {
+                    View child = this.GetChildAt(index)!;
+                    child.Measure(unspecified, unspecified);
+                    lengths[index] = (m_isVertical ? child.MeasuredHeight : child.MeasuredWidth) + separator;
+                    crossLengths[index] = m_isVertical ? child.MeasuredWidth : child.MeasuredHeight;
+                }
+
+                // 2. Split against the length offered, and fill to it when it is exact
+                int lengthSpec = m_isVertical ? heightMeasureSpec : widthMeasureSpec;
+                MeasureSpecMode mode = MeasureSpec.GetMode(lengthSpec);
+                int offered = MeasureSpec.GetSize(lengthSpec);
+                m_layout = ToggleStripWrapLayout.Compute(
+                    lengths,
+                    crossLengths,
+                    separator,
+                    (mode == MeasureSpecMode.Unspecified) ? double.PositiveInfinity : offered,
+                    (mode == MeasureSpecMode.Exactly) ? offered : double.NaN,
+                    m_isVertical
+                );
+
+                // 3. Each button takes its edges, and the size its slot leaves it past its separators
+                for (int index = 0; index < count; ++index)
+                {
+                    View child = this.GetChildAt(index)!;
+                    ToggleStripWrapLayout.Slot slot = m_layout.Slots[index];
+                    (child as ItemButton)?.SetEdges(slot.Edges);
+                    this.FillButtonBounds(slot);
+                    child.Measure(
+                        MeasureSpec.MakeMeasureSpec(m_bounds.Width(), MeasureSpecMode.Exactly),
+                        MeasureSpec.MakeMeasureSpec(m_bounds.Height(), MeasureSpecMode.Exactly)
+                    );
+                }
+
+                int length = (int)Math.Ceiling(m_layout.Length);
+                int crossLength = (int)Math.Ceiling(m_layout.CrossLength);
+                this.SetMeasuredDimension(
+                    ResolveSize(m_isVertical ? crossLength : length, widthMeasureSpec),
+                    ResolveSize(m_isVertical ? length : crossLength, heightMeasureSpec)
+                );
+            }
+
+            protected override void OnLayout (bool changed, int l, int t, int r, int b)
+            {
+                if (m_layout == null)
+                {
+                    return;
+                }
+
+                int count = Math.Min(this.ChildCount, m_layout.Slots.Count);
+                for (int index = 0; index < count; ++index)
+                {
+                    this.FillButtonBounds(m_layout.Slots[index]);
+                    this.GetChildAt(index)!.Layout(m_bounds.Left, m_bounds.Top, m_bounds.Right, m_bounds.Bottom);
+                }
+            }
+
+            // The separators go in the room each slot leaves past its button, on the edges its separators are on
+            protected override void DispatchDraw (Canvas canvas)
+            {
+                base.DispatchDraw(canvas);
+                int separator = m_owner.m_separatorThickness;
+                if ((m_layout == null) || (separator <= 0))
+                {
+                    return;
+                }
+
+                foreach (ToggleStripWrapLayout.Slot slot in m_layout.Slots)
+                {
+                    this.FillSlotBounds(slot);
+                    ToggleStripItemEdges edges = slot.Edges;
+                    if (edges.SeparatorLeft)
+                    {
+                        canvas.DrawRect(m_bounds.Left, m_bounds.Top, m_bounds.Left + separator, m_bounds.Bottom, m_separatorPaint);
+                    }
+
+                    if (edges.SeparatorTop)
+                    {
+                        canvas.DrawRect(m_bounds.Left, m_bounds.Top, m_bounds.Right, m_bounds.Top + separator, m_separatorPaint);
+                    }
+
+                    if (edges.SeparatorRight)
+                    {
+                        canvas.DrawRect(m_bounds.Right - separator, m_bounds.Top, m_bounds.Right, m_bounds.Bottom, m_separatorPaint);
+                    }
+
+                    if (edges.SeparatorBottom)
+                    {
+                        canvas.DrawRect(m_bounds.Left, m_bounds.Bottom - separator, m_bounds.Right, m_bounds.Bottom, m_separatorPaint);
+                    }
+                }
+            }
+
+            // A slot's whole bounds, separators included, in whole pixels. Each edge is rounded on its own, so slots that
+            // meet share an edge and leave no gap.
+            private void FillSlotBounds (ToggleStripWrapLayout.Slot slot)
+            {
+                int alongStart = (int)Math.Round(slot.Along);
+                int alongEnd = (int)Math.Round(slot.Along + slot.Length);
+                int acrossStart = (int)Math.Round(slot.Across);
+                int acrossEnd = (int)Math.Round(slot.Across + slot.CrossLength);
+                if (m_isVertical)
+                {
+                    m_bounds.Set(acrossStart, alongStart, acrossEnd, alongEnd);
+                }
+                else
+                {
+                    m_bounds.Set(alongStart, acrossStart, alongEnd, acrossEnd);
+                }
+            }
+
+            // A slot's bounds less the room for its separators, which is where its button goes
+            private void FillButtonBounds (ToggleStripWrapLayout.Slot slot)
+            {
+                this.FillSlotBounds(slot);
+                int separator = m_owner.m_separatorThickness;
+                ToggleStripItemEdges edges = slot.Edges;
+                m_bounds.Set(
+                    m_bounds.Left + (edges.SeparatorLeft ? separator : 0),
+                    m_bounds.Top + (edges.SeparatorTop ? separator : 0),
+                    m_bounds.Right - (edges.SeparatorRight ? separator : 0),
+                    m_bounds.Bottom - (edges.SeparatorBottom ? separator : 0)
+                );
+            }
         }
 
         /// <summary>The scroller around the row, one for each axis: it only scrolls when the strip is in Scroll mode, and otherwise just clips.</summary>

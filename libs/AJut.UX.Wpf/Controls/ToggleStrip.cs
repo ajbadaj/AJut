@@ -478,7 +478,9 @@
         /// How the strip reacts when its items do not all fit (default Clip). Scroll and OverflowPopup only do
         /// anything when the strip is constrained along its own axis: a horizontal strip by width
         /// (HorizontalContentAlignment=Stretch or an explicit Width), a vertical one by height
-        /// (VerticalContentAlignment=Stretch or an explicit Height). A content sized strip never overflows.
+        /// (VerticalContentAlignment=Stretch or an explicit Height). A content sized strip never overflows. Wrap flows the
+        /// items that do not fit onto the next row (column, when vertical) against the length the strip is offered (its
+        /// Width or MaxWidth, or what its parent offers), and fills every row to the strip's length.
         /// </summary>
         public eToggleStripOverflow OverflowBehavior
         {
@@ -788,7 +790,9 @@
     // zero rect; the strip's overflow popup mirrors them via ToggleItem.IsInOverflow.
     //
     // Lengths run along the strip: widths when it is horizontal, heights when it is vertical. The cross
-    // size is the largest child's, and every visible child is arranged at that full cross size.
+    // size is the largest child's, and every visible child is arranged at that full cross size. In Wrap
+    // mode it lays the items out in rows instead (columns, when vertical), each row as deep as its
+    // deepest item and filled to the strip's length.
     public class ToggleStripPanel : Panel
     {
         // ===========[ Const-like ]===============================================
@@ -802,6 +806,12 @@
         private bool m_stretchFill;
         private bool m_isVertical;
 
+        // In Wrap mode, the row each child is on, its length in its row before the fill, and each row's size across the
+        // strip; m_wrapRows is null in every other mode.
+        private int[] m_wrapRows;
+        private double[] m_lengthsInRow;
+        private double[] m_rowCrossSizes;
+
         // ===========[ Layout ]===================================================
         protected override Size MeasureOverride (Size availableSize)
         {
@@ -809,6 +819,7 @@
             int count = this.InternalChildren.Count;
             bool isVertical = owner?.IsVertical == true;
             m_isVertical = isVertical;
+            m_wrapRows = null;
 
             // 1. Measure every child at natural size. The overflow partition works from each item's length without its
             //    own separators, the way WinUI3 measures its buttons before giving them edges: the partition decides the
@@ -852,6 +863,12 @@
                     lengths[i] = uniformLength;
                     partitionLengths[i] = uniformPartitionLength;
                 }
+            }
+
+            // Wrap: every item stays in the strip, in rows, so nothing overflows.
+            if (owner?.OverflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                return this.MeasureInRows(owner, partitionLengths, availableLength, separator, isVertical);
             }
 
             // 3. Overflow partition - only when in popup mode with a real length to fit into.
@@ -941,6 +958,11 @@
 
         protected override Size ArrangeOverride (Size finalSize)
         {
+            if (m_wrapRows != null)
+            {
+                return this.ArrangeInRows(finalSize);
+            }
+
             int count = this.InternalChildren.Count;
             double finalLength = m_isVertical ? finalSize.Height : finalSize.Width;
 
@@ -989,6 +1011,101 @@
         }
 
         // ===========[ Helpers ]==================================================
+        // Wrap: the items go in rows (columns, on a vertical strip), split by AJut.UX's shared rule against the length offered
+        // along the strip. Each length counts a leading separator, whether or not the item has one now: an item's separator
+        // follows its place in its row, so a length that included it could move the item to another row, take the separator
+        // away, find it fits again, and move it back on the next pass. A row is as deep across the strip as its deepest item,
+        // and the strip as deep as its rows together. The rows are filled to the panel's final length in ArrangeInRows,
+        // since measure can be offered no length at all.
+        private Size MeasureInRows (ToggleStrip owner, double[] partitionLengths, double availableLength, double separator, bool isVertical)
+        {
+            // 1. Split the rows
+            int count = partitionLengths.Length;
+            var splitLengths = new double[count];
+            for (int i = 0; i < count; ++i)
+            {
+                splitLengths[i] = partitionLengths[i] + separator;
+            }
+
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(splitLengths, availableLength);
+            int rowCount = count > 0 ? rows[count - 1] + 1 : 0;
+
+            // 2. Each item's length as it sits in its row, where the first in a row has no leading separator, its place in
+            //    its row, and each row's length and depth
+            var lengthsInRow = new double[count];
+            var indexInRow = new int[count];
+            var rowLengths = new double[rowCount];
+            var rowCrossSizes = new double[rowCount];
+            var countInRow = new int[rowCount];
+            for (int i = 0; i < count; ++i)
+            {
+                int row = rows[i];
+                bool isFirstInRow = (i == 0) || (rows[i - 1] != row);
+                lengthsInRow[i] = isFirstInRow ? partitionLengths[i] : partitionLengths[i] + separator;
+                indexInRow[i] = countInRow[row]++;
+                rowLengths[row] += lengthsInRow[i];
+
+                Size desired = this.InternalChildren[i].DesiredSize;
+                rowCrossSizes[row] = Math.Max(rowCrossSizes[row], isVertical ? desired.Width : desired.Height);
+            }
+
+            // 3. Every item shows, with its edges by its place in its row
+            for (int i = 0; i < count; ++i)
+            {
+                ToggleStrip.ToggleItem item = this.GetItem(i);
+                if (item != null)
+                {
+                    item.IsInOverflow = false;
+                    item.Edges = ToggleStripItemEdges.ForWrapped(indexInRow[i], countInRow[rows[i]], rows[i], rowCount, isVertical);
+                }
+            }
+
+            owner.SetHasOverflow(false);
+            m_overflow = new bool[count];
+            m_wrapRows = rows;
+            m_lengthsInRow = lengthsInRow;
+            m_rowCrossSizes = rowCrossSizes;
+
+            // 4. As long as the longest row, and as deep as the rows together
+            double desiredLength = rowCount > 0 ? rowLengths.Max() : 0.0;
+            if (!double.IsPositiveInfinity(availableLength))
+            {
+                desiredLength = Math.Min(desiredLength, availableLength);
+            }
+
+            double desiredCross = rowCrossSizes.Sum();
+            return isVertical ? new Size(desiredCross, desiredLength) : new Size(desiredLength, desiredCross);
+        }
+
+        // Lays each row along the strip, one after another across it, filling every row to the final length by AJut.UX's
+        // shared fill rule, so no row leaves empty strip after it.
+        private Size ArrangeInRows (Size finalSize)
+        {
+            double finalLength = m_isVertical ? finalSize.Height : finalSize.Width;
+            double[] fill = ToggleStripOverflowCalculator.ComputeWrapFill(m_lengthsInRow, m_wrapRows, finalLength);
+            int count = Math.Min(this.InternalChildren.Count, m_wrapRows.Length);
+            double along = 0.0;
+            double across = 0.0;
+            for (int i = 0; i < count; ++i)
+            {
+                if ((i > 0) && (m_wrapRows[i] != m_wrapRows[i - 1]))
+                {
+                    across += m_rowCrossSizes[m_wrapRows[i - 1]];
+                    along = 0.0;
+                }
+
+                double length = m_lengthsInRow[i] + fill[i];
+                double cross = m_rowCrossSizes[m_wrapRows[i]];
+                this.InternalChildren[i].Arrange(m_isVertical
+                    ? new Rect(across, along, cross, length)
+                    : new Rect(along, across, length, cross)
+                );
+                along += length;
+            }
+
+            return finalSize;
+        }
+
         // How much of an item's length along the strip is its own separators, as its edges stand
         private static double SeparatorLengthAlongStrip (ToggleStrip.ToggleItem item, double separator, bool isVertical)
         {

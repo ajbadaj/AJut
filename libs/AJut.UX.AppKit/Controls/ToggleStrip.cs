@@ -36,6 +36,13 @@ namespace AJut.UX.Controls
     //    (the one just picked first, then the other selected ones, order kept), and the rest go in a
     //    menu behind a chevron at the end:
     //    the right of a horizontal strip, the foot of a vertical one. The menu opens below it.
+    //  - Wrap: the items that do not fit flow onto the next row (the next column, on a vertical strip),
+    //    placed by AJut.UX's ToggleStripWrapLayout, the same rows, edges and fill as every stack's. Every
+    //    row is filled to the strip's length. AppKit offers a view no length to measure against, so a
+    //    Wrap strip's intrinsic size is its rows at the length it has now: as long as its longest row
+    //    and as deep as its rows together. It measures as one row again whenever its items or settings
+    //    change, so a strip sized by its items (under a max width, say) can grow back; one that should
+    //    follow its container as it widens as well as narrows is pinned at both ends.
     //
     // The ItemsSource collection is only listened to while the strip is in a window, so a
     // long-lived source never keeps a strip that was dropped without being cleaned up. Coming back
@@ -74,6 +81,11 @@ namespace AJut.UX.Controls
         private NSFont m_font = NSFont.SystemFontOfSize(NSFont.SystemFontSize);
         private readonly List<int> m_overflowIndices = new List<int>();
         private readonly ToggleStripDragScroll m_dragScroll = new ToggleStripDragScroll();
+
+        // In Wrap mode: whether the next intrinsic size is measured as one row (set by every relayout, cleared by the
+        // layout that follows), and the intrinsic size last reported, so a layout asks for a new one only when it changed
+        private bool m_isWrapMeasuredAsOneRow = true;
+        private CGSize m_reportedWrapSize;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public ToggleStrip ()
@@ -417,6 +429,12 @@ namespace AJut.UX.Controls
         {
             get
             {
+                if ((m_overflowBehavior == eToggleStripOverflow.Wrap) && (m_buttons.Count > 0))
+                {
+                    m_reportedWrapSize = this.MeasureWrappedSize();
+                    return m_reportedWrapSize;
+                }
+
                 double[] lengths = this.MeasureItemLengths();
                 // Every item measures with a separator's room, and the first one drops it
                 double total = lengths.Length > 0 ? -m_separatorThickness : 0.0;
@@ -568,6 +586,7 @@ namespace AJut.UX.Controls
 
         private void RelayoutItems ()
         {
+            m_isWrapMeasuredAsOneRow = true;
             this.InvalidateIntrinsicContentSize();
             this.NeedsLayout = true;
             this.NeedsDisplay = true;
@@ -628,14 +647,113 @@ namespace AJut.UX.Controls
             return textHeight + (double)m_itemPadding.Top + (double)m_itemPadding.Bottom;
         }
 
+        // Each item's depth across the strip, with no separator. A horizontal strip's items are all one height. A vertical
+        // strip's are their own widths (all the widest, with EnsureUniformSize), so in Wrap mode each column is as wide as
+        // its widest item, as WinUI3's and WPF's are.
+        private double[] MeasureItemCrossLengths ()
+        {
+            var crossLengths = new double[m_buttons.Count];
+            if (this.IsVertical && !m_ensureUniformSize)
+            {
+                for (int i = 0; i < crossLengths.Length; ++i)
+                {
+                    crossLengths[i] = m_buttons[i].MeasureWidth();
+                }
+
+                return crossLengths;
+            }
+
+            Array.Fill(crossLengths, this.IsVertical ? this.MeasureWidestItemWidth() : this.MeasureItemHeight());
+            return crossLengths;
+        }
+
+        private ToggleStripWrapLayout ComputeWrapLayout (double availableLength, double fillLength)
+        {
+            return ToggleStripWrapLayout.Compute(
+                this.MeasureItemLengths(),
+                this.MeasureItemCrossLengths(),
+                m_separatorThickness,
+                availableLength,
+                fillLength,
+                this.IsVertical
+            );
+        }
+
+        // What a Wrap strip asks for: its rows split at the length it has now, as long as its longest row and as deep as
+        // its rows together. One row while it has no length yet, and after a relayout, so a strip sized by its items can
+        // grow back to one row and split again from there.
+        private CGSize MeasureWrappedSize ()
+        {
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            double available = (m_isWrapMeasuredAsOneRow || (length <= 0.0)) ? double.PositiveInfinity : length;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(available, double.NaN);
+            return isVertical
+                ? new CGSize((nfloat)layout.CrossLength, (nfloat)layout.Length)
+                : new CGSize((nfloat)layout.Length, (nfloat)layout.CrossLength);
+        }
+
+        // Wrap mode: every item shows, in rows split at the strip's length and filled to it. AppKit has no measure pass
+        // offering a length, so the size a Wrap strip asks for depends on the length it was given: once the items are
+        // placed, it works out what it would ask for at this length, and asks again only when that differs from what it
+        // last asked for. That settles in a pass or two: one row, held to a max width, splits at that width, shrinks to
+        // its longest row, splits into the same rows there, and stops.
+        private void LayoutWrappedItems ()
+        {
+            // Below this a change in the size asked for is rounding, not a different layout
+            const double kSizeTolerance = 0.5;
+
+            // 1. Place every item by its slot
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            bool hasLength = length > 0.0;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(
+                hasLength ? length : double.PositiveInfinity,
+                hasLength ? length : double.NaN
+            );
+
+            for (int i = 0; i < m_buttons.Count; ++i)
+            {
+                ItemButton button = m_buttons[i];
+                ToggleStripWrapLayout.Slot slot = layout.Slots[i];
+                button.Hidden = false;
+                button.SetEdges(slot.Edges);
+                button.Frame = isVertical
+                    ? new CGRect((nfloat)slot.Across, (nfloat)slot.Along, (nfloat)slot.CrossLength, (nfloat)slot.Length)
+                    : new CGRect((nfloat)slot.Along, (nfloat)slot.Across, (nfloat)slot.Length, (nfloat)slot.CrossLength);
+            }
+
+            m_overflowButton.Hidden = true;
+            m_scrollBackArrow.Hidden = true;
+            m_scrollForwardArrow.Hidden = true;
+
+            // 2. Ask for a new size if the rows at this length want a different one
+            m_isWrapMeasuredAsOneRow = false;
+            if (m_buttons.Count > 0)
+            {
+                CGSize wanted = this.MeasureWrappedSize();
+                if ((Math.Abs((double)(wanted.Width - m_reportedWrapSize.Width)) > kSizeTolerance)
+                    || (Math.Abs((double)(wanted.Height - m_reportedWrapSize.Height)) > kSizeTolerance))
+                {
+                    this.InvalidateIntrinsicContentSize();
+                }
+            }
+        }
+
         private void LayoutItems ()
         {
+            m_overflowIndices.Clear();
+            if (m_overflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                this.LayoutWrappedItems();
+                return;
+            }
+
             bool isVertical = this.IsVertical;
             double[] lengths = this.MeasureItemLengths();
             double crossSize = (double)(isVertical ? this.Bounds.Width : this.Bounds.Height);
             double available = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
 
-            m_overflowIndices.Clear();
             bool[] isVisible = new bool[lengths.Length];
             switch (m_overflowBehavior)
             {

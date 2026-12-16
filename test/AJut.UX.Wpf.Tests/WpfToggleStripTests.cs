@@ -550,6 +550,47 @@ namespace AJut.UX.Tests
             });
         }
 
+        // ===========[ Wrap ]==================================================
+        [TestMethod]
+        public void WpfToggleStrip_Wrap_ItemsThatDoNotFitFlowOntoTheNextRow_NoneHidden ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeStrip(new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" });
+                strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                strip.HorizontalAlignment = HorizontalAlignment.Left;
+                strip.MaxWidth = 120;
+                MakeHost(strip);
+
+                Assert.IsFalse(strip.HasOverflow, "A wrapping strip never overflows");
+                Assert.IsFalse(strip.Items.Any(item => item.IsInOverflow), "Every item stays in the strip");
+                Point one = PositionOf(strip, "One");
+                Assert.AreEqual(one.Y, PositionOf(strip, "Two").Y, "Two fits beside One, on the first row");
+                Assert.IsTrue(PositionOf(strip, "Seven").Y > one.Y, "Seven, past the first row's room, goes on a later row");
+                Assert.IsTrue(strip.ActualWidth <= 120, "The rows stay inside the strip's MaxWidth");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_Wrap_Vertical_ItemsThatDoNotFitFlowIntoTheNextColumn ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeStrip(new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" });
+                strip.Orientation = Orientation.Vertical;
+                strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                strip.VerticalAlignment = VerticalAlignment.Top;
+                strip.MaxHeight = 70;
+                MakeHost(strip);
+
+                Assert.IsFalse(strip.Items.Any(item => item.IsInOverflow), "Every item stays in the strip");
+                Point one = PositionOf(strip, "One");
+                Assert.AreEqual(one.X, PositionOf(strip, "Two").X, "Two fits under One, in the first column");
+                Assert.IsTrue(PositionOf(strip, "Seven").X > one.X, "Seven, past the first column's room, goes in a later column");
+                Assert.IsTrue(strip.ActualHeight <= 70, "The columns stay inside the strip's MaxHeight");
+            });
+        }
+
         // ===========[ EnumToggleStrip's layout settings ]=====================
         [TestMethod]
         public void WpfEnumToggleStrip_Wrap_ValuesThatDoNotFitFlowOntoTheNextRow ()
@@ -706,6 +747,9 @@ namespace AJut.UX.Tests
         {
             return (ResourceDictionary)Application.LoadComponent(new System.Uri($"/AJut.UX.Wpf;component/{path}", System.UriKind.Relative));
         }
+
+        // Where an item's button sits in the strip, once laid out
+        private static Point PositionOf (ToggleStrip strip, object data) => FindButton(strip, data).TranslatePoint(new Point(0, 0), strip);
 
         private static ToggleButton FindButton (DependencyObject parent, object data)
         {

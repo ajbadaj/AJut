@@ -43,6 +43,11 @@
                                       OverflowBehavior="OverflowPopup"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <TextBlock Text="Wrap (MaxWidth 220 - items that do not fit flow onto the next row; the strip is as wide as its longest row, and every row stretches to fill it)" FontSize="11" Opacity="0.7"/>
+                    <ajut:ToggleStrip x:Name="ToggleStripWrap" MaxWidth="220" HorizontalAlignment="Left"
+                                      AllowMultiSelect="True" OverflowBehavior="Wrap"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <TextBlock Text="Scroll (constrained width - scrolls horizontally)" FontSize="11" Opacity="0.7"/>
                     <ajut:ToggleStrip x:Name="ToggleStripScroll" Width="220" HorizontalAlignment="Left"
                                       OverflowBehavior="Scroll"/>
@@ -83,6 +88,11 @@
                     <TextBlock Text="OverflowPopup" FontSize="11" Opacity="0.7"/>
                     <ajut:ToggleStrip x:Name="ToggleStripVerticalOverflow" Orientation="Vertical" Height="120"
                                       OverflowBehavior="OverflowPopup"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Wrap (MaxHeight)" FontSize="11" Opacity="0.7"/>
+                    <ajut:ToggleStrip x:Name="ToggleStripVerticalWrap" Orientation="Vertical" MaxHeight="120"
+                                      OverflowBehavior="Wrap"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
                     <TextBlock Text="Scroll" FontSize="11" Opacity="0.7"/>

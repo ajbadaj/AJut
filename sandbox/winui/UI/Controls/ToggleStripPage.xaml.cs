@@ -26,6 +26,7 @@ namespace AJutShowRoomWinUI.UI.Controls
             this.ToggleStripUniform.ItemsSource = new[] { "S", "Medium", "Extra Large" };
             this.ToggleStripOverflow.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripOverflowContentSized.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
+            this.ToggleStripWrap.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripDisabled.ItemsSource = new[] { "Selected", "Not selected", "Neither" };
             this.ToggleStripDisabledScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
@@ -35,6 +36,7 @@ namespace AJutShowRoomWinUI.UI.Controls
             this.ToggleStripVerticalUniform.ItemsSource = new[] { "One line", "Two\nlines", "Three" };
             this.ToggleStripVerticalClip.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripVerticalOverflow.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
+            this.ToggleStripVerticalWrap.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripVerticalScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripVerticalSwitched.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
 
@@ -54,6 +56,7 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:ToggleStrip x:Name=""ToggleStripUniform"" EnsureUniformSize=""True""/>
 <ajut:ToggleStrip x:Name=""ToggleStripOverflow"" Width=""220"" OverflowBehavior=""OverflowPopup""/>
 <ajut:ToggleStrip x:Name=""ToggleStripOverflowContentSized"" OverflowBehavior=""OverflowPopup""/>
+<ajut:ToggleStrip x:Name=""ToggleStripWrap"" MaxWidth=""220"" AllowMultiSelect=""True"" OverflowBehavior=""Wrap""/>
 <ajut:ToggleStrip x:Name=""ToggleStripScroll"" Width=""220"" OverflowBehavior=""Scroll""/>
 <ajut:ToggleStrip x:Name=""ToggleStripCustom"" CornerRadius=""15""/>
 
@@ -62,6 +65,7 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:ToggleStrip x:Name=""ToggleStripVerticalUniform"" Orientation=""Vertical"" EnsureUniformSize=""True""/>
 <ajut:ToggleStrip x:Name=""ToggleStripVerticalClip"" Orientation=""Vertical"" Height=""120""/>
 <ajut:ToggleStrip x:Name=""ToggleStripVerticalOverflow"" Orientation=""Vertical"" Height=""120"" OverflowBehavior=""OverflowPopup""/>
+<ajut:ToggleStrip x:Name=""ToggleStripVerticalWrap"" Orientation=""Vertical"" MaxHeight=""120"" OverflowBehavior=""Wrap""/>
 <ajut:ToggleStrip x:Name=""ToggleStripVerticalScroll"" Orientation=""Vertical"" Height=""120"" OverflowBehavior=""Scroll""/>
 
 <!-- Who made the change: IsUserChange is true for a click or tap, false for a selection set from code or an ItemsSource swap -->

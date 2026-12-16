@@ -81,6 +81,9 @@ namespace AJut.UX.Controls
         // Natural lengths are measured along the strip: widths when horizontal, heights when vertical.
         private readonly List<ToggleStripButton> m_buttons = new List<ToggleStripButton>();
         private readonly List<double> m_naturalLengths = new List<double>();
+
+        // In Wrap mode, the panels each row of buttons sits in, inside PART_ItemsPanel
+        private readonly List<StackPanel> m_rowPanels = new List<StackPanel>();
         private double m_uniformItemLength;
         private bool m_isUpdatingOverflow;
 
@@ -222,7 +225,9 @@ namespace AJut.UX.Controls
         /// How the strip reacts when its items do not all fit (default Clip). Scroll and OverflowPopup only do
         /// anything when the strip is constrained along its own axis: a horizontal strip by width (for example
         /// HorizontalAlignment=Stretch or an explicit Width), a vertical one by height (VerticalAlignment=Stretch in
-        /// a sized parent, or an explicit Height). A content sized strip never overflows.
+        /// a sized parent, or an explicit Height). A content sized strip never overflows. Wrap flows the items that do
+        /// not fit onto a next row (a next column when vertical) at the length the strip is offered, so it never
+        /// overflows either.
         /// </summary>
         public static readonly DependencyProperty OverflowBehaviorProperty = DPUtils.Register(_ => _.OverflowBehavior, eToggleStripOverflow.Clip, (d, e) => d.UpdateOverflowLayout());
         public eToggleStripOverflow OverflowBehavior
@@ -284,6 +289,14 @@ namespace AJut.UX.Controls
         // ===========[ Properties ]===============================================
         private bool IsVertical => this.Orientation == Orientation.Vertical;
 
+        // Whether the strip's length along its axis comes from its layout (a Width or Height, or stretching to what its
+        // parent offers) rather than from the items it shows; see ToggleStripOverflowCalculator.IsLengthSetByLayout.
+        private bool IsLengthSetByLayout => ToggleStripOverflowCalculator.IsLengthSetByLayout(
+            hasSetLength: !double.IsNaN(this.IsVertical ? this.Height : this.Width),
+            isStretched: this.IsVertical ? (this.VerticalAlignment == VerticalAlignment.Stretch) : (this.HorizontalAlignment == HorizontalAlignment.Stretch),
+            offeredLength: m_offeredLength
+        );
+
         // ===========[ Public Interface Methods ]=================================
         /// <summary>
         /// Shows <paramref name="items"/>, the same as setting <see cref="ItemsSource"/>, and keeps the public properties of
@@ -336,10 +349,19 @@ namespace AJut.UX.Controls
         }
 
         // The offered length is kept for the overflow split, which needs to know whether the strip can stretch to a length
-        // its parent sets or is sized by its own items.
+        // its parent sets or is sized by its own items, and for a wrapping strip's rows. Those follow the offered length,
+        // which can change with no change to the strip's own size (a strip sized by its items whose parent widens), so a
+        // wrapping strip splits its rows again here, before its items are measured.
         protected override Size MeasureOverride (Size availableSize)
         {
-            m_offeredLength = this.IsVertical ? availableSize.Height : availableSize.Width;
+            double offeredLength = this.IsVertical ? availableSize.Height : availableSize.Width;
+            bool hasOfferChanged = offeredLength != m_offeredLength;
+            m_offeredLength = offeredLength;
+            if (hasOfferChanged && (this.OverflowBehavior == eToggleStripOverflow.Wrap))
+            {
+                this.UpdateOverflowLayout();
+            }
+
             return base.MeasureOverride(availableSize);
         }
 
@@ -557,8 +579,7 @@ namespace AJut.UX.Controls
             }
 
             // 1. Detach any existing buttons from both hosts and start fresh.
-            this.PART_ItemsPanel.Children.Clear();
-            this.PART_OverflowPanel?.Children.Clear();
+            this.DetachButtons();
             m_buttons.Clear();
             m_naturalLengths.Clear();
 
@@ -660,10 +681,17 @@ namespace AJut.UX.Controls
                 }
 
                 // A UIElement can only live in one panel, so detach everything before redistributing.
-                this.PART_ItemsPanel.Children.Clear();
-                this.PART_OverflowPanel?.Children.Clear();
+                this.DetachButtons();
+                this.PART_ItemsPanel.Orientation = this.Orientation;
 
                 this.ApplyScrollMode();
+
+                // Wrap: every button stays in the strip, in rows, so nothing overflows.
+                if (this.OverflowBehavior == eToggleStripOverflow.Wrap)
+                {
+                    this.PlaceInRows(isVertical);
+                    return;
+                }
 
                 // Clip / Scroll: every button stays in the strip; the host either clips or scrolls it.
                 bool canPopup = this.OverflowBehavior == eToggleStripOverflow.OverflowPopup
@@ -680,12 +708,7 @@ namespace AJut.UX.Controls
                 // long as the items it shows, so splitting against its own length looped through SizeChanged until WinUI
                 // threw a LayoutCycleException. Such a strip never overflows. Past that, nothing to lay out against until
                 // there is a real viewport length along the strip.
-                bool isLengthSetByLayout = ToggleStripOverflowCalculator.IsLengthSetByLayout(
-                    hasSetLength: !double.IsNaN(isVertical ? this.Height : this.Width),
-                    isStretched: isVertical ? (this.VerticalAlignment == VerticalAlignment.Stretch) : (this.HorizontalAlignment == HorizontalAlignment.Stretch),
-                    offeredLength: m_offeredLength
-                );
-
+                bool isLengthSetByLayout = this.IsLengthSetByLayout;
                 double available = isVertical
                     ? (this.PART_ScrollHost?.ActualHeight ?? this.ActualHeight)
                     : (this.PART_ScrollHost?.ActualWidth ?? this.ActualWidth);
@@ -753,6 +776,112 @@ namespace AJut.UX.Controls
             }
         }
 
+        // Wrap: the buttons go in rows (columns, on a vertical strip) across the items panel, split by AJut.UX's shared rule
+        // against the strip's inside length: the length its parent offered it, which is its own length when its layout sets
+        // it. The row panels are made here, like the buttons they hold, since how many there are follows the length. Every
+        // row is then filled to the strip's far end, the last row too, by AJut.UX's shared fill rule, so no row leaves empty
+        // strip after it.
+        //
+        // Each length counts a leading separator, whether or not the button has one now. A button's separator is part of its
+        // measured length, and it has one only when it is not first in its row, so splitting by the measured length could
+        // move a button to the next row, take its separator away, find it fits again, and move it back on the next pass. The
+        // fill is a minimum length, which the natural lengths are measured without, so it never feeds back into the split.
+        private void PlaceInRows (bool isVertical)
+        {
+            Thickness frame = this.BorderThickness;
+            double insideLength = isVertical
+                ? m_offeredLength - frame.Top - frame.Bottom
+                : m_offeredLength - frame.Left - frame.Right;
+
+            double separator = this.SeparatorThickness;
+            var lengths = new double[m_buttons.Count];
+            for (int i = 0; i < m_buttons.Count; ++i)
+            {
+                Thickness edges = m_buttons[i].BorderThickness;
+                double measured = this.EnsureUniformSize ? m_uniformItemLength : m_naturalLengths[i];
+                lengths[i] = measured - (isVertical ? edges.Top : edges.Left) + separator;
+            }
+
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(lengths, insideLength);
+            int rowCount = rows.Length > 0 ? rows[rows.Length - 1] + 1 : 0;
+
+            // 1. Each button's length as it sits in its row, where the first in a row draws no leading separator, and how far
+            //    the strip runs: the length its layout sets, or its longest row when it is sized by its items, since it then
+            //    hugs its rows.
+            var lengthsInRow = new double[m_buttons.Count];
+            var rowLengths = new double[rowCount];
+            for (int i = 0; i < m_buttons.Count; ++i)
+            {
+                bool isFirstInRow = (i == 0) || (rows[i] != rows[i - 1]);
+                lengthsInRow[i] = isFirstInRow ? lengths[i] - separator : lengths[i];
+                rowLengths[rows[i]] += lengthsInRow[i];
+            }
+
+            double stripLength = this.IsLengthSetByLayout ? insideLength : (rowCount > 0 ? rowLengths.Max() : 0.0);
+            double[] fill = ToggleStripOverflowCalculator.ComputeWrapFill(lengthsInRow, rows, stripLength);
+
+            // 2. Rows stack across the strip, and each row runs along it.
+            this.PART_ItemsPanel.Orientation = isVertical ? Orientation.Horizontal : Orientation.Vertical;
+            for (int row = 0; row < rowCount; ++row)
+            {
+                var rowPanel = new StackPanel { Orientation = this.Orientation };
+                m_rowPanels.Add(rowPanel);
+                this.PART_ItemsPanel.Children.Add(rowPanel);
+            }
+
+            for (int i = 0; i < m_buttons.Count; ++i)
+            {
+                m_rowPanels[rows[i]].Children.Add(m_buttons[i]);
+            }
+
+            // 3. Each button takes its edges and its share of the fill. The rows hold the buttons in strip order, so a running
+            //    index finds each one's length.
+            HorizontalAlignment alignment = isVertical ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            int buttonIndex = 0;
+            for (int row = 0; row < rowCount; ++row)
+            {
+                UIElementCollection rowButtons = m_rowPanels[row].Children;
+                for (int indexInRow = 0; indexInRow < rowButtons.Count; ++indexInRow)
+                {
+                    var btn = (ToggleStripButton)rowButtons[indexInRow];
+                    double filledLength = lengthsInRow[buttonIndex] + fill[buttonIndex];
+                    ++buttonIndex;
+
+                    ToggleStripItemEdges edges = ToggleStripItemEdges.ForWrapped(indexInRow, rowButtons.Count, row, rowCount, isVertical);
+                    btn.HorizontalAlignment = alignment;
+                    btn.BorderThickness = EdgeStyling.BorderThicknessFor(edges, separator);
+                    btn.CornerRadius = EdgeStyling.CornerRadiusFor(edges, this.CornerRadius);
+                    if (isVertical)
+                    {
+                        btn.MinHeight = filledLength;
+                    }
+                    else
+                    {
+                        btn.MinWidth = filledLength;
+                    }
+                }
+            }
+
+            if (this.PART_OverflowButton != null)
+            {
+                this.PART_OverflowButton.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        // A UIElement can only live in one panel, so every button comes off the items panel, its rows and the overflow popup
+        // before it is placed again.
+        private void DetachButtons ()
+        {
+            foreach (StackPanel rowPanel in m_rowPanels)
+            {
+                rowPanel.Children.Clear();
+            }
+
+            m_rowPanels.Clear();
+            this.PART_ItemsPanel.Children.Clear();
+            this.PART_OverflowPanel?.Children.Clear();
+        }
+
         private void ApplyScrollMode ()
         {
             if (this.PART_ScrollHost != null)
@@ -809,8 +938,7 @@ namespace AJut.UX.Controls
         // button's own. A measure that still comes back empty (before the first layout) keeps the last length.
         private void MeasureNaturalLengths (bool isVertical)
         {
-            this.PART_OverflowPanel?.Children.Clear();
-            this.PART_ItemsPanel.Children.Clear();
+            this.DetachButtons();
 
             var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
             for (int i = 0; i < m_buttons.Count; ++i)
