@@ -20,6 +20,9 @@ namespace AJut.UX.Controls
     // Exactly one item is selected at a time (unless AllowNoSelection = true).
     // Items are provided via ItemsSource or built manually via the Items collection.
     //
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection, each lit alone when it
+    // applies. The rules are AJut.UX's ToggleStripItemCollection, shared with every stack.
+    //
     // Template parts:
     //   PART_ItemsPanel  - StackPanel that holds the generated toggle buttons
     //
@@ -125,18 +128,75 @@ namespace AJut.UX.Controls
             set => this.SetValue(ItemsSourceProperty, value);
         }
 
-        public static readonly DependencyProperty AllowMultiSelectProperty = DPUtils.Register(_ => _.AllowMultiSelect, false);
+        public static readonly DependencyProperty AllowMultiSelectProperty = DPUtils.Register(_ => _.AllowMultiSelect, false, (d, e) => d.Items.RefreshChoices());
         public bool AllowMultiSelect
         {
             get => (bool)this.GetValue(AllowMultiSelectProperty);
             set => this.SetValue(AllowMultiSelectProperty, value);
         }
 
-        public static readonly DependencyProperty AllowNoSelectionProperty = DPUtils.Register(_ => _.AllowNoSelection, false);
+        public static readonly DependencyProperty AllowNoSelectionProperty = DPUtils.Register(_ => _.AllowNoSelection, false, (d, e) => d.Items.RefreshChoices());
         public bool AllowNoSelection
         {
             get => (bool)this.GetValue(AllowNoSelectionProperty);
             set => this.SetValue(AllowNoSelectionProperty, value);
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
+        /// from <see cref="SelectedItems"/>.
+        /// </summary>
+        public static readonly DependencyProperty AddNoneProperty = DPUtils.Register(_ => _.AddNone, false, (d, e) => d.Items.RefreshChoices());
+        public bool AddNone
+        {
+            get => (bool)this.GetValue(AddNoneProperty);
+            set => this.SetValue(AddNoneProperty, value);
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public static readonly DependencyProperty AddAllProperty = DPUtils.Register(_ => _.AddAll, false, (d, e) => d.Items.RefreshChoices());
+        public bool AddAll
+        {
+            get => (bool)this.GetValue(AddAllProperty);
+            set => this.SetValue(AddAllProperty, value);
+        }
+
+        /// <summary>The added None choice's text, shown as plain text rather than through <see cref="ItemTemplate"/>.</summary>
+        public static readonly DependencyProperty NoneLabelProperty = DPUtils.Register(_ => _.NoneLabel, IToggleStripHost.kDefaultNoneLabel, (d, e) => d.Items.ResetNames());
+        public string NoneLabel
+        {
+            get => (string)this.GetValue(NoneLabelProperty);
+            set => this.SetValue(NoneLabelProperty, value);
+        }
+
+        /// <summary>The added All choice's text, shown as plain text rather than through <see cref="ItemTemplate"/>.</summary>
+        public static readonly DependencyProperty AllLabelProperty = DPUtils.Register(_ => _.AllLabel, IToggleStripHost.kDefaultAllLabel, (d, e) => d.Items.ResetNames());
+        public string AllLabel
+        {
+            get => (string)this.GetValue(AllLabelProperty);
+            set => this.SetValue(AllLabelProperty, value);
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public static readonly DependencyProperty NonePlacementProperty = DPUtils.Register(_ => _.NonePlacement, eToggleStripChoicePlacement.First, (d, e) => d.Items.RefreshChoices());
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(NonePlacementProperty);
+            set => this.SetValue(NonePlacementProperty, value);
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public static readonly DependencyProperty AllPlacementProperty = DPUtils.Register(_ => _.AllPlacement, eToggleStripChoicePlacement.First, (d, e) => d.Items.RefreshChoices());
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(AllPlacementProperty);
+            set => this.SetValue(AllPlacementProperty, value);
         }
 
         public static readonly DependencyProperty SelectedItemProperty = DPUtils.Register(_ => _.SelectedItem, (d, e) => d.OnSelectedItemChanged(e));
@@ -632,7 +692,8 @@ namespace AJut.UX.Controls
                 Mode = BindingMode.OneWay,
             });
 
-            if (this.ItemTemplate != null)
+            // An added None or All choice has no data of the consumer's for a template to show, so it always shows its label
+            if ((this.ItemTemplate != null) && !item.IsAddedChoice)
             {
                 // Custom template: show item.Data through the user-supplied template
                 btn.Content = item.Data;

@@ -29,9 +29,10 @@ namespace AJut.UX.Controls
     /// <remarks>
     /// The strip follows an ItemsSource that raises collection changes while it is attached to a window, and catches up
     /// when it is attached again, so a long-lived source never holds on to a strip that has gone. In a layout,
-    /// ajutAllowMultiSelect, ajutAllowNoSelection, ajutEnsureUniformSize, ajutOverflowBehavior and ajutOrientation set the
-    /// switches, ajutCornerRadius, ajutSeparatorThickness, ajutItemPadding, ajutItemPaddingHorizontal and
-    /// ajutItemPaddingVertical the look, android:enabled disables the strip, and ajutItems takes a string array resource
+    /// ajutAllowMultiSelect, ajutAllowNoSelection, ajutAddNone, ajutAddAll, ajutNoneLabel, ajutAllLabel, ajutNonePlacement,
+    /// ajutAllPlacement, ajutEnsureUniformSize, ajutOverflowBehavior and ajutOrientation set the switches,
+    /// ajutCornerRadius, ajutSeparatorThickness, ajutItemPadding, ajutItemPaddingHorizontal and ajutItemPaddingVertical
+    /// the look, android:enabled disables the strip, and ajutItems takes a string array resource
     /// as the items.
     ///
     /// In Wrap mode the buttons leave the scroller's row for a view of their own, which lays them out in rows by AJut.UX's
@@ -146,6 +147,12 @@ namespace AJut.UX.Controls
         private IList m_selectedItems = new List<object>();
         private bool m_allowMultiSelect;
         private bool m_allowNoSelection;
+        private bool m_addNone;
+        private bool m_addAll;
+        private string m_noneLabel = IToggleStripHost.kDefaultNoneLabel;
+        private string m_allLabel = IToggleStripHost.kDefaultAllLabel;
+        private eToggleStripChoicePlacement m_nonePlacement = eToggleStripChoicePlacement.First;
+        private eToggleStripChoicePlacement m_allPlacement = eToggleStripChoicePlacement.First;
         private bool m_ensureUniformSize;
         private eToggleStripOverflow m_overflowBehavior = eToggleStripOverflow.Clip;
         private Orientation m_orientation = Orientation.Horizontal;
@@ -317,14 +324,121 @@ namespace AJut.UX.Controls
         public bool AllowMultiSelect
         {
             get => m_allowMultiSelect;
-            set => m_allowMultiSelect = value;
+            set
+            {
+                if (m_allowMultiSelect != value)
+                {
+                    m_allowMultiSelect = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         /// <summary>Whether the last selected item can be deselected, leaving nothing selected.</summary>
         public bool AllowNoSelection
         {
             get => m_allowNoSelection;
-            set => m_allowNoSelection = value;
+            set
+            {
+                if (m_allowNoSelection != value)
+                {
+                    m_allowNoSelection = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
+        /// from <see cref="SelectedItems"/>.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_addNone;
+            set
+            {
+                if (m_addNone != value)
+                {
+                    m_addNone = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_addAll;
+            set
+            {
+                if (m_addAll != value)
+                {
+                    m_addAll = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>The added None choice's text, shown as plain text.</summary>
+        public string NoneLabel
+        {
+            get => m_noneLabel;
+            set
+            {
+                if (m_noneLabel != value)
+                {
+                    m_noneLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>The added All choice's text, shown as plain text.</summary>
+        public string AllLabel
+        {
+            get => m_allLabel;
+            set
+            {
+                if (m_allLabel != value)
+                {
+                    m_allLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_nonePlacement;
+            set
+            {
+                if (m_nonePlacement != value)
+                {
+                    m_nonePlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_allPlacement;
+            set
+            {
+                if (m_allPlacement != value)
+                {
+                    m_allPlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         /// <summary>The property of each item to show as its name. Empty shows each item's ToString.</summary>
@@ -620,6 +734,12 @@ namespace AJut.UX.Controls
                 m_allowNoSelection = values.GetBoolean(Resource.Styleable.AJutToggleStrip_ajutAllowNoSelection, false);
                 m_ensureUniformSize = values.GetBoolean(Resource.Styleable.AJutToggleStrip_ajutEnsureUniformSize, false);
                 m_overflowBehavior = (eToggleStripOverflow)values.GetInt(Resource.Styleable.AJutToggleStrip_ajutOverflowBehavior, (int)eToggleStripOverflow.Clip);
+                m_addNone = values.GetBoolean(Resource.Styleable.AJutToggleStrip_ajutAddNone, false);
+                m_addAll = values.GetBoolean(Resource.Styleable.AJutToggleStrip_ajutAddAll, false);
+                m_noneLabel = values.GetString(Resource.Styleable.AJutToggleStrip_ajutNoneLabel) ?? IToggleStripHost.kDefaultNoneLabel;
+                m_allLabel = values.GetString(Resource.Styleable.AJutToggleStrip_ajutAllLabel) ?? IToggleStripHost.kDefaultAllLabel;
+                m_nonePlacement = (eToggleStripChoicePlacement)values.GetInt(Resource.Styleable.AJutToggleStrip_ajutNonePlacement, (int)eToggleStripChoicePlacement.First);
+                m_allPlacement = (eToggleStripChoicePlacement)values.GetInt(Resource.Styleable.AJutToggleStrip_ajutAllPlacement, (int)eToggleStripChoicePlacement.First);
                 this.Orientation = (Orientation)values.GetInt(Resource.Styleable.AJutToggleStrip_ajutOrientation, (int)Orientation.Horizontal);
 
                 // Android reads android:enabled in TextView and the widgets built on it, and a ViewGroup ignores it, so the

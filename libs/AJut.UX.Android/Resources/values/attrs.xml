@@ -152,6 +152,19 @@
   <declare-styleable name="AJutToggleStrip">
     <attr name="ajutAllowMultiSelect" format="boolean" />
     <attr name="ajutAllowNoSelection" format="boolean" />
+    <attr name="ajutAddNone" format="boolean" />
+    <attr name="ajutAddAll" format="boolean" />
+    <attr name="ajutNoneLabel" format="string" />
+    <attr name="ajutAllLabel" format="string" />
+    <!-- The values match AJut.UX's eToggleStripChoicePlacement -->
+    <attr name="ajutNonePlacement" format="enum">
+      <enum name="first" value="0" />
+      <enum name="last" value="1" />
+    </attr>
+    <attr name="ajutAllPlacement" format="enum">
+      <enum name="first" value="0" />
+      <enum name="last" value="1" />
+    </attr>
     <attr name="ajutEnsureUniformSize" format="boolean" />
     <!-- A string array resource, one item per string -->
     <attr name="ajutItems" format="reference" />
@@ -181,6 +194,12 @@
   <declare-styleable name="AJutEnumToggleStrip">
     <attr name="ajutAllowMultiSelect" />
     <attr name="ajutAllowNoSelection" />
+    <attr name="ajutAddNone" />
+    <attr name="ajutAddAll" />
+    <attr name="ajutNoneLabel" />
+    <attr name="ajutAllLabel" />
+    <attr name="ajutNonePlacement" />
+    <attr name="ajutAllPlacement" />
     <attr name="ajutEnsureUniformSize" />
     <attr name="ajutOverflowBehavior" />
     <attr name="ajutOrientation" />

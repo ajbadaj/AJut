@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using System;
+    using System.Collections;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.ComponentModel;
@@ -9,10 +10,10 @@ namespace AJut.UX.Controls
     using System.Runtime.CompilerServices;
 
     /// <summary>
-    /// One option in a toggle strip: the data it stands for, the name it shows, and whether it is selected. Setting
+    /// One option in a toggle strip: the data it stands for, the name it shows, and whether it is lit. Setting
     /// <see cref="IsSelected"/> runs the strip's selection rules through the collection the item is in: a single-select
     /// strip deselects the others, and deselecting the last selected item is refused unless the strip allows no
-    /// selection.
+    /// selection. An item can also be the strip's None or All choice (<see cref="Choice"/>).
     /// </summary>
     public class ToggleStripItem : INotifyPropertyChanged
     {
@@ -25,6 +26,7 @@ namespace AJut.UX.Controls
         private bool m_hasDefaultName;
         private bool m_isFirstItem;
         private bool m_isLastItem;
+        private eToggleStripChoice m_choice;
         private IToggleStripItemList? m_list;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -34,6 +36,11 @@ namespace AJut.UX.Controls
             this.Host = host;
             this.Data = data;
             m_itemIndex = index;
+            if (data is ToggleStripAddedChoiceData added)
+            {
+                m_choice = added.Choice;
+            }
+
             this.ResetName();
         }
 
@@ -73,16 +80,19 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Whether the item is selected. A deselect the strip does not allow (the last selected item, with no selection
-        /// disallowed) is refused, and PropertyChanged(IsSelected) is raised anyway: every toolkit's toggle has already
-        /// flipped its own state by the time the edit reaches here, and it flips back when it hears the value again.
+        /// Whether the item is lit, which is whether it is selected unless the strip has a None or All choice lit: a lit All
+        /// stands for every item while the items themselves show unlit, so read what is selected from the strip
+        /// (its SelectedItems), not from each item. A deselect the strip does not allow (the last selected item, with no
+        /// selection disallowed, or a lit None or All, which is left by picking another choice) is refused, and
+        /// PropertyChanged(IsSelected) is raised anyway: every toolkit's toggle has already flipped its own state by the
+        /// time the edit reaches here, and it flips back when it hears the value again.
         /// </summary>
         public bool IsSelected
         {
             get => m_isSelected;
             set
             {
-                if (!value && (m_list != null) && !m_list.CanBeDeselected())
+                if (!value && (m_list != null) && !m_list.CanBeDeselected(this))
                 {
                     // Deselect rejected - raise PropertyChanged to revert the view's toggle
                     this.RaisePropertyChanged(nameof(IsSelected));
@@ -97,11 +107,27 @@ namespace AJut.UX.Controls
                     }
                     else
                     {
-                        m_list?.HandleWasDeselected(this, isPartOfSelectionSwap: false);
+                        m_list?.HandleWasDeselected(this);
                     }
                 }
             }
         }
+
+        /// <summary>
+        /// Whether this item is one of the strip's values, its None choice, or its All choice. A choice is either one the
+        /// strip added (<see cref="IsAddedChoice"/>) or a [Flags] enum's own zero member or member for every shown flag.
+        /// </summary>
+        public eToggleStripChoice Choice
+        {
+            get => m_choice;
+            internal set => this.SetAndRaiseIfChanged(ref m_choice, value);
+        }
+
+        /// <summary>
+        /// True for a None or All choice the strip added (AddNone, AddAll), which stands for no data of the consumer's.
+        /// It shows its label as plain text, never through the strip's item template or display path.
+        /// </summary>
+        public bool IsAddedChoice => this.Data is ToggleStripAddedChoiceData;
 
         /// <summary>True for the first item in the strip.</summary>
         public bool IsFirstItem
@@ -117,6 +143,9 @@ namespace AJut.UX.Controls
             private set => this.SetAndRaiseIfChanged(ref m_isLastItem, value);
         }
 
+        // The collection the item is in, for the shared rules that work on a whole strip from one of its items.
+        internal IToggleStripItemList? List => m_list;
+
         // ===========[ Public Interface Methods ]===================================
         internal void AttachTo (IToggleStripItemList list)
         {
@@ -131,9 +160,17 @@ namespace AJut.UX.Controls
             this.ItemIndex = m_list?.IndexOf(this) ?? -1;
         }
 
-        // Names the item from the host's selector, else its display property path, else the data itself.
+        // Names the item from the host's selector, else its display property path, else the data itself. An added choice is
+        // named by its label, before any of those, since its data is not the consumer's.
         internal void ResetName ()
         {
+            if (this.Data is ToggleStripAddedChoiceData added)
+            {
+                this.Name = added.Choice == eToggleStripChoice.None ? this.Host.NoneLabel : this.Host.AllLabel;
+                m_hasDefaultName = false;
+                return;
+            }
+
             Func<object, string?>? selector = this.Host.ItemNameSelector;
             if (selector != null)
             {
@@ -168,18 +205,6 @@ namespace AJut.UX.Controls
             }
 
             this.ResetNameWithDefault();
-        }
-
-        internal void SetSelectionWithoutChecking (bool isSelected)
-        {
-            m_isSelected = isSelected;
-            this.RaisePropertyChanged(nameof(IsSelected));
-            if (!isSelected)
-            {
-                // This runs only as the deselect half of a single-select swap (the follow-on select
-                // raises SelectionChanged for the whole change), so flag it to suppress a duplicate raise.
-                m_list?.HandleWasDeselected(this, isPartOfSelectionSwap: true);
-            }
         }
 
         // Sets the selection with none of the strip's rules, for a collection that has already worked out the whole change
@@ -257,14 +282,27 @@ namespace AJut.UX.Controls
     /// <summary>What an item reaches in the collection it belongs to, without knowing the collection's item type.</summary>
     internal interface IToggleStripItemList
     {
-        bool CanBeDeselected ();
+        bool CanBeDeselected (ToggleStripItem item);
 
         void HandleWasSelected (ToggleStripItem newlySelected);
 
-        void HandleWasDeselected (ToggleStripItem item, bool isPartOfSelectionSwap);
+        void HandleWasDeselected (ToggleStripItem deselected);
 
         int IndexOf (ToggleStripItem item);
 
         bool IsLast (ToggleStripItem item);
+
+        bool SelectOnly (IEnumerable? data);
+
+        IList CaptureSelection ();
+    }
+
+    /// <summary>
+    /// The data of a None or All choice a toggle strip adds. It is the strip's own, never the consumer's, so it matches no
+    /// source item and never appears in a selection.
+    /// </summary>
+    internal sealed record ToggleStripAddedChoiceData (eToggleStripChoice Choice)
+    {
+        public override string ToString () => this.Choice.ToString();
     }
 }

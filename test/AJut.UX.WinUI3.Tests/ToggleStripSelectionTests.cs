@@ -225,6 +225,68 @@ namespace AJut.UX.WinUI3.Tests
             Assert.IsFalse(outcome[3]);
         }
 
+        // ===========[ None and All choices ]===================================
+        [TestMethod]
+        public void AddNoneAndAddAll_SetAfterTheItems_AddTheChoices_AndPickingAllSelectsEveryItem ()
+        {
+            (string names, SelectionOutcome outcome) = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeChoicesStrip("A", "B", "C");
+                string itemNames = string.Join(",", strip.Items.Select(item => item.Name));
+                int raised = 0;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.Items.AllChoice.IsSelected = true;
+                strip.SelectionChanged -= _OnSelectionChanged;
+                return (itemNames, SelectionOutcome.Of(strip, raised));
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
+            });
+
+            Assert.AreEqual("None,All,A,B,C", names);
+            CollectionAssert.AreEqual(new[] { "A", "B", "C" }, outcome.SelectedItems, outcome.Describe());
+            Assert.AreEqual("C", outcome.SelectedItem, "All's selected item is the last item");
+            Assert.AreEqual(1, outcome.Raised);
+            Assert.AreEqual(1, outcome.Selected.Length, "Only All is lit: " + outcome.Describe());
+        }
+
+        [TestMethod]
+        public void TheAllChoice_SelectedThroughAutomation_SelectsEveryItem_AndCannotBeTakenOut ()
+        {
+            (object[] afterSelect, bool stillLit, object[] afterRemove) = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeChoicesStrip("A", "B", "C");
+                strip.SelectedItems = new List<object> { "B" };
+                ISelectionItemProvider all = SelectionItemFor(strip, strip.Items.IndexOf(strip.Items.AllChoice));
+
+                // Automation's Select deselects every other lit item after selecting this one
+                all.Select();
+                object[] selected = strip.SelectedItems.Cast<object>().ToArray();
+                all.RemoveFromSelection();
+                return (selected, all.IsSelected, strip.SelectedItems.Cast<object>().ToArray());
+            });
+
+            CollectionAssert.AreEqual(new[] { "A", "B", "C" }, afterSelect);
+            Assert.IsTrue(stillLit, "A lit All is left by picking another choice");
+            CollectionAssert.AreEqual(new[] { "A", "B", "C" }, afterRemove);
+        }
+
+        [TestMethod]
+        public void SelectedItemsSetEmpty_LightsNone_AndSetToEveryItem_LightsAll ()
+        {
+            (string emptyLit, string fullLit) = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeChoicesStrip("A", "B");
+                strip.SelectedItems = new List<object> { "A", "B" };
+                string whenFull = string.Join(",", strip.Items.Where(item => item.IsSelected).Select(item => item.Name));
+                strip.SelectedItems = new List<object>();
+                string whenEmpty = string.Join(",", strip.Items.Where(item => item.IsSelected).Select(item => item.Name));
+                return (whenEmpty, whenFull);
+            });
+
+            Assert.AreEqual("None", emptyLit);
+            Assert.AreEqual("All", fullLit);
+        }
+
         // ===========[ What the strip holds on to ]===================================
         [TestMethod]
         public void ItemsSource_ThatOutlivesTheStrip_DoesNotKeepItAlive ()
@@ -254,6 +316,15 @@ namespace AJut.UX.WinUI3.Tests
         private static ToggleStrip MakeStrip (bool allowMultiSelect, params string[] data)
         {
             return new ToggleStrip { AllowMultiSelect = allowMultiSelect, ItemsSource = data };
+        }
+
+        // A multi-select strip that can be left empty, given None and All after its items arrive
+        private static ToggleStrip MakeChoicesStrip (params string[] data)
+        {
+            var strip = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true, ItemsSource = data };
+            strip.AddNone = true;
+            strip.AddAll = true;
+            return strip;
         }
 
         // A button for one of the strip's items, made the way the strip makes it, as UI Automation sees it.

@@ -57,6 +57,72 @@
                     </StackPanel>
                 </GroupBox>
 
+                <!-- ======[ Wrap, uniform size ]====== -->
+                <GroupBox Header="Wrap, uniform size" Margin="0,15,0,0" Padding="10">
+                    <StackPanel>
+                        <ajut:EnumToggleStrip AllowMultiSelect="True" AllowNoSelection="True"
+                                              OverflowBehavior="Wrap" EnsureUniformSize="True" MaxWidth="220"
+                                              SelectedItem="{Binding ElementName=Self, Path=WrapToppings, Mode=TwoWay}"
+                                              HorizontalAlignment="Left"/>
+                        <TextBlock Margin="0,8,0,0">
+                            <Run Text="SelectedItem (OR'd):" FontWeight="Bold"/>
+                            <Run Text="{Binding ElementName=Self, Path=WrapToppings, Mode=OneWay}"/>
+                        </TextBlock>
+                        <TextBlock FontStyle="Italic" Opacity="0.8" Margin="0,5,0,0" TextWrapping="WrapWithOverflow">
+                            <Run Text="eToppings again with OverflowBehavior=Wrap and EnsureUniformSize=True, held to 220 wide: the values flow onto more rows, each as wide as the widest."/>
+                        </TextBlock>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- ======[ None and All ]====== -->
+                <GroupBox Header="None and All" Margin="0,15,0,0" Padding="10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="WrapWithOverflow" Margin="0,0,0,8">
+                            <Run Text="On a [Flags] enum, None is zero and All is every shown flag combined. The enum's own zero member is its None choice, and a member equal to every shown flag its All choice, each kept where the enum declares it. Each lights alone, and neither is ever in SelectedItems. While All is lit the flags show unlit though every one is selected, so the selection is read from SelectedItems."/>
+                        </TextBlock>
+
+                        <TextBlock Text="eSeasons declares its own None and All" Opacity="0.8"/>
+                        <ajut:EnumToggleStrip x:Name="SeasonsStrip" AllowMultiSelect="True"
+                                              SelectedItem="{Binding ElementName=Self, Path=Seasons, Mode=TwoWay}"
+                                              HorizontalAlignment="Left"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="SelectedItem: " FontWeight="Bold"/>
+                            <TextBlock Text="{Binding ElementName=Self, Path=Seasons, Mode=OneWay}"/>
+                            <TextBlock Text="   SelectedItems: " FontWeight="Bold"/>
+                            <ItemsControl ItemsSource="{Binding ElementName=SeasonsStrip, Path=SelectedItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" Margin="0,0,6,0"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <TextBlock Text="eToppings declares None but no All: AddAll adds one, placed Last" Opacity="0.8" Margin="0,12,0,0"/>
+                        <ajut:EnumToggleStrip AllowMultiSelect="True" AllowNoSelection="True" AddAll="True" AllPlacement="Last"
+                                              SelectedItem="{Binding ElementName=Self, Path=ChoicesToppings, Mode=TwoWay}"
+                                              HorizontalAlignment="Left"/>
+                        <TextBlock Margin="0,4,0,0">
+                            <Run Text="SelectedItem (OR'd):" FontWeight="Bold"/>
+                            <Run Text="{Binding ElementName=Self, Path=ChoicesToppings, Mode=OneWay}"/>
+                        </TextBlock>
+
+                        <TextBlock Text="A plain enum, eDisplayMode, with AllowNoSelection and AddNone" Opacity="0.8" Margin="0,12,0,0"/>
+                        <ajut:EnumToggleStrip AllowNoSelection="True" AddNone="True"
+                                              SelectedItem="{Binding ElementName=Self, Path=ChoicesDisplayMode, Mode=TwoWay}"
+                                              HorizontalAlignment="Left"/>
+                        <TextBlock Margin="0,4,0,0">
+                            <Run Text="SelectedItem:" FontWeight="Bold"/>
+                            <Run Text="{Binding ElementName=Self, Path=ChoicesDisplayMode, Mode=OneWay, TargetNullValue=null}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </GroupBox>
+
                 <!-- ======[ Exclusion ]====== -->
                 <GroupBox Header="Exclusions" Margin="0,15,0,0" Padding="10">
                     <StackPanel>

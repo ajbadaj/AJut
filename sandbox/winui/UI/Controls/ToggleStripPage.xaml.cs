@@ -1,5 +1,6 @@
 namespace AJutShowRoomWinUI.UI.Controls
 {
+    using System.Collections;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Linq;
@@ -9,7 +10,8 @@ namespace AJutShowRoomWinUI.UI.Controls
 
     /// <summary>
     /// The stock ToggleStrip demos: single, multi, allow-none, uniform sizing, the overflow behaviors, a custom corner
-    /// radius, the same again laid out vertically, and a SelectionChanged log that shows who made each change.
+    /// radius, None and All choices, the same again laid out vertically, and a SelectionChanged log that shows who made
+    /// each change.
     /// </summary>
     public sealed partial class ToggleStripPage : Page
     {
@@ -30,6 +32,11 @@ namespace AJutShowRoomWinUI.UI.Controls
             this.ToggleStripScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripDisabled.ItemsSource = new[] { "Selected", "Not selected", "Neither" };
             this.ToggleStripDisabledScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
+
+            // None and All demo items
+            this.ToggleStripChoices.ItemsSource = new[] { "Red", "Green", "Blue" };
+            this.ToggleStripChoicesLast.ItemsSource = new[] { "Red", "Green", "Blue" };
+            this.ToggleStripChoicesSingle.ItemsSource = new[] { "Red", "Green", "Blue" };
 
             // Vertical demo items: the uniform one mixes line counts so the even heights show
             this.ToggleStripVertical.ItemsSource = new[] { "Top", "Middle", "Bottom" };
@@ -60,6 +67,14 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:ToggleStrip x:Name=""ToggleStripScroll"" Width=""220"" OverflowBehavior=""Scroll""/>
 <ajut:ToggleStrip x:Name=""ToggleStripCustom"" CornerRadius=""15""/>
 
+<!-- None and All: AddNone needs AllowNoSelection, AddAll needs AllowMultiSelect. Read the selection from SelectedItems:
+     while All is lit, the items show unlit though every one is selected -->
+<ajut:ToggleStrip x:Name=""ToggleStripChoices"" AllowMultiSelect=""True"" AllowNoSelection=""True""
+                  AddNone=""True"" AddAll=""True""/>
+<ajut:ToggleStrip x:Name=""ToggleStripChoicesLast"" AllowMultiSelect=""True"" AllowNoSelection=""True""
+                  AddNone=""True"" AddAll=""True"" NonePlacement=""Last"" AllPlacement=""Last""
+                  NoneLabel=""Nothing"" AllLabel=""Everything""/>
+
 <!-- Vertical: overflow and scrolling work along the height, so the constrained strips get a Height -->
 <ajut:ToggleStrip x:Name=""ToggleStripVertical"" Orientation=""Vertical""/>
 <ajut:ToggleStrip x:Name=""ToggleStripVerticalUniform"" Orientation=""Vertical"" EnsureUniformSize=""True""/>
@@ -89,6 +104,14 @@ List<string> selectedNames = this.ToggleStripUserChange.SelectedItems.OfType<Use
 List<UserChangeChoice> freshChoices = BuildUserChangeChoices();
 this.ToggleStripUserChange.SetItemsSource(freshChoices);
 this.ToggleStripUserChange.SelectedItems = freshChoices.Where(choice => selectedNames.Contains(choice.Name)).ToList();";
+
+        // ===========[ Public Interface Methods ]=================================
+        /// <summary>A strip's SelectedItems as one line, for the None and All demos; x:Bind calls it again as the list changes.</summary>
+        public string SelectionText (IList selected)
+        {
+            string items = (selected?.Count > 0) ? string.Join(", ", selected.Cast<object>()) : "nothing";
+            return $"SelectedItems: {items}";
+        }
 
         // ===========[ Helper Methods ]===========================================
         private void ToggleStripUserChange_OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e)

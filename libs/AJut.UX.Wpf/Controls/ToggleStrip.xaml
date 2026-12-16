@@ -38,16 +38,22 @@
                          so its ItemTemplate/Visibility bindings must go through the TemplatedParent
                          (the ToggleButton, whose DataContext is the ToggleItem) rather than the
                          local DataContext - otherwise they bind against the raw data and fail. -->
-                    <ContentPresenter Content="{Binding Data}"
+                    <ContentPresenter x:Name="ItemContent" Content="{Binding Data}"
                                       ContentTemplate="{Binding Path=DataContext.Owner.ItemTemplate, RelativeSource={RelativeSource TemplatedParent}}"
                                       Visibility="{Binding Path=DataContext.Owner.ItemTemplate, RelativeSource={RelativeSource TemplatedParent}, Converter={conv:NullnessToVisibilityConverter}}"
                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    <TextBlock x:Name="ItemName" Text="{Binding Name}" VerticalAlignment="Center" HorizontalAlignment="Center"
                                Visibility="{Binding Path=Owner.ItemTemplate, Converter={conv:NullnessToVisibilityConverter WhenNull=Visible, WhenNotNull=Collapsed}}"/>
                 </Grid>
             </Border>
         </Border>
         <ControlTemplate.Triggers>
+            <!-- ======[ Added None or All choice ]====== -->
+            <!-- An added choice has no data of the consumer's for the item template to show, so it shows its label -->
+            <DataTrigger Binding="{Binding Path=IsAddedChoice}" Value="True">
+                <Setter TargetName="ItemContent" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="ItemName" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
             <!-- ======[ Item Pressed ]====== -->
             <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="RootBorder" Property="Background">

@@ -1,4 +1,4 @@
-﻿namespace AJut.UX.Controls
+namespace AJut.UX.Controls
 {
     using System;
     using System.Collections;
@@ -40,7 +40,7 @@
 
         public static readonly DependencyProperty ItemsSourceProperty = DPUtils.Register(_ => _.ItemsSource, (d, e) => d.OnItemsSourceChanged(e));
 
-        public static readonly DependencyProperty AllowMultiSelectProperty = DPUtils.Register(_ => _.AllowMultiSelect);
+        public static readonly DependencyProperty AllowMultiSelectProperty = DPUtils.Register(_ => _.AllowMultiSelect, (d, e) => d.Items.RefreshChoices());
 
         public static readonly DependencyProperty SelectedItemProperty = DPUtils.Register(_ => _.SelectedItem, (d, e) => d.OnSelectedItemChanged(e));
         public static readonly DependencyProperty SelectedItemsProperty = DPUtils.Register(_ => _.SelectedItems, (d, e) => d.OnSelectedItemsChanged(e));
@@ -70,7 +70,13 @@
 
         public static readonly DependencyProperty ItemPaddingProperty = DPUtils.Register(_ => _.ItemPadding, new Thickness(6));
         public static readonly DependencyProperty CornerRadiusProperty = DPUtils.Register(_ => _.CornerRadius, (d, e) => BorderXTA.SetCornerRadius(d, e.NewValue));
-        public static readonly DependencyProperty AllowNoSelectionProperty = DPUtils.Register(_ => _.AllowNoSelection, false);
+        public static readonly DependencyProperty AllowNoSelectionProperty = DPUtils.Register(_ => _.AllowNoSelection, false, (d, e) => d.Items.RefreshChoices());
+        public static readonly DependencyProperty AddNoneProperty = DPUtils.Register(_ => _.AddNone, false, (d, e) => d.Items.RefreshChoices());
+        public static readonly DependencyProperty AddAllProperty = DPUtils.Register(_ => _.AddAll, false, (d, e) => d.Items.RefreshChoices());
+        public static readonly DependencyProperty NoneLabelProperty = DPUtils.Register(_ => _.NoneLabel, IToggleStripHost.kDefaultNoneLabel, (d, e) => d.Items.ResetNames());
+        public static readonly DependencyProperty AllLabelProperty = DPUtils.Register(_ => _.AllLabel, IToggleStripHost.kDefaultAllLabel, (d, e) => d.Items.ResetNames());
+        public static readonly DependencyProperty NonePlacementProperty = DPUtils.Register(_ => _.NonePlacement, eToggleStripChoicePlacement.First, (d, e) => d.Items.RefreshChoices());
+        public static readonly DependencyProperty AllPlacementProperty = DPUtils.Register(_ => _.AllPlacement, eToggleStripChoicePlacement.First, (d, e) => d.Items.RefreshChoices());
         private static readonly DependencyPropertyKey HasItemsPropertyKey = DPUtils.RegisterReadOnly(_ => _.HasItems);
         public static readonly DependencyProperty HasItemsProperty = HasItemsPropertyKey.DependencyProperty;
         private static readonly DependencyPropertyKey ItemsPropertyKey = DPUtils.RegisterReadOnly(_ => _.Items);
@@ -471,6 +477,57 @@
         {
             get => (bool)this.GetValue(AllowNoSelectionProperty);
             set => this.SetValue(AllowNoSelectionProperty, value);
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
+        /// from <see cref="SelectedItems"/>.
+        /// </summary>
+        public bool AddNone
+        {
+            get => (bool)this.GetValue(AddNoneProperty);
+            set => this.SetValue(AddNoneProperty, value);
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => (bool)this.GetValue(AddAllProperty);
+            set => this.SetValue(AddAllProperty, value);
+        }
+
+        /// <summary>The added None choice's text, shown as plain text rather than through <see cref="ItemTemplate"/>.</summary>
+        public string NoneLabel
+        {
+            get => (string)this.GetValue(NoneLabelProperty);
+            set => this.SetValue(NoneLabelProperty, value);
+        }
+
+        /// <summary>The added All choice's text, shown as plain text rather than through <see cref="ItemTemplate"/>.</summary>
+        public string AllLabel
+        {
+            get => (string)this.GetValue(AllLabelProperty);
+            set => this.SetValue(AllLabelProperty, value);
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(NonePlacementProperty);
+            set => this.SetValue(NonePlacementProperty, value);
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(AllPlacementProperty);
+            set => this.SetValue(AllPlacementProperty, value);
         }
 
         public bool HasItems

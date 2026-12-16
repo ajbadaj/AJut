@@ -5,6 +5,7 @@ namespace AJut.UX.Controls
     using System.Collections.Generic;
     using System.ComponentModel;
     using System.Diagnostics.CodeAnalysis;
+    using System.Linq;
     using System.Reflection;
 
     /// <summary>
@@ -69,58 +70,92 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Brings an enum strip's items in line with <paramref name="value"/>. On a multi-select strip over a [Flags] enum,
-        /// every flag set in the value is selected first and every unset one deselected after, so the veto on deselecting
-        /// the last selected item never trips while the selection moves. Otherwise the item whose data equals the value is
-        /// turned on: a single-select strip turns the others off itself, and a multi-select strip over a plain enum keeps
-        /// whatever else was on, since one value only says what to add.
+        /// Whether <paramref name="data"/> is one of a strip's values, or a [Flags] enum's own None or All choice. A
+        /// [Flags] enum's zero member is its None choice. On a multi-select strip, a member equal to every other shown
+        /// value combined is its All choice (a composite of only some flags, such as ReadWrite = Read | Write beside
+        /// Execute, stays a value). Anything else, a plain enum's None included, is a value.
+        /// </summary>
+        /// <param name="data">The item's data.</param>
+        /// <param name="shownData">The data of every item the strip shows from its source.</param>
+        /// <param name="allowMultiSelect">Whether the strip is multi-select; a single-select strip's All member is a value.</param>
+        public static eToggleStripChoice DeclaredChoiceOf (object data, IEnumerable shownData, bool allowMultiSelect)
+        {
+            if ((data is not Enum value) || !IsFlags(value.GetType()))
+            {
+                return eToggleStripChoice.Item;
+            }
+
+            long bits = Convert.ToInt64(value);
+            if (bits == 0)
+            {
+                return eToggleStripChoice.None;
+            }
+
+            if (!allowMultiSelect)
+            {
+                return eToggleStripChoice.Item;
+            }
+
+            long others = 0;
+            foreach (object shown in shownData)
+            {
+                if ((shown is Enum shownValue) && (shownValue.GetType() == value.GetType()) && !shownValue.Equals(value))
+                {
+                    others |= Convert.ToInt64(shownValue);
+                }
+            }
+
+            return others == bits ? eToggleStripChoice.All : eToggleStripChoice.Item;
+        }
+
+        /// <summary>
+        /// Brings an enum strip's items in line with <paramref name="value"/>, as one change through the strip's own
+        /// selection rules (so its None and All choices light for what the value means). On a multi-select strip over a
+        /// [Flags] enum, every shown flag set in the value is selected and the rest deselected: zero selects nothing, and
+        /// every flag shows All where the strip has one. On a single-select strip the value is the item selected, or
+        /// nothing when the strip has no item for it. A multi-select strip over a plain enum keeps whatever else was
+        /// selected, since one value only says what to add.
         /// </summary>
         public static void ApplyValueToItems (IEnumerable<ToggleStripItem> items, Enum value, bool allowMultiSelect)
         {
-            if (allowMultiSelect && IsFlags(value.GetType()))
+            IToggleStripItemList? list = (items as IToggleStripItemList) ?? items.FirstOrDefault()?.List;
+            if (list == null)
             {
-                foreach (ToggleStripItem item in items)
-                {
-                    if (!item.IsSelected && IsFlagSelected(value, item.Data))
-                    {
-                        item.IsSelected = true;
-                    }
-                }
-
-                foreach (ToggleStripItem item in items)
-                {
-                    if (item.IsSelected && !IsFlagSelected(value, item.Data))
-                    {
-                        item.IsSelected = false;
-                    }
-                }
-
                 return;
             }
 
-            foreach (ToggleStripItem item in items)
+            IEnumerable toSelect;
+            if (allowMultiSelect && IsFlags(value.GetType()))
             {
-                if (value.Equals(item.Data))
-                {
-                    if (!item.IsSelected)
-                    {
-                        item.IsSelected = true;
-                    }
-
-                    return;
-                }
+                toSelect = items.Where(item => (item.Choice == eToggleStripChoice.Item) && IsFlagSelected(value, item.Data)).Select(item => item.Data).ToList();
             }
+            else if (allowMultiSelect)
+            {
+                toSelect = list.CaptureSelection().Cast<object>().Append(value).ToList();
+            }
+            else
+            {
+                toSelect = new object[] { value };
+            }
+
+            list.SelectOnly(toSelect);
         }
 
         /// <summary>
         /// The enum value an enum strip's selection stands for: the [Flags] value with every selected flag set, on a
         /// multi-select strip over a [Flags] enum; otherwise <paramref name="selectedItem"/>, the strip's most recently
-        /// selected value. A strip that has not learned its enum type yet passes null, and gets its selected item.
-        /// Picking a [Flags] enum's zero value (a None) makes the value zero, whatever else is still selected: it says
-        /// "none of these", so a strip that applies the value back to its items turns the rest off.
+        /// selected value. Nothing selected on a [Flags] strip is zero, its None. A strip that has not learned its enum
+        /// type yet passes null, and gets its selected item. Picking a [Flags] enum's zero value makes the value zero,
+        /// whatever else is still selected: it says "none of these", so a strip that applies the value back to its items
+        /// turns the rest off.
         /// </summary>
         public static object? ValueFromSelection (Type? enumType, bool allowMultiSelect, IList currentSelection, object? selectedItem)
         {
+            if ((enumType != null) && IsFlags(enumType) && (currentSelection.Count == 0))
+            {
+                return Enum.ToObject(enumType, 0);
+            }
+
             if (!allowMultiSelect || (enumType == null) || !IsFlags(enumType))
             {
                 return selectedItem;

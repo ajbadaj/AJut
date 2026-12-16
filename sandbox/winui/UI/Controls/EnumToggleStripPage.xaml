@@ -34,6 +34,37 @@
                     <ajut:EnumToggleStrip Orientation="Vertical"
                                           SelectedItem="{x:Bind VerticalDisplayMode, Mode=TwoWay}"/>
                 </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Wrap, uniform size (eToppings, OverflowBehavior=Wrap, EnsureUniformSize=True, MaxWidth=220)" FontSize="11" Opacity="0.7"/>
+                    <ajut:EnumToggleStrip AllowMultiSelect="True" AllowNoSelection="True"
+                                          OverflowBehavior="Wrap" EnsureUniformSize="True" MaxWidth="220"
+                                          SelectedItem="{x:Bind WrapToppings, Mode=TwoWay}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="None and All" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                       Text="On a [Flags] enum, None is zero and All is every shown flag combined. The enum's own zero member is its None choice, and a member equal to every shown flag its All choice, each kept where the enum declares it. Each lights alone, and neither is ever in SelectedItems. While All is lit the flags show unlit though every one is selected."/>
+            <StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Multi-select [Flags] enum declaring its own None and All (eSeasons)" FontSize="11" Opacity="0.7"/>
+                    <ajut:EnumToggleStrip x:Name="SeasonsStrip" AllowMultiSelect="True"
+                                          SelectedItem="{x:Bind Seasons, Mode=TwoWay}"/>
+                    <TextBlock Text="{x:Bind ValueText(SeasonsStrip.SelectedItem, SeasonsStrip.SelectedItems), Mode=OneWay}" FontSize="11" Opacity="0.7"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Multi-select [Flags] enum with AddAll, placed Last (eToppings declares None but no All)" FontSize="11" Opacity="0.7"/>
+                    <ajut:EnumToggleStrip x:Name="ChoicesToppingsStrip" AllowMultiSelect="True" AllowNoSelection="True"
+                                          AddAll="True" AllPlacement="Last"
+                                          SelectedItem="{x:Bind ChoicesToppings, Mode=TwoWay}"/>
+                    <TextBlock Text="{x:Bind ValueText(ChoicesToppingsStrip.SelectedItem, ChoicesToppingsStrip.SelectedItems), Mode=OneWay}" FontSize="11" Opacity="0.7"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Plain enum with AllowNoSelection and AddNone (eDisplayMode)" FontSize="11" Opacity="0.7"/>
+                    <ajut:EnumToggleStrip x:Name="ChoicesDisplayModeStrip" AllowNoSelection="True" AddNone="True"
+                                          SelectedItem="{x:Bind ChoicesDisplayMode, Mode=TwoWay}"/>
+                    <TextBlock Text="{x:Bind ValueText(ChoicesDisplayModeStrip.SelectedItem, ChoicesDisplayModeStrip.SelectedItems), Mode=OneWay}" FontSize="11" Opacity="0.7"/>
+                </StackPanel>
             </StackPanel>
 
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="220"/>

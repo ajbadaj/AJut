@@ -647,11 +647,121 @@ namespace AJut.UX.Tests
                 // A click sets the item's IsSelected, through the button's binding; None is the first option
                 strip.Items[0].IsSelected = true;
                 Assert.AreEqual(eParts.None, enumStrip.SelectedItem, "Picking None makes the value None");
-                Assert.AreEqual("None", string.Join(", ", enumStrip.SelectedItems.OfType<object>()), "Only None is left picked");
+                Assert.AreEqual(0, enumStrip.SelectedItems.Count, "None is no flag, so no flag is left picked");
+                Assert.AreEqual("None", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)), "Only None is lit");
 
                 strip.Items[2].IsSelected = true;
                 Assert.AreEqual(eParts.Body, enumStrip.SelectedItem, "Picking a flag after None makes the value that flag");
                 Assert.AreEqual("Body", string.Join(", ", enumStrip.SelectedItems.OfType<object>()), "Picking a flag turns None off");
+            });
+        }
+
+        // ===========[ None and All choices ]==================================
+        [TestMethod]
+        public void WpfToggleStrip_AddNoneAndAddAll_PickingAll_SelectsEveryItem_AndOnlyAllIsChecked ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true, AddNone = true, AddAll = true, ItemsSource = new[] { "A", "B", "C" } };
+                MakeHost(strip);
+                Assert.AreEqual("None, All, A, B, C", string.Join(", ", strip.Items.Select(item => item.Name)));
+                int raised = 0;
+                strip.SelectionChanged += _OnSelectionChanged;
+
+                strip.Items.AllChoice.IsSelected = true;
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                Assert.AreEqual("A, B, C", string.Join(", ", strip.SelectedItems.Cast<object>()));
+                Assert.AreEqual("C", strip.SelectedItem, "All's selected item is the last item");
+                Assert.AreEqual(1, raised);
+                Assert.IsTrue(ButtonFor(strip, strip.Items.AllChoice).IsChecked == true, "All's button is checked");
+                Assert.IsFalse(strip.Items.ValueItems.Any(item => ButtonFor(strip, item).IsChecked == true), "Every item's button is unchecked while All stands for them");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_AddAllTurnedOnAndOff_KeepsTheSelection ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, ItemsSource = new[] { "A", "B" } };
+                strip.SelectedItems = new List<object> { "A", "B" };
+
+                strip.AddAll = true;
+                Assert.IsTrue(strip.Items.AllChoice.IsSelected, "Every item is selected, so All lights");
+
+                strip.AddAll = false;
+                Assert.IsNull(strip.Items.AllChoice);
+                Assert.AreEqual("A, B", string.Join(", ", strip.SelectedItems.Cast<object>()));
+                Assert.AreEqual("A, B", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_AddNone_IsIgnoredUntilNoSelectionIsAllowed ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AddNone = true, ItemsSource = new[] { "A", "B" } };
+                Assert.IsNull(strip.Items.NoneChoice);
+
+                strip.AllowNoSelection = true;
+                Assert.IsNotNull(strip.Items.NoneChoice);
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_MultiSelectFlags_AddAll_StandsForEveryShownFlag ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowMultiSelect = true, AddAll = true, SelectedItem = eParts.Head };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                strip.Items.AllChoice.IsSelected = true;
+                Assert.AreEqual(eParts.Head | eParts.Body | eParts.Tail, enumStrip.SelectedItem);
+                Assert.AreEqual("Head, Body, Tail", string.Join(", ", enumStrip.SelectedItems.OfType<object>()));
+
+                enumStrip.SelectedItem = eParts.Body;
+                Assert.AreEqual("Body", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Name)), "A value of one flag lights that flag alone");
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_MultiSelectFlags_TheDeclaredAllLightsAlone ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowMultiSelect = true, SelectedItem = eToppings.Cheese };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                enumStrip.SelectedItem = eToppings.All;
+
+                Assert.AreEqual("All", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
+                Assert.AreEqual("Cheese, Ham, Olives", string.Join(", ", enumStrip.SelectedItems.OfType<object>()));
+
+                strip.Items.First(item => Equals(item.Data, eToppings.Ham)).IsSelected = true;
+                Assert.AreEqual(eToppings.Ham, enumStrip.SelectedItem, "Picking a flag while All is lit picks that flag alone");
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_PlainEnum_AddNone_PickingItClearsTheValue ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowNoSelection = true, AddNone = true, SelectedItem = eSample.Second };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                strip.Items.NoneChoice.IsSelected = true;
+
+                Assert.IsNull(enumStrip.SelectedItem);
+                Assert.AreEqual(0, enumStrip.SelectedItems.Count);
             });
         }
 
@@ -751,6 +861,27 @@ namespace AJut.UX.Tests
         // Where an item's button sits in the strip, once laid out
         private static Point PositionOf (ToggleStrip strip, object data) => FindButton(strip, data).TranslatePoint(new Point(0, 0), strip);
 
+        // An item's button by the item itself, which finds the None and All choices the strip adds, whose data is its own
+        private static ToggleButton ButtonFor (DependencyObject parent, ToggleStrip.ToggleItem item)
+        {
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); ++index)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+                if ((child is ToggleButton button) && ReferenceEquals(button.DataContext, item))
+                {
+                    return button;
+                }
+
+                ToggleButton found = ButtonFor(child, item);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
         private static ToggleButton FindButton (DependencyObject parent, object data)
         {
             for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); ++index)
@@ -786,6 +917,17 @@ namespace AJut.UX.Tests
             Head = 1 << 0,
             Body = 1 << 1,
             Tail = 1 << 2,
+        }
+
+        /// <summary>A [Flags] enum with its own None and All, which are the strip's None and All choices</summary>
+        [Flags]
+        public enum eToppings
+        {
+            None = 0,
+            Cheese = 1 << 0,
+            Ham = 1 << 1,
+            Olives = 1 << 2,
+            All = Cheese | Ham | Olives,
         }
 
         /// <summary>Seven values of differing lengths, too many for one short row</summary>

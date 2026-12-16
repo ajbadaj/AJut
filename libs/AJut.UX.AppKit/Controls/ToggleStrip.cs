@@ -24,6 +24,11 @@ namespace AJut.UX.Controls
     // cannot take per-item padding, separators of a set thickness, uniform sizing, an overflow
     // menu or a vertical layout, and its look cannot follow the AJut palette.
     //
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection, each lit alone when it
+    // applies. The rules are AJut.UX's ToggleStripItemCollection, shared with every stack. An item's IsSelected means
+    // lit while one is in play, so the strip reads IsSelected only to draw, and the selection from CaptureSelection.
+    // An added choice has no data of the consumer's, so it shows its Name as plain text.
+    //
     // OverflowBehavior, when the items do not fit along the strip:
     //  - Clip: the strip is cut off at its end.
     //  - Scroll: the strip scrolls along its length, and a newly selected item is scrolled into view.
@@ -69,6 +74,12 @@ namespace AJut.UX.Controls
         private bool m_isStoringSelection;
         private bool m_allowMultiSelect;
         private bool m_allowNoSelection;
+        private bool m_addNone;
+        private bool m_addAll;
+        private string m_noneLabel = IToggleStripHost.kDefaultNoneLabel;
+        private string m_allLabel = IToggleStripHost.kDefaultAllLabel;
+        private eToggleStripChoicePlacement m_nonePlacement = eToggleStripChoicePlacement.First;
+        private eToggleStripChoicePlacement m_allPlacement = eToggleStripChoicePlacement.First;
         private string m_displayPropertyPath = String.Empty;
         private Func<object, string> m_itemNameSelector;
         private eToggleStripOverflow m_overflowBehavior = eToggleStripOverflow.Clip;
@@ -284,13 +295,120 @@ namespace AJut.UX.Controls
         public bool AllowMultiSelect
         {
             get => m_allowMultiSelect;
-            set => m_allowMultiSelect = value;
+            set
+            {
+                if (m_allowMultiSelect != value)
+                {
+                    m_allowMultiSelect = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         public bool AllowNoSelection
         {
             get => m_allowNoSelection;
-            set => m_allowNoSelection = value;
+            set
+            {
+                if (m_allowNoSelection != value)
+                {
+                    m_allowNoSelection = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
+        /// from <see cref="SelectedItems"/>.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_addNone;
+            set
+            {
+                if (m_addNone != value)
+                {
+                    m_addNone = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_addAll;
+            set
+            {
+                if (m_addAll != value)
+                {
+                    m_addAll = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>The added None choice's text, shown as plain text.</summary>
+        public string NoneLabel
+        {
+            get => m_noneLabel;
+            set
+            {
+                if (m_noneLabel != value)
+                {
+                    m_noneLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>The added All choice's text, shown as plain text.</summary>
+        public string AllLabel
+        {
+            get => m_allLabel;
+            set
+            {
+                if (m_allLabel != value)
+                {
+                    m_allLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_nonePlacement;
+            set
+            {
+                if (m_nonePlacement != value)
+                {
+                    m_nonePlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_allPlacement;
+            set
+            {
+                if (m_allPlacement != value)
+                {
+                    m_allPlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         /// <summary>The property of each item's data shown as its name; the data's ToString when empty</summary>

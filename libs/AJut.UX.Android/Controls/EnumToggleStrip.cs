@@ -22,8 +22,11 @@ namespace AJut.UX.Controls
     /// <item>Single-select (the default): <see cref="SelectedItem"/> is the chosen value.</item>
     /// <item>Multi-select on a [Flags] enum: <see cref="SelectedItem"/> is the combined value, and <see cref="SelectedItems"/> holds each flag.</item>
     /// <item>Multi-select on any other enum: <see cref="SelectedItem"/> is the most recently toggled value, and <see cref="SelectedItems"/> holds them all.</item>
+    /// <item>A [Flags] enum's zero member is its None choice and a member for every shown flag its All choice: each lights alone, and neither is ever in <see cref="SelectedItems"/>.</item>
+    /// <item><see cref="AddNone"/>, <see cref="AddAll"/>, <see cref="NoneLabel"/>, <see cref="AllLabel"/>, <see cref="NonePlacement"/> and <see cref="AllPlacement"/> pass to the strip; on a [Flags] enum an added None or All stands for zero or every shown flag, and is never added beside the enum's own.</item>
     /// </list>
     /// Set SelectedItem from code to pick the enum; in a layout, ajutAllowMultiSelect, ajutAllowNoSelection,
+    /// ajutAddNone, ajutAddAll, ajutNoneLabel, ajutAllLabel, ajutNonePlacement, ajutAllPlacement,
     /// ajutEnsureUniformSize, ajutOverflowBehavior, ajutOrientation, android:enabled and the look's ajutCornerRadius,
     /// ajutSeparatorThickness, ajutItemPadding, ajutItemPaddingHorizontal and ajutItemPaddingVertical pass through to the
     /// strip.
@@ -129,6 +132,54 @@ namespace AJut.UX.Controls
             }
         }
 
+        /// <summary>
+        /// Adds a None choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddNone"/>. A [Flags] enum's own
+        /// zero member is its None choice already, and shows whatever <see cref="AllowNoSelection"/> says.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_strip.AddNone;
+            set => this.PushChoiceSetting(() => m_strip.AddNone = value);
+        }
+
+        /// <summary>
+        /// Adds an All choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddAll"/>. On a [Flags] enum,
+        /// All is every shown flag combined, and a member equal to that is the All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_strip.AddAll;
+            set => this.PushChoiceSetting(() => m_strip.AddAll = value);
+        }
+
+        /// <summary>The added None choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NoneLabel"/>.</summary>
+        public string NoneLabel
+        {
+            get => m_strip.NoneLabel;
+            set => this.PushChoiceSetting(() => m_strip.NoneLabel = value);
+        }
+
+        /// <summary>The added All choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllLabel"/>.</summary>
+        public string AllLabel
+        {
+            get => m_strip.AllLabel;
+            set => this.PushChoiceSetting(() => m_strip.AllLabel = value);
+        }
+
+        /// <summary>Where the added None choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NonePlacement"/>.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_strip.NonePlacement;
+            set => this.PushChoiceSetting(() => m_strip.NonePlacement = value);
+        }
+
+        /// <summary>Where the added All choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllPlacement"/>.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_strip.AllPlacement;
+            set => this.PushChoiceSetting(() => m_strip.AllPlacement = value);
+        }
+
         /// <summary>Whether the values take taps; passed on to the strip, which a ViewGroup's own Enabled does not reach.</summary>
         public override bool Enabled
         {
@@ -145,7 +196,21 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The strip that shows the values, for its layout settings (EnsureUniformSize, OverflowBehavior, Orientation) and its look (CornerRadius, SeparatorThickness, ItemPadding).</summary>
+        /// <summary>What happens to the values that do not fit: clipped, scrolled, moved to a popup, or wrapped onto a next row; passed on to the strip.</summary>
+        public eToggleStripOverflow OverflowBehavior
+        {
+            get => m_strip.OverflowBehavior;
+            set => m_strip.OverflowBehavior = value;
+        }
+
+        /// <summary>Whether every value grows to the longest one along the strip; passed on to the strip.</summary>
+        public bool EnsureUniformSize
+        {
+            get => m_strip.EnsureUniformSize;
+            set => m_strip.EnsureUniformSize = value;
+        }
+
+        /// <summary>The strip that shows the values, for its Orientation and its look (CornerRadius, SeparatorThickness, ItemPadding).</summary>
         public ToggleStrip Strip => m_strip;
 
         // ===========[ Helper Methods ]===================================
@@ -159,6 +224,12 @@ namespace AJut.UX.Controls
                 m_strip.AllowNoSelection = values.GetBoolean(Resource.Styleable.AJutEnumToggleStrip_ajutAllowNoSelection, false);
                 m_strip.EnsureUniformSize = values.GetBoolean(Resource.Styleable.AJutEnumToggleStrip_ajutEnsureUniformSize, false);
                 m_strip.OverflowBehavior = (eToggleStripOverflow)values.GetInt(Resource.Styleable.AJutEnumToggleStrip_ajutOverflowBehavior, (int)eToggleStripOverflow.Clip);
+                m_strip.AddNone = values.GetBoolean(Resource.Styleable.AJutEnumToggleStrip_ajutAddNone, false);
+                m_strip.AddAll = values.GetBoolean(Resource.Styleable.AJutEnumToggleStrip_ajutAddAll, false);
+                m_strip.NoneLabel = values.GetString(Resource.Styleable.AJutEnumToggleStrip_ajutNoneLabel) ?? IToggleStripHost.kDefaultNoneLabel;
+                m_strip.AllLabel = values.GetString(Resource.Styleable.AJutEnumToggleStrip_ajutAllLabel) ?? IToggleStripHost.kDefaultAllLabel;
+                m_strip.NonePlacement = (eToggleStripChoicePlacement)values.GetInt(Resource.Styleable.AJutEnumToggleStrip_ajutNonePlacement, (int)eToggleStripChoicePlacement.First);
+                m_strip.AllPlacement = (eToggleStripChoicePlacement)values.GetInt(Resource.Styleable.AJutEnumToggleStrip_ajutAllPlacement, (int)eToggleStripChoicePlacement.First);
                 m_strip.Orientation = (Android.Widget.Orientation)values.GetInt(Resource.Styleable.AJutEnumToggleStrip_ajutOrientation, (int)Android.Widget.Orientation.Horizontal);
                 this.Enabled = values.GetBoolean(Resource.Styleable.AJutEnumToggleStrip_android_enabled, true);
                 m_strip.CornerRadius = values.GetDimension(Resource.Styleable.AJutEnumToggleStrip_ajutCornerRadius, m_strip.CornerRadius);
@@ -213,13 +284,33 @@ namespace AJut.UX.Controls
                 // AJut.UX's shared rules: a multi-select [Flags] strip sets each flag (selecting before deselecting, so
                 // the last-item veto never trips), otherwise this value's item is turned on.
                 EnumSelectionOptions.ApplyValueToItems(m_strip.Items, value, m_strip.AllowMultiSelect);
-                m_selectedItems = m_strip.Items.Where(item => item.IsSelected).Select(item => item.Data).ToList();
+                m_selectedItems = this.CaptureStripSelection();
             }
             finally
             {
                 m_isSyncing = false;
             }
         }
+
+        // Inside the sync guard: adding or taking away a choice can light a different one, which the strip reports, and the
+        // enum value has not changed.
+        private void PushChoiceSetting (Action push)
+        {
+            m_isSyncing = true;
+            try
+            {
+                push();
+                m_selectedItems = this.CaptureStripSelection();
+            }
+            finally
+            {
+                m_isSyncing = false;
+            }
+        }
+
+        // The data of what the strip has selected. An item's IsSelected means lit while a None or All choice is in play,
+        // so the strip's own SelectedItems, which its items collection keeps by CaptureSelection, is read instead.
+        private List<object> CaptureStripSelection () => m_strip.SelectedItems.Cast<object>().ToList();
 
         private void OnStripSelectionChanged (object? sender, ToggleStripSelectionChange e)
         {
@@ -239,7 +330,7 @@ namespace AJut.UX.Controls
                     EnumSelectionOptions.ApplyValueToItems(m_strip.Items, enumValue, m_strip.AllowMultiSelect);
                 }
 
-                m_selectedItems = m_strip.Items.Where(item => item.IsSelected).Select(item => item.Data).ToList();
+                m_selectedItems = this.CaptureStripSelection();
                 this.SelectedItem = value;
             }
             finally

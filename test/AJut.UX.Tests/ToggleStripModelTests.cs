@@ -601,7 +601,290 @@ namespace AJut.UX.Tests
             Assert.AreEqual("picked", items[0].Name);
         }
 
+        // ===========[ None and All choices ]===================================
+        [TestMethod]
+        public void PickingAll_SelectsEveryItem_AndLightsAllAlone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            host.Changes.Clear();
+
+            items.AllChoice!.IsSelected = true;
+
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            Assert.AreEqual(1, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes[0].CurrentSelection);
+            Assert.AreEqual("B", host.Changes[0].SelectedItem, "All's selected item is the last item in strip order");
+            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, items.CaptureSelection());
+        }
+
+        [TestMethod]
+        public void PickingNone_SelectsNothing_AndLightsNoneAlone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            items.SelectOnly(new[] { "R", "B" });
+            host.Changes.Clear();
+
+            items.NoneChoice!.IsSelected = true;
+
+            CollectionAssert.AreEqual(new[] { "None" }, LitNames(items));
+            Assert.AreEqual(1, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "R", "B" }, host.Changes[0].PreviousSelection);
+            Assert.AreEqual(0, host.Changes[0].CurrentSelection.Count);
+            Assert.IsNull(host.Changes[0].SelectedItem);
+        }
+
+        [TestMethod]
+        public void PickingAnItem_WhileAllIsLit_SelectsItAlone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            items.AllChoice!.IsSelected = true;
+            host.Changes.Clear();
+
+            Item(items, "G").IsSelected = true;
+
+            CollectionAssert.AreEqual(new[] { "G" }, LitNames(items));
+            Assert.AreEqual(1, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes[0].PreviousSelection, "A lit All stood for every item, the one picked included");
+            CollectionAssert.AreEqual(new[] { "G" }, host.Changes[0].CurrentSelection);
+        }
+
+        [TestMethod]
+        public void PickingAnItem_WhileNoneIsLit_SelectsItAlone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            Assert.IsTrue(items.NoneChoice!.IsSelected, "A strip that can be left empty starts with None lit");
+
+            Item(items, "G").IsSelected = true;
+
+            CollectionAssert.AreEqual(new[] { "G" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "G" }, items.CaptureSelection());
+        }
+
+        [TestMethod]
+        public void PickingTheLastUnlitItem_LightsAllAlone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            items.SelectOnly(new[] { "R", "G" });
+            host.Changes.Clear();
+
+            Item(items, "B").IsSelected = true;
+
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes.Single().CurrentSelection);
+            Assert.AreEqual("B", host.Changes.Single().SelectedItem);
+        }
+
+        [TestMethod]
+        public void UnlightingTheLastLitItem_LightsNone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            Item(items, "G").IsSelected = true;
+            host.Changes.Clear();
+
+            Item(items, "G").IsSelected = false;
+
+            CollectionAssert.AreEqual(new[] { "None" }, LitNames(items));
+            Assert.AreEqual(1, host.Changes.Count);
+            Assert.AreEqual(0, host.Changes[0].CurrentSelection.Count);
+        }
+
+        [TestMethod]
+        public void ALitChoice_CannotBeDeselected ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            host.Changes.Clear();
+
+            items.NoneChoice!.IsSelected = false;
+            Assert.IsTrue(items.NoneChoice.IsSelected, "A lit None is left by picking another choice");
+
+            items.AllChoice!.IsSelected = true;
+            host.Changes.Clear();
+            items.AllChoice.IsSelected = false;
+            Assert.IsTrue(items.AllChoice.IsSelected, "A lit All is left by picking another choice");
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void SelectionSetFromCode_ShowsAllOrNone ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+
+            items.SelectOnly(new[] { "B", "R", "G" });
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            Assert.IsFalse(host.Changes.Last().IsUserChange);
+
+            items.SelectOnly(null);
+            CollectionAssert.AreEqual(new[] { "None" }, LitNames(items));
+
+            items.SelectOnly(new[] { "G" });
+            CollectionAssert.AreEqual(new[] { "G" }, LitNames(items));
+        }
+
+        [TestMethod]
+        public void SelectData_OfAnItemAllStandsFor_ChangesNothing ()
+        {
+            var host = ChoicesHost();
+            ToggleStripItemCollection items = Make(host, "R", "G", "B");
+            items.AllChoice!.IsSelected = true;
+            host.Changes.Clear();
+
+            Assert.IsTrue(items.SelectData("G"));
+
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items), "G is already selected, so All stays lit");
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void Choices_NoneComesBeforeAll_AtEitherEnd ()
+        {
+            var host = ChoicesHost();
+            Assert.AreEqual("None,All,R,G,B", Names(Make(host, "R", "G", "B")));
+
+            host.NonePlacement = eToggleStripChoicePlacement.Last;
+            host.AllPlacement = eToggleStripChoicePlacement.Last;
+            Assert.AreEqual("R,G,B,None,All", Names(Make(host, "R", "G", "B")));
+
+            host.AllPlacement = eToggleStripChoicePlacement.First;
+            Assert.AreEqual("All,R,G,B,None", Names(Make(host, "R", "G", "B")));
+        }
+
+        [TestMethod]
+        public void AddNone_NeedsAllowNoSelection_AndAddAll_NeedsMultiSelect ()
+        {
+            var host = ChoicesHost();
+            host.AllowNoSelection = false;
+            Assert.AreEqual("All,R,G", Names(Make(host, "R", "G")));
+
+            host.AllowNoSelection = true;
+            host.AllowMultiSelect = false;
+            Assert.AreEqual("None,R,G", Names(Make(host, "R", "G")));
+        }
+
+        [TestMethod]
+        public void SingleSelect_None_ClearsTheSelection_AndAnItemTakesIt ()
+        {
+            var host = ChoicesHost();
+            host.AllowMultiSelect = false;
+            ToggleStripItemCollection items = Make(host, "R", "G");
+            Item(items, "R").IsSelected = true;
+
+            items.NoneChoice!.IsSelected = true;
+            Assert.AreEqual(0, items.CaptureSelection().Count);
+            Assert.IsNull(items.SelectedItem);
+
+            Item(items, "G").IsSelected = true;
+            CollectionAssert.AreEqual(new[] { "G" }, LitNames(items));
+        }
+
+        [TestMethod]
+        public void Choices_ShowOnlyWhileThereAreItems ()
+        {
+            var host = ChoicesHost();
+            var source = new ObservableCollection<string>();
+            using SourceFollower follow = Follow(host, source);
+            Assert.AreEqual(0, follow.Items.Count);
+
+            source.Add("R");
+            Assert.AreEqual("None,All,R", Names(follow.Items));
+
+            source.RemoveAt(0);
+            Assert.AreEqual(0, follow.Items.Count);
+        }
+
+        [TestMethod]
+        public void ApplySourceChange_IndexesCountPastTheChoicesBeforeTheItems ()
+        {
+            var host = ChoicesHost();
+            host.AllPlacement = eToggleStripChoicePlacement.Last;
+            var source = new ObservableCollection<string> { "R", "G" };
+            using SourceFollower follow = Follow(host, source);
+
+            source.Insert(0, "Y");
+            source.Add("B");
+            source.Move(0, 2);
+            source.RemoveAt(1);
+
+            Assert.AreEqual("None,R,Y,B,All", Names(follow.Items));
+            CollectionAssert.AreEqual(source.ToList(), follow.Items.ValueItems.Select(item => item.Data).ToList());
+        }
+
+        [TestMethod]
+        public void ApplySourceChange_AddingAnItem_WhileAllIsLit_KeepsWhatWasSelected ()
+        {
+            var host = ChoicesHost();
+            var source = new ObservableCollection<string> { "R", "G" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items.AllChoice!.IsSelected = true;
+
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "R", "G" }, LitNames(follow.Items), "All no longer stands for every item, so the two it stood for light");
+            CollectionAssert.AreEqual(new[] { "R", "G" }, follow.Items.CaptureSelection());
+        }
+
+        [TestMethod]
+        public void ApplySourceChange_RemovingTheOnlyItemNotSelected_LightsAll ()
+        {
+            var host = ChoicesHost();
+            var source = new ObservableCollection<string> { "R", "G", "B" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items.SelectOnly(new[] { "R", "B" });
+
+            source.Remove("G");
+
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(follow.Items));
+        }
+
+        [TestMethod]
+        public void RefreshChoices_KeepsTheSelection_AsTheChoicesComeAndGo ()
+        {
+            var host = new TestHost { AllowMultiSelect = true, AllowNoSelection = true };
+            ToggleStripItemCollection items = Make(host, "R", "G");
+            items.SelectOnly(new[] { "R", "G" });
+            host.Changes.Clear();
+
+            host.AddAll = true;
+            items.RefreshChoices();
+            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+
+            host.AddAll = false;
+            items.RefreshChoices();
+            CollectionAssert.AreEqual(new[] { "R", "G" }, LitNames(items));
+            Assert.AreEqual(0, host.Changes.Count, "Showing the same selection another way is no change");
+        }
+
+        [TestMethod]
+        public void AnAddedChoice_IsNamedByItsLabel_NeverThePath ()
+        {
+            var host = ChoicesHost();
+            host.DisplayPropertyPath = nameof(Named.Label);
+            host.NoneLabel = "Plain";
+            var items = new ToggleStripItemCollection(host);
+            items.ResetFromSource(new object[] { new Named("first") }, previousSelection: null);
+
+            Assert.AreEqual("Plain", items.NoneChoice!.Name);
+            Assert.IsTrue(items.NoneChoice.IsAddedChoice);
+            Assert.AreEqual("first", items.ValueItems.Single().Name);
+        }
+
         // ===========[ Helper Methods ]===================================
+        // A multi-select strip that can be left empty, adding None and All before its items
+        private static TestHost ChoicesHost () => new TestHost { AllowMultiSelect = true, AllowNoSelection = true, AddNone = true, AddAll = true };
+
+        private static ToggleStripItem Item (ToggleStripItemCollection items, string data) => items.First(item => Equals(item.Data, data));
+
+        private static string[] LitNames (ToggleStripItemCollection items) => items.Where(item => item.IsSelected).Select(item => item.Name!).ToArray();
+
+        private static string Names (ToggleStripItemCollection items) => string.Join(",", items.Select(item => item.Name));
+
         private static ToggleStripItemCollection Make (TestHost host, params string[] data)
         {
             var items = new ToggleStripItemCollection(host);
@@ -654,6 +937,18 @@ namespace AJut.UX.Tests
             public string? DisplayPropertyPath { get; set; }
 
             public Func<object, string?>? ItemNameSelector { get; set; }
+
+            public bool AddNone { get; set; }
+
+            public bool AddAll { get; set; }
+
+            public string NoneLabel { get; set; } = IToggleStripHost.kDefaultNoneLabel;
+
+            public string AllLabel { get; set; } = IToggleStripHost.kDefaultAllLabel;
+
+            public eToggleStripChoicePlacement NonePlacement { get; set; }
+
+            public eToggleStripChoicePlacement AllPlacement { get; set; }
 
             public List<ToggleStripSelectionChange> Changes { get; } = new List<ToggleStripSelectionChange>();
 

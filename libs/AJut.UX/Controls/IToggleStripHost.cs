@@ -11,6 +11,12 @@ namespace AJut.UX.Controls
     /// </summary>
     public interface IToggleStripHost
     {
+        /// <summary>The added None choice's text unless the strip says otherwise.</summary>
+        public const string kDefaultNoneLabel = "None";
+
+        /// <summary>The added All choice's text unless the strip says otherwise.</summary>
+        public const string kDefaultAllLabel = "All";
+
         /// <summary>Whether more than one item can be selected at once.</summary>
         bool AllowMultiSelect { get; }
 
@@ -32,6 +38,31 @@ namespace AJut.UX.Controls
         Func<object, string?>? ItemNameSelector { get; }
 
         /// <summary>
+        /// Whether the strip adds a None choice, lit while nothing is selected, that deselects everything when picked.
+        /// Ignored unless <see cref="AllowNoSelection"/> is true, and when a [Flags] enum's own zero member is shown.
+        /// </summary>
+        bool AddNone => false;
+
+        /// <summary>
+        /// Whether the strip adds an All choice, lit while every item is selected, that selects every item when picked.
+        /// Ignored unless <see cref="AllowMultiSelect"/> is true, and when a [Flags] enum's own member for every shown flag
+        /// is shown.
+        /// </summary>
+        bool AddAll => false;
+
+        /// <summary>The added None choice's text.</summary>
+        string NoneLabel => kDefaultNoneLabel;
+
+        /// <summary>The added All choice's text.</summary>
+        string AllLabel => kDefaultAllLabel;
+
+        /// <summary>Whether the added None choice goes before the items or after them. None always comes before All.</summary>
+        eToggleStripChoicePlacement NonePlacement => eToggleStripChoicePlacement.First;
+
+        /// <summary>Whether the added All choice goes before the items or after them. None always comes before All.</summary>
+        eToggleStripChoicePlacement AllPlacement => eToggleStripChoicePlacement.First;
+
+        /// <summary>
         /// Called once for each change to the selection, after the collection has applied it (a single-select swap is one
         /// change, not a deselect and a select). The strip stores the change in its own selection state and raises its
         /// selection changed event.
@@ -41,9 +72,9 @@ namespace AJut.UX.Controls
 
     /// <summary>One change to a toggle strip's selection, worked out by its <see cref="ToggleStripItemCollection{TItem}"/>.</summary>
     /// <param name="SelectedItem">The data of the most recently selected item that is still selected, or null for none.</param>
-    /// <param name="CurrentSelection">The data of every selected item, in strip order, after the change.</param>
-    /// <param name="PreviousSelection">The data of every item that was selected before the change, in strip order; a copy, which nothing changes afterward.</param>
-    /// <param name="Selected">The item whose selection caused the change, or null when the change was a deselect.</param>
+    /// <param name="CurrentSelection">The data of every selected item, in strip order, after the change. A None or All choice is never in it: a lit All puts every item in it, and a lit None leaves it empty.</param>
+    /// <param name="PreviousSelection">The data of every item that was selected before the change, in strip order; a copy, which nothing changes afterward. Holds items only, as CurrentSelection does.</param>
+    /// <param name="Selected">The item whose selection caused the change (the None or All choice, when one was picked), or null when the change was a deselect.</param>
     /// <param name="IsUserChange">
     /// True when the user made the change, by clicking or tapping an item, or selecting one through assistive technology:
     /// anything that sets an item's IsSelected. False when code did, by setting the strip's SelectedItem or SelectedItems,
