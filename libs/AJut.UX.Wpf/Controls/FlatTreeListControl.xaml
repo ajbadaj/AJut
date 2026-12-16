@@ -120,7 +120,11 @@
                                             </MultiBinding>
                                         </Grid.Width>
                                     </Grid>
-                                    <ToggleButton x:Name="Expander" Grid.Column="1" IsChecked="{Binding Path=IsExpanded, Mode=TwoWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <!-- The expander never takes focus, as in WPF's own TreeViewItem. A WPF button takes focus when
+                                         clicked, and a focused button clicks on Enter, so after any click on a focusable expander,
+                                         Enter expanded or collapsed the row and never reached the tree to open it. -->
+                                    <ToggleButton x:Name="Expander" Grid.Column="1" IsChecked="{Binding Path=IsExpanded, Mode=TwoWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Focusable="False">
                                         <ToggleButton.Style>
                                             <Style TargetType="{x:Type ToggleButton}">
                                                 <Setter Property="Background" Value="Transparent"/>

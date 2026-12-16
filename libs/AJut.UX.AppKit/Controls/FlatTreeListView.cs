@@ -878,7 +878,9 @@ namespace AJut.UX.Controls
             FlatTreeItem item = m_selectedItems[0];
             if (isLeft)
             {
-                if (item.IsExpanded)
+                // A row with no children can still say it is expanded (a tree built expanded starts every row expanded), so
+                // only a row with children showing collapses; a collapsed or childless row moves to its parent
+                if (item.IsExpanded && item.Children.Count > 0)
                 {
                     item.IsExpanded = false;
                 }

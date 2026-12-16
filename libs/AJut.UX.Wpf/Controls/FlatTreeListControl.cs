@@ -76,9 +76,10 @@ namespace AJut.UX.Controls
         public event EventHandler<EventArgs<SelectionChange<IObservableTreeNode>>> SelectionChanged;
 
         /// <summary>
-        /// Raised when the user opens a row: Enter (the main key or the keypad's) while the selected row has focus, or a
-        /// double click on a row, after any expand or collapse it caused. One place to listen for a row being opened by
-        /// mouse or keyboard. Enter does not expand or collapse; the arrow keys do that. It carries the row's
+        /// Raised when the user opens a row: Enter (the main key or the keypad's) while a row or the list has focus, which
+        /// opens the selected row, or a double click on a row, after any expand or collapse it caused. One place to listen
+        /// for a row being opened by mouse or keyboard. Enter never selects, expands or collapses; with nothing selected it
+        /// does nothing and goes on, to a default button say. It carries the row's
         /// <see cref="FlatTreeItem"/>, as the event does on the other stacks, so the same handler serves every one; its
         /// source node is <see cref="FlatTreeItem.Source"/>.
         /// </summary>
@@ -566,26 +567,44 @@ namespace AJut.UX.Controls
 
         protected override void OnKeyUp (KeyEventArgs e)
         {
-            if (e.Key == Key.Left)
+            // Left and Right moving the caret in an editor inside a row bubble their KeyUp up here too: those are the
+            // editor's, and must not collapse, expand or move the selection.
+            bool isFromEditor = e.OriginalSource is TextBoxBase || e.OriginalSource is PasswordBox;
+            if (!isFromEditor && (e.Key == Key.Left || e.Key == Key.Right))
             {
-                foreach (FlatTreeItem selected in this.SelectedItems.Select(this.StorageItemForNode).Where(i => i != null))
-                {
-                    selected.IsExpanded = false;
-                }
-                e.Handled = true;
-                return;
-            }
-            else if (e.Key == Key.Right)
-            {
-                foreach (FlatTreeItem selected in this.SelectedItems.Select(this.StorageItemForNode).Where(i => i != null))
-                {
-                    selected.IsExpanded = true;
-                }
+                this.HandleExpansionKey(isLeft: e.Key == Key.Left);
                 e.Handled = true;
                 return;
             }
 
             base.OnKeyUp(e);
+        }
+
+        /// <summary>
+        /// Left collapses each selected row that is expanded with children showing, or else (collapsed, or with no
+        /// children) moves the selection to its parent; Right expands each selected row
+        /// </summary>
+        internal void HandleExpansionKey (bool isLeft)
+        {
+            List<FlatTreeItem> selectedItems = this.SelectedItems.Select(this.StorageItemForNode).Where(i => i != null).ToList();
+            foreach (FlatTreeItem selected in selectedItems)
+            {
+                if (!isLeft)
+                {
+                    selected.IsExpanded = true;
+                }
+                // A row with no children can still say it is expanded (a tree built with StartItemsExpanded starts every row
+                //  expanded), so only a row with children showing collapses
+                else if (selected.IsExpanded && selected.Children.Count > 0)
+                {
+                    selected.IsExpanded = false;
+                }
+                else if (selected.Parent != null && this.Items.Contains(selected.Parent))
+                {
+                    this.SelectedItem = selected.Parent.Source;
+                    this.PART_ListBoxDisplay?.ScrollIntoView(selected.Parent);
+                }
+            }
         }
 
         protected override void OnKeyDown (KeyEventArgs e)

@@ -58,6 +58,9 @@ namespace AJut.UX.Controls
         private readonly ObservableCollection<FlatTreeItem> m_selectedItems = new ObservableCollection<FlatTreeItem>();
         private bool m_blockingReentrancy;
 
+        // Set while an Enter with nothing selected is held back from the ListView, to be handed back unhandled after it
+        private bool m_isPassingEnterOn;
+
         // Drag state
         private bool m_isDragPending;
         private bool m_isDragging;
@@ -81,9 +84,10 @@ namespace AJut.UX.Controls
         public event EventHandler<FlatTreeItem> ItemDoubleClicked;
 
         /// <summary>
-        /// Raised when the user opens a row: Enter (the main key or the keypad's) while the selected row has focus, or a
-        /// double click on a row, after <see cref="ItemDoubleClicked"/>. One place to listen for a row being opened by
-        /// mouse or keyboard. Enter does not expand or collapse; the arrow keys do that.
+        /// Raised when the user opens a row: Enter (the main key or the keypad's) while a row or the list has focus, which
+        /// opens the selected row, or a double click on a row, after <see cref="ItemDoubleClicked"/>. One place to listen
+        /// for a row being opened by mouse or keyboard. Enter never selects, expands or collapses; with nothing selected
+        /// it does nothing and goes on to whatever is above the tree.
         /// </summary>
         public event EventHandler<FlatTreeItem> ItemActivated;
 
@@ -386,6 +390,7 @@ namespace AJut.UX.Controls
                 this.PART_ListView.SelectionChanged -= this.ListView_OnSelectionChanged;
                 this.PART_ListView.DoubleTapped -= this.ListView_OnDoubleTapped;
                 this.PART_ListView.KeyUp -= this.ListView_OnKeyUp;
+                this.PART_ListView.PreviewKeyDown -= this.ListView_OnPreviewKeyDown;
                 this.PART_ListView.RemoveHandler(KeyDownEvent, (KeyEventHandler)this.ListView_OnKeyDown);
                 this.PART_ListView.ContainerContentChanging -= this.ListView_OnContainerContentChanging;
                 this.PART_ListView.RemoveHandler(PointerPressedEvent, (PointerEventHandler)this.ListView_OnPointerPressed);
@@ -409,6 +414,7 @@ namespace AJut.UX.Controls
             this.PART_ListView.SelectionChanged += this.ListView_OnSelectionChanged;
             this.PART_ListView.DoubleTapped += this.ListView_OnDoubleTapped;
             this.PART_ListView.KeyUp += this.ListView_OnKeyUp;
+            this.PART_ListView.PreviewKeyDown += this.ListView_OnPreviewKeyDown;
             this.PART_ListView.ContainerContentChanging += this.ListView_OnContainerContentChanging;
             // Use AddHandler with handledEventsToo so we receive pointer and key events even
             // after the ListView marks them Handled for its own selection/scroll logic.
@@ -754,14 +760,42 @@ namespace AJut.UX.Controls
             this.ItemActivated?.Invoke(this, item);
         }
 
+        private void ListView_OnPreviewKeyDown (object sender, KeyRoutedEventArgs e)
+        {
+            // Enter only ever opens the selected row here: it never selects or expands. The ListView has its own use for
+            //  Enter, which has to be headed off. ListViewBase::OnKeyDown treats Enter on a focused ListViewItem as the
+            //  item's primary gesture and selects it (OnItemPrimaryInteractionGesture), but it skips a KeyDown that arrives
+            //  already handled, and so does ListViewBaseItem::OnKeyDown. See ListViewBase_Partial_Interaction.cpp and
+            //  ListViewBaseItem_Partial.cpp in microsoft/microsoft-ui-xaml (dxaml/xcp/dxaml/lib). So Enter is decided here,
+            //  in the tunneling PreviewKeyDown, before either sees it:
+            //  - A row is selected: open it (once for a held key) and take the key.
+            //  - Nothing is selected: the key is handled only for as long as it takes to pass the ListView, so the
+            //    focused row is not selected, and ListView_OnKeyDown, which runs after the ListView's own handling, hands
+            //    it back unhandled so it bubbles on to whatever is above the tree.
+            //  Only Enter on a row itself (or the list, when it holds focus) counts. An editor or button inside a row takes
+            //  Enter for its own use, so its source is left alone.
+            m_isPassingEnterOn = false;
+            bool isFromRowOrList = e.OriginalSource is ListViewItem || e.OriginalSource == this.PART_ListView;
+            if (!isFromRowOrList || e.Key != Windows.System.VirtualKey.Enter)
+            {
+                return;
+            }
+
+            if (!this.HandleActivationKey(e.Key, e.KeyStatus.WasKeyDown))
+            {
+                m_isPassingEnterOn = true;
+            }
+
+            e.Handled = true;
+        }
+
         private void ListView_OnKeyDown (object sender, KeyRoutedEventArgs e)
         {
-            // Only Enter on the row itself (or the list, when it holds focus) opens it. An editor or button inside a row
-            // takes Enter for its own use, and its unhandled Enter still bubbles up here, so its source is left alone.
-            bool isFromRowOrList = e.OriginalSource is ListViewItem || e.OriginalSource == this.PART_ListView;
-            if (isFromRowOrList && this.HandleActivationKey(e.Key, e.KeyStatus.WasKeyDown))
+            // The other half of ListView_OnPreviewKeyDown: Enter with nothing selected was only held back from the ListView
+            if (m_isPassingEnterOn && e.Key == Windows.System.VirtualKey.Enter)
             {
-                e.Handled = true;
+                m_isPassingEnterOn = false;
+                e.Handled = false;
             }
         }
 
@@ -804,8 +838,9 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Left collapses each selected row that is expanded, or moves the selection to its parent; Right expands each
-        /// selected row that is collapsed, or moves the selection to its first child
+        /// Left collapses each selected row that is expanded with children showing, or else (collapsed, or with no
+        /// children) moves the selection to its parent; Right expands each selected row that is collapsed, or moves the
+        /// selection to its first child
         /// </summary>
         internal void HandleExpansionKey (bool isLeft)
         {
@@ -813,14 +848,15 @@ namespace AJut.UX.Controls
             {
                 foreach (FlatTreeItem item in this.SelectedItems.ToList())
                 {
-                    if (item.IsExpanded)
+                    // A row with no children can still say it is expanded (a tree built with StartItemsExpanded starts
+                    //  every row expanded), so only a row with children showing collapses
+                    if (item.IsExpanded && item.Children.Count > 0)
                     {
-                        // Collapse expanded node
                         item.IsExpanded = false;
                     }
                     else if (item.Parent != null && m_store.Contains(item.Parent))
                     {
-                        // Navigate to parent when already collapsed
+                        // Navigate to parent when collapsed or childless
                         this.SelectedItem = item.Parent;
                         if (this.PART_ListView != null)
                         {
