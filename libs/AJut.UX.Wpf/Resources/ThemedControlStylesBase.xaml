@@ -1308,6 +1308,18 @@
                                 <Setter TargetName="AJutTabItemThemed_HeaderPresenter" Property="Opacity" Value="1" />
                             </MultiTrigger.Setters>
                         </MultiTrigger>
+                        <!-- Disabled, as WinUI3's TabViewItem: no tab fill, so the strip shows through, and the faded
+                             understated text in place of the unselected tab's dimmed header. After the unselected trigger,
+                             so it wins over it. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="AJutTabItem_BackgroundGrid" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="AJutTabItemThemed_HeaderPresenter" Property="Opacity" Value="1" />
+                            <Setter Property="Foreground">
+                                <Setter.Value>
+                                    <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -1344,6 +1356,15 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}" />
             </Trigger>
+            <!-- Disabled, as WinUI3's themed TextBox (TextControl*Disabled): the same fill and border, with the understated
+                 text faded -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
         </Style.Triggers>
     </Style>
 
@@ -1374,6 +1395,14 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlight}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}" />
+            </Trigger>
+            <!-- Disabled, as the TextBox -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </Style.Triggers>
     </Style>
