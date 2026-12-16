@@ -148,6 +148,7 @@ namespace AJut.UX.Controls
         private Func<object, string?>? m_itemNameSelector;
         private bool m_isApplyingSelection;
         private bool m_isLayingOutOverflow;
+        private bool m_isLengthSetByParent;
         private float m_density = 1f;
         private float m_cornerRadius;
         private int m_separatorThickness;
@@ -495,6 +496,18 @@ namespace AJut.UX.Controls
         public void SetItemsSource<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T> (IEnumerable<T> items)
         {
             this.ItemsSource = items;
+        }
+
+        // A strip splits its items against its length only when its parent sets that length exactly (a fixed size,
+        // match_parent in a parent with room, or a layout weight). A wrap_content strip is as long as the items it shows,
+        // so splitting against that length hid an item, which shortened the strip, which split again on the next size
+        // change, until one item was left (AJut.UX's ToggleStripOverflowCalculator.IsLengthSetByLayout, the same rule
+        // WinUI3 uses). Such a strip shows every item.
+        protected override void OnMeasure (int widthMeasureSpec, int heightMeasureSpec)
+        {
+            int lengthSpec = this.IsVertical ? heightMeasureSpec : widthMeasureSpec;
+            m_isLengthSetByParent = MeasureSpec.GetMode(lengthSpec) == MeasureSpecMode.Exactly;
+            base.OnMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
         protected override void OnSizeChanged (int w, int h, int oldw, int oldh)
@@ -880,7 +893,10 @@ namespace AJut.UX.Controls
                 bool isVertical = this.IsVertical;
                 int stripLength = isVertical ? this.Height : this.Width;
                 m_overflowButton.Visibility = ViewStates.Gone;
-                if ((m_overflowBehavior != eToggleStripOverflow.OverflowPopup) || (stripLength <= 0) || (m_buttons.Count == 0))
+                if ((m_overflowBehavior != eToggleStripOverflow.OverflowPopup)
+                    || (stripLength <= 0)
+                    || (m_buttons.Count == 0)
+                    || !m_isLengthSetByParent)
                 {
                     this.ApplyCorners();
                     return;

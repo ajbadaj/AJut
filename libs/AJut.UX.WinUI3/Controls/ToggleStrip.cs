@@ -84,6 +84,9 @@ namespace AJut.UX.Controls
         private double m_uniformItemLength;
         private bool m_isUpdatingOverflow;
 
+        // The length along the strip its parent last offered it in measure; infinite when the parent sizes to its content.
+        private double m_offeredLength = double.PositiveInfinity;
+
         private bool m_isChangingSelectedItem;
         private SourceListener m_sourceListener;
 
@@ -330,6 +333,14 @@ namespace AJut.UX.Controls
             this.ApplyOrientationState();
             this.ApplyCommonState(false);
             this.RebuildItems();
+        }
+
+        // The offered length is kept for the overflow split, which needs to know whether the strip can stretch to a length
+        // its parent sets or is sized by its own items.
+        protected override Size MeasureOverride (Size availableSize)
+        {
+            m_offeredLength = this.IsVertical ? availableSize.Height : availableSize.Width;
+            return base.MeasureOverride(availableSize);
         }
 
         private void ApplyCommonState (bool useTransitions)
@@ -664,11 +675,21 @@ namespace AJut.UX.Controls
                     return;
                 }
 
-                // OverflowPopup: nothing to lay out against until we have a real viewport length along the strip.
+                // OverflowPopup: the items are split against the strip's length only when its layout sets that length. A
+                // strip sized by its items (left aligned with no Width, or stretched inside a StackPanel along its axis) is as
+                // long as the items it shows, so splitting against its own length looped through SizeChanged until WinUI
+                // threw a LayoutCycleException. Such a strip never overflows. Past that, nothing to lay out against until
+                // there is a real viewport length along the strip.
+                bool isLengthSetByLayout = ToggleStripOverflowCalculator.IsLengthSetByLayout(
+                    hasSetLength: !double.IsNaN(isVertical ? this.Height : this.Width),
+                    isStretched: isVertical ? (this.VerticalAlignment == VerticalAlignment.Stretch) : (this.HorizontalAlignment == HorizontalAlignment.Stretch),
+                    offeredLength: m_offeredLength
+                );
+
                 double available = isVertical
                     ? (this.PART_ScrollHost?.ActualHeight ?? this.ActualHeight)
                     : (this.PART_ScrollHost?.ActualWidth ?? this.ActualWidth);
-                if (available <= 0.0)
+                if (!isLengthSetByLayout || (available <= 0.0))
                 {
                     this.PlaceAllInStrip();
                     return;

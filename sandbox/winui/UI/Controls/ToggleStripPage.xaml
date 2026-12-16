@@ -38,6 +38,11 @@
                                       OverflowBehavior="OverflowPopup"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <TextBlock Text="OverflowPopup, sized by its items (no Width, so it shows every item and never overflows)" FontSize="11" Opacity="0.7"/>
+                    <ajut:ToggleStrip x:Name="ToggleStripOverflowContentSized" HorizontalAlignment="Left"
+                                      OverflowBehavior="OverflowPopup"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <TextBlock Text="Scroll (constrained width - scrolls horizontally)" FontSize="11" Opacity="0.7"/>
                     <ajut:ToggleStrip x:Name="ToggleStripScroll" Width="220" HorizontalAlignment="Left"
                                       OverflowBehavior="Scroll"/>

@@ -145,6 +145,27 @@ namespace AJut.UX.Controls
             return new ToggleStripOverflowResult(visible, overflow);
         }
 
+        /// <summary>
+        /// Whether a strip's length along its axis is set by its layout rather than by its items, which is when its items can
+        /// be split against that length. A strip sized by its items is as long as the items it shows, so splitting against
+        /// its own length moves an item to the overflow, which shortens the strip, which splits again: it shrinks to one item,
+        /// or its toolkit gives up on the layout (WinUI3 throws a LayoutCycleException). A strip sized by its items never
+        /// overflows, and shows every item, clipped by whatever holds it.
+        /// </summary>
+        /// <param name="hasSetLength">
+        /// The strip was given its length along its axis: a Width or Height of its own, or an exact size from its parent
+        /// </param>
+        /// <param name="isStretched">The strip stretches along its axis to the length its parent offers</param>
+        /// <param name="offeredLength">
+        /// The length the strip's parent offers it along its axis; infinite when the parent sizes to its content along that
+        /// axis, as a StackPanel does along its own, where stretching has nothing to stretch to
+        /// </param>
+        public static bool IsLengthSetByLayout (bool hasSetLength, bool isStretched, double offeredLength)
+        {
+            return hasSetLength
+                || (isStretched && !double.IsInfinity(offeredLength) && !double.IsNaN(offeredLength));
+        }
+
         private static bool IsItemSelected (IReadOnlyList<bool> isSelected, int index)
             => isSelected != null && index < isSelected.Count && isSelected[index];
     }

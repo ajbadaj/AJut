@@ -11,6 +11,22 @@ namespace AJut.UX.Tests
         private const double kItemWidth = 100.0;
         private const double kButtonWidth = 30.0;
 
+        // ===[ Whether to split at all ]===
+
+        [TestMethod]
+        public void TSOC_AStripSizedByItsItems_IsNotSplit ()
+        {
+            Assert.IsFalse(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: false, offeredLength: 500), "Left aligned with no Width, in a parent with room");
+            Assert.IsFalse(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: true, offeredLength: double.PositiveInfinity), "Stretched inside a StackPanel along its axis");
+        }
+
+        [TestMethod]
+        public void TSOC_AStripWhoseLayoutSetsItsLength_IsSplit ()
+        {
+            Assert.IsTrue(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: true, isStretched: false, offeredLength: double.PositiveInfinity), "Given a Width, even where the parent sizes to content");
+            Assert.IsTrue(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: true, offeredLength: 500), "Stretched to a parent with a length");
+        }
+
         // ===[ Nothing to do ]===
 
         [TestMethod]

@@ -25,6 +25,7 @@ namespace AJutShowRoomWinUI.UI.Controls
             this.ToggleStripCustom.ItemsSource = new[] { "Red", "Green", "Blue" };
             this.ToggleStripUniform.ItemsSource = new[] { "S", "Medium", "Extra Large" };
             this.ToggleStripOverflow.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
+            this.ToggleStripOverflowContentSized.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
             this.ToggleStripDisabled.ItemsSource = new[] { "Selected", "Not selected", "Neither" };
             this.ToggleStripDisabledScroll.ItemsSource = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
@@ -52,6 +53,7 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:ToggleStrip x:Name=""ToggleStripFreeform"" AllowNoSelection=""True""/>
 <ajut:ToggleStrip x:Name=""ToggleStripUniform"" EnsureUniformSize=""True""/>
 <ajut:ToggleStrip x:Name=""ToggleStripOverflow"" Width=""220"" OverflowBehavior=""OverflowPopup""/>
+<ajut:ToggleStrip x:Name=""ToggleStripOverflowContentSized"" OverflowBehavior=""OverflowPopup""/>
 <ajut:ToggleStrip x:Name=""ToggleStripScroll"" Width=""220"" OverflowBehavior=""Scroll""/>
 <ajut:ToggleStrip x:Name=""ToggleStripCustom"" CornerRadius=""15""/>
 
