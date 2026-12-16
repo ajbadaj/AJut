@@ -69,6 +69,9 @@ namespace AJut.UX.Controls
         private NonClientRegionKind? m_hoveredCaptionRegion;
         private NonClientRegionKind? m_pressedCaptionRegion;
 
+        // The drag sizer that was not ready at the last reset, and whose ready event is being waited on
+        private ITitleBarDragSizer m_dragSizerAwaitingReady;
+
         // ============================[ Construction / Setup / Teardown ]========================================
         public void SetupFor(Window owner)
         {
@@ -78,7 +81,7 @@ namespace AJut.UX.Controls
             m_owner.PerformPresenterTask((OverlappedPresenter p) =>
             {
                 p.PreferredMinimumWidth = this.MinimumRestoredWindowWidth;
-                p.PreferredMinimumHeight = this.MinimumRestoredWindowWidth;
+                p.PreferredMinimumHeight = this.MinimumRestoredWindowHeight;
             });
 
 
@@ -130,6 +133,7 @@ namespace AJut.UX.Controls
             this.PART_ExitFullscreenButton?.DisconnectFromOwnerWindow();
 
             this.UnsubscribeFromNonClientPointer();
+            this.StopAwaitingDragSizerReady();
 
             if (m_owner == null)
             {
@@ -428,8 +432,16 @@ namespace AJut.UX.Controls
 
         // ============================[ Public Interface Methods ]================================
 
+        /// <summary>
+        /// Regenerates the title bar's drag rectangles from <see cref="TitleBarDragRectanglesCustomizer"/>, or from this
+        /// control when there is none. A customizer that is not ready yet is waited on, and the rectangles are generated
+        /// when it raises its ready event.
+        /// </summary>
         public void ResetTitleBarDragRectangles()
         {
+            // Whatever this reset decides replaces any earlier wait
+            this.StopAwaitingDragSizerReady();
+
             if (m_owner?.AppWindow?.TitleBar == null)
             {
                 return;
@@ -444,21 +456,14 @@ namespace AJut.UX.Controls
             ITitleBarDragSizer titleBarDragRectanglesCustomizer = this.TitleBarDragRectanglesCustomizer ?? this;
             if (titleBarDragRectanglesCustomizer.IsReadyToGenerateTitleBarDragRectangles())
             {
-                if (titleBarDragRectanglesCustomizer.IsReadyToGenerateTitleBarDragRectangles())
-                {
-                    _HandleCustomTitleBarSetup();
-                }
-                else
-                {
-                    titleBarDragRectanglesCustomizer.ReadyToGenerateTitleBarDragRectangles -= _OnReadyToGenerate;
-                    titleBarDragRectanglesCustomizer.ReadyToGenerateTitleBarDragRectangles += _OnReadyToGenerate;
-                }
-            }
-
-            void _OnReadyToGenerate(object sender, EventArgs e)
-            {
-                titleBarDragRectanglesCustomizer.ReadyToGenerateTitleBarDragRectangles -= _OnReadyToGenerate;
                 _HandleCustomTitleBarSetup();
+            }
+            else
+            {
+                // Not ready yet, so wait for it to say it is, and reset again then
+                m_dragSizerAwaitingReady = titleBarDragRectanglesCustomizer;
+                m_dragSizerAwaitingReady.ReadyToGenerateTitleBarDragRectangles -= this.AwaitedDragSizer_OnReadyToGenerate;
+                m_dragSizerAwaitingReady.ReadyToGenerateTitleBarDragRectangles += this.AwaitedDragSizer_OnReadyToGenerate;
             }
 
             void _HandleCustomTitleBarSetup()
@@ -504,6 +509,15 @@ namespace AJut.UX.Controls
 
                 m_hasTriggeredSetup = true;
                 this.IsSetupChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private void StopAwaitingDragSizerReady()
+        {
+            if (m_dragSizerAwaitingReady != null)
+            {
+                m_dragSizerAwaitingReady.ReadyToGenerateTitleBarDragRectangles -= this.AwaitedDragSizer_OnReadyToGenerate;
+                m_dragSizerAwaitingReady = null;
             }
         }
 
@@ -842,6 +856,11 @@ namespace AJut.UX.Controls
         private void OwnerWindow_OnClosed(object sender, WindowEventArgs args)
         {
             this.DisconnectFromOwnerWindow();
+        }
+
+        private void AwaitedDragSizer_OnReadyToGenerate(object sender, EventArgs e)
+        {
+            this.ResetTitleBarDragRectangles();
         }
 
         private void OwnerWindow_OnActivated(object sender, WindowActivatedEventArgs args)
