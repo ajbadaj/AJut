@@ -21,7 +21,27 @@
                 </LinearGradientBrush>
             </Setter.Value>
         </Setter>
-        <Setter Property="BackgroundHoverOverPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=BackgroundHover}"/>
+        <Setter Property="BackgroundHoverOverPressed">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" >
+                    <GradientStop Offset="0.00" Color="#2BA2D8" />
+                    <GradientStop Offset="0.10" Color="#4DB6E3" />
+                    <GradientStop Offset="0.90" Color="#5CBFE8" />
+                    <GradientStop Offset="1.00" Color="#2BA2D8" />
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="BackgroundHeld">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" >
+                    <GradientStop Offset="0.00" Color="#135A78" />
+                    <GradientStop Offset="0.10" Color="#166B8E" />
+                    <GradientStop Offset="0.90" Color="#1A7AA1" />
+                    <GradientStop Offset="1.00" Color="#135A78" />
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="BackgroundHeldOverPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=BackgroundHeld}"/>
         <Setter Property="ForegroundPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=Foreground}"/>
         <Setter Property="ForegroundHover" Value="{Binding RelativeSource={RelativeSource Self}, Path=Foreground}"/>
         <Setter Property="DisabledBackground" Value="#F0F0F0"/>
@@ -60,6 +80,8 @@
                                        ForegroundPressed="{ajut:TemplateBinding ForegroundPressed}"
                                        BackgroundHover="{ajut:TemplateBinding BackgroundHover}"
                                        BackgroundHoverOverPressed="{ajut:TemplateBinding BackgroundHoverOverPressed}"
+                                       BackgroundHeld="{ajut:TemplateBinding BackgroundHeld}"
+                                       BackgroundHeldOverPressed="{ajut:TemplateBinding BackgroundHeldOverPressed}"
                                        ForegroundHover="{ajut:TemplateBinding ForegroundHover}"
                                        DisabledBackground="{ajut:TemplateBinding DisabledBackground}"
                                        DisabledBorderBrush="{ajut:TemplateBinding DisabledBorderBrush}"

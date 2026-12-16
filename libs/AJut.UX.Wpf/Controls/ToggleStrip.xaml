@@ -83,6 +83,27 @@
                     <Setter TargetName="InnerBorder" Property="Background" Value="{Binding Path=Owner.BackgroundHover}"/>
                 </MultiDataTrigger.Setters>
             </MultiDataTrigger>
+            <!-- ======[ Item Held ]====== -->
+            <!-- After hover, so a press shows over it. The click lands on release, so while held the item is still what it
+                 was: a held selected item is the press that will deselect it. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsPressed}" Value="True"/>
+                    <Condition Binding="{Binding Path=IsSelected}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <MultiDataTrigger.Setters>
+                    <Setter TargetName="InnerBorder" Property="Background" Value="{Binding Path=Owner.BackgroundHeldOverPressed}"/>
+                </MultiDataTrigger.Setters>
+            </MultiDataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsPressed}" Value="True"/>
+                    <Condition Binding="{Binding Path=IsSelected}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <MultiDataTrigger.Setters>
+                    <Setter TargetName="InnerBorder" Property="Background" Value="{Binding Path=Owner.BackgroundHeld}"/>
+                </MultiDataTrigger.Setters>
+            </MultiDataTrigger>
             <!-- ======[ Strip Disabled ]====== -->
             <!-- Last, so it wins over the selected item's text. The selected item's fill goes muted, so the selection still shows, and the
                  lines between items take the strip's disabled border, as its frame does. -->
@@ -139,7 +160,28 @@
                 </LinearGradientBrush>
             </Setter.Value>
         </Setter>
-        <Setter Property="BackgroundHoverOverPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=BackgroundHover}"/>
+        <!-- Hover over the selected item is lighter than hover, and a held item darker, so a click shows as it happens -->
+        <Setter Property="BackgroundHoverOverPressed">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" >
+                    <GradientStop Offset="0.00" Color="#2BA2D8" />
+                    <GradientStop Offset="0.10" Color="#4DB6E3" />
+                    <GradientStop Offset="0.90" Color="#5CBFE8" />
+                    <GradientStop Offset="1.00" Color="#2BA2D8" />
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="BackgroundHeld">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" >
+                    <GradientStop Offset="0.00" Color="#135A78" />
+                    <GradientStop Offset="0.10" Color="#166B8E" />
+                    <GradientStop Offset="0.90" Color="#1A7AA1" />
+                    <GradientStop Offset="1.00" Color="#135A78" />
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="BackgroundHeldOverPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=BackgroundHeld}"/>
         <Setter Property="ForegroundPressed" Value="{Binding RelativeSource={RelativeSource Self}, Path=Foreground}"/>
         <Setter Property="ForegroundHover" Value="{Binding RelativeSource={RelativeSource Self}, Path=Foreground}"/>
         <!-- Disabled, as a stock disabled ComboBox: a flat light fill, a light border and gray text -->

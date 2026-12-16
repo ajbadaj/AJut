@@ -117,6 +117,22 @@ namespace AJut.UX.Controls
             set => this.SetValue(BackgroundHoverOverPressedProperty, value);
         }
 
+        /// <summary>The inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.BackgroundHeld"/>: an option's fill while it is held down.</summary>
+        public static readonly DependencyProperty BackgroundHeldProperty = DPUtils.Register(_ => _.BackgroundHeld);
+        public Brush BackgroundHeld
+        {
+            get => (Brush)this.GetValue(BackgroundHeldProperty);
+            set => this.SetValue(BackgroundHeldProperty, value);
+        }
+
+        /// <summary>The inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.BackgroundHeldOverPressed"/>: a selected option's fill while it is held down.</summary>
+        public static readonly DependencyProperty BackgroundHeldOverPressedProperty = DPUtils.Register(_ => _.BackgroundHeldOverPressed);
+        public Brush BackgroundHeldOverPressed
+        {
+            get => (Brush)this.GetValue(BackgroundHeldOverPressedProperty);
+            set => this.SetValue(BackgroundHeldOverPressedProperty, value);
+        }
+
         public static readonly DependencyProperty ForegroundHoverProperty = DPUtils.Register(_ => _.ForegroundHover);
         public Brush ForegroundHover
         {

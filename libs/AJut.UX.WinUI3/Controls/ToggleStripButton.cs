@@ -55,7 +55,6 @@ namespace AJut.UX.Controls
         public ToggleStripButton ()
         {
             this.DefaultStyleKey = typeof(ToggleStripButton);
-            this.UseSystemFocusVisuals = false;
 
             // BorderThickness and CornerRadius are index-aware structural values set by ToggleStrip
             // both before template application and again at runtime (as buttons move between the strip
@@ -131,13 +130,30 @@ namespace AJut.UX.Controls
             e.Handled = true;
         }
 
+        // Each choice is a Tab stop, and Space or Enter does what a tap does. A held key's repeats are ignored, so holding it
+        // toggles once, as a held click does.
+        protected override void OnKeyDown (KeyRoutedEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled || e.KeyStatus.WasKeyDown)
+            {
+                return;
+            }
+
+            if ((e.Key == Windows.System.VirtualKey.Space) || (e.Key == Windows.System.VirtualKey.Enter))
+            {
+                this.ToggleSelection();
+                e.Handled = true;
+            }
+        }
+
         // Each choice shows to UI Automation as a list item with SelectionItemPattern, so a screen reader or a script can
         // read whether it is selected and select it. Without a peer of its own, a choice showed only as its text.
         protected override AutomationPeer OnCreateAutomationPeer () => new ToggleStripButtonAutomationPeer(this);
 
         // ===========[ Private helpers ]=======================================
-        // What a tap does: the item changes its selection, and the button follows it through its binding, so a change the
-        // item refuses leaves the button as it was. A button with no item flips itself.
+        // What a tap, Space or Enter does: the item changes its selection, and the button follows it through its binding, so
+        // a change the item refuses leaves the button as it was. A button with no item flips itself.
         internal void ToggleSelection ()
         {
             if (this.Item != null)

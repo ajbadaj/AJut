@@ -57,6 +57,8 @@
         public static readonly DependencyProperty ForegroundPressedProperty = DPUtils.Register(_ => _.ForegroundPressed);
         public static readonly DependencyProperty BackgroundHoverProperty = DPUtils.Register(_ => _.BackgroundHover);
         public static readonly DependencyProperty BackgroundHoverOverPressedProperty = DPUtils.Register(_ => _.BackgroundHoverOverPressed);
+        public static readonly DependencyProperty BackgroundHeldProperty = DPUtils.Register(_ => _.BackgroundHeld);
+        public static readonly DependencyProperty BackgroundHeldOverPressedProperty = DPUtils.Register(_ => _.BackgroundHeldOverPressed);
         public static readonly DependencyProperty ForegroundHoverProperty = DPUtils.Register(_ => _.ForegroundHover);
         public static readonly DependencyProperty DisabledBackgroundProperty = DPUtils.Register(_ => _.DisabledBackground);
         public static readonly DependencyProperty DisabledBorderBrushProperty = DPUtils.Register(_ => _.DisabledBorderBrush);
@@ -431,6 +433,26 @@
         {
             get => (Brush)this.GetValue(BackgroundHoverOverPressedProperty);
             set => this.SetValue(BackgroundHoverOverPressedProperty, value);
+        }
+
+        /// <summary>
+        /// An item's fill while it is held down (the mouse button, or Space, not yet let go) and not selected, so a press
+        /// shows before the click lands.
+        /// </summary>
+        public Brush BackgroundHeld
+        {
+            get => (Brush)this.GetValue(BackgroundHeldProperty);
+            set => this.SetValue(BackgroundHeldProperty, value);
+        }
+
+        /// <summary>
+        /// A selected ("pressed") item's fill while it is held down, the press that will deselect it; the held look of
+        /// <see cref="BackgroundHoverOverPressed"/>.
+        /// </summary>
+        public Brush BackgroundHeldOverPressed
+        {
+            get => (Brush)this.GetValue(BackgroundHeldOverPressedProperty);
+            set => this.SetValue(BackgroundHeldOverPressedProperty, value);
         }
 
         public Thickness ItemPadding
