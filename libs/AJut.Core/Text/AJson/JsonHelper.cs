@@ -1797,7 +1797,10 @@ namespace AJut.Text.AJson
         internal static void ApplySimpleValue (JsonBuilder target, string rawValue, bool isUsuallyQuoted)
         {
             target.IsValueUsualQuoteTarget = isUsuallyQuoted;
-            if (target.IsValue)
+
+            // A lone scalar built at the root has no document or array around it, so the root itself is the value. Put in
+            //  DocumentKVPValue, it would hang off a builder that never builds one, and the json would come out empty.
+            if (target.IsValue || (target.Parent == null && target.IsUnset))
             {
                 target.Value = rawValue;
             }

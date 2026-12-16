@@ -78,8 +78,8 @@ namespace AJut.Text.AJson
                 int firstOpen = index.NextOfKinds(0, kBracketKindMask);
                 if (firstOpen == -1)
                 {
-                    // Bare-value case - no brackets at the top level.
-                    output.Data = ReadUnquotedValue(text, index, 0, text.Length - 1);
+                    // Bare-value case - no brackets at the top level
+                    output.Data = ReadBareValue(text, index, rules);
                     return output;
                 }
 
@@ -96,9 +96,7 @@ namespace AJut.Text.AJson
                 //  to look like escapes (C:\temp\new) would otherwise come back with a tab and a
                 //  newline in it. Valid JSON never has one, so it is never read this way.
                 int? readAsVersion = isMarked ? markedVersion : rules.AssumeAJsonVersion;
-                bool quotedTextIsOld = readAsVersion.HasValue
-                    ? readAsVersion.Value < kFirstVersionWithEscapedStrings
-                    : text.IndexOf('\\') != -1 && index.AnyQuotedTextHasEscapeJsonLacks(text);
+                bool quotedTextIsOld = IsQuotedTextOld(text, index, readAsVersion);
 
                 if (text[firstOpen] == '{')
                 {
@@ -689,6 +687,31 @@ namespace AJut.Text.AJson
                 + $"AJson version {kFirstVersionWithEscapedStrings} kept its backslashes raw, and can read differently "
                 + "than it was written."
             );
+        }
+
+        private static bool IsQuotedTextOld (ReadOnlySpan<char> text, SeparatorIndex index, int? readAsVersion)
+        {
+            return readAsVersion.HasValue
+                ? readAsVersion.Value < kFirstVersionWithEscapedStrings
+                : text.IndexOf('\\') != -1 && index.AnyQuotedTextHasEscapeJsonLacks(text);
+        }
+
+        // A lone value with no document or array around it. A quoted one is a string, so its quotes and escapes come off
+        //  the way they do for a quoted value inside a document; anything else is a literal or a number, read unquoted.
+        //  Bare text can carry no version marker, so how its strings were escaped is decided as for unmarked text.
+        private static JsonValue ReadBareValue (ReadOnlySpan<char> text, SeparatorIndex index, ParserRules rules)
+        {
+            const int kQuoteKindMask = 1 << (int)eSeparatorKind.Quote;
+
+            int openingQuote = index.NextOfKinds(0, kQuoteKindMask);
+            int closingQuote = openingQuote == -1 ? -1 : index.NextOfKinds(openingQuote + 1, kQuoteKindMask);
+            if (closingQuote == -1)
+            {
+                return ReadUnquotedValue(text, index, 0, text.Length - 1);
+            }
+
+            bool quotedTextIsOld = IsQuotedTextOld(text, index, rules.AssumeAJsonVersion);
+            return new JsonValue(ReadQuoted(text, openingQuote + 1, closingQuote, quotedTextIsOld), isQuoted: true);
         }
 
         // The inside of a quoted key or value, from just after its opening quote up to (not
