@@ -182,8 +182,21 @@ namespace AJut.UX.Controls
             }
         }
 
+        // Sets the selection with none of the strip's rules, for a collection that has already worked out the whole change
+        // and reports it once itself. The view still hears of it.
+        internal void SetSelectionQuietly (bool isSelected)
+        {
+            if (m_isSelected != isSelected)
+            {
+                m_isSelected = isSelected;
+                this.RaisePropertyChanged(nameof(IsSelected));
+            }
+        }
+
         // ===========[ Helper Methods ]===================================
-        private bool SetAndRaiseIfChanged<T> (ref T field, T value, [CallerMemberName] string? propertyName = null)
+        /// <summary>Sets <paramref name="field"/> and raises PropertyChanged when the value changed; for a toolkit's item type to add properties of its own.</summary>
+        /// <returns>True when the value changed.</returns>
+        protected bool SetAndRaiseIfChanged<T> (ref T field, T value, [CallerMemberName] string? propertyName = null)
         {
             if (EqualityComparer<T>.Default.Equals(field, value))
             {
@@ -195,7 +208,8 @@ namespace AJut.UX.Controls
             return true;
         }
 
-        private void RaisePropertyChanged (string? propertyName)
+        /// <summary>Raises PropertyChanged for <paramref name="propertyName"/>.</summary>
+        protected void RaisePropertyChanged (string? propertyName)
             => this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
         /// <summary>

@@ -44,5 +44,11 @@ namespace AJut.UX.Controls
     /// <param name="CurrentSelection">The data of every selected item, in strip order, after the change.</param>
     /// <param name="PreviousSelection">The data of every item that was selected before the change, in strip order; a copy, which nothing changes afterward.</param>
     /// <param name="Selected">The item whose selection caused the change, or null when the change was a deselect.</param>
-    public sealed record ToggleStripSelectionChange (object? SelectedItem, IList CurrentSelection, IList PreviousSelection, ToggleStripItem? Selected);
+    /// <param name="IsUserChange">
+    /// True when the user made the change, by clicking or tapping an item, or selecting one through assistive technology:
+    /// anything that sets an item's IsSelected. False when code did, by setting the strip's SelectedItem or SelectedItems,
+    /// or when a change to the items source took selected items away. A view that saves the user's choice can save only
+    /// the user's changes, and not hear its own restore as one.
+    /// </param>
+    public sealed record ToggleStripSelectionChange (object? SelectedItem, IList CurrentSelection, IList PreviousSelection, ToggleStripItem? Selected, bool IsUserChange = true);
 }

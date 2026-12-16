@@ -9,6 +9,8 @@ namespace AJut.UX.WinUI3.Tests
     using System.Threading;
     using AJut.UX.Controls;
     using Microsoft.UI.Dispatching;
+    using Microsoft.UI.Xaml.Automation.Peers;
+    using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Hosting;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -62,6 +64,24 @@ namespace AJut.UX.WinUI3.Tests
 
             CollectionAssert.AreEqual(new[] { "B", "C" }, outcome.Selected, outcome.Describe());
             Assert.AreEqual(1, outcome.Raised, "Setting the selection is one change");
+        }
+
+        [TestMethod]
+        public void SelectedItems_SetFromOutside_RaisesSelectionChanged_AsNotTheUsersChange ()
+        {
+            bool? isUserChange = RunOnXamlThread(() =>
+            {
+                ToggleStrip strip = MakeStrip(allowMultiSelect: true, "A", "B");
+                bool? raisedAsUsers = null;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.SelectedItems = new List<object> { "B" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+                return raisedAsUsers;
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => raisedAsUsers = e.IsUserChange;
+            });
+
+            Assert.AreEqual(false, isUserChange, "SelectionChanged is raised, saying the user did not make the change");
         }
 
         [TestMethod]
@@ -157,6 +177,54 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual(0, outcome.SelectedItems.Length);
         }
 
+        // ===========[ UI Automation ]===================================
+        [TestMethod]
+        public void AnItem_ShowsToAutomationAsASelectionItem_ThatSelectsTheWayATapDoes ()
+        {
+            bool[] outcome = RunOnXamlThread(() =>
+            {
+                var strip = new ToggleStrip { ItemsSource = new[] { "A", "B" } };
+                ISelectionItemProvider choiceB = SelectionItemFor(strip, 1);
+                bool wasSelected = choiceB.IsSelected;
+                bool isUserChange = false;
+                strip.SelectionChanged += _OnSelectionChanged;
+                choiceB.Select();
+                strip.SelectionChanged -= _OnSelectionChanged;
+                return new[] { wasSelected, choiceB.IsSelected, strip.Items[1].IsSelected, strip.Items[0].IsSelected, isUserChange };
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => isUserChange = e.IsUserChange;
+            });
+
+            Assert.IsFalse(outcome[0], "B starts unselected");
+            Assert.IsTrue(outcome[1], "The pattern says B is selected");
+            Assert.IsTrue(outcome[2], "B's item is selected");
+            Assert.IsFalse(outcome[3], "A single-select strip deselects A");
+            Assert.IsTrue(outcome[4], "Selecting through automation is the user's change");
+        }
+
+        [TestMethod]
+        public void AnItem_RemovedFromTheSelectionThroughAutomation_FollowsTheStripsRules ()
+        {
+            bool[] outcome = RunOnXamlThread(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, ItemsSource = new[] { "A", "B", "C" } };
+                ISelectionItemProvider choiceA = SelectionItemFor(strip, 0);
+                ISelectionItemProvider choiceC = SelectionItemFor(strip, 2);
+
+                choiceC.AddToSelection();
+                bool bothSelected = strip.Items[0].IsSelected && strip.Items[2].IsSelected;
+                choiceC.Select();
+                bool onlyC = !strip.Items[0].IsSelected && strip.Items[2].IsSelected;
+                choiceC.RemoveFromSelection();
+                return new[] { bothSelected, onlyC, choiceC.IsSelected, choiceA.IsSelected };
+            });
+
+            Assert.IsTrue(outcome[0], "AddToSelection keeps A in a multi-select strip");
+            Assert.IsTrue(outcome[1], "Select leaves only C");
+            Assert.IsTrue(outcome[2], "C was the last selected item, so taking it out is refused");
+            Assert.IsFalse(outcome[3]);
+        }
+
         // ===========[ What the strip holds on to ]===================================
         [TestMethod]
         public void ItemsSource_ThatOutlivesTheStrip_DoesNotKeepItAlive ()
@@ -186,6 +254,15 @@ namespace AJut.UX.WinUI3.Tests
         private static ToggleStrip MakeStrip (bool allowMultiSelect, params string[] data)
         {
             return new ToggleStrip { AllowMultiSelect = allowMultiSelect, ItemsSource = data };
+        }
+
+        // A button for one of the strip's items, made the way the strip makes it, as UI Automation sees it.
+        private static ISelectionItemProvider SelectionItemFor (ToggleStrip strip, int index)
+        {
+            var button = new ToggleStripButton { Item = strip.Items[index] };
+            AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+            Assert.AreEqual(AutomationControlType.ListItem, peer.GetAutomationControlType());
+            return (ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem);
         }
 
         // Kept out of line so no local in the caller holds the strip.

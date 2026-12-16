@@ -259,7 +259,10 @@ namespace AJut.UX.Controls
         /// <summary>The strip's items, with each one's selection. Read-only from outside; set ItemsSource to change them.</summary>
         public IReadOnlyList<ToggleStripItem> Items => m_items;
 
-        /// <summary>The most recently selected item's data. Setting it selects the item with that data, the way a tap would.</summary>
+        /// <summary>
+        /// The most recently selected item's data. Setting it selects the item with that data, the way a tap would; null
+        /// clears the selection where the strip allows none.
+        /// </summary>
         public object? SelectedItem
         {
             get => m_selectedItem;
@@ -272,8 +275,7 @@ namespace AJut.UX.Controls
 
                 if (value == null)
                 {
-                    m_selectedItem = null;
-                    m_selectedItems = new List<object>();
+                    m_items.SelectOnly(null);
                     return;
                 }
 
@@ -281,8 +283,29 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The data of every selected item, in strip order.</summary>
-        public IList SelectedItems => m_selectedItems;
+        /// <summary>
+        /// The data of every selected item, in strip order. Setting it selects exactly the items it names, and an observable
+        /// list changed in place selects what it then names, so a view that rebuilds the strip can hand it back what was
+        /// selected. A list set before the items arrive is selected once they do. Each change after that hands out a new list.
+        /// </summary>
+        public IList SelectedItems
+        {
+            get => m_selectedItems;
+            set
+            {
+                if (m_isApplyingSelection)
+                {
+                    return;
+                }
+
+                m_selectedItems = value ?? new List<object>();
+                if (!m_items.FollowSelectionList(value))
+                {
+                    m_selectedItems = m_items.CaptureSelection();
+                    m_items.FollowSelectionList(m_selectedItems);
+                }
+            }
+        }
 
         /// <summary>Whether more than one item can be selected at once.</summary>
         public bool AllowMultiSelect
@@ -509,6 +532,9 @@ namespace AJut.UX.Controls
             {
                 m_selectedItem = change.SelectedItem;
                 m_selectedItems = change.CurrentSelection;
+
+                // The new list is what SelectedItems hands out now, so a list set from outside before it is no longer followed
+                m_items.FollowSelectionList(m_selectedItems);
             }
             finally
             {

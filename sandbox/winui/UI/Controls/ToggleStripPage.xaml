@@ -93,6 +93,25 @@
                 </StackPanel>
             </StackPanel>
 
+            <TextBlock Text="Who made the change" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                       Text="SelectionChanged carries IsUserChange: true for a click or tap, false for a selection set from code or an ItemsSource swap. Clicking a choice logs true. Set from code selects Two and Four and logs false, or nothing when they are already all that is selected. Rebuild gives the strip fresh choices and puts back what was selected from code: the swap logs false with One selected, then the restore logs false with the earlier selection."/>
+            <StackPanel Spacing="8">
+                <ajut:ToggleStrip x:Name="ToggleStripUserChange" HorizontalAlignment="Left"
+                                  AllowMultiSelect="True" DisplayPropertyPath="Name"
+                                  SelectionChanged="ToggleStripUserChange_OnSelectionChanged"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Set from code: Two and Four" Click="UserChangeSetFromCode_OnClick"/>
+                    <Button Content="Rebuild and restore the selection" Click="UserChangeRebuild_OnClick"/>
+                </StackPanel>
+                <TextBlock Text="SelectionChanged log, newest first" FontSize="11" Opacity="0.7"/>
+                <Border BorderBrush="#80808080" BorderThickness="1" Padding="6" Width="420" HorizontalAlignment="Left">
+                    <ScrollViewer MaxHeight="160">
+                        <ItemsControl ItemsSource="{x:Bind SelectionLog}" FontFamily="Consolas" FontSize="12"/>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="300"/>
         </StackPanel>
     </ScrollViewer>

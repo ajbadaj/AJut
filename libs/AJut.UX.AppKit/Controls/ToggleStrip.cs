@@ -222,7 +222,8 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// The selected item's data (the last one selected, with AllowMultiSelect). Setting it selects the
-        /// matching item by Equals, under the strip's usual rules.
+        /// matching item by Equals, under the strip's usual rules; null clears the selection where the strip
+        /// allows none.
         /// </summary>
         public object SelectedItem
         {
@@ -234,19 +235,35 @@ namespace AJut.UX.Controls
                     return;
                 }
 
+                if (value == null)
+                {
+                    m_items.SelectOnly(null);
+                    return;
+                }
+
                 m_items.SelectData(value);
             }
         }
 
         /// <summary>
-        /// Every selected item's data, in strip order. Give it a list to have that list kept filled in
-        /// place (an observable list then notifies as it changes); otherwise a new list is set on each
-        /// change. Like WinUI3's ToggleStrip, changes made to the list from outside are not read back.
+        /// Every selected item's data, in strip order. Setting it selects exactly the items it names, and an
+        /// observable list changed in place selects what it then names, so a view that rebuilds the strip can
+        /// hand it back what was selected. A list set before the items arrive is selected once they do. The
+        /// list is kept filled in place with each change (an observable list then notifies as it changes)
+        /// when it can be changed; otherwise a new list is set on each change.
         /// </summary>
         public IList SelectedItems
         {
             get => m_selectedItems;
-            set => m_selectedItems = value;
+            set
+            {
+                m_selectedItems = value;
+                if (!m_items.FollowSelectionList(value))
+                {
+                    m_selectedItems = m_items.CaptureSelection();
+                    m_items.FollowSelectionList(m_selectedItems);
+                }
+            }
         }
 
         /// <summary>The items as the strip holds them, with their names and selection</summary>
@@ -440,7 +457,7 @@ namespace AJut.UX.Controls
                 this.ScrollItemIntoView(change.Selected);
             }
 
-            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection));
+            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection, change.IsUserChange));
         }
 
         // ===========[ Public Interface Methods ]==============================
@@ -514,18 +531,12 @@ namespace AJut.UX.Controls
         private void StoreSelectedItems (IList current)
         {
             // Fill a list we were handed in place, the way WinUI3 does for an observable one, so a
-            // binding to it sees the changes; otherwise hand out a new list
-            if (m_selectedItems != null && !m_selectedItems.IsFixedSize && !m_selectedItems.IsReadOnly)
-            {
-                m_selectedItems.Clear();
-                foreach (object data in current)
-                {
-                    m_selectedItems.Add(data);
-                }
-            }
-            else
+            // binding to it sees the changes; otherwise hand out a new list. The items collection fills
+            // it, so the list's own change notices are not taken as a selection set from outside.
+            if ((m_selectedItems == null) || !m_items.FillSelectionList(m_selectedItems, current))
             {
                 m_selectedItems = new List<object>(EnumerateData(current));
+                m_items.FollowSelectionList(m_selectedItems);
             }
         }
 
@@ -899,14 +910,21 @@ namespace AJut.UX.Controls
         /// <summary>What <see cref="SelectionChanged"/> reports: the selected data before and after</summary>
         public sealed class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking or tapping an item or selecting one through assistive technology;
+            /// false when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
 
         private sealed class FlippedDocumentView : NSView

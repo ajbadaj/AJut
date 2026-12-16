@@ -413,6 +413,31 @@
                         </DockPanel>
                     </GroupBox>
 
+                    <GroupBox Header="Who made the change" Margin="0,0,20,0" Padding="10" ToolTip="SelectionChanged's IsUserChange">
+                        <DockPanel>
+                            <ajut:ToggleStrip x:Name="UserChangeStrip" DockPanel.Dock="Top" HorizontalAlignment="Left"
+                                              AllowMultiSelect="True" DisplayPropertyPath="Name"
+                                              SelectionChanged="UserChangeStrip_OnSelectionChanged"/>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,5,0,0">
+                                <Button Content="Set from code: Two and Four" Padding="6,2" Click="UserChangeSetFromCode_OnClick"/>
+                                <Button Content="Rebuild and restore the selection" Padding="6,2" Margin="5,0,0,0" Click="UserChangeRebuild_OnClick"/>
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="0,5,0,0" Opacity="0.7" Text="SelectionChanged log, newest first"/>
+                            <Border DockPanel.Dock="Top" BorderBrush="#80808080" BorderThickness="1" Padding="6" Width="380" HorizontalAlignment="Left">
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="UserChangeLog" FontFamily="Consolas" FontSize="12"/>
+                                </ScrollViewer>
+                            </Border>
+                            <TextBlock Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="380">
+                                <TextBlock.Inlines>
+                                    <Run Text="SelectionChanged carries"/>
+                                    <Run Text="IsUserChange" FontWeight="Bold" FontFamily="Consolas" FontStyle="Normal"/>
+                                    <Run Text="- true for a click, false for a selection set from code or an ItemsSource swap. Clicking a choice logs true. Set from code selects Two and Four and logs false, or nothing when they are already all that is selected. Rebuild gives the strip fresh choices and puts back what was selected from code: the swap logs false with One selected, then the restore logs false with the earlier selection."/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                        </DockPanel>
+                    </GroupBox>
+
                     <GroupBox Header="Single Element" Margin="0,0,20,0" Padding="10" ToolTip="Single element is effectively a ToggleButton">
                         <DockPanel>
                             <ajut:ToggleStrip AllowMultiSelect="True" AllowNoSelection="True" DockPanel.Dock="Top">

@@ -297,6 +297,43 @@ namespace AJut.UX.Tests
 
         // ===========[ What SelectionChanged reports ]=========================
         [TestMethod]
+        public void WpfToggleStrip_SelectionSetFromCode_RaisesSelectionChanged_AsNotTheUsersChange ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                var isUserChange = new List<bool>();
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.SelectedItems = new List<object> { "B" };
+                strip.SelectedItem = "C";
+                strip.ItemsSource = new[] { "X", "Y" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                CollectionAssert.AreEqual(new[] { false, false, false }, isUserChange, "SelectedItems, SelectedItem and a new ItemsSource each raise one change, none of them the user's");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => isUserChange.Add(e.IsUserChange);
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_ItemSelected_RaisesSelectionChanged_AsTheUsersChange ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B");
+                var isUserChange = new List<bool>();
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.Items[1].IsSelected = true;
+                strip.Items[1].IsSelected = false;
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                CollectionAssert.AreEqual(new[] { true, true }, isUserChange, "A select and a deselect through an item, the way a click makes them, are the user's");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => isUserChange.Add(e.IsUserChange);
+            });
+        }
+
+        [TestMethod]
         public void WpfToggleStrip_SingleSelectSwap_WithAnObservableSelectedItems_PreviousSelectionIsTheItemSwappedOut ()
         {
             StaTestThread.Run(() =>

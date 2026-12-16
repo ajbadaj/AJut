@@ -85,7 +85,7 @@ namespace AJut.UX.Controls
         private bool m_isUpdatingOverflow;
 
         private bool m_isChangingSelectedItem;
-        private bool m_isChangingSelectedItemsList;
+        private SourceListener m_sourceListener;
 
         // Click-and-drag scrolling in Scroll mode; the handlers are kept so they can be removed from the template part
         private readonly ToggleStripDragScroll m_dragScroll = new ToggleStripDragScroll();
@@ -453,38 +453,18 @@ namespace AJut.UX.Controls
 
         private void OnItemsSourceChanged (DependencyPropertyChangedEventArgs<IEnumerable> e)
         {
-            // 1. Remember the current selection so we can restore it if the new
-            //    items contain the same value (uses Equals, not reference equality,
-            //    so boxed value types survive the round-trip).
-            object previousSelectedItem = this.SelectedItem;
+            // 1. Swap collection-changed subscriptions. The source is listened to weakly: a view model's list outlives each
+            //    view that shows it, and a strong subscription let it keep every strip it was ever given alive.
+            m_sourceListener?.Detach();
+            m_sourceListener = e.NewValue is INotifyCollectionChanged newSource ? new SourceListener(this, newSource) : null;
 
-            this.SelectedItem = null;
-            if (this.SelectedItems is INotifyCollectionChanged)
-            {
-                this.SelectedItems.Clear();
-            }
-            else
-            {
-                this.SelectedItems = new List<object>();
-            }
-
-            // 2. Swap collection-changed subscriptions
-            if (e.OldValue is INotifyCollectionChanged oldSource)
-            {
-                oldSource.CollectionChanged -= this.ItemsSource_OnCollectionChanged;
-            }
-
-            if (e.NewValue is INotifyCollectionChanged newSource)
-            {
-                newSource.CollectionChanged += this.ItemsSource_OnCollectionChanged;
-            }
-
-            // 3. Rebuild the items, restoring the previous selection by value (so boxed value types survive the
-            //    round-trip), else selecting the first item unless an empty selection is allowed
-            this.Items.ResetFromSource(e.NewValue, previousSelectedItem);
+            // 2. Rebuild the items, selecting what SelectedItems and SelectedItem name by value (so boxed value types
+            //    survive the round-trip, and a selection set before the items arrived is kept), else the first item unless
+            //    an empty selection is allowed. The change that reports reaches SelectedItem and SelectedItems.
+            this.Items.ResetFromSource(e.NewValue, this.SelectedItem);
         }
 
-        private void ItemsSource_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
+        private void OnItemsSourceCollectionChanged (NotifyCollectionChangedEventArgs e)
         {
             this.Items.ApplySourceChange(e);
         }
@@ -496,29 +476,30 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            // Null clears the selection where the strip allows none; a strip that needs one keeps it, and says so.
             if (e.NewValue == null)
             {
-                this.PerformModificationWithBlocker(ref m_isChangingSelectedItemsList, () =>
+                this.Items.SelectOnly(null);
+                if (this.Items.SelectedItem != null)
                 {
-                    if (this.SelectedItems is INotifyCollectionChanged)
-                    {
-                        this.SelectedItems.Clear();
-                    }
-                    else
-                    {
-                        this.SelectedItems = null;
-                    }
-                });
+                    this.PerformModificationWithBlocker(ref m_isChangingSelectedItem, () => this.SelectedItem = this.Items.SelectedItem);
+                }
+
                 return;
             }
 
+            // Before the items arrive there is nothing to select; ItemsSource selects it once they do.
             this.Items.SelectData(e.NewValue);
         }
 
+        // SelectedItems set from outside, or changed in place when it reports its own changes, selects exactly what it names.
+        // What it names that the strip can't select is written back out of it, or the list is replaced when it is fixed.
         private void OnSelectedItemsChanged (DependencyPropertyChangedEventArgs<IList> e)
         {
-            // External changes to SelectedItems are not re-processed to avoid cycles.
-            // Selection is driven through SelectedItem or by clicking items directly.
+            if (!this.Items.FollowSelectionList(e.NewValue))
+            {
+                this.SelectedItems = this.Items.CaptureSelection();
+            }
         }
 
         // The items collection worked out the change; this keeps SelectedItem and SelectedItems in step with it and raises
@@ -530,24 +511,15 @@ namespace AJut.UX.Controls
             );
 
             // A SelectedItems list that reports its own changes (a consumer's ObservableCollection, say) is kept and
-            // updated in place, so bindings to it hold; any other list is replaced.
-            this.PerformModificationWithBlocker(ref m_isChangingSelectedItemsList, () =>
+            // updated in place, so bindings to it hold; any other list is replaced. The items collection fills it, so the
+            // list's own change notices are not taken as a selection set from outside.
+            if (!(this.SelectedItems is INotifyCollectionChanged)
+                || !this.Items.FillSelectionList(this.SelectedItems, change.CurrentSelection))
             {
-                if (this.SelectedItems is INotifyCollectionChanged)
-                {
-                    this.SelectedItems.Clear();
-                    foreach (object obj in change.CurrentSelection)
-                    {
-                        this.SelectedItems.Add(obj);
-                    }
-                }
-                else
-                {
-                    this.SelectedItems = change.CurrentSelection;
-                }
-            });
+                this.SelectedItems = change.CurrentSelection;
+            }
 
-            this.RaiseSelectionChanged(change.PreviousSelection, change.CurrentSelection);
+            this.RaiseSelectionChanged(change.PreviousSelection, change.CurrentSelection, change.IsUserChange);
 
             // A newly selected item is kept in view (and closes the overflow popup), so only a select re-lays the strip out.
             if (change.Selected != null)
@@ -557,11 +529,11 @@ namespace AJut.UX.Controls
         }
 
         // The one raiser for the public SelectionChanged event, for the select path and the standalone deselect path alike.
-        private void RaiseSelectionChanged (IList previousSelection, IList currentSelection)
+        private void RaiseSelectionChanged (IList previousSelection, IList currentSelection, bool isUserChange)
         {
             this.SelectionChanged?.Invoke(
                 this,
-                new ToggleStripSelectionChangedEventArgs(previousSelection, currentSelection)
+                new ToggleStripSelectionChangedEventArgs(previousSelection, currentSelection, isUserChange)
             );
         }
 
@@ -616,12 +588,16 @@ namespace AJut.UX.Controls
             btn.Padding = this.ItemPadding;
             this.BindItemOutline(btn);
 
-            // IsSelected <-> IsSelected (TwoWay so clicking drives selection logic)
+            // The button shows the item's selection, and a tap asks the item to change it rather than flipping the button.
+            // A TwoWay binding let the button flip itself first, and when the item refused (the last item, with no empty
+            // selection allowed) the PropertyChanged it raised to put the button back came in while the binding was still
+            // writing the button's value to it, which WinUI's binding does not read back, so the button showed off.
+            btn.Item = item;
             btn.SetBinding(ToggleStripButton.IsSelectedProperty, new Binding
             {
                 Source = item,
                 Path = kIsSelectedPath,
-                Mode = BindingMode.TwoWay,
+                Mode = BindingMode.OneWay,
             });
 
             if (this.ItemTemplate != null)
@@ -933,6 +909,37 @@ namespace AJut.UX.Controls
             }
         }
 
+        // Hears the items source's changes on the strip's behalf, holding the strip weakly. The source holds this listener
+        // through its CollectionChanged, so a strong hold would let a source that outlives the strip keep it alive (the
+        // other stacks listen only while their strip is in a window; WinUI3's Loaded and Unloaded can't be relied on to
+        // pair up). Once the strip is gone, the listener unhooks itself on the source's next change.
+        private sealed class SourceListener
+        {
+            private readonly WeakReference<ToggleStrip> m_owner;
+            private readonly INotifyCollectionChanged m_source;
+
+            public SourceListener (ToggleStrip owner, INotifyCollectionChanged source)
+            {
+                m_owner = new WeakReference<ToggleStrip>(owner);
+                m_source = source;
+                m_source.CollectionChanged += this.OnSourceChanged;
+            }
+
+            public void Detach () => m_source.CollectionChanged -= this.OnSourceChanged;
+
+            private void OnSourceChanged (object sender, NotifyCollectionChangedEventArgs e)
+            {
+                if (m_owner.TryGetTarget(out ToggleStrip owner))
+                {
+                    owner.OnItemsSourceCollectionChanged(e);
+                }
+                else
+                {
+                    this.Detach();
+                }
+            }
+        }
+
         /// <summary>One option in the strip. The selection rules and naming live in AJut.UX's <see cref="ToggleStripItem"/>, shared with every toolkit's strip.</summary>
         public class ToggleItem : ToggleStripItem
         {
@@ -957,14 +964,21 @@ namespace AJut.UX.Controls
 
         public class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking or tapping an item or selecting one through assistive technology;
+            /// false when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
     }
 }

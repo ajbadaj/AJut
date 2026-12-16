@@ -2,6 +2,9 @@ namespace AJut.UX.Controls
 {
     using AJut.UX.Theming;
     using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Automation;
+    using Microsoft.UI.Xaml.Automation.Peers;
+    using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Input;
     using Microsoft.UI.Xaml.Media;
@@ -77,7 +80,7 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Dependency Properties ]=================================
-        public static readonly DependencyProperty IsSelectedProperty = DPUtils.Register(_ => _.IsSelected, (d, e) => d.UpdateVisualState(true));
+        public static readonly DependencyProperty IsSelectedProperty = DPUtils.Register(_ => _.IsSelected, (d, e) => d.OnIsSelectedChanged(e.OldValue, e.NewValue));
         public bool IsSelected
         {
             get => (bool)this.GetValue(IsSelectedProperty);
@@ -85,6 +88,9 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Properties ]============================================
+        /// <summary>The strip item this button shows; a tap asks it to change its selection, under the strip's rules.</summary>
+        internal ToggleStripItem Item { get; set; }
+
         private Border PART_Root { get; set; }
         private ContentPresenter PART_Content { get; set; }
 
@@ -121,11 +127,44 @@ namespace AJut.UX.Controls
         protected override void OnTapped (TappedRoutedEventArgs e)
         {
             base.OnTapped(e);
-            this.IsSelected = !this.IsSelected;
+            this.ToggleSelection();
             e.Handled = true;
         }
 
+        // Each choice shows to UI Automation as a list item with SelectionItemPattern, so a screen reader or a script can
+        // read whether it is selected and select it. Without a peer of its own, a choice showed only as its text.
+        protected override AutomationPeer OnCreateAutomationPeer () => new ToggleStripButtonAutomationPeer(this);
+
         // ===========[ Private helpers ]=======================================
+        // What a tap does: the item changes its selection, and the button follows it through its binding, so a change the
+        // item refuses leaves the button as it was. A button with no item flips itself.
+        internal void ToggleSelection ()
+        {
+            if (this.Item != null)
+            {
+                this.Item.IsSelected = !this.Item.IsSelected;
+            }
+            else
+            {
+                this.IsSelected = !this.IsSelected;
+            }
+        }
+
+        private void OnIsSelectedChanged (bool wasSelected, bool isSelected)
+        {
+            this.UpdateVisualState(true);
+
+            // Only a peer something has asked for exists, and only that something is listening
+            if (FrameworkElementAutomationPeer.FromElement(this) is AutomationPeer peer)
+            {
+                peer.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, wasSelected, isSelected);
+                if (isSelected)
+                {
+                    peer.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
+                }
+            }
+        }
+
         private void OnStructuralStyleChanged (DependencyObject sender, DependencyProperty dp) => this.PushStructuralStyleToRoot();
 
         private void OnIsEnabledChanged (DependencyObject sender, DependencyProperty dp)
@@ -186,6 +225,85 @@ namespace AJut.UX.Controls
             else
             {
                 this.PART_Content.ClearValue(ContentPresenter.ForegroundProperty);
+            }
+        }
+
+        // ===========[ Subclasses/structs ]====================================
+        /// <summary>
+        /// A ToggleStripButton to UI Automation: a list item with SelectionItemPattern, inside its strip. Selecting through
+        /// it goes through the strip item the way a tap does, under the strip's rules, and counts as the user's change.
+        /// </summary>
+        public sealed class ToggleStripButtonAutomationPeer : FrameworkElementAutomationPeer, ISelectionItemProvider
+        {
+            public ToggleStripButtonAutomationPeer (ToggleStripButton owner)
+                : base(owner)
+            {
+            }
+
+            private ToggleStripButton Button => (ToggleStripButton)this.Owner;
+
+            // ===========[ ISelectionItemProvider Implementations ]============
+            public bool IsSelected => this.Button.Item?.IsSelected ?? this.Button.IsSelected;
+
+            public IRawElementProviderSimple SelectionContainer
+            {
+                get
+                {
+                    AutomationPeer stripPeer = this.Button.Item?.Host is UIElement strip ? FrameworkElementAutomationPeer.CreatePeerForElement(strip) : null;
+                    return stripPeer != null ? this.ProviderFromPeer(stripPeer) : null;
+                }
+            }
+
+            public void AddToSelection () => this.SetSelected(true);
+
+            public void RemoveFromSelection () => this.SetSelected(false);
+
+            // UI Automation's Select deselects everything else, which a single-select strip does by itself. A multi-select
+            // strip deselects the others one at a time after selecting this one, so the last selected item is never
+            // refused on the way.
+            public void Select ()
+            {
+                this.SetSelected(true);
+                if ((this.Button.Item?.Host is ToggleStrip strip) && strip.AllowMultiSelect)
+                {
+                    foreach (ToggleStripItem other in strip.Items)
+                    {
+                        if ((other != this.Button.Item) && other.IsSelected)
+                        {
+                            other.IsSelected = false;
+                        }
+                    }
+                }
+            }
+
+            // ===========[ AutomationPeer Overrides ]==========================
+            protected override object GetPatternCore (PatternInterface patternInterface)
+            {
+                return patternInterface == PatternInterface.SelectionItem ? this : base.GetPatternCore(patternInterface);
+            }
+
+            protected override AutomationControlType GetAutomationControlTypeCore () => AutomationControlType.ListItem;
+
+            protected override string GetClassNameCore () => nameof(ToggleStripButton);
+
+            // An item template can make content with no text of its own, so the item's name stands in for it
+            protected override string GetNameCore ()
+            {
+                string name = base.GetNameCore();
+                return string.IsNullOrEmpty(name) ? (this.Button.Item?.Name ?? string.Empty) : name;
+            }
+
+            // ===========[ Helper Methods ]====================================
+            private void SetSelected (bool isSelected)
+            {
+                if (this.Button.Item != null)
+                {
+                    this.Button.Item.IsSelected = isSelected;
+                }
+                else
+                {
+                    this.Button.IsSelected = isSelected;
+                }
             }
         }
     }

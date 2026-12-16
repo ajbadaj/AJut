@@ -7,6 +7,7 @@ namespace AJut.UX.Tests
     using System.Collections.Specialized;
     using System.ComponentModel;
     using System.Linq;
+    using System.Runtime.CompilerServices;
     using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -98,6 +99,219 @@ namespace AJut.UX.Tests
             Assert.IsTrue(items.SelectData("B"));
             Assert.IsTrue(items[1].IsSelected);
             Assert.IsFalse(items.SelectData("Z"), "No item has that data");
+        }
+
+        [TestMethod]
+        public void MultiSelect_DeselectingTheLastSelectedItem_IsRefused_AndReportsNothing ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            host.Changes.Clear();
+
+            items[0].IsSelected = false;
+
+            Assert.IsTrue(items[0].IsSelected);
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        // ===========[ Selection set from outside ]===================================
+        [TestMethod]
+        public void SelectOnly_SelectsExactlyWhatItNames_AsOneChange ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B", "C");
+            host.Changes.Clear();
+
+            Assert.IsTrue(items.SelectOnly(new[] { "C", "B" }));
+
+            Assert.AreEqual(1, host.Changes.Count);
+            ToggleStripSelectionChange change = host.Changes[0];
+            CollectionAssert.AreEqual(new[] { "A" }, change.PreviousSelection);
+            CollectionAssert.AreEqual(new[] { "B", "C" }, change.CurrentSelection, "In strip order");
+            Assert.AreEqual("C", change.SelectedItem, "The last item newly selected");
+            Assert.AreSame(items[2], change.Selected);
+        }
+
+        [TestMethod]
+        public void SelectOnly_TheSelectionItAlreadyHas_ReportsNothing ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            host.Changes.Clear();
+
+            Assert.IsTrue(items.SelectOnly(new[] { "A" }));
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void SelectOnly_PassesOverDataWithNoItem_AndSaysSo ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+
+            Assert.IsFalse(items.SelectOnly(new[] { "B", "Zed" }), "Zed has no item, so the selection is not what was named");
+            CollectionAssert.AreEqual(new[] { "B" }, items.CaptureSelection());
+        }
+
+        [TestMethod]
+        public void SelectOnly_InSingleSelect_SelectsTheItemNamedLast ()
+        {
+            var host = new TestHost();
+            ToggleStripItemCollection items = Make(host, "A", "B", "C");
+
+            Assert.IsFalse(items.SelectOnly(new[] { "C", "B", "Zed" }));
+            CollectionAssert.AreEqual(new[] { "B" }, items.CaptureSelection());
+            Assert.AreEqual("B", items.SelectedItem);
+        }
+
+        [TestMethod]
+        public void SelectOnly_Nothing_IsRefused_WhenTheStripNeedsASelection ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            host.Changes.Clear();
+
+            Assert.IsFalse(items.SelectOnly(null));
+            CollectionAssert.AreEqual(new[] { "A" }, items.CaptureSelection());
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void SelectOnly_Nothing_ClearsTheSelection_WhenTheStripAllowsNone ()
+        {
+            var host = new TestHost { AllowNoSelection = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            items[1].IsSelected = true;
+            host.Changes.Clear();
+
+            Assert.IsTrue(items.SelectOnly(Array.Empty<object>()));
+            Assert.AreEqual(0, items.CaptureSelection().Count);
+            Assert.IsNull(items.SelectedItem);
+            Assert.AreEqual(1, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void FollowSelectionList_SelectsWhatAnObservableListNames_AsItChanges ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B", "C");
+            var list = new ObservableCollection<object> { "B" };
+
+            Assert.IsTrue(items.FollowSelectionList(list));
+            CollectionAssert.AreEqual(new[] { "B" }, items.CaptureSelection());
+
+            list.Add("C");
+            CollectionAssert.AreEqual(new[] { "B", "C" }, items.CaptureSelection());
+
+            // A list no longer followed changes nothing.
+            items.FollowSelectionList(null);
+            list.Remove("C");
+            CollectionAssert.AreEqual(new[] { "B", "C" }, items.CaptureSelection());
+        }
+
+        [TestMethod]
+        public void FollowSelectionList_WritesBackWhatWasSelected_WhenTheListNamesWhatTheStripCanNotSelect ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            var list = new List<object> { "B", "Zed" };
+
+            Assert.IsTrue(items.FollowSelectionList(list), "A list that can be changed is written back");
+            CollectionAssert.AreEqual(new[] { "B" }, list);
+            Assert.IsFalse(items.FollowSelectionList(new object[] { "A", "Zed" }), "An array can't be, so the strip replaces it");
+        }
+
+        [TestMethod]
+        public void FollowSelectionList_BeforeTheItems_SelectsWhatItNamesOnceTheyArrive ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            var items = new ToggleStripItemCollection(host);
+            var list = new List<object> { "B", "C" };
+
+            Assert.IsTrue(items.FollowSelectionList(list));
+            CollectionAssert.AreEqual(new[] { "B", "C" }, list, "Nothing is written back while there are no items");
+
+            items.ResetFromSource(new[] { "A", "B", "C" }, previousSelection: null);
+            CollectionAssert.AreEqual(new[] { "B", "C" }, items.CaptureSelection());
+            Assert.AreEqual(1, host.Changes.Count, "The items arriving with their selection is one change");
+        }
+
+        [TestMethod]
+        public void FillSelectionList_IsNotTakenAsAChangeFromOutside ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            var list = new ObservableCollection<object> { "A" };
+            items.FollowSelectionList(list);
+            host.Changes.Clear();
+
+            // Halfway through, the list is empty, which would deselect everything if it were followed.
+            items.FillSelectionList(list, new List<object> { "A" });
+
+            CollectionAssert.AreEqual(new[] { "A" }, items.CaptureSelection());
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void FollowSelectionList_DoesNotKeepTheItemsAlive ()
+        {
+            const int kCollectionPasses = 4;
+            var list = new ObservableCollection<object> { "A" };
+            WeakReference items = FollowAndAbandon(list);
+            for (int pass = 0; pass < kCollectionPasses; ++pass)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.IsFalse(items.IsAlive, "A list that outlives the strip does not keep its items alive");
+            list.Add("B");
+            GC.KeepAlive(list);
+        }
+
+        // ===========[ Who made the change ]===================================
+        [TestMethod]
+        public void AnItemSelectedThroughItsIsSelected_IsTheUsersChange ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            ToggleStripItemCollection items = Make(host, "A", "B");
+            host.Changes.Clear();
+
+            items[1].IsSelected = true;
+            items[0].IsSelected = false;
+
+            Assert.IsTrue(host.Changes.All(change => change.IsUserChange), "A click sets IsSelected, so a select and a deselect are both the user's");
+        }
+
+        [TestMethod]
+        public void TheSelectionSetFromOutside_IsNotTheUsersChange ()
+        {
+            var host = new TestHost();
+            ToggleStripItemCollection items = Make(host, "A", "B", "C");
+            host.Changes.Clear();
+
+            items.SelectOnly(new[] { "B" });
+            items.SelectData("C");
+            items.FollowSelectionList(new List<object> { "A" });
+
+            Assert.AreEqual(3, host.Changes.Count);
+            Assert.IsFalse(host.Changes.Any(change => change.IsUserChange));
+        }
+
+        [TestMethod]
+        public void TheItemsSourceTakingTheSelectionAway_IsNotTheUsersChange ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B" };
+            using SourceFollower follower = Follow(host, source);
+            host.Changes.Clear();
+
+            source.RemoveAt(0);
+            source.Add("C");
+            follower.Items.ApplySourceChange(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+
+            Assert.IsTrue(host.Changes.Count > 0);
+            Assert.IsFalse(host.Changes.Any(change => change.IsUserChange));
         }
 
         // ===========[ Items source ]===================================
@@ -393,6 +607,15 @@ namespace AJut.UX.Tests
             var items = new ToggleStripItemCollection(host);
             items.ResetFromSource(data, previousSelection: null);
             return items;
+        }
+
+        // Kept out of line so no local in the caller holds the items.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference FollowAndAbandon (ObservableCollection<object> list)
+        {
+            ToggleStripItemCollection items = Make(new TestHost { AllowMultiSelect = true }, "A", "B");
+            items.FollowSelectionList(list);
+            return new WeakReference(items);
         }
 
         // Items that follow an observable source, the way a strip wires its ItemsSource, until the follower is disposed.

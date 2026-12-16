@@ -18,7 +18,7 @@
     using AJut.UX.Converters;
     using DPUtils = DPUtils<ToggleStrip>;
 
-    public class ToggleStrip : Control
+    public class ToggleStrip : Control, IToggleStripHost
     {
         // ================== [ Fields ]================================
 
@@ -28,8 +28,9 @@
         private const double kScrollStep = 48.0;
 
         private readonly ToggleStripDragScroll m_dragScroll = new ToggleStripDragScroll();
+        private readonly Func<object, string> m_nameFromDisplayPath;
         private bool m_isChangingSelectedItem;
-        private bool m_isChangingSelectedItemsList;
+        private SourceListener m_sourceListener;
         private ScrollViewer m_scrollHost;
         private RepeatButton PART_ScrollLeftButton;
         private RepeatButton PART_ScrollRightButton;
@@ -91,14 +92,9 @@
         {
             // By default these are linked, feel free to set it to something else
             this.SetBinding(SeparatorBrushProperty, this.CreateBinding(nameof(BorderBrush), BindingMode.OneWay));
+            m_nameFromDisplayPath = this.NameFromDisplayPath;
             this.Items = new ToggleItemsCollection(this);
-            this.Items.CollectionChanged += _OnItemsCollectionChanged;
-
-            void _OnItemsCollectionChanged (object _s, EventArgs _e)
-            {
-                this.HasItems = this.Items.Count > 0;
-                this.Items.ForEach(i => i.EvaluateOrder());
-            }
+            this.Items.CollectionChanged += this.Items_OnCollectionChanged;
         }
 
         // ================== [ Template ]================================
@@ -547,202 +543,32 @@
         private void OnOrientationChanged () => this.OnLayoutModeChanged();
         private void OnDisplayPropertyPathChanged (string newPath)
         {
-            this.Items.ForEach(_ => _.ResetName(newPath));
+            this.Items.ResetNames();
+        }
+
+        private void Items_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
+        {
+            this.HasItems = this.Items.Count > 0;
         }
 
         private void OnItemsSourceChanged (DependencyPropertyChangedEventArgs<IEnumerable> e)
         {
-            this.SelectedItem = null;
-            if (this.SelectedItems is INotifyCollectionChanged)
-            {
-                this.SelectedItems.Clear();
-                ;
-            }
-            else
-            {
-                this.SelectedItems = new List<object>();
-            }
+            // 1. Swap collection-changed subscriptions. The source is listened to weakly: a view model's list outlives each
+            //    view that shows it, and a strong subscription let it keep every strip it was ever given alive.
+            m_sourceListener?.Detach();
+            m_sourceListener = e.NewValue is INotifyCollectionChanged newSource ? new SourceListener(this, newSource) : null;
 
-            if (e.OldValue is INotifyCollectionChanged oldValue)
-            {
-                oldValue.CollectionChanged -= this.ItemsSource_CollectionChanged;
-            }
-            if (e.NewValue is INotifyCollectionChanged newValue)
-            {
-                newValue.CollectionChanged += this.ItemsSource_CollectionChanged;
-            }
-
-            if (e.NewValue == null)
-            {
-                this.Items.Clear();
-            }
-            else
-            {
-                int index = 0;
-                this.Items.ReplaceAllWith(
-                    e.NewValue.OfType<object>().Select(i => new ToggleItem(this, i, index++, this.DisplayPropertyPath))
-                );
-
-                foreach (ToggleItem item in this.Items)
-                {
-                    if (this.SelectedItems?.Count == 0 && !this.AllowNoSelection)
-                    {
-                        item.IsSelected = true;
-                    }
-                }
-            }
+            // 2. Rebuild the items, selecting what SelectedItems and SelectedItem name by value (so boxed value types
+            //    survive the round-trip, and a selection set before the items arrived is kept), else the first item unless
+            //    an empty selection is allowed. The change that reports reaches SelectedItem and SelectedItems.
+            this.Items.ResetFromSource(e.NewValue, this.SelectedItem);
         }
 
-        // Each change lands where the source made it, by the rules AJut.UX's ToggleStripItemCollection.ApplySourceChange
-        // gives the other stacks' strips: an add at the reported index (the end when there is none), a remove at the
-        // reported index when the data there lines up and by data otherwise, a replace as a remove then an add, and a move
-        // moving the existing items so they keep their selection. A reset rebuilds the items from the source, keeping the
-        // selection by value, since a source that is not an ObservableCollection reports any bulk change as a reset.
-        private void ItemsSource_CollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
+        // Each change lands where the source made it, by the rules of AJut.UX's ToggleStripItemCollection.ApplySourceChange,
+        // which every stack's strip shares.
+        private void OnItemsSourceCollectionChanged (NotifyCollectionChangedEventArgs e)
         {
-            List<object> previousSelection = this.Items.Where(_ => _.IsSelected).Select(_ => _.Data).ToList();
-            switch (e.Action)
-            {
-                case NotifyCollectionChangedAction.Reset:
-                    this.RebuildItemsFromSource(previousSelection);
-                    break;
-
-                case NotifyCollectionChangedAction.Add:
-                    this.InsertItemsFromSource(e.NewStartingIndex, e.NewItems);
-                    break;
-
-                case NotifyCollectionChangedAction.Remove:
-                    this.RemoveItemsFromSource(e.OldStartingIndex, e.OldItems);
-                    break;
-
-                case NotifyCollectionChangedAction.Replace:
-                    this.RemoveItemsFromSource(e.OldStartingIndex, e.OldItems);
-                    this.InsertItemsFromSource(e.NewStartingIndex, e.NewItems);
-                    break;
-
-                case NotifyCollectionChangedAction.Move:
-                    this.MoveItemsFromSource(e.OldStartingIndex, e.NewStartingIndex, e.OldItems?.Count ?? 0);
-                    break;
-            }
-
-            this.ReportSelectionTakenAway(previousSelection);
-        }
-
-        private void RebuildItemsFromSource (List<object> previousSelection)
-        {
-            int index = 0;
-            this.Items.ReplaceAllWith(
-                this.ItemsSource?.OfType<object>().Select(data => new ToggleItem(this, data, index++, this.DisplayPropertyPath))
-                ?? Enumerable.Empty<ToggleItem>()
-            );
-
-            // The values that were selected stay selected where the source still has them, each on its first match
-            foreach (object data in previousSelection)
-            {
-                this.Items.FirstOrDefault(item => !item.IsSelected && Equals(item.Data, data))?.RestoreSelection();
-            }
-        }
-
-        private void InsertItemsFromSource (int index, IList newItems)
-        {
-            if (newItems == null)
-            {
-                return;
-            }
-
-            int insertAt = ((index >= 0) && (index <= this.Items.Count)) ? index : this.Items.Count;
-            foreach (object data in newItems)
-            {
-                this.Items.Insert(insertAt, new ToggleItem(this, data, insertAt, this.DisplayPropertyPath));
-                ++insertAt;
-            }
-        }
-
-        private void RemoveItemsFromSource (int index, IList oldItems)
-        {
-            if (oldItems == null)
-            {
-                return;
-            }
-
-            // At the reported index when it lines up with the data there, which keeps duplicates straight; by data otherwise
-            if ((index >= 0) && (index + oldItems.Count <= this.Items.Count)
-                && Enumerable.Range(0, oldItems.Count).All(offset => Equals(this.Items[index + offset].Data, oldItems[offset])))
-            {
-                for (int offset = 0; offset < oldItems.Count; ++offset)
-                {
-                    this.Items.RemoveAt(index);
-                }
-
-                return;
-            }
-
-            foreach (object data in oldItems)
-            {
-                ToggleItem match = this.Items.FirstOrDefault(item => Equals(item.Data, data));
-                if (match != null)
-                {
-                    this.Items.Remove(match);
-                }
-            }
-        }
-
-        private void MoveItemsFromSource (int oldIndex, int newIndex, int count)
-        {
-            if ((oldIndex < 0) || (newIndex < 0) || (count == 0))
-            {
-                return;
-            }
-
-            for (int offset = 0; offset < count; ++offset)
-            {
-                // A multi-item move keeps the block's order: each next item goes after the one moved before it
-                int from = (newIndex > oldIndex) ? oldIndex : (oldIndex + offset);
-                int to = (newIndex > oldIndex) ? (newIndex + count - 1) : (newIndex + offset);
-                this.Items.Move(from, to);
-            }
-        }
-
-        // A source change that took away a selected item is a selection change. A strip that needs a selection selects its
-        // first item again when none is left; otherwise the selection becomes what is left.
-        private void ReportSelectionTakenAway (List<object> previousSelection)
-        {
-            List<object> currentSelection = this.Items.Where(_ => _.IsSelected).Select(_ => _.Data).ToList();
-            if (currentSelection.Count == previousSelection.Count)
-            {
-                return;
-            }
-
-            if ((currentSelection.Count == 0) && (this.Items.Count > 0) && !this.AllowNoSelection)
-            {
-                this.Items[0].IsSelected = true;
-                return;
-            }
-
-            if ((this.SelectedItem != null) && !currentSelection.Contains(this.SelectedItem))
-            {
-                this.PerformModificationWithBlocker(ref m_isChangingSelectedItem, () => this.SelectedItem = currentSelection.LastOrDefault());
-            }
-
-            this.PerformModificationWithBlocker(ref m_isChangingSelectedItemsList,
-                () =>
-                {
-                    if (this.SelectedItems is INotifyCollectionChanged)
-                    {
-                        this.SelectedItems.Clear();
-                        foreach (object data in currentSelection)
-                        {
-                            this.SelectedItems.Add(data);
-                        }
-                    }
-                    else
-                    {
-                        this.SelectedItems = currentSelection;
-                    }
-                }
-            );
-
-            this.RaiseSelectionChanged(previousSelection, currentSelection);
+            this.Items.ApplySourceChange(e);
         }
 
         private void PerformModificationWithBlocker (ref bool blocker, Action action)
@@ -757,6 +583,7 @@
                 blocker = false;
             }
         }
+
         private void OnSelectedItemChanged (DependencyPropertyChangedEventArgs<object> e)
         {
             if (m_isChangingSelectedItem)
@@ -764,86 +591,48 @@
                 return;
             }
 
+            // Null clears the selection where the strip allows none; a strip that needs one keeps it, and says so.
             if (e.NewValue == null)
             {
-                this.PerformModificationWithBlocker(ref m_isChangingSelectedItemsList,
-                    () =>
-                    {
-                        if (this.SelectedItems is INotifyCollectionChanged)
-                        {
-                            this.SelectedItems.Clear();
-                        }
-                        else
-                        {
-                            this.SelectedItems = null;
-                        }
-                    }
-                );
+                this.Items.SelectOnly(null);
+                if (this.Items.SelectedItem != null)
+                {
+                    this.PerformModificationWithBlocker(ref m_isChangingSelectedItem, () => this.SelectedItem = this.Items.SelectedItem);
+                }
 
                 return;
             }
 
-            ToggleItem newlySelected = this.Items.FirstOrDefault(_ => _.Data == e.NewValue);
-            if (newlySelected == null)
-            {
-                return;
-            }
-
-            newlySelected.IsSelected = true;
+            // Before the items arrive there is nothing to select; ItemsSource selects it once they do.
+            this.Items.SelectData(e.NewValue);
         }
+
+        // SelectedItems set from outside, or changed in place when it reports its own changes, selects exactly what it names.
+        // What it names that the strip can't select is written back out of it, or the list is replaced when it is fixed.
         private void OnSelectedItemsChanged (DependencyPropertyChangedEventArgs<IList> e)
         {
-            if (m_isChangingSelectedItemsList)
+            if (!this.Items.FollowSelectionList(e.NewValue))
             {
-                return;
+                this.SelectedItems = this.Items.CaptureSelection();
             }
         }
 
-        private void HandleSelectionChanged (ToggleItem latest)
+        // The one raiser for the public SelectionChanged event, for the select path and the standalone deselect path alike.
+        private void RaiseSelectionChanged (IList previousSelection, IList currentSelection, bool isUserChange)
         {
-            IList previousSelectedItems = this.SelectedItems;
-            IList newlySelectedItems;
-
-            if (this.AllowMultiSelect)
-            {
-                newlySelectedItems = this.Items.Where(_ => _.IsSelected).Select(_ => _.Data).ToList();
-            }
-            else
-            {
-                newlySelectedItems = new List<object> { latest.Data };
-            }
-
-            this.PerformModificationWithBlocker(
-                ref m_isChangingSelectedItem,
-                () => this.SelectedItem = latest.Data
+            this.SelectionChanged?.Invoke(
+                this,
+                new ToggleStripSelectionChangedEventArgs(previousSelection, currentSelection, isUserChange)
             );
+        }
 
-            this.PerformModificationWithBlocker(ref m_isChangingSelectedItemsList,
-                () =>
-                {
-                    if (this.SelectedItems is INotifyCollectionChanged)
-                    {
-                        this.SelectedItems.Clear();
-                        foreach (object obj in newlySelectedItems)
-                        {
-                            this.SelectedItems.Add(obj);
-                        }
-                    }
-                    else
-                    {
-                        this.SelectedItems = newlySelectedItems;
-                    }
-                }
-            );
-
-            this.RaiseSelectionChanged(previousSelectedItems, newlySelectedItems);
-
-            // Selection changing can pull a selected item back into view (it is kept visible where
-            // possible), so re-run the overflow partition.
+        // A newly selected item is kept in view where it can be, so the overflow partition runs again; in Scroll mode the
+        // first selected item is scrolled fully into view.
+        private void RefreshForSelection ()
+        {
             this.ItemsPanelInstance?.InvalidateMeasure();
 
-            // In Scroll mode bring the (first) selected item fully into view. Deferred to after the
-            // layout pass (we just invalidated measure) so the container positions are current when
+            // Deferred to after the layout pass (measure was just invalidated) so the container positions are current when
             // the scroll offset is computed.
             if (this.OverflowBehavior == eToggleStripOverflow.Scroll && m_scrollHost != null)
             {
@@ -858,99 +647,94 @@
             }
         }
 
-        // Owner-side raiser for the public SelectionChanged event. Both the select path
-        // (HandleSelectionChanged) and the multi-select deselect path (ToggleItemsCollection.
-        // HandleWasDeselected) funnel through here so the event is raised consistently.
-        internal void RaiseSelectionChanged (IList previousSelection, IList currentSelection)
+        // Names an item by DisplayPropertyPath read as a property path, so it can reach into the data (Address.City), which
+        // the shared item's own read of a single property can't. Null when there is no path or it reads null, which leaves
+        // the item named the shared way.
+        private string NameFromDisplayPath (object data)
         {
-            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(previousSelection, currentSelection));
+            string path = this.DisplayPropertyPath;
+            return string.IsNullOrEmpty(path) ? null : data?.GetComplexPropertyValue(path)?.ToString();
+        }
+
+        // ================== [ IToggleStripHost Implementations ]================================
+        Func<object, string> IToggleStripHost.ItemNameSelector => m_nameFromDisplayPath;
+
+        // The items collection worked out the change; this keeps SelectedItem and SelectedItems in step with it and raises
+        // SelectionChanged. A select comes with the item that was selected, a standalone deselect without one.
+        void IToggleStripHost.OnSelectionChanged (ToggleStripSelectionChange change)
+        {
+            this.PerformModificationWithBlocker(ref m_isChangingSelectedItem,
+                () => this.SelectedItem = change.SelectedItem
+            );
+
+            // A SelectedItems list that reports its own changes (a consumer's ObservableCollection, say) is kept and
+            // updated in place, so bindings to it hold; any other list is replaced. The items collection fills it, so the
+            // list's own change notices are not taken as a selection set from outside.
+            if (!(this.SelectedItems is INotifyCollectionChanged)
+                || !this.Items.FillSelectionList(this.SelectedItems, change.CurrentSelection))
+            {
+                this.SelectedItems = change.CurrentSelection;
+            }
+
+            this.RaiseSelectionChanged(change.PreviousSelection, change.CurrentSelection, change.IsUserChange);
+            if (change.Selected != null)
+            {
+                this.RefreshForSelection();
+            }
         }
 
         // ================== [ Utility Classes ]================================
 
-        public class ToggleItem : NotifyPropertyChanged
+        // Hears the items source's changes on the strip's behalf, holding the strip weakly. The source holds this listener
+        // through its CollectionChanged, so a strong hold would let a source that outlives the strip (a view model's list,
+        // shown again by a rebuilt view) keep every strip it was ever given alive. Once the strip is gone, the listener
+        // unhooks itself on the source's next change.
+        private sealed class SourceListener
         {
-            private string m_name;
-            private bool m_isSelected;
-            private int m_itemIndex;
-            private bool m_hasDefaultName;
+            private readonly WeakReference<ToggleStrip> m_owner;
+            private readonly INotifyCollectionChanged m_source;
 
-            private bool m_isFirstItem;
-            private bool m_isLastItem;
+            public SourceListener (ToggleStrip owner, INotifyCollectionChanged source)
+            {
+                m_owner = new WeakReference<ToggleStrip>(owner);
+                m_source = source;
+                m_source.CollectionChanged += this.OnSourceChanged;
+            }
+
+            public void Detach () => m_source.CollectionChanged -= this.OnSourceChanged;
+
+            private void OnSourceChanged (object sender, NotifyCollectionChangedEventArgs e)
+            {
+                if (m_owner.TryGetTarget(out ToggleStrip owner))
+                {
+                    owner.OnItemsSourceCollectionChanged(e);
+                }
+                else
+                {
+                    this.Detach();
+                }
+            }
+        }
+
+        /// <summary>
+        /// One option in the strip. The selection rules and naming live in AJut.UX's <see cref="ToggleStripItem"/>, shared
+        /// with every toolkit's strip; this adds what WPF's items panel and template read.
+        /// </summary>
+        public class ToggleItem : ToggleStripItem
+        {
             private bool m_isInOverflow;
             private ToggleStripItemEdges m_edges;
 
-            internal ToggleItem (ToggleStrip owner, object item, int index, string displayPropertyPath)
+            internal ToggleItem (ToggleStrip owner, object data, int index)
+                : base(owner, data, index)
             {
-                this.Data = item;
-                m_itemIndex = index;
-                this.ResetName(displayPropertyPath);
                 this.Owner = owner;
             }
 
-            public int ItemIndex
-            {
-                get => m_itemIndex;
-                internal set
-                {
-                    if (this.SetAndRaiseIfChanged(ref m_itemIndex, value))
-                    {
-                        this.IsFirstItem = m_itemIndex == 0;
-                        this.IsLastItem = this.Owner.Items.LastOrDefault() == this;
-                        if (m_hasDefaultName)
-                        {
-                            this.ResetNameWithDefault();
-                        }
-                    }
-                }
-            }
-
-            public string Name
-            {
-                get => m_name;
-                set => this.SetAndRaiseIfChanged(ref m_name, value);
-            }
-
-            public bool IsSelected
-            {
-                get => m_isSelected;
-                set // this should be treated as called by the user, a request
-                {
-                    if (!value && !this.Owner.Items.CanBeDeselected())
-                    {
-                        return;
-                    }
-
-                    if (this.SetAndRaiseIfChanged(ref m_isSelected, value))
-                    {
-                        if (value)
-                        {
-                            this.Owner.Items.HandleWasSelected(this);
-                        }
-                        else
-                        {
-                            this.Owner.Items.HandleWasDeselected(this);
-                        }
-                    }
-                }
-            }
-
-            public object Data { get; }
-
-            public bool IsFirstItem
-            {
-                get => m_isFirstItem;
-                private set => this.SetAndRaiseIfChanged(ref m_isFirstItem, value);
-            }
-
+            /// <summary>The strip this item belongs to.</summary>
             public ToggleStrip Owner { get; }
 
-            public bool IsLastItem
-            {
-                get => m_isLastItem;
-                private set => this.SetAndRaiseIfChanged(ref m_isLastItem, value);
-            }
-
+            /// <summary>True while the item is tucked into the strip's overflow popup rather than shown in the strip.</summary>
             public bool IsInOverflow
             {
                 get => m_isInOverflow;
@@ -966,139 +750,34 @@
                 get => m_edges;
                 internal set => this.SetAndRaiseIfChanged(ref m_edges, value);
             }
-
-            internal void EvaluateOrder ()
-            {
-                m_itemIndex = -1;
-                this.ItemIndex = this.Owner.Items.IndexOf(this);
-            }
-
-            internal void ResetName (string displayPropertyPath = null)
-            {
-                if (displayPropertyPath != null)
-                {
-                    string newName = this.Data.GetComplexPropertyValue(displayPropertyPath)?.ToString();
-                    if (newName != null)
-                    {
-                        this.Name = newName;
-                        m_hasDefaultName = false;
-                        return;
-                    }
-                }
-
-                this.ResetNameWithDefault();
-            }
-
-            // Marks the item selected again after its strip rebuilt from the source, without the select path: the strip
-            // reports the selection that is left once the rebuild is done
-            internal void RestoreSelection ()
-            {
-                m_isSelected = true;
-                this.RaisePropertyChanged(nameof(IsSelected));
-            }
-
-            internal void SetSelectionWithoutChecking (bool isSelected)
-            {
-                m_isSelected = isSelected;
-                this.RaisePropertyChanged(nameof(IsSelected));
-
-                // This runs only as the deselect half of a single-select swap (the follow-on select
-                // raises SelectionChanged for the whole change), so flag it to suppress a duplicate raise.
-                this.Owner.Items.HandleWasDeselected(this, isPartOfSelectionSwap: true);
-            }
-
-            private void ResetNameWithDefault ()
-            {
-                this.Name = $"Item {this.ItemIndex}";
-                m_hasDefaultName = true;
-            }
         }
 
-        public class ToggleItemsCollection : ObservableCollection<ToggleItem>
+        /// <summary>The strip's items. The selection bookkeeping lives in AJut.UX's <see cref="ToggleStripItemCollection{TItem}"/>, shared with every toolkit's strip.</summary>
+        public class ToggleItemsCollection : ToggleStripItemCollection<ToggleItem>
         {
-            ToggleStrip m_owner;
-
             internal ToggleItemsCollection (ToggleStrip owner)
+                : base(owner, (data, index) => new ToggleItem(owner, data, index))
             {
-                m_owner = owner;
-                this.CollectionChanged += this.Self_CollectionChanged;
-            }
-
-            internal bool CanBeDeselected ()
-            {
-                return m_owner.AllowNoSelection || m_owner.SelectedItems.Count > 1;
-            }
-
-            internal void HandleWasSelected (ToggleItem newlySelected)
-            {
-                if (!m_owner.AllowMultiSelect)
-                {
-                    foreach (ToggleItem item in this)
-                    {
-                        if (item != newlySelected)
-                        {
-                            item.SetSelectionWithoutChecking(false);
-                        }
-                    }
-                }
-
-                m_owner.HandleSelectionChanged(newlySelected);
-            }
-
-            internal void HandleWasDeselected (ToggleItem toggleItem, bool isPartOfSelectionSwap = false)
-            {
-                // Snapshot the selection as it stood before this deselect so a raised SelectionChanged
-                // reports an accurate previous set (the bookkeeping below mutates SelectedItems in place).
-                IList previousSelection = m_owner.SelectedItems?.OfType<object>().ToList() ?? new List<object>();
-
-                if (m_owner.SelectedItems is INotifyCollectionChanged)
-                {
-                    m_owner.SelectedItems.Remove(toggleItem.Data);
-                    if (m_owner.SelectedItem == toggleItem.Data)
-                    {
-                        m_owner.SelectedItem = m_owner.SelectedItems.OfType<object>().LastOrDefault();
-                    }
-                }
-                else
-                {
-                    m_owner.SelectedItems = m_owner.SelectedItems.OfType<object>().Where(i => i != toggleItem.Data).ToList();
-                }
-
-                // A standalone deselect changes the selection in its own right, so raise it here. The one
-                // deselect that must NOT raise is the internal first-half of a single-select swap (via
-                // SetSelectionWithoutChecking): that swap's follow-on select already raises once for the
-                // whole change, so raising here too would double-fire. This is the only suppression case -
-                // multi-select deselects and single-select deselect-to-empty (AllowNoSelection) both raise.
-                if (!isPartOfSelectionSwap)
-                {
-                    IList currentSelection = this.Where(_ => _.IsSelected).Select(_ => _.Data).ToList();
-                    m_owner.RaiseSelectionChanged(previousSelection, currentSelection);
-                }
-            }
-
-            private void Self_CollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
-            {
-                int index = 0;
-                this.ForEach(_ => _.ItemIndex = index++);
-            }
-
-            internal void ReplaceAllWith (IEnumerable<ToggleItem> enumerable)
-            {
-                this.Clear();
-                this.AddEach(enumerable);
             }
         }
 
         public class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking an item or selecting one through assistive technology; false
+            /// when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
     }
 

@@ -299,30 +299,62 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The data of the selected item (the most recently selected one, under multi-select). Setting it selects the matching item.</summary>
+        /// <summary>
+        /// The data of the selected item (the most recently selected one, under multi-select). Setting it selects the matching
+        /// item; null clears the selection where the strip allows none.
+        /// </summary>
         public object SelectedItem
         {
             get => m_selectedItem;
             set
             {
-                m_selectedItem = value;
-                if (value != null)
+                m_isApplyingFromCode = true;
+                try
                 {
-                    m_isApplyingFromCode = true;
-                    try
+                    if (value == null)
                     {
+                        this.Items.SelectOnly(null);
+                    }
+                    else
+                    {
+                        // Kept for the items to select once they arrive, when there are none yet
+                        m_selectedItem = value;
                         this.Items.SelectData(value);
                     }
-                    finally
-                    {
-                        m_isApplyingFromCode = false;
-                    }
+                }
+                finally
+                {
+                    m_isApplyingFromCode = false;
                 }
             }
         }
 
-        /// <summary>The data of every selected item, in strip order.</summary>
-        public IList SelectedItems => m_selectedItems;
+        /// <summary>
+        /// The data of every selected item, in strip order. Setting it selects exactly the items it names, and an observable
+        /// list changed in place selects what it then names, so a view that rebuilds the strip can hand it back what was
+        /// selected. A list set before the items arrive is selected once they do. Each change after that hands out a new list.
+        /// </summary>
+        public IList SelectedItems
+        {
+            get => m_selectedItems;
+            set
+            {
+                m_isApplyingFromCode = true;
+                try
+                {
+                    m_selectedItems = value ?? Array.Empty<object>();
+                    if (!this.Items.FollowSelectionList(value))
+                    {
+                        m_selectedItems = this.Items.CaptureSelection();
+                        this.Items.FollowSelectionList(m_selectedItems);
+                    }
+                }
+                finally
+                {
+                    m_isApplyingFromCode = false;
+                }
+            }
+        }
 
         public bool AllowMultiSelect
         {
@@ -525,7 +557,10 @@ namespace AJut.UX.Controls
             m_selectedItem = change.SelectedItem;
             m_selectedItems = change.CurrentSelection;
 
-            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection));
+            // The new list is what SelectedItems hands out now, so a list set from outside before it is no longer followed
+            this.Items.FollowSelectionList(m_selectedItems);
+
+            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection, change.IsUserChange));
             if (!m_isApplyingFromCode)
             {
                 this.SendActionForControlEvents(UIControlEvent.ValueChanged);
@@ -785,14 +820,21 @@ namespace AJut.UX.Controls
         /// <summary>The change a <see cref="SelectionChanged"/> reports: the data selected before it, and after it, in strip order.</summary>
         public class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking or tapping an item or selecting one through assistive technology;
+            /// false when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
 
         // The face every button in the strip shares, the toggle buttons and the overflow button alike, so the strip reads
