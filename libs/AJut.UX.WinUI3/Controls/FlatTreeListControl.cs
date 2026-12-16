@@ -796,7 +796,20 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            if (e.Key == Windows.System.VirtualKey.Left)
+            if (e.Key == Windows.System.VirtualKey.Left || e.Key == Windows.System.VirtualKey.Right)
+            {
+                this.HandleExpansionKey(isLeft: e.Key == Windows.System.VirtualKey.Left);
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Left collapses each selected row that is expanded, or moves the selection to its parent; Right expands each
+        /// selected row that is collapsed, or moves the selection to its first child
+        /// </summary>
+        internal void HandleExpansionKey (bool isLeft)
+        {
+            if (isLeft)
             {
                 foreach (FlatTreeItem item in this.SelectedItems.ToList())
                 {
@@ -809,31 +822,35 @@ namespace AJut.UX.Controls
                     {
                         // Navigate to parent when already collapsed
                         this.SelectedItem = item.Parent;
-                        this.PART_ListView.SelectedItem = item.Parent;
-                        this.PART_ListView.ScrollIntoView(item.Parent);
+                        if (this.PART_ListView != null)
+                        {
+                            this.PART_ListView.SelectedItem = item.Parent;
+                            this.PART_ListView.ScrollIntoView(item.Parent);
+                        }
                     }
                 }
-                e.Handled = true;
+
+                return;
             }
-            else if (e.Key == Windows.System.VirtualKey.Right)
+
+            foreach (FlatTreeItem item in this.SelectedItems.ToList())
             {
-                foreach (FlatTreeItem item in this.SelectedItems.ToList())
+                if (item.IsExpandable && !item.IsExpanded)
                 {
-                    if (item.IsExpandable && !item.IsExpanded)
+                    // Expand collapsed node
+                    item.IsExpanded = true;
+                }
+                else if (item.IsExpanded && item.Children.Count > 0)
+                {
+                    // Navigate to first child when already expanded
+                    var firstChild = (FlatTreeItem)item.Children[0];
+                    this.SelectedItem = firstChild;
+                    if (this.PART_ListView != null)
                     {
-                        // Expand collapsed node
-                        item.IsExpanded = true;
-                    }
-                    else if (item.IsExpanded && item.Children.Count > 0)
-                    {
-                        // Navigate to first child when already expanded
-                        var firstChild = (FlatTreeItem)item.Children[0];
-                        this.SelectedItem = firstChild;
                         this.PART_ListView.SelectedItem = firstChild;
                         this.PART_ListView.ScrollIntoView(firstChild);
                     }
                 }
-                e.Handled = true;
             }
         }
 

@@ -2,6 +2,7 @@ namespace AJut.UX.WinUI3.Tests
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Threading;
     using AJut.Storage;
     using AJut.UX.Controls;
@@ -13,7 +14,8 @@ namespace AJut.UX.WinUI3.Tests
     /// <summary>
     /// When a <see cref="FlatTreeListControl"/> raises ItemActivated: Enter on the selected row opens it once, held or not,
     /// without expanding or collapsing it, and a double click on a row opens it after its expansion toggle and
-    /// ItemDoubleClicked. Which element had focus when Enter came in is the platform's, so the showroom carries that.
+    /// ItemDoubleClicked. Which element had focus when Enter came in is the platform's, so the showroom carries that. Left
+    /// on a row with no children selects its parent; it shares this class's XAML thread, for the reason below.
     /// </summary>
     /// <remarks>
     /// A WinUI3 control can only be made on a thread with XAML started, so the class runs its tests on one dispatcher queue
@@ -143,6 +145,28 @@ namespace AJut.UX.WinUI3.Tests
             });
 
             CollectionAssert.AreEqual(new[] { "ItemDoubleClicked Root collapsed", "ItemActivated Root collapsed" }, raised);
+        }
+
+        [TestMethod]
+        public void FlatTreeLeft_OnARowWithNoChildren_SelectsItsParent ()
+        {
+            string selectedAfter = RunOnXamlThread(() =>
+            {
+                // Built with StartItemsExpanded, so the row with no children says it is expanded too
+                var root = new NamedNode("Root") { CanHaveChildren = true };
+                var branch = new NamedNode("Branch") { CanHaveChildren = true };
+                root.InsertChild(0, branch);
+                branch.InsertChild(0, new NamedNode("Leaf"));
+                var control = new FlatTreeListControl { StartItemsExpanded = true, Root = root };
+                FlatTreeItem leaf = control.Items.RootNode.AllChildren.Single().AllChildren.Single();
+                control.SelectedItems.Add(leaf);
+                control.SelectedItem = leaf;
+
+                control.HandleExpansionKey(isLeft: true);
+                return control.SelectedItem?.Source.ToString();
+            });
+
+            Assert.AreEqual("Branch", selectedAfter, "Left on a row with no children moves the selection to its parent");
         }
 
         // ===========[ Hosting ]===================================
