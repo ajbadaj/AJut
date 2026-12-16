@@ -961,22 +961,12 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            m_blockingReentrancy = true;
-            try
-            {
-                // In Extended/Multiple modes, SelectedItem = x adds rather than replaces.
-                // Clear first so programmatic single-item select replaces existing selection.
-                if (this.SelectionMode != eFlatTreeSelectionMode.Single)
-                {
-                    this.PART_ListView.SelectedItems.Clear();
-                }
-
-                this.PART_ListView.SelectedItem = newItem;
-            }
-            finally
-            {
-                m_blockingReentrancy = false;
-            }
+            // SelectedItem set from code replaces the selection with that one row (none for null). SetSelection does the
+            //  whole job: it keeps SelectedItems, each row's IsSelected and the ListView in step, sets SelectedItem back to
+            //  the same row under the reentrancy block, and raises SelectionChanged once when the selection changed, as
+            //  the WPF control does. Setting the ListView's SelectedItem here instead blocked ListView_OnSelectionChanged,
+            //  the only other thing that keeps SelectedItems in step, so SelectedItems kept the rows it held before.
+            this.SetSelection(newItem == null ? Array.Empty<FlatTreeItem>() : new[] { newItem });
         }
 
         private void RootItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
