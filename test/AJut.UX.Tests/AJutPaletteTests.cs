@@ -437,6 +437,30 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void ThemeKeys_AliasOpacity_MatchesTheXaml ()
+        {
+            var gaps = new List<string>();
+            foreach (KeyValuePair<string, XamlEntry> pair in ReadKeyMap())
+            {
+                if (pair.Value.AliasKey == null)
+                {
+                    continue;
+                }
+
+                if (!AJutThemeKeys.TryGetAlias(pair.Key, out string? alias, out double opacity))
+                {
+                    gaps.Add($"{pair.Key}: the XAML aliases {pair.Value.AliasKey}, the table has no alias");
+                }
+                else if ((alias != pair.Value.AliasKey) || (opacity != pair.Value.Opacity))
+                {
+                    gaps.Add($"{pair.Key}: the XAML aliases {pair.Value.AliasKey} at opacity {pair.Value.Opacity}, the table {alias} at {opacity}");
+                }
+            }
+
+            AssertNoGaps(gaps, "Alias opacities that differ from the XAML");
+        }
+
+        [TestMethod]
         public void ThemeKeys_EveryAJutKey_HasAConstant ()
         {
             HashSet<string> constants = typeof(AJutThemeKeys)

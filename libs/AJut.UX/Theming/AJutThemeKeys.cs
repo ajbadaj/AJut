@@ -199,10 +199,24 @@ namespace AJut.UX.Theming
         /// almost every case. Returns false for a key that is not here, or that the theme gives a value directly rather
         /// than an alias (the ToggleStripButton checked gradients, for one); resolve those with AJutPalette.
         /// </summary>
-        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey)
+        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey) => TryGetAlias(key, out paletteKey, out _);
+
+        /// <summary>
+        /// The key that <paramref name="key"/> points at, as <see cref="TryGetAlias(string, out string?)"/>, and the opacity
+        /// the alias lays over it: 1 for a plain alias, less for one such as a faded disabled foreground.
+        /// </summary>
+        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey, out double opacity)
         {
-            paletteKey = g_entries.TryGetValue(key, out AJutThemeEntry? entry) ? entry.AliasKey : null;
-            return paletteKey != null;
+            if (g_entries.TryGetValue(key, out AJutThemeEntry? entry) && entry.AliasKey != null)
+            {
+                paletteKey = entry.AliasKey;
+                opacity = entry.Opacity;
+                return true;
+            }
+
+            paletteKey = null;
+            opacity = 1.0;
+            return false;
         }
 
         internal static bool TryGetEntry (string key, [NotNullWhen(true)] out AJutThemeEntry? entry) => g_entries.TryGetValue(key, out entry);
