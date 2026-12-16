@@ -24,7 +24,7 @@
                 <TextBlock.Inlines>
                     <Run Text="The"/>
                     <Run Text="flat tree list" FontWeight="Bold"/>
-                    <Run Text="is essentially a tree that works like a list. This not only allows proper virtualization, but also allows you to define DataTemplates without having to use hierarchical data templates. Navigate with the arrow keys, expanding with Right and collapsing with Left. Enter or a double click opens a row."/>
+                    <Run Text="is essentially a tree that works like a list. This not only allows proper virtualization, but also allows you to define DataTemplates without having to use hierarchical data templates. Navigate with the arrow keys, expanding with Right and collapsing with Left. Left on a collapsed row, or a row with no children, moves to its parent. Enter or a double click opens a row."/>
                 </TextBlock.Inlines>
             </TextBlock>
             <TextBlock TextWrapping="WrapWithOverflow" Margin="0,5,0,0">
