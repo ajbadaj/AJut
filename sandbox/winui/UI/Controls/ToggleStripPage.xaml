@@ -70,7 +70,7 @@
 
             <TextBlock Text="None and All" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.8"
-                       Text="AddNone and AddAll add choices that stand for nothing selected and for every item selected. Each lights alone when it applies, picking it selects what it means, and a lit one is left by picking another choice. While All is lit the items show unlit though every one is selected, so the selection is read from SelectedItems, shown under each strip. AddNone needs AllowNoSelection, and AddAll needs AllowMultiSelect."/>
+                       Text="AddNone and AddAll add choices that stand for nothing selected and for every item selected. None lights alone when nothing is selected, and All lights beside every item when every item is. Picking one selects what it means, and clicking a lit one does nothing. Neither is ever in SelectedItems, shown under each strip. AddNone needs AllowNoSelection, and AddAll needs AllowMultiSelect."/>
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
                     <TextBlock Text="Multi-select with AllowNoSelection, AddNone and AddAll, both First" FontSize="11" Opacity="0.7"/>

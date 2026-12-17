@@ -165,13 +165,13 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void FlagsStrip_DeclaredAll_LightsAlone_AndMeansEveryFlag ()
+        public void FlagsStrip_DeclaredAll_LightsBesideEveryFlag_AndMeansEveryFlag ()
         {
             ToggleStripItemCollection items = MakeItems(allowMultiSelect: true, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)));
 
             items.AllChoice!.IsSelected = true;
 
-            CollectionAssert.AreEqual(new object[] { eToppings.All }, Lit(items));
+            CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives, eToppings.All }, Lit(items));
             CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives }, items.CaptureSelection());
             Assert.AreEqual(eToppings.All, EnumSelectionOptions.ValueFromSelection(typeof(eToppings), allowMultiSelect: true, items.CaptureSelection(), items.SelectedItem));
         }
@@ -195,7 +195,7 @@ namespace AJut.UX.Tests
 
             EnumSelectionOptions.ApplyValueToItems(items, eToppings.Cheese | eToppings.Ham | eToppings.Olives, allowMultiSelect: true);
 
-            CollectionAssert.AreEqual(new object[] { eToppings.All }, Lit(items));
+            CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives, eToppings.All }, Lit(items));
         }
 
         [TestMethod]

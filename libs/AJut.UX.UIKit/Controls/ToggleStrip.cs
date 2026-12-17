@@ -32,9 +32,10 @@ namespace AJut.UX.Controls
     // the orientation, and each button's separators and rounded corners come from AJut.UX's ToggleStripItemEdges, the
     // same rules every stack uses.
     //
-    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection, each lit alone when it
-    // applies. The rules are AJut.UX's ToggleStripItemCollection, shared with every stack. An item's IsSelected means
-    // lit while one is in play, so the strip reads IsSelected only to draw, and the selection from CaptureSelection.
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection. None lights alone when
+    // nothing is selected, and All lights beside every item when every item is. The rules are AJut.UX's
+    // ToggleStripItemCollection, shared with every stack, and the selection comes from its CaptureSelection, which never
+    // holds a None or All choice.
     // An added choice has no data of the consumer's, so it shows its Name as plain text.
     //
     // OverflowBehavior picks what happens when the items do not fit: Clip, Scroll (the strip scrolls along its length,
@@ -423,8 +424,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
         /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
-        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
-        /// from <see cref="SelectedItems"/>.
+        /// already. Neither choice is ever in <see cref="SelectedItems"/>.
         /// </summary>
         public bool AddNone
         {

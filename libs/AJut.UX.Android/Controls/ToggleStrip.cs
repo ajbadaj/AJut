@@ -351,8 +351,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
         /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
-        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
-        /// from <see cref="SelectedItems"/>.
+        /// already. Neither choice is ever in <see cref="SelectedItems"/>.
         /// </summary>
         public bool AddNone
         {

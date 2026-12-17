@@ -14,8 +14,8 @@ namespace AJut.UX.Controls
     //  - Single select: SelectedItem is the selected value.
     //  - Multi-select on a [Flags] enum: SelectedItem is the OR of every selected value, and SelectedItems the values.
     //    Picking the enum's zero value (a None) makes SelectedItem zero and turns the other flags off. The enum's zero
-    //    member is its None choice and a member for every shown flag its All choice: each lights alone, and neither is
-    //    ever in SelectedItems.
+    //    member is its None choice and a member for every shown flag its All choice: None lights alone, All lights
+    //    beside every flag, and neither is ever in SelectedItems.
     //  - AddNone, AddAll, NoneLabel, AllLabel, NonePlacement and AllPlacement pass to the inner strip; on a [Flags] enum
     //    an added None or All stands for zero or every shown flag, and is never added beside the enum's own.
     //  - Multi-select on any other enum: SelectedItem is the most recently selected value, and SelectedItems all of them.

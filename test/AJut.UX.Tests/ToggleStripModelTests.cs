@@ -603,7 +603,7 @@ namespace AJut.UX.Tests
 
         // ===========[ None and All choices ]===================================
         [TestMethod]
-        public void PickingAll_SelectsEveryItem_AndLightsAllAlone ()
+        public void PickingAll_SelectsEveryItem_AndLightsAllBesideThem ()
         {
             var host = ChoicesHost();
             ToggleStripItemCollection items = Make(host, "R", "G", "B");
@@ -611,7 +611,7 @@ namespace AJut.UX.Tests
 
             items.AllChoice!.IsSelected = true;
 
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "All", "R", "G", "B" }, LitNames(items));
             Assert.AreEqual(1, host.Changes.Count);
             CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes[0].CurrentSelection);
             Assert.AreEqual("B", host.Changes[0].SelectedItem, "All's selected item is the last item in strip order");
@@ -636,19 +636,20 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void PickingAnItem_WhileAllIsLit_SelectsItAlone ()
+        public void DeselectingAnItem_WhileAllIsLit_KeepsTheRest_AndPutsAllOut ()
         {
             var host = ChoicesHost();
             ToggleStripItemCollection items = Make(host, "R", "G", "B");
             items.AllChoice!.IsSelected = true;
             host.Changes.Clear();
 
-            Item(items, "G").IsSelected = true;
+            Item(items, "G").IsSelected = false;
 
-            CollectionAssert.AreEqual(new[] { "G" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "R", "B" }, LitNames(items));
             Assert.AreEqual(1, host.Changes.Count);
-            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes[0].PreviousSelection, "A lit All stood for every item, the one picked included");
-            CollectionAssert.AreEqual(new[] { "G" }, host.Changes[0].CurrentSelection);
+            CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes[0].PreviousSelection);
+            CollectionAssert.AreEqual(new[] { "R", "B" }, host.Changes[0].CurrentSelection);
+            Assert.AreEqual("B", host.Changes[0].SelectedItem, "The selected item stays the last item, which is still selected");
         }
 
         [TestMethod]
@@ -665,7 +666,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void PickingTheLastUnlitItem_LightsAllAlone ()
+        public void PickingTheLastUnlitItem_LightsAll ()
         {
             var host = ChoicesHost();
             ToggleStripItemCollection items = Make(host, "R", "G", "B");
@@ -674,7 +675,7 @@ namespace AJut.UX.Tests
 
             Item(items, "B").IsSelected = true;
 
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "All", "R", "G", "B" }, LitNames(items));
             CollectionAssert.AreEqual(new[] { "R", "G", "B" }, host.Changes.Single().CurrentSelection);
             Assert.AreEqual("B", host.Changes.Single().SelectedItem);
         }
@@ -702,12 +703,12 @@ namespace AJut.UX.Tests
             host.Changes.Clear();
 
             items.NoneChoice!.IsSelected = false;
-            Assert.IsTrue(items.NoneChoice.IsSelected, "A lit None is left by picking another choice");
+            Assert.IsTrue(items.NoneChoice.IsSelected, "Clicking a lit None does nothing");
 
             items.AllChoice!.IsSelected = true;
             host.Changes.Clear();
             items.AllChoice.IsSelected = false;
-            Assert.IsTrue(items.AllChoice.IsSelected, "A lit All is left by picking another choice");
+            Assert.IsTrue(items.AllChoice.IsSelected, "Clicking a lit All does nothing");
             Assert.AreEqual(0, host.Changes.Count);
         }
 
@@ -718,7 +719,7 @@ namespace AJut.UX.Tests
             ToggleStripItemCollection items = Make(host, "R", "G", "B");
 
             items.SelectOnly(new[] { "B", "R", "G" });
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "All", "R", "G", "B" }, LitNames(items));
             Assert.IsFalse(host.Changes.Last().IsUserChange);
 
             items.SelectOnly(null);
@@ -729,7 +730,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void SelectData_OfAnItemAllStandsFor_ChangesNothing ()
+        public void SelectData_OfAnItem_WhileAllIsLit_ChangesNothing ()
         {
             var host = ChoicesHost();
             ToggleStripItemCollection items = Make(host, "R", "G", "B");
@@ -738,7 +739,7 @@ namespace AJut.UX.Tests
 
             Assert.IsTrue(items.SelectData("G"));
 
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items), "G is already selected, so All stays lit");
+            CollectionAssert.AreEqual(new[] { "All", "R", "G", "B" }, LitNames(items), "G is already selected, so All stays lit");
             Assert.AreEqual(0, host.Changes.Count);
         }
 
@@ -826,7 +827,7 @@ namespace AJut.UX.Tests
 
             source.Add("B");
 
-            CollectionAssert.AreEqual(new[] { "R", "G" }, LitNames(follow.Items), "All no longer stands for every item, so the two it stood for light");
+            CollectionAssert.AreEqual(new[] { "R", "G" }, LitNames(follow.Items), "Not every item is selected now, so All goes out");
             CollectionAssert.AreEqual(new[] { "R", "G" }, follow.Items.CaptureSelection());
         }
 
@@ -840,7 +841,7 @@ namespace AJut.UX.Tests
 
             source.Remove("G");
 
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new[] { "All", "R", "B" }, LitNames(follow.Items));
         }
 
         [TestMethod]
@@ -853,7 +854,7 @@ namespace AJut.UX.Tests
 
             host.AddAll = true;
             items.RefreshChoices();
-            CollectionAssert.AreEqual(new[] { "All" }, LitNames(items));
+            CollectionAssert.AreEqual(new[] { "All", "R", "G" }, LitNames(items));
 
             host.AddAll = false;
             items.RefreshChoices();

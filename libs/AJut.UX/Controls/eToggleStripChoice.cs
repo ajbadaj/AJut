@@ -2,8 +2,9 @@ namespace AJut.UX.Controls
 {
     // ===========[ eToggleStripChoice ]=========================================
     // What a toggle strip item stands for. None and All are views of the selection, never part of it: a lit None means
-    // nothing is selected, a lit All means every item is, and either one lights alone. They are the choices the strip adds
-    // (AddNone, AddAll), or a [Flags] enum's own zero member and its member that combines every shown flag.
+    // nothing is selected and lights alone, and a lit All means every item is, and lights beside them. They are the
+    // choices the strip adds (AddNone, AddAll), or a [Flags] enum's own zero member and its member that combines every
+    // shown flag.
 
     public enum eToggleStripChoice
     {

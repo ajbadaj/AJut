@@ -78,7 +78,7 @@
                 <GroupBox Header="None and All" Margin="0,15,0,0" Padding="10">
                     <StackPanel>
                         <TextBlock TextWrapping="WrapWithOverflow" Margin="0,0,0,8">
-                            <Run Text="On a [Flags] enum, None is zero and All is every shown flag combined. The enum's own zero member is its None choice, and a member equal to every shown flag its All choice, each kept where the enum declares it. Each lights alone, and neither is ever in SelectedItems. While All is lit the flags show unlit though every one is selected, so the selection is read from SelectedItems."/>
+                            <Run Text="On a [Flags] enum, None is zero and All is every shown flag combined. The enum's own zero member is its None choice, and a member equal to every shown flag its All choice, each kept where the enum declares it. None lights alone, All lights beside every flag, and neither is ever in SelectedItems."/>
                         </TextBlock>
 
                         <TextBlock Text="eSeasons declares its own None and All" Opacity="0.8"/>

@@ -20,8 +20,9 @@ namespace AJut.UX.Controls
     // Exactly one item is selected at a time (unless AllowNoSelection = true).
     // Items are provided via ItemsSource or built manually via the Items collection.
     //
-    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection, each lit alone when it
-    // applies. The rules are AJut.UX's ToggleStripItemCollection, shared with every stack.
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection. None lights alone when
+    // nothing is selected, and All lights beside every item when every item is. The rules are AJut.UX's
+    // ToggleStripItemCollection, shared with every stack.
     //
     // Template parts:
     //   PART_ItemsPanel  - StackPanel that holds the generated toggle buttons
@@ -145,8 +146,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
         /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
-        /// already. While a None or All choice is in play, an item's IsSelected says whether it is lit; read the selection
-        /// from <see cref="SelectedItems"/>.
+        /// already. Neither choice is ever in <see cref="SelectedItems"/>.
         /// </summary>
         public static readonly DependencyProperty AddNoneProperty = DPUtils.Register(_ => _.AddNone, false, (d, e) => d.Items.RefreshChoices());
         public bool AddNone

@@ -449,7 +449,7 @@
                                 </ajut:ToggleStrip.ItemsSource>
                             </ajut:ToggleStrip>
                             <TextBlock Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">
-                                <Run Text="AddNone and AddAll add choices that stand for nothing selected and every item selected, each lit alone when it applies; a lit one is left by picking another choice. While All is lit the items show unlit though every one is selected, so read the selection from SelectedItems. The second strip puts both Last with its own labels; the third is single-select, where AddAll is ignored."/>
+                                <Run Text="AddNone and AddAll add choices that stand for nothing selected and every item selected. None lights alone when nothing is selected, and All lights beside every item when every item is; clicking a lit one does nothing, and neither is ever in SelectedItems. The second strip puts both Last with its own labels; the third is single-select, where AddAll is ignored."/>
                             </TextBlock>
                         </StackPanel>
                     </GroupBox>

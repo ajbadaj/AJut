@@ -658,7 +658,7 @@ namespace AJut.UX.Tests
 
         // ===========[ None and All choices ]==================================
         [TestMethod]
-        public void WpfToggleStrip_AddNoneAndAddAll_PickingAll_SelectsEveryItem_AndOnlyAllIsChecked ()
+        public void WpfToggleStrip_AddNoneAndAddAll_PickingAll_SelectsEveryItem_AndChecksEveryButton ()
         {
             StaTestThread.Run(() =>
             {
@@ -675,7 +675,8 @@ namespace AJut.UX.Tests
                 Assert.AreEqual("C", strip.SelectedItem, "All's selected item is the last item");
                 Assert.AreEqual(1, raised);
                 Assert.IsTrue(ButtonFor(strip, strip.Items.AllChoice).IsChecked == true, "All's button is checked");
-                Assert.IsFalse(strip.Items.ValueItems.Any(item => ButtonFor(strip, item).IsChecked == true), "Every item's button is unchecked while All stands for them");
+                Assert.IsTrue(strip.Items.ValueItems.All(item => ButtonFor(strip, item).IsChecked == true), "Every item's button is checked beside All's");
+                Assert.IsFalse(ButtonFor(strip, strip.Items.NoneChoice).IsChecked == true, "None's button is unchecked");
 
                 void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
             });
@@ -731,7 +732,7 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void WpfEnumToggleStrip_MultiSelectFlags_TheDeclaredAllLightsAlone ()
+        public void WpfEnumToggleStrip_MultiSelectFlags_TheDeclaredAllLightsBesideEveryFlag ()
         {
             StaTestThread.Run(() =>
             {
@@ -741,11 +742,12 @@ namespace AJut.UX.Tests
 
                 enumStrip.SelectedItem = eToppings.All;
 
-                Assert.AreEqual("All", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
+                Assert.AreEqual("Cheese, Ham, Olives, All", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
                 Assert.AreEqual("Cheese, Ham, Olives", string.Join(", ", enumStrip.SelectedItems.OfType<object>()));
 
-                strip.Items.First(item => Equals(item.Data, eToppings.Ham)).IsSelected = true;
-                Assert.AreEqual(eToppings.Ham, enumStrip.SelectedItem, "Picking a flag while All is lit picks that flag alone");
+                strip.Items.First(item => Equals(item.Data, eToppings.Ham)).IsSelected = false;
+                Assert.AreEqual(eToppings.Cheese | eToppings.Olives, enumStrip.SelectedItem, "Clicking a flag off while All is lit keeps the rest");
+                Assert.AreEqual("Cheese, Olives", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)), "All goes out");
             });
         }
 

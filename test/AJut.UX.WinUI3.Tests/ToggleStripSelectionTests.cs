@@ -246,7 +246,7 @@ namespace AJut.UX.WinUI3.Tests
             CollectionAssert.AreEqual(new[] { "A", "B", "C" }, outcome.SelectedItems, outcome.Describe());
             Assert.AreEqual("C", outcome.SelectedItem, "All's selected item is the last item");
             Assert.AreEqual(1, outcome.Raised);
-            Assert.AreEqual(1, outcome.Selected.Length, "Only All is lit: " + outcome.Describe());
+            Assert.AreEqual(4, outcome.Selected.Length, "All and every item are lit: " + outcome.Describe());
         }
 
         [TestMethod]
@@ -258,7 +258,7 @@ namespace AJut.UX.WinUI3.Tests
                 strip.SelectedItems = new List<object> { "B" };
                 ISelectionItemProvider all = SelectionItemFor(strip, strip.Items.IndexOf(strip.Items.AllChoice));
 
-                // Automation's Select deselects every other lit item after selecting this one
+                // Automation's Select deselects everything else, but what All selects is every item, so they stay
                 all.Select();
                 object[] selected = strip.SelectedItems.Cast<object>().ToArray();
                 all.RemoveFromSelection();
@@ -266,7 +266,7 @@ namespace AJut.UX.WinUI3.Tests
             });
 
             CollectionAssert.AreEqual(new[] { "A", "B", "C" }, afterSelect);
-            Assert.IsTrue(stillLit, "A lit All is left by picking another choice");
+            Assert.IsTrue(stillLit, "Taking a lit All out does nothing");
             CollectionAssert.AreEqual(new[] { "A", "B", "C" }, afterRemove);
         }
 
@@ -284,7 +284,7 @@ namespace AJut.UX.WinUI3.Tests
             });
 
             Assert.AreEqual("None", emptyLit);
-            Assert.AreEqual("All", fullLit);
+            Assert.AreEqual("All,A,B", fullLit);
         }
 
         // ===========[ What the strip holds on to ]===================================

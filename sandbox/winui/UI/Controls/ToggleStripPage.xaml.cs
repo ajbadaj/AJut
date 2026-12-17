@@ -67,8 +67,7 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:ToggleStrip x:Name=""ToggleStripScroll"" Width=""220"" OverflowBehavior=""Scroll""/>
 <ajut:ToggleStrip x:Name=""ToggleStripCustom"" CornerRadius=""15""/>
 
-<!-- None and All: AddNone needs AllowNoSelection, AddAll needs AllowMultiSelect. Read the selection from SelectedItems:
-     while All is lit, the items show unlit though every one is selected -->
+<!-- None and All: AddNone needs AllowNoSelection, AddAll needs AllowMultiSelect. Neither is ever in SelectedItems -->
 <ajut:ToggleStrip x:Name=""ToggleStripChoices"" AllowMultiSelect=""True"" AllowNoSelection=""True""
                   AddNone=""True"" AddAll=""True""/>
 <ajut:ToggleStrip x:Name=""ToggleStripChoicesLast"" AllowMultiSelect=""True"" AllowNoSelection=""True""

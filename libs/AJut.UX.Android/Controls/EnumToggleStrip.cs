@@ -22,7 +22,7 @@ namespace AJut.UX.Controls
     /// <item>Single-select (the default): <see cref="SelectedItem"/> is the chosen value.</item>
     /// <item>Multi-select on a [Flags] enum: <see cref="SelectedItem"/> is the combined value, and <see cref="SelectedItems"/> holds each flag.</item>
     /// <item>Multi-select on any other enum: <see cref="SelectedItem"/> is the most recently toggled value, and <see cref="SelectedItems"/> holds them all.</item>
-    /// <item>A [Flags] enum's zero member is its None choice and a member for every shown flag its All choice: each lights alone, and neither is ever in <see cref="SelectedItems"/>.</item>
+    /// <item>A [Flags] enum's zero member is its None choice and a member for every shown flag its All choice: None lights alone, All lights beside every flag, and neither is ever in <see cref="SelectedItems"/>.</item>
     /// <item><see cref="AddNone"/>, <see cref="AddAll"/>, <see cref="NoneLabel"/>, <see cref="AllLabel"/>, <see cref="NonePlacement"/> and <see cref="AllPlacement"/> pass to the strip; on a [Flags] enum an added None or All stands for zero or every shown flag, and is never added beside the enum's own.</item>
     /// </list>
     /// Set SelectedItem from code to pick the enum; in a layout, ajutAllowMultiSelect, ajutAllowNoSelection,
@@ -308,8 +308,8 @@ namespace AJut.UX.Controls
             }
         }
 
-        // The data of what the strip has selected. An item's IsSelected means lit while a None or All choice is in play,
-        // so the strip's own SelectedItems, which its items collection keeps by CaptureSelection, is read instead.
+        // The data of what the strip has selected, from the strip's own SelectedItems, which its items collection keeps by
+        // CaptureSelection and which never holds a None or All choice.
         private List<object> CaptureStripSelection () => m_strip.SelectedItems.Cast<object>().ToList();
 
         private void OnStripSelectionChanged (object? sender, ToggleStripSelectionChange e)

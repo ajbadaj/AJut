@@ -21,9 +21,10 @@ namespace AJut.UX.Controls
     /// A strip can show a None and an All choice: added by the strip (<see cref="IToggleStripHost.AddNone"/>,
     /// <see cref="IToggleStripHost.AddAll"/>), or a [Flags] enum's own zero member and its member for every shown flag
     /// combined. They are views of the selection, never part of it: None lights alone while nothing is selected, All
-    /// lights alone while every item is, picking one selects what it means, and a lit one is left by picking another
-    /// choice. So while one is in play an item's IsSelected says whether it is lit, and what is selected comes from
-    /// <see cref="CaptureSelection"/> (the strip's SelectedItems), where a lit All puts every item.
+    /// lights beside every item while every item is selected, and picking one selects what it means. Clicking a lit one
+    /// does nothing: None is left by picking an item, and All by picking None or deselecting an item. An item's
+    /// IsSelected says whether it is selected, and <see cref="CaptureSelection"/> (the strip's SelectedItems) holds
+    /// items only.
     /// </para>
     /// <para>
     /// ResetFromSource, ApplySourceChange, SelectData, SelectOnly, FollowSelectionList, FillSelectionList, ResetNames and
@@ -200,8 +201,8 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// The data of every selected item, in strip order, as a new list: every item while All is lit, none while None
-        /// is, and otherwise the lit items. A None or All choice's own data is never in it.
+        /// The data of every selected item, in strip order, as a new list. A None or All choice's own data is never in it:
+        /// a lit All has every item selected beside it, and a lit None has none.
         /// </summary>
         public IList CaptureSelection () => this.SelectedValueItems().Select(item => item.Data).ToList();
 
@@ -278,7 +279,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Selects the item whose data equals <paramref name="data"/>, under the rules a click is, for when the strip's own
         /// selected item is set from outside; the change is reported as code's, not the user's. Data that is already
-        /// selected (an item a lit All stands for, say) changes nothing. Returns false when no item has that data.
+        /// selected changes nothing. Returns false when no item has that data.
         /// </summary>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public bool SelectData (object? data)
@@ -287,11 +288,6 @@ namespace AJut.UX.Controls
             if (match == null)
             {
                 return false;
-            }
-
-            if ((match.Choice == eToggleStripChoice.Item) && this.SelectedValueItems().Contains(match))
-            {
-                return true;
             }
 
             m_isChangingFromCode = true;
@@ -369,9 +365,9 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ IToggleStripItemList Implementations ]===================================
-        // A lit None or All is left by picking another choice, never by deselecting it. An item can be deselected when the
-        // strip can be left with nothing, or another item is still selected; this counts the items actually selected, so
-        // an item the source removed no longer counts.
+        // Clicking a lit None or All does nothing: what it shows changes only with the selection. An item can be deselected
+        // when the strip can be left with nothing, or another item is still selected; this counts the items actually
+        // selected, so an item the source removed no longer counts.
         bool IToggleStripItemList.CanBeDeselected (ToggleStripItem item)
         {
             if (item.Choice != eToggleStripChoice.Item)
@@ -391,26 +387,14 @@ namespace AJut.UX.Controls
             //    selection away, what was selected before that).
             IList previous = m_previousOverride ?? this.SelectionBefore(picked);
 
-            // 2. All selects every item and None selects nothing. An item picked while a choice is lit, or on a
-            //    single-select strip, is selected alone; on a multi-select strip it joins the items already lit.
-            List<TItem> selected;
-            switch (picked.Choice)
+            // 2. All selects every item and None selects nothing. An item picked on a single-select strip is selected
+            //    alone; on a multi-select strip it joins the items already selected (none, while None is lit).
+            List<TItem> selected = picked.Choice switch
             {
-                case eToggleStripChoice.All:
-                    selected = this.ValueItems.ToList();
-                    break;
-
-                case eToggleStripChoice.None:
-                    selected = new List<TItem>();
-                    break;
-
-                default:
-                    bool isChoiceLit = this.Any(item => (item.Choice != eToggleStripChoice.Item) && item.IsSelected);
-                    selected = (!this.Host.AllowMultiSelect || isChoiceLit)
-                        ? new List<TItem> { picked }
-                        : this.ValueItems.Where(item => item.IsSelected).ToList();
-                    break;
-            }
+                eToggleStripChoice.All => this.ValueItems.ToList(),
+                eToggleStripChoice.None => new List<TItem>(),
+                _ => this.Host.AllowMultiSelect ? this.SelectedValueItems() : new List<TItem> { picked },
+            };
 
             this.ShowSelection(selected);
 
@@ -430,8 +414,8 @@ namespace AJut.UX.Controls
         {
             IList previous = this.ValueItems.Where(item => item.IsSelected || (item == deselected)).Select(item => item.Data).ToList();
 
-            // Unlighting the last lit item lights None, where there is one.
-            this.ShowSelection(this.ValueItems.Where(item => item.IsSelected).ToList());
+            // Deselecting the last selected item lights None, where there is one, and deselecting any item puts All out.
+            this.ShowSelection(this.SelectedValueItems());
             IList current = this.CaptureSelection();
 
             // The selected item moves to the last one still selected when it is the one deselected.
@@ -517,45 +501,30 @@ namespace AJut.UX.Controls
             return (selected.Count == toSelect.Count) && selected.All(toSelect.Contains);
         }
 
-        // The items selected, in strip order: every item while All is lit, or else the lit items.
-        private List<TItem> SelectedValueItems ()
-        {
-            bool isAllLit = this.AllChoice?.IsSelected == true;
-            return this.ValueItems.Where(item => isAllLit || item.IsSelected).ToList();
-        }
+        // The items selected, in strip order
+        private List<TItem> SelectedValueItems () => this.ValueItems.Where(item => item.IsSelected).ToList();
 
-        // What was selected before picked lit: every item while All was lit (picked itself included), or else the items lit
-        // other than picked.
+        // What was selected before picked lit: the items selected other than picked
         private IList SelectionBefore (TItem picked)
-        {
-            TItem? all = this.AllChoice;
-            bool wasAllLit = (all != null) && (all != picked) && all.IsSelected;
-            return this.ValueItems.Where(item => wasAllLit || (item.IsSelected && (item != picked))).Select(item => item.Data).ToList();
-        }
+            => this.ValueItems.Where(item => item.IsSelected && (item != picked)).Select(item => item.Data).ToList();
 
         // Lights what shows the selection and puts every other item out, quietly, since the caller reports the change once
-        // itself. Every item selected lights All alone where there is one, nothing selected lights None alone where there
-        // is one, and otherwise the selected items light.
+        // itself. The selected items light; All lights beside them when every item is selected, and None lights alone
+        // when none is.
         private void ShowSelection (ICollection<TItem> selected)
         {
             List<TItem> values = this.ValueItems.ToList();
-            TItem? none = this.NoneChoice;
-            TItem? all = this.AllChoice;
-            TItem? litChoice = null;
-            if ((all != null) && (values.Count > 0) && values.All(selected.Contains))
-            {
-                litChoice = all;
-            }
-            else if ((none != null) && !values.Any(selected.Contains))
-            {
-                litChoice = none;
-            }
-
+            bool isEveryItemSelected = (values.Count > 0) && values.All(selected.Contains);
+            bool isNoItemSelected = !values.Any(selected.Contains);
             foreach (TItem item in this)
             {
-                bool shouldLight = (litChoice != null)
-                    ? (item == litChoice)
-                    : ((item.Choice == eToggleStripChoice.Item) && selected.Contains(item));
+                bool shouldLight = item.Choice switch
+                {
+                    eToggleStripChoice.All => isEveryItemSelected,
+                    eToggleStripChoice.None => isNoItemSelected,
+                    _ => selected.Contains(item),
+                };
+
                 item.SetSelectionQuietly(shouldLight);
             }
         }

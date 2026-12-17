@@ -80,12 +80,10 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Whether the item is lit, which is whether it is selected unless the strip has a None or All choice lit: a lit All
-        /// stands for every item while the items themselves show unlit, so read what is selected from the strip
-        /// (its SelectedItems), not from each item. A deselect the strip does not allow (the last selected item, with no
-        /// selection disallowed, or a lit None or All, which is left by picking another choice) is refused, and
-        /// PropertyChanged(IsSelected) is raised anyway: every toolkit's toggle has already flipped its own state by the
-        /// time the edit reaches here, and it flips back when it hears the value again.
+        /// Whether the item is selected, or for a None or All choice, whether it is lit. A deselect the strip does not allow
+        /// (the last selected item, with no selection disallowed, or a lit None or All, which changes only with the
+        /// selection) is refused, and PropertyChanged(IsSelected) is raised anyway: every toolkit's toggle has already
+        /// flipped its own state by the time the edit reaches here, and it flips back when it hears the value again.
         /// </summary>
         public bool IsSelected
         {

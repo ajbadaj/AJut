@@ -275,16 +275,18 @@ namespace AJut.UX.Controls
             public void RemoveFromSelection () => this.SetSelected(false);
 
             // UI Automation's Select deselects everything else, which a single-select strip does by itself. A multi-select
-            // strip deselects the others one at a time after selecting this one, so the last selected item is never
-            // refused on the way.
+            // strip deselects the other items one at a time after selecting this one, so the last selected item is never
+            // refused on the way. A None or All choice's pick is already the whole selection (All's is every item, lit
+            // beside it), so nothing is deselected after one.
             public void Select ()
             {
+                ToggleStripItem item = this.Button.Item;
                 this.SetSelected(true);
-                if ((this.Button.Item?.Host is ToggleStrip strip) && strip.AllowMultiSelect)
+                if ((item?.Host is ToggleStrip strip) && strip.AllowMultiSelect && (item.Choice == eToggleStripChoice.Item))
                 {
                     foreach (ToggleStripItem other in strip.Items)
                     {
-                        if ((other != this.Button.Item) && other.IsSelected)
+                        if ((other != item) && (other.Choice == eToggleStripChoice.Item) && other.IsSelected)
                         {
                             other.IsSelected = false;
                         }
