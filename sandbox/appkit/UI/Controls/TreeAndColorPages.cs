@@ -35,9 +35,11 @@ namespace AJutShowRoomAppKit.UI.Controls
 
         private readonly FlatTreeListView m_tree;
         private readonly NSTextField m_selection;
+        private readonly NSTextField m_activated;
+        private int m_activationCount;
 
         public FlatTreeListControlPage ()
-            : base("FlatTreeListControl", "A tree shown as a flat list: expand with the chevrons, a double click, or the Left and Right arrow keys. Drag rows to reorder or reparent them. On AppKit the control is FlatTreeListView.")
+            : base("FlatTreeListControl", "A tree shown as a flat list: expand with the chevrons, a double click, or the Left and Right arrow keys. Return or keypad Enter on the selected row, or a double click, opens it (ItemActivated). Drag rows to reorder or reparent them. On AppKit the control is FlatTreeListView.")
         {
             // The last row is a child of an expanded parent (API, in Docs), and the tree is tall enough to leave room under
             // it, so a drag past the last row can be tried at each depth: in Docs after API, or after Docs in Project
@@ -56,12 +58,16 @@ namespace AJutShowRoomAppKit.UI.Controls
                 Root = root,
             };
             m_tree.SelectionChanged += this.OnTreeSelectionChanged;
+            m_tree.ItemActivated += this.OnTreeItemActivated;
             m_tree.TranslatesAutoresizingMaskIntoConstraints = false;
             m_tree.HeightAnchor.ConstraintEqualTo((nfloat)kTreeHeight).Active = true;
             this.AddDemo(m_tree);
 
             m_selection = ShowroomStyle.Understated("Nothing selected");
             this.AddLabeledDemo("Selected", m_selection);
+
+            m_activated = ShowroomStyle.Understated("Nothing opened yet");
+            this.AddLabeledDemo("Last opened", m_activated);
 
             this.AddCode(
 @"var tree = new FlatTreeListView
@@ -70,13 +76,15 @@ namespace AJutShowRoomAppKit.UI.Controls
     IsDragDropReorderEnabled = true,
     Root = projectRoot,
 };
-tree.SelectionChanged += this.OnTreeSelectionChanged;"
+tree.SelectionChanged += this.OnTreeSelectionChanged;
+tree.ItemActivated += this.OnTreeItemActivated;"
             );
         }
 
         protected override void OnTeardown ()
         {
             m_tree.SelectionChanged -= this.OnTreeSelectionChanged;
+            m_tree.ItemActivated -= this.OnTreeItemActivated;
             m_tree.Root = null;
         }
 
@@ -87,6 +95,13 @@ tree.SelectionChanged += this.OnTreeSelectionChanged;"
                 : String.Join(", ", System.Linq.Enumerable.Select(m_tree.SelectedItems, _NameOf));
 
             static string _NameOf (FlatTreeItem item) => item.Source?.ToString() ?? "?";
+        }
+
+        // A running count, so a held Return shows it opened the row once
+        private void OnTreeItemActivated (object sender, FlatTreeItem item)
+        {
+            ++m_activationCount;
+            m_activated.StringValue = $"{item.Source?.ToString() ?? "?"} (activation #{m_activationCount})";
         }
     }
 

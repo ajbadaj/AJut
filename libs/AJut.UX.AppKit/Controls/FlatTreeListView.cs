@@ -203,6 +203,13 @@ namespace AJut.UX.Controls
         public event EventHandler<FlatTreeItem> ItemDoubleClicked;
 
         /// <summary>
+        /// Raised when the user opens a row: Return or keypad Enter on the selected row (the first, when several are
+        /// selected), or a double click on a row, after <see cref="ItemDoubleClicked"/>. One place to listen for a row
+        /// being opened by mouse or keyboard. Enter does not expand or collapse; the arrow keys do that.
+        /// </summary>
+        public event EventHandler<FlatTreeItem> ItemActivated;
+
+        /// <summary>
         /// Raised when the user drops dragged rows somewhere valid. Set Cancel to do the move yourself (a
         /// PropertyGrid moves list elements in their list instead); otherwise the nodes are moved in their tree.
         /// </summary>
@@ -838,6 +845,25 @@ namespace AJut.UX.Controls
             }
 
             this.ItemDoubleClicked?.Invoke(this, item);
+            this.ItemActivated?.Invoke(this, item);
+        }
+
+        // Return or keypad Enter opens the selected row. A key held down opens it once, not on every repeat, though the
+        // repeats are still taken so they do not reach the window. With nothing selected the key goes on, so a window's
+        // default button still gets it.
+        private bool HandleActivationKey (bool isRepeat)
+        {
+            if (m_selectedItems.Count == 0)
+            {
+                return false;
+            }
+
+            if (!isRepeat)
+            {
+                this.ItemActivated?.Invoke(this, m_selectedItems[0]);
+            }
+
+            return true;
         }
 
         // Left collapses an expanded row or moves to its parent; Right expands a collapsed row or
@@ -852,7 +878,9 @@ namespace AJut.UX.Controls
             FlatTreeItem item = m_selectedItems[0];
             if (isLeft)
             {
-                if (item.IsExpanded)
+                // A row with no children can still say it is expanded (a tree built expanded starts every row expanded), so
+                // only a row with children showing collapses; a collapsed or childless row moves to its parent
+                if (item.IsExpanded && item.Children.Count > 0)
                 {
                     item.IsExpanded = false;
                 }
@@ -1170,9 +1198,12 @@ namespace AJut.UX.Controls
             }
         }
 
-        // The table, for the arrow keys and the double click. The tree retains it natively, so it holds the tree weakly.
+        // The table, for the arrow keys, Return and the double click. The tree retains it natively, so it holds the tree
+        // weakly.
         private sealed class TreeTableView : NSTableView
         {
+            private const ushort kReturnKeyCode = 36;
+            private const ushort kKeypadEnterKeyCode = 76;
             private const ushort kLeftArrowKeyCode = 123;
             private const ushort kRightArrowKeyCode = 124;
 
@@ -1193,7 +1224,9 @@ namespace AJut.UX.Controls
             {
                 if (m_owner.TryGetTarget(out FlatTreeListView owner)
                     && (((theEvent.KeyCode == kLeftArrowKeyCode) && owner.HandleArrowKey(true))
-                        || ((theEvent.KeyCode == kRightArrowKeyCode) && owner.HandleArrowKey(false))))
+                        || ((theEvent.KeyCode == kRightArrowKeyCode) && owner.HandleArrowKey(false))
+                        || (((theEvent.KeyCode == kReturnKeyCode) || (theEvent.KeyCode == kKeypadEnterKeyCode))
+                            && owner.HandleActivationKey(theEvent.IsARepeat))))
                 {
                     return;
                 }

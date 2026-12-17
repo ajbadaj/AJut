@@ -31,14 +31,21 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="FlatTreeListControl - expand/collapse tree nodes, multi-level nesting" FontStyle="Italic" Margin="0,0,0,4"/>
                         <TextBlock Grid.Row="1" Text="Selection indicator: 4px colored strip on the left edge (AJut signature selection style). Row background receives only a subtle tint." TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"/>
-                        <ajut:FlatTreeListControl Grid.Row="2"
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                            <TextBlock Text="Enter or a double click opens a row (ItemActivated). Last opened:" Opacity="0.7" VerticalAlignment="Center"/>
+                            <TextBlock Text="{x:Bind Path=LastActivated, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ajut:FlatTreeListControl Grid.Row="3"
                                                   Root="{x:Bind TreeRoot}"
                                                   IncludeRoot="True"
-                                                  StartItemsExpanded="True">
+                                                  StartItemsExpanded="True"
+                                                  SelectionMode="Extended"
+                                                  ItemActivated="OverviewTree_OnItemActivated">
                             <ajut:FlatTreeListControl.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Path=Source.NodeName}" VerticalAlignment="Center"/>

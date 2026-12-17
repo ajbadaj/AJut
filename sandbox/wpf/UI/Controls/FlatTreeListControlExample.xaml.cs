@@ -11,6 +11,8 @@
 
     public partial class FlatTreeListControlExample : UserControl
     {
+        private int m_activationCount;
+
         public FlatTreeListControlExample()
         {
             var a = _SetExpanded(new TestTreeItem());
@@ -64,6 +66,16 @@
             set => this.SetValue(RootProperty, value);
         }
 
+        public static readonly DependencyProperty LastActivatedProperty = DPUtils.Register(_ => _.LastActivated, "Nothing opened yet");
+        /// <summary>
+        /// The row the main tree last raised ItemActivated for, and a running count, so a held Enter shows it raised once
+        /// </summary>
+        public string LastActivated
+        {
+            get => (string)this.GetValue(LastActivatedProperty);
+            set => this.SetValue(LastActivatedProperty, value);
+        }
+
         public static readonly DependencyProperty SiblingOrderForwardRootProperty = DPUtils.Register(_ => _.SiblingOrderForwardRoot);
         public TestTreeItem SiblingOrderForwardRoot
         {
@@ -99,6 +111,13 @@
             c.Add().Title = "C1";
 
             return root;
+        }
+
+        private void Tree_OnItemActivated (object sender, FlatTreeItem item)
+        {
+            ++m_activationCount;
+            string name = item.Source is TestTreeItem node ? node.Title : item.Source?.ToString();
+            this.LastActivated = $"{name} (activation #{m_activationCount})";
         }
 
         private void SiblingOrderTree_OnReorder (object sender, FlatTreeReorderEventArgs e)
