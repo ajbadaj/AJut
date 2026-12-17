@@ -3,6 +3,7 @@ namespace AJut.UX
     using System;
     using System.Collections.Generic;
     using System.Threading.Tasks;
+    using AJut.UX.Theming;
     using Microsoft.UI;
     using Microsoft.UI.Content;
     using Microsoft.UI.Dispatching;
@@ -139,13 +140,17 @@ namespace AJut.UX
         }
 
         // ===========[ Toolkit Hooks ]=========================================
-        /// <summary>Refuses a dialog with no XamlRoot, and starts following the dialog's window</summary>
+        /// <summary>Refuses a dialog with no XamlRoot, puts it on its window's theme, and starts following the dialog's window</summary>
         protected override void OnHoldingDialog (ContentDialog dialog)
         {
             if (dialog.XamlRoot == null)
             {
                 throw new ArgumentException("A ContentDialog needs its XamlRoot set before it is shown: set it to the XamlRoot of the element it is shown over", nameof(dialog));
             }
+
+            // The AJut theme's ContentDialog style turns this on too, but a dialog with a style of its own not based on it
+            //  doesn't get it from there, and an app with no AJut theme gets no style at all
+            PopupTheming.SetFollowsWindowTheme(dialog, true);
 
             if (!TryGetWindowId(dialog.XamlRoot, out WindowId windowId) || m_followedWindows.ContainsKey(windowId))
             {

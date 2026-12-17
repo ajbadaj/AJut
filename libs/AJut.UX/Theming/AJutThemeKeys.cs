@@ -199,10 +199,24 @@ namespace AJut.UX.Theming
         /// almost every case. Returns false for a key that is not here, or that the theme gives a value directly rather
         /// than an alias (the ToggleStripButton checked gradients, for one); resolve those with AJutPalette.
         /// </summary>
-        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey)
+        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey) => TryGetAlias(key, out paletteKey, out _);
+
+        /// <summary>
+        /// The key that <paramref name="key"/> points at, as <see cref="TryGetAlias(string, out string?)"/>, and the opacity
+        /// the alias lays over it: 1 for a plain alias, less for one such as a faded disabled foreground.
+        /// </summary>
+        public static bool TryGetAlias (string key, [NotNullWhen(true)] out string? paletteKey, out double opacity)
         {
-            paletteKey = g_entries.TryGetValue(key, out AJutThemeEntry? entry) ? entry.AliasKey : null;
-            return paletteKey != null;
+            if (g_entries.TryGetValue(key, out AJutThemeEntry? entry) && entry.AliasKey != null)
+            {
+                paletteKey = entry.AliasKey;
+                opacity = entry.Opacity;
+                return true;
+            }
+
+            paletteKey = null;
+            opacity = 1.0;
+            return false;
         }
 
         internal static bool TryGetEntry (string key, [NotNullWhen(true)] out AJutThemeEntry? entry) => g_entries.TryGetValue(key, out entry);
@@ -340,7 +354,7 @@ namespace AJut.UX.Theming
                 { "AJut_ToggleStripButton_CheckedPressedBackground", Alias("AJut_Color_PrimaryHighlightDark") },
                 { "AJut_ToggleStripButton_CheckedDisabledBackground", Alias("AJut_Color_PrimaryHighlightDesat", 0.55) },
                 { "AJut_ToggleStripButton_HighlightForeground", Alias("AJut_Color_HighContrastText") },
-                { "AJut_ToggleStrip_DisabledForeground", Alias("AJut_Color_UnderstatedText", 0.6) },
+                { "AJut_ToggleStrip_DisabledForeground", Alias("AJut_Color_UnderstatedText", 0.45) },
 
                 // ------ AJut.UX_Overrides.xaml
                 { "AJut_ThemedWindowRootControl_ActiveTitleBarBackground", Alias("AJut_Brush_TitleBarBackground") },
@@ -401,7 +415,7 @@ namespace AJut.UX.Theming
                 { "TabViewItemHeaderForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "TabViewItemHeaderForegroundPressed", Alias("AJut_Color_ImportantText") },
                 { "TabViewItemHeaderForegroundSelected", Alias("AJut_Brush_NormalText") },
-                { "TabViewItemHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "TabViewItemHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "TabViewItemIconForeground", Alias("AJut_Brush_InteractiveText") },
                 { "TabViewItemIconForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "TabViewItemIconForegroundPressed", Alias("AJut_Color_ImportantText") },
@@ -416,7 +430,7 @@ namespace AJut.UX.Theming
                 { "TabViewButtonForegroundPressed", Alias("AJut_Brush_SymbolForegroundPressed") },
                 { "TabViewButtonBorderBrushPressed", Solid(0x00FFFFFF) },
                 { "TabViewButtonBackgroundDisabled", Solid(0x00FFFFFF) },
-                { "TabViewButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "TabViewButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "TabViewButtonBorderBrushDisabled", Solid(0x00FFFFFF) },
                 { "TabViewScrollButtonBackground", Solid(0x00FFFFFF) },
                 { "TabViewScrollButtonForeground", Alias("AJut_Brush_SymbolForeground") },
@@ -428,7 +442,7 @@ namespace AJut.UX.Theming
                 { "TabViewScrollButtonForegroundPressed", Alias("AJut_Brush_SymbolForegroundPressed") },
                 { "TabViewScrollButtonBorderBrushPressed", Solid(0x00FFFFFF) },
                 { "TabViewScrollButtonBackgroundDisabled", Solid(0x00FFFFFF) },
-                { "TabViewScrollButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "TabViewScrollButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "TabViewScrollButtonBorderBrushDisabled", Solid(0x00FFFFFF) },
                 { "TabViewItemHeaderCloseButtonBackground", Solid(0x00FFFFFF) },
                 { "TabViewItemHeaderCloseButtonForeground", Alias("AJut_Brush_SymbolForeground") },
@@ -447,7 +461,7 @@ namespace AJut.UX.Theming
                 { "TabViewItemHeaderSelectedCloseButtonBackground", Solid(0x00FFFFFF) },
                 { "TabViewItemHeaderSelectedCloseButtonForeground", Alias("AJut_Brush_SymbolForeground") },
                 { "TabViewItemHeaderDisabledCloseButtonBackground", Solid(0x00FFFFFF) },
-                { "TabViewItemHeaderDisabledCloseButtonForeground", Alias("AJut_Color_UnderstatedText") },
+                { "TabViewItemHeaderDisabledCloseButtonForeground", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "WindowCaptionBackground", Alias("AJut_Color_ChromeButtonBackground") },
                 { "WindowCaptionBackgroundDisabled", Solid(0x00FFFFFF) },
                 { "WindowCaptionForeground", Alias("AJut_Color_ChromeButtonForeground") },
@@ -468,7 +482,7 @@ namespace AJut.UX.Theming
                 { "TextControlForeground", Alias("AJut_Color_NormalText") },
                 { "TextControlForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "TextControlForegroundFocused", Alias("AJut_Color_InteractiveText") },
-                { "TextControlForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "TextControlForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "TextControlBackground", Alias("AJut_Brush_TextBoxBackground") },
                 { "TextControlBackgroundPointerOver", Alias("AJut_Brush_TextBoxBackground") },
                 { "TextControlBackgroundFocused", Alias("AJut_Brush_TextBoxBackground") },
@@ -494,7 +508,7 @@ namespace AJut.UX.Theming
                 { "ButtonForeground", Alias("AJut_Brush_NormalText") },
                 { "ButtonForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "ButtonForegroundPressed", Alias("AJut_Color_ImportantText") },
-                { "ButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ButtonBackground", Alias("AJut_Brush_ControlBackground") },
                 { "ButtonBackgroundPointerOver", Alias("AJut_Brush_ControlBackgroundHover") },
                 { "ButtonBackgroundPressed", Alias("AJut_Brush_ButtonBackgroundPressed") },
@@ -503,6 +517,18 @@ namespace AJut.UX.Theming
                 { "ButtonBorderBrushPressed", Alias("AJut_Brush_ButtonBorder") },
                 { "ButtonBorderBrushDisabled", Alias("AJut_Brush_ButtonBorder") },
                 { "ButtonBackgroundDisabled", Alias("AJut_Brush_ControlBackgroundDisabled") },
+                { "AccentButtonBackground", Alias("AJut_Brush_PrimaryHighlight") },
+                { "AccentButtonBackgroundPointerOver", Alias("AJut_Brush_PrimaryHighlightBright") },
+                { "AccentButtonBackgroundPressed", Alias("AJut_Brush_PrimaryHighlightDark") },
+                { "AccentButtonBackgroundDisabled", Alias("AJut_Brush_PrimaryHighlightDesat") },
+                { "AccentButtonForeground", Alias("AJut_Color_HighContrastText") },
+                { "AccentButtonForegroundPointerOver", Alias("AJut_Color_HighContrastText") },
+                { "AccentButtonForegroundPressed", Alias("AJut_Color_HighContrastText") },
+                { "AccentButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
+                { "AccentButtonBorderBrush", Alias("AJut_Brush_ButtonBorderPressed") },
+                { "AccentButtonBorderBrushPointerOver", Alias("AJut_Brush_ButtonBorderPressed") },
+                { "AccentButtonBorderBrushPressed", Alias("AJut_Brush_ButtonBorderPressed") },
+                { "AccentButtonBorderBrushDisabled", Alias("AJut_Brush_ButtonBorderPressed") },
                 { "ToggleButtonBackground", Alias("AJut_Brush_ControlBackground") },
                 { "ToggleButtonBackgroundPointerOver", Alias("AJut_Brush_ControlBackgroundHover") },
                 { "ToggleButtonBackgroundPressed", Alias("AJut_Brush_ButtonBackgroundPressed") },
@@ -513,7 +539,7 @@ namespace AJut.UX.Theming
                 { "ToggleButtonForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "ToggleButtonForegroundChecked", Alias("AJut_Color_HighContrastText") },
                 { "ToggleButtonForegroundCheckedPointerOver", Alias("AJut_Color_ImportantText") },
-                { "ToggleButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ToggleButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ToggleButtonBorderBrush", Alias("AJut_Brush_ButtonBorder") },
                 { "ToggleButtonBorderBrushPointerOver", Alias("AJut_Brush_ButtonBorderHover") },
                 { "ToggleButtonBorderBrushChecked", Alias("AJut_Brush_ButtonBorderPressed") },
@@ -525,7 +551,7 @@ namespace AJut.UX.Theming
                 { "ToggleButtonBackgroundDisabled", Alias("AJut_Brush_ControlBackgroundDisabled") },
                 { "ToggleButtonBorderBrushDisabled", Alias("AJut_Brush_ButtonBorder") },
                 { "ToggleButtonBackgroundCheckedDisabled", Alias("AJut_Brush_PrimaryHighlightDesat") },
-                { "ToggleButtonForegroundCheckedDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ToggleButtonForegroundCheckedDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ToggleButtonBorderBrushCheckedDisabled", Alias("AJut_Brush_ButtonBorderPressed") },
                 { "RepeatButtonBackground", Alias("AJut_Brush_ControlBackground") },
                 { "RepeatButtonBackgroundPointerOver", Alias("AJut_Brush_ControlBackgroundHover") },
@@ -534,7 +560,7 @@ namespace AJut.UX.Theming
                 { "RepeatButtonForeground", Alias("AJut_Brush_NormalText") },
                 { "RepeatButtonForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "RepeatButtonForegroundPressed", Alias("AJut_Color_ImportantText") },
-                { "RepeatButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "RepeatButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "RepeatButtonBorderBrush", Alias("AJut_Brush_ButtonBorder") },
                 { "RepeatButtonBorderBrushPointerOver", Alias("AJut_Brush_ButtonBorderHover") },
                 { "RepeatButtonBorderBrushPressed", Alias("AJut_Brush_ButtonBorder") },
@@ -542,7 +568,7 @@ namespace AJut.UX.Theming
                 { "HyperlinkButtonForeground", Alias("AJut_Brush_HyperLinkNormal") },
                 { "HyperlinkButtonForegroundPointerOver", Alias("AJut_Brush_HyperLinkHover") },
                 { "HyperlinkButtonForegroundPressed", Alias("AJut_Brush_HyperLinkHover") },
-                { "HyperlinkButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "HyperlinkButtonForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "HyperlinkButtonBackground", Solid(0x00FFFFFF) },
                 { "HyperlinkButtonBackgroundPointerOver", Solid(0x00FFFFFF) },
                 { "HyperlinkButtonBackgroundPressed", Solid(0x00FFFFFF) },
@@ -557,7 +583,7 @@ namespace AJut.UX.Theming
                 { "ComboBoxForeground", Alias("AJut_Brush_InteractiveTextUnfocused") },
                 { "ComboBoxForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "ComboBoxForegroundFocused", Alias("AJut_Color_InteractiveText") },
-                { "ComboBoxForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ComboBoxForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ComboBoxBorderBrush", Alias("AJut_Brush_TextBoxBorder") },
                 { "ComboBoxBorderBrushPointerOver", Alias("AJut_Color_PrimaryHighlightBright") },
                 { "ComboBoxDropDownBackground", Alias("AJut_Brush_InnerPanelBackground") },
@@ -577,7 +603,7 @@ namespace AJut.UX.Theming
                 { "ComboBoxDropDownGlyphForeground", Alias("AJut_Brush_SymbolForeground") },
                 { "ComboBoxDropDownGlyphForegroundFocused", Alias("AJut_Brush_SymbolForegroundHighlight") },
                 { "ComboBoxDropDownGlyphForegroundFocusedPressed", Alias("AJut_Brush_SymbolForegroundPressed") },
-                { "ComboBoxDropDownGlyphForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ComboBoxDropDownGlyphForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ComboBoxDropDownForeground", Alias("AJut_Brush_NormalText") },
                 { "ComboBoxItemBackground", Solid(0x00FFFFFF) },
                 { "ComboBoxItemBackgroundPressed", Alias("AJut_Brush_PrimaryHighlightDark") },
@@ -601,8 +627,8 @@ namespace AJut.UX.Theming
                 { "ColorPickerSliderThumbBackgroundPressed", Alias("AJut_Brush_PrimaryHighlight") },
                 { "SliderOuterThumbBackground", Alias("AJut_Brush_ControlBackground") },
                 { "SliderThumbBorderBrush", Alias("AJut_Brush_ButtonBorder") },
-                { "TextControlHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
-                { "TextControlPlaceholderForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "TextControlHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
+                { "TextControlPlaceholderForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "SystemControlDescriptionTextForegroundBrush", Alias("AJut_Brush_UnderstatedText") },
                 { "NumberBoxPopupBackground", Alias("AJut_Brush_InnerPanelBackground") },
                 { "NumberBoxPopupBorderBrush", Alias("AJut_Brush_ListSelection") },
@@ -622,8 +648,8 @@ namespace AJut.UX.Theming
                 { "ToggleSwitchKnobFillOff", Alias("AJut_Color_SymbolForeground") },
                 { "ToggleSwitchHeaderForeground", Alias("AJut_Color_NormalText") },
                 { "ToggleSwitchContentForeground", Alias("AJut_Brush_NormalText") },
-                { "ToggleSwitchHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
-                { "ToggleSwitchContentForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ToggleSwitchHeaderForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
+                { "ToggleSwitchContentForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ToggleSwitchContainerBackground", Solid(0x00FFFFFF) },
                 { "ToggleSwitchContainerBackgroundPointerOver", Solid(0x00FFFFFF) },
                 { "ToggleSwitchContainerBackgroundPressed", Solid(0x00FFFFFF) },
@@ -650,7 +676,7 @@ namespace AJut.UX.Theming
                 { "ExpanderChevronBackground", Solid(0x00FFFFFF) },
                 { "ExpanderChevronForeground", Alias("AJut_Brush_SymbolForeground") },
                 { "ExpanderHeaderForegroundPressed", Alias("AJut_Color_ImportantText") },
-                { "ExpanderHeaderDisabledForeground", Alias("AJut_Color_UnderstatedText") },
+                { "ExpanderHeaderDisabledForeground", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ExpanderHeaderBorderPointerOverBrush", Alias("AJut_Brush_BorderCommonHover") },
                 { "ExpanderHeaderBorderPressedBrush", Alias("AJut_Brush_BorderCommonPress") },
                 { "ExpanderHeaderDisabledBorderBrush", Alias("AJut_Brush_BorderCommon") },
@@ -673,11 +699,11 @@ namespace AJut.UX.Theming
                 { "MenuFlyoutItemBackgroundBrush", Solid(0x00FFFFFF) },
                 { "MenuFlyoutItemBackgroundDisabled", Solid(0x00FFFFFF) },
                 { "MenuFlyoutItemForegroundPressed", Alias("AJut_Color_HighContrastText") },
-                { "MenuFlyoutItemForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "MenuFlyoutItemForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "MenuFlyoutItemKeyboardAcceleratorTextForeground", Alias("AJut_Brush_UnderstatedText") },
                 { "MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver", Alias("AJut_Color_NormalText") },
                 { "MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed", Alias("AJut_Color_HighContrastText") },
-                { "MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "MenuFlyoutSubItemBackground", Solid(0x00FFFFFF) },
                 { "MenuFlyoutSubItemBackgroundBrush", Solid(0x00FFFFFF) },
                 { "MenuFlyoutSubItemBackgroundPointerOver", Alias("AJut_Brush_ListSelection") },
@@ -688,19 +714,19 @@ namespace AJut.UX.Theming
                 { "MenuFlyoutSubItemForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "MenuFlyoutSubItemForegroundPressed", Alias("AJut_Color_HighContrastText") },
                 { "MenuFlyoutSubItemForegroundSubMenuOpened", Alias("AJut_Color_HighContrastText") },
-                { "MenuFlyoutSubItemForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "MenuFlyoutSubItemForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "MenuFlyoutSubItemChevronPointerOver", Alias("AJut_Color_HighlightText", 0.6) },
                 { "MenuFlyoutSubItemChevronPressed", Alias("AJut_Brush_HighContrastText") },
                 { "MenuFlyoutSubItemChevronSubMenuOpened", Alias("AJut_Brush_HighContrastText") },
-                { "MenuFlyoutSubItemChevronDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "MenuFlyoutSubItemChevronDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ToggleMenuFlyoutItemKeyboardAcceleratorTextForeground", Alias("AJut_Brush_UnderstatedText") },
                 { "ToggleMenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver", Alias("AJut_Color_NormalText") },
                 { "ToggleMenuFlyoutItemKeyboardAcceleratorTextForegroundPressed", Alias("AJut_Color_HighContrastText") },
-                { "ToggleMenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ToggleMenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ToggleMenuFlyoutItemCheckGlyphForeground", Alias("AJut_Brush_NormalText") },
                 { "ToggleMenuFlyoutItemCheckGlyphForegroundPointerOver", Alias("AJut_Color_HighlightText") },
                 { "ToggleMenuFlyoutItemCheckGlyphForegroundPressed", Alias("AJut_Color_HighContrastText") },
-                { "ToggleMenuFlyoutItemCheckGlyphForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ToggleMenuFlyoutItemCheckGlyphForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "MenuBarBackground", Alias("AJut_Brush_BannerBackground") },
                 { "MenuBarItemBackground", Solid(0x00FFFFFF) },
                 { "MenuBarItemBackgroundPointerOver", Alias("AJut_Brush_ListSelection") },
@@ -712,8 +738,8 @@ namespace AJut.UX.Theming
                 { "MenuBarItemBorderBrushPressed", Alias("AJut_Brush_BorderCommonPress") },
                 { "MenuBarItemBorderBrushSelected", Alias("AJut_Brush_PrimaryHighlight") },
                 { "DropDownButtonForegroundSecondary", Alias("AJut_Brush_SymbolForeground") },
-                { "DropDownButtonForegroundSecondaryPointerOver", Alias("AJut_Brush_SymbolForegroundHighlight") },
-                { "DropDownButtonForegroundSecondaryPressed", Alias("AJut_Brush_SymbolForegroundPressed") },
+                { "DropDownButtonForegroundSecondaryPointerOver", Alias("AJut_Color_HighlightText") },
+                { "DropDownButtonForegroundSecondaryPressed", Alias("AJut_Color_ImportantText") },
                 { "CheckBoxCheckBackgroundFillChecked", Alias("AJut_Brush_TextBoxBackground") },
                 { "CheckBoxCheckBackgroundFillCheckedPointerOver", Alias("AJut_Brush_TextBoxBackground") },
                 { "CheckBoxCheckBackgroundFillCheckedPressed", Alias("AJut_Brush_TextBoxBackground") },
@@ -836,7 +862,7 @@ namespace AJut.UX.Theming
                 { "ScrollBarButtonArrowForeground", Alias("AJut_Brush_SymbolForeground") },
                 { "ScrollBarButtonArrowForegroundPointerOver", Alias("AJut_Brush_SymbolForegroundHighlight") },
                 { "ScrollBarButtonArrowForegroundPressed", Alias("AJut_Brush_SymbolForegroundPressed") },
-                { "ScrollBarButtonArrowForegroundDisabled", Alias("AJut_Color_UnderstatedText") },
+                { "ScrollBarButtonArrowForegroundDisabled", Alias("AJut_Color_UnderstatedText", 0.45) },
                 { "ScrollBarTrackFill", Alias("AJut_Brush_TrackBackground") },
                 { "ScrollBarTrackFillPointerOver", Alias("AJut_Brush_TrackBackground") },
                 { "ScrollBarTrackFillDisabled", Alias("AJut_Brush_TrackBackground") },

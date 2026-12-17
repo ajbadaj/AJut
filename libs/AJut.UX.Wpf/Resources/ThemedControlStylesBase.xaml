@@ -136,7 +136,7 @@
         <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
         <Setter Property="DisabledForeground">
             <Setter.Value>
-                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.6"/>
+                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
             </Setter.Value>
         </Setter>
         <!-- The selected item, muted: a faded, desaturated primary -->
@@ -169,7 +169,7 @@
         <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}"/>
         <Setter Property="DisabledForeground">
             <Setter.Value>
-                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.6"/>
+                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
             </Setter.Value>
         </Setter>
         <!-- The selected item, muted: a faded, desaturated primary -->
@@ -609,11 +609,15 @@
         <Setter Property="SwitchBorderBrushHover" Value="{DynamicResource AJut_Brush_BorderCommonHover}"/>
         <Setter Property="SwitchPadding" Value="-2"/>
         <Setter Property="ContentForeground" Value="{DynamicResource AJut_Brush_NormalText}"/>
-        <!-- Disabled, the text goes understated and an on switch drops its shaded blue for the dark primary; the template
-             fades the switch itself -->
+        <!-- Disabled, the text goes understated and faded, as WinUI3's ToggleSwitch content does, and an on switch drops its
+             shaded blue for the dark primary; the template fades the switch itself -->
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="ContentForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="ContentForeground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="BackgroundWhenTrue" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
                 <Setter Property="BorderBrushWhenTrue" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
             </Trigger>
@@ -636,7 +640,11 @@
         <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_HighlightText}"/>
         <Setter Property="PressedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
         <Setter Property="DisabledBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
-        <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}"/>
+        <Setter Property="DisabledForeground">
+            <Setter.Value>
+                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+            </Setter.Value>
+        </Setter>
         <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
         <Style.Triggers>
             <Trigger Property="HasCustomShape" Value="True">
@@ -657,7 +665,11 @@
                 <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
                 <Setter Property="PressedBorderBrush" Value="Transparent"/>
                 <Setter Property="DisabledBackground" Value="Transparent"/>
-                <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="DisabledForeground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="DisabledBorderBrush" Value="Transparent"/>
             </Trigger>
         </Style.Triggers>
@@ -680,7 +692,11 @@
         <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_HighlightText}"/>
         <Setter Property="PressedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
         <Setter Property="DisabledBackground" Value="{DynamicResource AJut_Brush_ControlBackground}"/>
-        <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}"/>
+        <Setter Property="DisabledForeground">
+            <Setter.Value>
+                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+            </Setter.Value>
+        </Setter>
         <Setter Property="DisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
         <Setter Property="CheckedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
         <Setter Property="CheckedForeground" Value="{DynamicResource AJut_Brush_HighContrastText}"/>
@@ -692,7 +708,11 @@
         <Setter Property="CheckedPressedForeground" Value="{DynamicResource AJut_Brush_ImportantText}"/>
         <Setter Property="CheckedPressedBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
         <Setter Property="CheckedDisabledBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDesat}"/>
-        <Setter Property="CheckedDisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+        <Setter Property="CheckedDisabledForeground">
+            <Setter.Value>
+                <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+            </Setter.Value>
+        </Setter>
         <Setter Property="CheckedDisabledBorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
         <Style.Triggers>
             <Trigger Property="HasCustomShape" Value="True">
@@ -717,7 +737,11 @@
                 <Setter Property="PressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
                 <Setter Property="PressedBorderBrush" Value="Transparent"/>
                 <Setter Property="DisabledBackground" Value="Transparent"/>
-                <Setter Property="DisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="DisabledForeground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="DisabledBorderBrush" Value="Transparent"/>
                 <Setter Property="CheckedBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
                 <Setter Property="CheckedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
@@ -729,7 +753,11 @@
                 <Setter Property="CheckedPressedForeground" Value="{DynamicResource AJut_Brush_SymbolForegroundHighlight}"/>
                 <Setter Property="CheckedPressedBorderBrush" Value="Transparent"/>
                 <Setter Property="CheckedDisabledBackground" Value="{DynamicResource AJut_Brush_PrimaryHighlightDesat}"/>
-                <Setter Property="CheckedDisabledForeground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="CheckedDisabledForeground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="CheckedDisabledBorderBrush" Value="Transparent"/>
             </Trigger>
         </Style.Triggers>
@@ -967,7 +995,11 @@
                  ButtonBorderBrushDisabled), rather than fading the whole button -->
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource AJut_Brush_ControlBackgroundDisabled}"/>
-                <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorder}"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
@@ -989,15 +1021,24 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_ButtonBorderPressed}"/>
                 <Setter Property="TextElement.Foreground" Value="{DynamicResource AJut_Brush_HighContrastText}" />
             </Trigger>
-            <!-- Checked and disabled, WinUI3's ToggleButton*CheckedDisabled colors: the muted primary with the understated text -->
+            <!-- Checked and disabled, WinUI3's ToggleButton*CheckedDisabled colors: the muted primary with the understated
+                 text, faded -->
             <MultiTrigger>
                 <MultiTrigger.Conditions>
                     <Condition Property="IsChecked" Value="True"/>
                     <Condition Property="IsEnabled" Value="False"/>
                 </MultiTrigger.Conditions>
                 <Setter Property="Background" Value="{DynamicResource AJut_Brush_PrimaryHighlightDesat}" />
-                <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}" />
-                <Setter Property="TextElement.Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}" />
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="TextElement.Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </MultiTrigger>
         </Style.Triggers>
     </Style>
@@ -1267,6 +1308,18 @@
                                 <Setter TargetName="AJutTabItemThemed_HeaderPresenter" Property="Opacity" Value="1" />
                             </MultiTrigger.Setters>
                         </MultiTrigger>
+                        <!-- Disabled, as WinUI3's TabViewItem: no tab fill, so the strip shows through, and the faded
+                             understated text in place of the unselected tab's dimmed header. After the unselected trigger,
+                             so it wins over it. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="AJutTabItem_BackgroundGrid" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="AJutTabItemThemed_HeaderPresenter" Property="Opacity" Value="1" />
+                            <Setter Property="Foreground">
+                                <Setter.Value>
+                                    <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -1303,6 +1356,15 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}" />
             </Trigger>
+            <!-- Disabled, as WinUI3's themed TextBox (TextControl*Disabled): the same fill and border, with the understated
+                 text faded -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
         </Style.Triggers>
     </Style>
 
@@ -1333,6 +1395,14 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlight}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}" />
+            </Trigger>
+            <!-- Disabled, as the TextBox -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -1453,7 +1523,11 @@
                                     <ControlTemplate.Triggers>
                                         <!-- The chevron is a glyph in the symbol color, which stays bright unless it is told -->
                                         <Trigger Property="IsEnabled" Value="False">
-                                            <Setter TargetName="DropDownGlyph" Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                                            <Setter TargetName="DropDownGlyph" Property="Foreground">
+                                                <Setter.Value>
+                                                    <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                                                </Setter.Value>
+                                            </Setter>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -1472,11 +1546,15 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}" />
             </Trigger>
             <!-- As on WinUI3: the flat disabled fill in place of the pop-out surface, the common border, and the
-                 understated text and chevron -->
+                 understated text and chevron, faded -->
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource AJut_Brush_ControlBackgroundDisabled}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_BorderCommon}" />
-                <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}" />
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -2001,8 +2079,16 @@
                                             <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource AJut_Brush_SymbolForegroundPressed}"/>
                                         </Trigger>
                                         <Trigger Property="IsEnabled" Value="False">
-                                            <Setter TargetName="HeaderBorder" Property="TextElement.Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
-                                            <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                                            <Setter TargetName="HeaderBorder" Property="TextElement.Foreground">
+                                                <Setter.Value>
+                                                    <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                                                </Setter.Value>
+                                            </Setter>
+                                            <Setter TargetName="Chevron" Property="Foreground">
+                                                <Setter.Value>
+                                                    <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                                                </Setter.Value>
+                                            </Setter>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -2547,7 +2633,11 @@
                 <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_HighContrastText}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
@@ -2791,9 +2881,13 @@
                 <Setter Property="Template" Value="{DynamicResource {x:Static MenuItem.SubmenuItemTemplateKey}}" />
                 <Setter Property="MinWidth" Value="85"/>
             </Trigger>
-            <!-- Disabled by color alone, as on WinUI3 -->
+            <!-- Disabled by color alone, the understated text faded, as on WinUI3 -->
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_UnderstatedText}"/>
+                <Setter Property="Foreground">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{DynamicResource AJut_Color_UnderstatedText}" Opacity="0.45"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </Style.Triggers>
     </Style>

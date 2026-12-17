@@ -264,6 +264,12 @@ namespace AJut.UX.Tests
             "HyperlinkButtonForegroundPointerOver", "HyperlinkButtonForegroundPressed", "HyperlinkButtonForegroundDisabled",
             "HyperlinkButtonBackground", "HyperlinkButtonBackgroundPointerOver", "HyperlinkButtonBackgroundPressed", "HyperlinkButtonBackgroundDisabled",
             "HyperlinkButtonBorderBrush", "HyperlinkButtonBorderBrushPointerOver", "HyperlinkButtonBorderBrushPressed", "HyperlinkButtonBorderBrushDisabled",
+
+            // AccentButton: AccentButtonStyle, which a ContentDialog's default button also takes, at rest, pointer over,
+            // pressed and disabled
+            "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBackgroundDisabled",
+            "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed", "AccentButtonForegroundDisabled",
+            "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed", "AccentButtonBorderBrushDisabled",
         ];
 
         // Stock keys the Windows App SDK's templates read where only a Color will do: ToggleSwitch animates its track and
@@ -428,6 +434,30 @@ namespace AJut.UX.Tests
             }
 
             AssertNoGaps(gaps, "Aliases that differ from the XAML");
+        }
+
+        [TestMethod]
+        public void ThemeKeys_AliasOpacity_MatchesTheXaml ()
+        {
+            var gaps = new List<string>();
+            foreach (KeyValuePair<string, XamlEntry> pair in ReadKeyMap())
+            {
+                if (pair.Value.AliasKey == null)
+                {
+                    continue;
+                }
+
+                if (!AJutThemeKeys.TryGetAlias(pair.Key, out string? alias, out double opacity))
+                {
+                    gaps.Add($"{pair.Key}: the XAML aliases {pair.Value.AliasKey}, the table has no alias");
+                }
+                else if ((alias != pair.Value.AliasKey) || (opacity != pair.Value.Opacity))
+                {
+                    gaps.Add($"{pair.Key}: the XAML aliases {pair.Value.AliasKey} at opacity {pair.Value.Opacity}, the table {alias} at {opacity}");
+                }
+            }
+
+            AssertNoGaps(gaps, "Alias opacities that differ from the XAML");
         }
 
         [TestMethod]

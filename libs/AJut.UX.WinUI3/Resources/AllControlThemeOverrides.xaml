@@ -30,7 +30,8 @@
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:local="using:AJut.UX.Controls">
+                    xmlns:local="using:AJut.UX.Controls"
+                    xmlns:theming="using:AJut.UX.Theming">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="ms-appx:///AJut.UX.WinUI3/Resources/Microsoft.UI.Xaml_Overrides.xaml"/>
         <ResourceDictionary Source="ms-appx:///AJut.UX.WinUI3/Resources/AJut.UX_Overrides.xaml"/>
@@ -160,6 +161,23 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="6,4"/>
     </Style>
+
+    <!--
+    ===[ ContentDialog - AJut-themed override ]===
+    A ContentDialog is drawn in the window's popup layer, outside the window's content, so it doesn't take the theme the
+    AppThemeManager puts on that content. Left alone it shows in the application's theme (the Windows theme, when the app
+    has chosen another), and its buttons hover in WinUI's own colors rather than the theme's. FollowsWindowTheme puts it on
+    its window's theme as it opens, and keeps it there while it is open.
+
+    Keyed as well, so an app's own dialog styles can be BasedOn AJut_ContentDialogStyle. A dialog style BasedOn
+    DefaultContentDialogStyle skips this one; ContentDialogService turns FollowsWindowTheme on for the dialogs it shows
+    whatever their style. The implicit style is BasedOn the keyed one, which is BasedOn DefaultContentDialogStyle, for the
+    same reason as ComboBoxItem below.
+    -->
+    <Style x:Key="AJut_ContentDialogStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+        <Setter Property="theming:PopupTheming.FollowsWindowTheme" Value="True"/>
+    </Style>
+    <Style TargetType="ContentDialog" BasedOn="{StaticResource AJut_ContentDialogStyle}"/>
 
     <!--
     ===[ ComboBoxItem - AJut-themed override ]===
