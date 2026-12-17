@@ -29,4 +29,13 @@
     <item>July</item>
     <item>August</item>
   </string-array>
+  <string-array name="demo_seven">
+    <item>One</item>
+    <item>Two</item>
+    <item>Three</item>
+    <item>Four</item>
+    <item>Five</item>
+    <item>Six</item>
+    <item>Seven</item>
+  </string-array>
 </resources>

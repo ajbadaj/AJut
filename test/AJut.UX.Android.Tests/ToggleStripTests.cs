@@ -26,6 +26,7 @@ namespace AJut.UX.Tests
         private const float kStripLengthDp = 150f;
         private const float kDotHostPaddingDp = 20f;
         private static readonly string[] kManyItems = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" };
+        private static readonly string[] kSevenItems = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
 
         // ===========[ ToggleStrip ]===================================
         [TestMethod]
@@ -338,6 +339,42 @@ namespace AJut.UX.Tests
             Assert.AreEqual(0, _AlphaAt(rendered, strip.Right + _DotOffset(), centerY), "A clipped strip shows no dot, even with more past its end");
         }
 
+        // ===========[ Wrap ]===================================
+        [TestMethod]
+        public void Wrap_ItemsThatDoNotFitFlowOntoTheNextRow_NoneHidden ()
+        {
+            // Room for One and Two side by side, at about 55dp each, and nowhere near all seven
+            const float kMaxWidthDp = 160f;
+
+            var strip = new ToggleStrip(TestHost.RequiredContext) { OverflowBehavior = eToggleStripOverflow.Wrap, ItemsSource = kSevenItems };
+            using IDisposable attached = TestHost.Attach(strip);
+            _LayOut(strip, MeasureSpecMode.AtMost, _Dp(kMaxWidthDp), MeasureSpecMode.Unspecified, 0);
+
+            List<TextView> buttons = _WrapButtons(strip);
+            Assert.AreEqual(kSevenItems.Length, buttons.Count);
+            Assert.IsTrue(buttons.All(button => button.Visibility == ViewStates.Visible), "Every item stays in the strip");
+            Assert.AreEqual(buttons[0].Top, buttons[1].Top, "Two fits beside One, on the first row");
+            Assert.IsTrue(buttons[6].Top > buttons[0].Top, "Seven, past the first row's room, goes on a later row");
+            Assert.IsTrue(strip.MeasuredWidth <= _Dp(kMaxWidthDp), "The rows stay inside the width offered");
+        }
+
+        [TestMethod]
+        public void Wrap_Vertical_ItemsThatDoNotFitFlowIntoTheNextColumn ()
+        {
+            // Room for two buttons at their least height of 40dp, one above the other
+            const float kMaxHeightDp = 100f;
+
+            var strip = new ToggleStrip(TestHost.RequiredContext) { Orientation = Orientation.Vertical, OverflowBehavior = eToggleStripOverflow.Wrap, ItemsSource = kSevenItems };
+            using IDisposable attached = TestHost.Attach(strip);
+            _LayOut(strip, MeasureSpecMode.Unspecified, 0, MeasureSpecMode.AtMost, _Dp(kMaxHeightDp));
+
+            List<TextView> buttons = _WrapButtons(strip);
+            Assert.IsTrue(buttons.All(button => button.Visibility == ViewStates.Visible), "Every item stays in the strip");
+            Assert.AreEqual(buttons[0].Left, buttons[1].Left, "Two fits under One, in the first column");
+            Assert.IsTrue(buttons[6].Left > buttons[0].Left, "Seven, past the first column's room, goes in a later column");
+            Assert.IsTrue(strip.MeasuredHeight <= _Dp(kMaxHeightDp), "The columns stay inside the height offered");
+        }
+
         // ===========[ EnumToggleStrip ]===================================
         [TestMethod]
         public void EnumToggleStrip_OffersTheSelectableValues_AndFollowsATap ()
@@ -455,6 +492,21 @@ namespace AJut.UX.Tests
             for (int index = 0; index < row.ChildCount; ++index)
             {
                 buttons.Add((TextView)row.GetChildAt(index)!);
+            }
+
+            return buttons;
+        }
+
+        // In Wrap mode the buttons are in the wrap host, after the scroller and the overflow button
+        private static List<TextView> _WrapButtons (ToggleStrip strip)
+        {
+            const int kWrapHostIndex = 2;
+
+            var host = (ViewGroup)strip.GetChildAt(kWrapHostIndex)!;
+            var buttons = new List<TextView>();
+            for (int index = 0; index < host.ChildCount; ++index)
+            {
+                buttons.Add((TextView)host.GetChildAt(index)!);
             }
 
             return buttons;

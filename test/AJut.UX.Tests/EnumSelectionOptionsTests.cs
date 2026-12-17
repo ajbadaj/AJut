@@ -126,26 +126,120 @@ namespace AJut.UX.Tests
             Assert.AreEqual(eFlags.Four, value);
         }
 
-        // ===========[ Helper Methods ]===================================
-        // An enum strip's items, the way a toolkit's EnumToggleStrip builds them; ResetFromSource selects the first value.
-        private static ToggleStripItemCollection MakeItems (bool allowMultiSelect, System.Collections.Generic.IEnumerable<Enum> values)
+        [TestMethod]
+        public void DeclaredChoiceOf_FlagsZeroIsNone_AndEveryShownFlagIsAll_OnlyOnMultiSelect ()
         {
-            var items = new ToggleStripItemCollection(new StripHost(allowMultiSelect));
+            object[] shown = EnumSelectionOptions.GetSelectableValues(typeof(eToppings)).Cast<object>().ToArray();
+            Assert.AreEqual(eToggleStripChoice.None, EnumSelectionOptions.DeclaredChoiceOf(eToppings.None, shown, allowMultiSelect: true));
+            Assert.AreEqual(eToggleStripChoice.All, EnumSelectionOptions.DeclaredChoiceOf(eToppings.All, shown, allowMultiSelect: true));
+            Assert.AreEqual(eToggleStripChoice.Item, EnumSelectionOptions.DeclaredChoiceOf(eToppings.Ham, shown, allowMultiSelect: true));
+            Assert.AreEqual(eToggleStripChoice.None, EnumSelectionOptions.DeclaredChoiceOf(eToppings.None, shown, allowMultiSelect: false), "A single-select strip's None is still its None");
+            Assert.AreEqual(eToggleStripChoice.Item, EnumSelectionOptions.DeclaredChoiceOf(eToppings.All, shown, allowMultiSelect: false), "A single-select strip's All is one of its values");
+        }
+
+        [TestMethod]
+        public void DeclaredChoiceOf_ACompositeOfSomeFlags_AndAPlainEnumsNone_AreValues ()
+        {
+            object[] shown = EnumSelectionOptions.GetSelectableValues(typeof(eFlags)).Cast<object>().ToArray();
+            Assert.AreEqual(eToggleStripChoice.Item, EnumSelectionOptions.DeclaredChoiceOf(eFlags.OneAndTwo, shown, allowMultiSelect: true), "One and Two leave Four out");
+            Assert.AreEqual(eToggleStripChoice.Item, EnumSelectionOptions.DeclaredChoiceOf(ePlainWithNone.None, new object[] { ePlainWithNone.None, ePlainWithNone.Some }, allowMultiSelect: true));
+        }
+
+        [TestMethod]
+        public void DeclaredChoiceOf_AllIsEveryFlagShown_SoAHiddenFlagDoesNotCount ()
+        {
+            // With Olives hidden, Cheese | Ham is every flag the strip shows, which the declared All (all three) is not
+            object[] shown = new object[] { eToppings.None, eToppings.Cheese, eToppings.Ham, eToppings.All };
+            Assert.AreEqual(eToggleStripChoice.Item, EnumSelectionOptions.DeclaredChoiceOf(eToppings.All, shown, allowMultiSelect: true));
+        }
+
+        [TestMethod]
+        public void FlagsStrip_DeclaredChoices_StayWhereDeclared_AndNothingIsAddedBesideThem ()
+        {
+            ToggleStripItemCollection items = MakeItems(allowMultiSelect: true, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)), addChoices: true);
+
+            CollectionAssert.AreEqual(new object[] { eToppings.None, eToppings.Cheese, eToppings.Ham, eToppings.Olives, eToppings.All }, items.Select(item => item.Data).ToArray());
+            Assert.AreSame(items[0], items.NoneChoice);
+            Assert.AreSame(items[4], items.AllChoice);
+            Assert.AreEqual("All", items.AllChoice!.Name, "A declared member keeps its own name");
+        }
+
+        [TestMethod]
+        public void FlagsStrip_DeclaredAll_LightsBesideEveryFlag_AndMeansEveryFlag ()
+        {
+            ToggleStripItemCollection items = MakeItems(allowMultiSelect: true, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)));
+
+            items.AllChoice!.IsSelected = true;
+
+            CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives, eToppings.All }, Lit(items));
+            CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives }, items.CaptureSelection());
+            Assert.AreEqual(eToppings.All, EnumSelectionOptions.ValueFromSelection(typeof(eToppings), allowMultiSelect: true, items.CaptureSelection(), items.SelectedItem));
+        }
+
+        [TestMethod]
+        public void FlagsStrip_UnlightingTheLastFlag_LightsTheDeclaredNone_WithoutAllowNoSelection ()
+        {
+            ToggleStripItemCollection items = MakeItems(allowMultiSelect: true, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)));
+            items.SelectData(eToppings.Ham);
+
+            items.First(item => Equals(item.Data, eToppings.Ham)).IsSelected = false;
+
+            CollectionAssert.AreEqual(new object[] { eToppings.None }, Lit(items));
+            Assert.AreEqual(eToppings.None, EnumSelectionOptions.ValueFromSelection(typeof(eToppings), allowMultiSelect: true, items.CaptureSelection(), items.SelectedItem));
+        }
+
+        [TestMethod]
+        public void ApplyValueToItems_FlagsMultiSelect_EveryFlagLightsTheDeclaredAll ()
+        {
+            ToggleStripItemCollection items = MakeItems(allowMultiSelect: true, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)));
+
+            EnumSelectionOptions.ApplyValueToItems(items, eToppings.Cheese | eToppings.Ham | eToppings.Olives, allowMultiSelect: true);
+
+            CollectionAssert.AreEqual(new object[] { eToppings.Cheese, eToppings.Ham, eToppings.Olives, eToppings.All }, Lit(items));
+        }
+
+        [TestMethod]
+        public void FlagsSingleSelect_TheDeclaredNoneClears_AndTheDeclaredAllIsAValue ()
+        {
+            ToggleStripItemCollection items = MakeItems(allowMultiSelect: false, EnumSelectionOptions.GetSelectableValues(typeof(eToppings)));
+
+            EnumSelectionOptions.ApplyValueToItems(items, eToppings.All, allowMultiSelect: false);
+            CollectionAssert.AreEqual(new object[] { eToppings.All }, items.CaptureSelection(), "All is one of a single-select strip's values");
+
+            items.NoneChoice!.IsSelected = true;
+            Assert.AreEqual(0, items.CaptureSelection().Count);
+            Assert.AreEqual(eToppings.None, EnumSelectionOptions.ValueFromSelection(typeof(eToppings), allowMultiSelect: false, items.CaptureSelection(), items.SelectedItem), "Nothing selected on a [Flags] strip is its zero value");
+        }
+
+        // ===========[ Helper Methods ]===================================
+        // An enum strip's items, the way a toolkit's EnumToggleStrip builds them; ResetFromSource selects the first value,
+        // unless the strip can be left empty.
+        private static ToggleStripItemCollection MakeItems (bool allowMultiSelect, System.Collections.Generic.IEnumerable<Enum> values, bool addChoices = false)
+        {
+            var items = new ToggleStripItemCollection(new StripHost(allowMultiSelect, addChoices));
             items.ResetFromSource(values.ToArray(), previousSelection: null);
             return items;
         }
 
+        private static object[] Lit (ToggleStripItemCollection items) => items.Where(item => item.IsSelected).Select(item => item.Data).ToArray();
+
         // ===========[ Subclasses/structs ]===================================
         private sealed class StripHost : IToggleStripHost
         {
-            public StripHost (bool allowMultiSelect)
+            public StripHost (bool allowMultiSelect, bool addChoices)
             {
                 this.AllowMultiSelect = allowMultiSelect;
+                this.AddNone = addChoices;
+                this.AddAll = addChoices;
             }
 
             public bool AllowMultiSelect { get; }
 
             public bool AllowNoSelection => false;
+
+            public bool AddNone { get; }
+
+            public bool AddAll { get; }
 
             public string? DisplayPropertyPath => null;
 
@@ -154,6 +248,22 @@ namespace AJut.UX.Tests
             public void OnSelectionChanged (ToggleStripSelectionChange change)
             {
             }
+        }
+
+        public enum ePlainWithNone
+        {
+            None,
+            Some,
+        }
+
+        [Flags]
+        public enum eToppings
+        {
+            None = 0,
+            Cheese = 1,
+            Ham = 2,
+            Olives = 4,
+            All = Cheese | Ham | Olives,
         }
 
         public enum ePlain

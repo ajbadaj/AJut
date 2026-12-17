@@ -35,6 +35,21 @@ namespace AJutShowRoomWinUI.UI.Samples
     }
 
     /// <summary>
+    /// A [Flags] enum that declares its own None and All, which a multi-select EnumToggleStrip shows as its None and All
+    /// choices where the enum puts them.
+    /// </summary>
+    [Flags]
+    public enum eSeasons
+    {
+        None = 0,
+        Spring = 1 << 0,
+        Summer = 1 << 1,
+        Autumn = 1 << 2,
+        Winter = 1 << 3,
+        All = Spring | Summer | Autumn | Winter,
+    }
+
+    /// <summary>
     /// Shows both ways to keep a member out of an auto-built strip: [Browsable(false)] and [ExcludeFromSelection].
     /// </summary>
     public enum eExclusionDemo

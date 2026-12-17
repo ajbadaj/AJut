@@ -1,10 +1,12 @@
 namespace AJut.UX.Tests
 {
+    using System;
     using System.Collections;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
     using System.Linq;
+    using System.Runtime.CompilerServices;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
@@ -13,8 +15,9 @@ namespace AJut.UX.Tests
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
-    /// The WPF ToggleStrip's item buttons, realized from its default template: each button draws its share of the strip's
-    /// separators and rounded corners. WPF objects need an STA thread, so each test runs on one, and nothing is ever shown.
+    /// The WPF ToggleStrip: its item buttons, realized from its default template, each drawing its share of the strip's
+    /// separators and rounded corners; its items following their source; and its selection, set from outside and as
+    /// SelectionChanged reports it. WPF objects need an STA thread, so each test runs on one, and nothing is ever shown.
     /// </summary>
     [TestClass]
     public class WpfToggleStripTests
@@ -196,6 +199,220 @@ namespace AJut.UX.Tests
             });
         }
 
+        // ===========[ Selection set from outside ]=============================
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemsSetFromOutside_SelectsExactlyThoseItems_AsOneChange ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                int raised = 0;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.SelectedItems = new List<object> { "B", "C" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, raised);
+                CollectionAssert.AreEqual(new[] { "B", "C" }, outcome.Selected, outcome.Describe());
+                Assert.AreEqual(1, outcome.Raised, "Setting the selection is one change");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemsSetFromOutside_InSingleSelect_SelectsThatItem ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: false, "A", "B", "C");
+                strip.SelectedItems = new List<object> { "C" };
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
+                CollectionAssert.AreEqual(new[] { "C" }, outcome.Selected, outcome.Describe());
+                Assert.AreEqual("C", outcome.SelectedItem);
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemsChangedInPlace_SelectsWhatItNames ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                var selection = new ObservableCollection<object> { "A" };
+                strip.SelectedItems = selection;
+
+                selection.Add("C");
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
+                CollectionAssert.AreEqual(new[] { "A", "C" }, outcome.Selected, outcome.Describe());
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemsSetBeforeTheItems_SelectsThemWhenTheItemsArrive ()
+        {
+            StaTestThread.Run(() =>
+            {
+                // Bindings in XAML can land in either order, so the selection may come before ItemsSource
+                var strip = new ToggleStrip { AllowMultiSelect = true };
+                strip.SelectedItems = new List<object> { "B", "C" };
+                strip.ItemsSource = new[] { "A", "B", "C" };
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
+                CollectionAssert.AreEqual(new[] { "B", "C" }, outcome.Selected, outcome.Describe());
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemsNamingDataTheStripDoesNotHave_SelectsTheRest_AndListsWhatIsSelected ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                strip.SelectedItems = new List<object> { "B", "Zed" };
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
+                CollectionAssert.AreEqual(new[] { "B" }, outcome.Selected, outcome.Describe());
+                CollectionAssert.AreEqual(new[] { "B" }, outcome.SelectedItems, "SelectedItems says what the strip actually selected");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SelectedItemSetToNull_WithNoSelectionAllowed_DeselectsEverything ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true, ItemsSource = new[] { "A", "B" } };
+                strip.Items[0].IsSelected = true;
+                strip.Items[1].IsSelected = true;
+
+                strip.SelectedItem = null;
+
+                SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
+                Assert.AreEqual(0, outcome.Selected.Length, "Nothing is left selected; " + outcome.Describe());
+                Assert.AreEqual(0, outcome.SelectedItems.Length);
+            });
+        }
+
+        // ===========[ What SelectionChanged reports ]=========================
+        [TestMethod]
+        public void WpfToggleStrip_SelectionSetFromCode_RaisesSelectionChanged_AsNotTheUsersChange ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                var isUserChange = new List<bool>();
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.SelectedItems = new List<object> { "B" };
+                strip.SelectedItem = "C";
+                strip.ItemsSource = new[] { "X", "Y" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                CollectionAssert.AreEqual(new[] { false, false, false }, isUserChange, "SelectedItems, SelectedItem and a new ItemsSource each raise one change, none of them the user's");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => isUserChange.Add(e.IsUserChange);
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_ItemSelected_RaisesSelectionChanged_AsTheUsersChange ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B");
+                var isUserChange = new List<bool>();
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.Items[1].IsSelected = true;
+                strip.Items[1].IsSelected = false;
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                CollectionAssert.AreEqual(new[] { true, true }, isUserChange, "A select and a deselect through an item, the way a click makes them, are the user's");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => isUserChange.Add(e.IsUserChange);
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_SingleSelectSwap_WithAnObservableSelectedItems_PreviousSelectionIsTheItemSwappedOut ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: false, "A", "B", "C");
+                strip.SelectedItems = new ObservableCollection<object> { "A" };
+                object[] previous = null;
+                bool isPreviousTheCurrentList = false;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.Items[1].IsSelected = true;
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                Assert.AreEqual("A", string.Join(", ", previous ?? new object[0]), "PreviousSelection holds the item the swap took away");
+                Assert.IsFalse(isPreviousTheCurrentList, "PreviousSelection is a snapshot, never the list CurrentSelection is");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e)
+                {
+                    previous = e.PreviousSelection.Cast<object>().ToArray();
+                    isPreviousTheCurrentList = ReferenceEquals(e.PreviousSelection, e.CurrentSelection);
+                }
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_MultiSelectDeselect_SelectedItemMovesToTheLastItemStillSelected ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: true, "A", "B", "C");
+                strip.Items[1].IsSelected = true;
+                Assert.AreEqual("B", strip.SelectedItem, "B, selected last, is the selected item");
+
+                strip.Items[1].IsSelected = false;
+
+                Assert.AreEqual("A", strip.SelectedItem, "With B deselected, the selected item is A, the one still selected");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_ItemsSourceSwapped_PreviousSelectionIsTheSelectionBefore ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeSelectionStrip(allowMultiSelect: false, "A", "B");
+                strip.Items[1].IsSelected = true;
+                object[] previous = null;
+                strip.SelectionChanged += _OnSelectionChanged;
+                strip.ItemsSource = new[] { "X", "Y" };
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                Assert.AreEqual("B", string.Join(", ", previous ?? new object[0]), "The change a new items source makes comes from B, what was selected");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => previous = e.PreviousSelection.Cast<object>().ToArray();
+            });
+        }
+
+        // ===========[ What the strip holds on to ]============================
+        [TestMethod]
+        public void WpfToggleStrip_ItemsSourceThatOutlivesTheStrip_DoesNotKeepItAlive ()
+        {
+            const int kCollectionPasses = 4;
+            StaTestThread.Run(() =>
+            {
+                // A view model's list outlives each view that shows it, and a view rebuilt on navigating back makes a new strip
+                var source = new ObservableCollection<string> { "A", "B" };
+                WeakReference withoutSource = MakeAbandonedStrip(null);
+                WeakReference withSource = MakeAbandonedStrip(source);
+                for (int pass = 0; pass < kCollectionPasses; ++pass)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                GC.KeepAlive(source);
+                Assert.IsFalse(withoutSource.IsAlive, "A strip with no items source is collected, so the check itself can see a strip go");
+                Assert.IsFalse(withSource.IsAlive, "The items source does not keep the strip alive");
+            });
+        }
+
         // ===========[ The selected look ]=====================================
         [TestMethod]
         public void WpfEnumToggleStrip_Themed_SelectedItemLooksLikeAToggleStrips ()
@@ -333,6 +550,223 @@ namespace AJut.UX.Tests
             });
         }
 
+        // ===========[ Wrap ]==================================================
+        [TestMethod]
+        public void WpfToggleStrip_Wrap_ItemsThatDoNotFitFlowOntoTheNextRow_NoneHidden ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeStrip(new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" });
+                strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                strip.HorizontalAlignment = HorizontalAlignment.Left;
+                strip.MaxWidth = 120;
+                MakeHost(strip);
+
+                Assert.IsFalse(strip.HasOverflow, "A wrapping strip never overflows");
+                Assert.IsFalse(strip.Items.Any(item => item.IsInOverflow), "Every item stays in the strip");
+                Point one = PositionOf(strip, "One");
+                Assert.AreEqual(one.Y, PositionOf(strip, "Two").Y, "Two fits beside One, on the first row");
+                Assert.IsTrue(PositionOf(strip, "Seven").Y > one.Y, "Seven, past the first row's room, goes on a later row");
+                Assert.IsTrue(strip.ActualWidth <= 120, "The rows stay inside the strip's MaxWidth");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_Wrap_Vertical_ItemsThatDoNotFitFlowIntoTheNextColumn ()
+        {
+            StaTestThread.Run(() =>
+            {
+                ToggleStrip strip = MakeStrip(new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" });
+                strip.Orientation = Orientation.Vertical;
+                strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                strip.VerticalAlignment = VerticalAlignment.Top;
+                strip.MaxHeight = 70;
+                MakeHost(strip);
+
+                Assert.IsFalse(strip.Items.Any(item => item.IsInOverflow), "Every item stays in the strip");
+                Point one = PositionOf(strip, "One");
+                Assert.AreEqual(one.X, PositionOf(strip, "Two").X, "Two fits under One, in the first column");
+                Assert.IsTrue(PositionOf(strip, "Seven").X > one.X, "Seven, past the first column's room, goes in a later column");
+                Assert.IsTrue(strip.ActualHeight <= 70, "The columns stay inside the strip's MaxHeight");
+            });
+        }
+
+        // ===========[ EnumToggleStrip's layout settings ]=====================
+        [TestMethod]
+        public void WpfEnumToggleStrip_Wrap_ValuesThatDoNotFitFlowOntoTheNextRow ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip
+                {
+                    SelectedItem = eWeekday.Monday,
+                    OverflowBehavior = eToggleStripOverflow.Wrap,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    MaxWidth = 120,
+                };
+                MakeHost(enumStrip);
+
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+                Assert.IsFalse(strip.Items.Any(item => item.IsInOverflow), "Every value stays in the strip");
+                Point monday = PositionOf(strip, eWeekday.Monday);
+                Assert.AreEqual(monday.Y, PositionOf(strip, eWeekday.Tuesday).Y, "Tuesday fits beside Monday, on the first row");
+                Assert.IsTrue(PositionOf(strip, eWeekday.Sunday).Y > monday.Y, "Sunday, past the first row's room, goes on a later row");
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_EnsureUniformSize_EveryValueIsAsWideAsTheWidest ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip
+                {
+                    SelectedItem = eWeekday.Monday,
+                    EnsureUniformSize = true,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                };
+                MakeHost(enumStrip);
+
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+                double widest = FindButton(strip, eWeekday.Wednesday).ActualWidth;
+                Assert.AreEqual(widest, FindButton(strip, eWeekday.Friday).ActualWidth, "Friday is as wide as Wednesday, the widest value");
+            });
+        }
+
+        // ===========[ EnumToggleStrip's [Flags] selection ]===================
+        [TestMethod]
+        public void WpfEnumToggleStrip_MultiSelectFlags_PickingNoneTurnsTheRestOff ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowMultiSelect = true, SelectedItem = eParts.Head | eParts.Tail };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+                Assert.AreEqual("Head, Tail", string.Join(", ", enumStrip.SelectedItems.OfType<object>()), "Head and Tail start picked");
+
+                // A click sets the item's IsSelected, through the button's binding; None is the first option
+                strip.Items[0].IsSelected = true;
+                Assert.AreEqual(eParts.None, enumStrip.SelectedItem, "Picking None makes the value None");
+                Assert.AreEqual(0, enumStrip.SelectedItems.Count, "None is no flag, so no flag is left picked");
+                Assert.AreEqual("None", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)), "Only None is lit");
+
+                strip.Items[2].IsSelected = true;
+                Assert.AreEqual(eParts.Body, enumStrip.SelectedItem, "Picking a flag after None makes the value that flag");
+                Assert.AreEqual("Body", string.Join(", ", enumStrip.SelectedItems.OfType<object>()), "Picking a flag turns None off");
+            });
+        }
+
+        // ===========[ None and All choices ]==================================
+        [TestMethod]
+        public void WpfToggleStrip_AddNoneAndAddAll_PickingAll_SelectsEveryItem_AndChecksEveryButton ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true, AddNone = true, AddAll = true, ItemsSource = new[] { "A", "B", "C" } };
+                MakeHost(strip);
+                Assert.AreEqual("None, All, A, B, C", string.Join(", ", strip.Items.Select(item => item.Name)));
+                int raised = 0;
+                strip.SelectionChanged += _OnSelectionChanged;
+
+                strip.Items.AllChoice.IsSelected = true;
+                strip.SelectionChanged -= _OnSelectionChanged;
+
+                Assert.AreEqual("A, B, C", string.Join(", ", strip.SelectedItems.Cast<object>()));
+                Assert.AreEqual("C", strip.SelectedItem, "All's selected item is the last item");
+                Assert.AreEqual(1, raised);
+                Assert.IsTrue(ButtonFor(strip, strip.Items.AllChoice).IsChecked == true, "All's button is checked");
+                Assert.IsTrue(strip.Items.ValueItems.All(item => ButtonFor(strip, item).IsChecked == true), "Every item's button is checked beside All's");
+                Assert.IsFalse(ButtonFor(strip, strip.Items.NoneChoice).IsChecked == true, "None's button is unchecked");
+
+                void _OnSelectionChanged (object sender, ToggleStrip.ToggleStripSelectionChangedEventArgs e) => ++raised;
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_AddAllTurnedOnAndOff_KeepsTheSelection ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AllowMultiSelect = true, ItemsSource = new[] { "A", "B" } };
+                strip.SelectedItems = new List<object> { "A", "B" };
+
+                strip.AddAll = true;
+                Assert.IsTrue(strip.Items.AllChoice.IsSelected, "Every item is selected, so All lights");
+
+                strip.AddAll = false;
+                Assert.IsNull(strip.Items.AllChoice);
+                Assert.AreEqual("A, B", string.Join(", ", strip.SelectedItems.Cast<object>()));
+                Assert.AreEqual("A, B", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_AddNone_IsIgnoredUntilNoSelectionIsAllowed ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var strip = new ToggleStrip { AddNone = true, ItemsSource = new[] { "A", "B" } };
+                Assert.IsNull(strip.Items.NoneChoice);
+
+                strip.AllowNoSelection = true;
+                Assert.IsNotNull(strip.Items.NoneChoice);
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_MultiSelectFlags_AddAll_StandsForEveryShownFlag ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowMultiSelect = true, AddAll = true, SelectedItem = eParts.Head };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                strip.Items.AllChoice.IsSelected = true;
+                Assert.AreEqual(eParts.Head | eParts.Body | eParts.Tail, enumStrip.SelectedItem);
+                Assert.AreEqual("Head, Body, Tail", string.Join(", ", enumStrip.SelectedItems.OfType<object>()));
+
+                enumStrip.SelectedItem = eParts.Body;
+                Assert.AreEqual("Body", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Name)), "A value of one flag lights that flag alone");
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_MultiSelectFlags_TheDeclaredAllLightsBesideEveryFlag ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowMultiSelect = true, SelectedItem = eToppings.Cheese };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                enumStrip.SelectedItem = eToppings.All;
+
+                Assert.AreEqual("Cheese, Ham, Olives, All", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)));
+                Assert.AreEqual("Cheese, Ham, Olives", string.Join(", ", enumStrip.SelectedItems.OfType<object>()));
+
+                strip.Items.First(item => Equals(item.Data, eToppings.Ham)).IsSelected = false;
+                Assert.AreEqual(eToppings.Cheese | eToppings.Olives, enumStrip.SelectedItem, "Clicking a flag off while All is lit keeps the rest");
+                Assert.AreEqual("Cheese, Olives", string.Join(", ", strip.Items.Where(item => item.IsSelected).Select(item => item.Data)), "All goes out");
+            });
+        }
+
+        [TestMethod]
+        public void WpfEnumToggleStrip_PlainEnum_AddNone_PickingItClearsTheValue ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var enumStrip = new EnumToggleStrip { AllowNoSelection = true, AddNone = true, SelectedItem = eSample.Second };
+                MakeHost(enumStrip);
+                ToggleStrip strip = enumStrip.PART_ToggleStrip;
+
+                strip.Items.NoneChoice.IsSelected = true;
+
+                Assert.IsNull(enumStrip.SelectedItem);
+                Assert.AreEqual(0, enumStrip.SelectedItems.Count);
+            });
+        }
+
         // ===========[ Helpers ]===============================================
         private static ToggleStrip MakeStrip (IEnumerable itemsSource)
         {
@@ -342,6 +776,19 @@ namespace AJut.UX.Tests
                 SeparatorThickness = kSeparator,
                 CornerRadius = kStripCorners,
             };
+        }
+
+        private static ToggleStrip MakeSelectionStrip (bool allowMultiSelect, params string[] data)
+        {
+            return new ToggleStrip { AllowMultiSelect = allowMultiSelect, ItemsSource = data };
+        }
+
+        // Kept out of line so no local in the caller holds the strip
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference MakeAbandonedStrip (IEnumerable source)
+        {
+            var strip = new ToggleStrip { ItemsSource = source };
+            return new WeakReference(strip);
         }
 
         // A measure and arrange applies the strip's template and makes its item buttons
@@ -413,6 +860,30 @@ namespace AJut.UX.Tests
             return (ResourceDictionary)Application.LoadComponent(new System.Uri($"/AJut.UX.Wpf;component/{path}", System.UriKind.Relative));
         }
 
+        // Where an item's button sits in the strip, once laid out
+        private static Point PositionOf (ToggleStrip strip, object data) => FindButton(strip, data).TranslatePoint(new Point(0, 0), strip);
+
+        // An item's button by the item itself, which finds the None and All choices the strip adds, whose data is its own
+        private static ToggleButton ButtonFor (DependencyObject parent, ToggleStrip.ToggleItem item)
+        {
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); ++index)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+                if ((child is ToggleButton button) && ReferenceEquals(button.DataContext, item))
+                {
+                    return button;
+                }
+
+                ToggleButton found = ButtonFor(child, item);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
         private static ToggleButton FindButton (DependencyObject parent, object data)
         {
             for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); ++index)
@@ -440,8 +911,57 @@ namespace AJut.UX.Tests
             Second,
         }
 
+        /// <summary>A [Flags] enum with a None, the options a multi-select EnumToggleStrip combines</summary>
+        [Flags]
+        public enum eParts
+        {
+            None = 0,
+            Head = 1 << 0,
+            Body = 1 << 1,
+            Tail = 1 << 2,
+        }
+
+        /// <summary>A [Flags] enum with its own None and All, which are the strip's None and All choices</summary>
+        [Flags]
+        public enum eToppings
+        {
+            None = 0,
+            Cheese = 1 << 0,
+            Ham = 1 << 1,
+            Olives = 1 << 2,
+            All = Cheese | Ham | Olives,
+        }
+
+        /// <summary>Seven values of differing lengths, too many for one short row</summary>
+        public enum eWeekday
+        {
+            Monday,
+            Tuesday,
+            Wednesday,
+            Thursday,
+            Friday,
+            Saturday,
+            Sunday,
+        }
+
         /// <summary>An item whose ToString is not its label, so a name read from Label can only come from the path</summary>
         public sealed record LabeledSample (string Label);
+
+        /// <summary>What a strip has selected, by its items, its SelectedItems and its SelectedItem, and how many changes it raised</summary>
+        private sealed record SelectionOutcome (object[] Selected, object[] SelectedItems, object SelectedItem, int Raised)
+        {
+            public static SelectionOutcome Of (ToggleStrip strip, int raised)
+            {
+                return new SelectionOutcome(
+                    strip.Items.Where(item => item.IsSelected).Select(item => item.Data).ToArray(),
+                    strip.SelectedItems?.Cast<object>().ToArray() ?? new object[0],
+                    strip.SelectedItem,
+                    raised
+                );
+            }
+
+            public string Describe () => $"selected [{string.Join(", ", this.Selected)}], SelectedItems [{string.Join(", ", this.SelectedItems)}], SelectedItem {this.SelectedItem ?? "null"}, raised {this.Raised}";
+        }
 
         /// <summary>
         /// An item button's corners, to say which of them it rounds

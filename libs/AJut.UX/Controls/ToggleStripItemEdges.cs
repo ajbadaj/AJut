@@ -41,16 +41,64 @@ namespace AJut.UX.Controls
             bool roundLeading = isFirst;
             bool roundTrailing = isLast && !trailingSeparator;
 
-            // Leading is left (horizontal) or top (vertical); trailing is right or bottom. A corner sits on one end
-            // of each axis, so it rounds when its end of the strip does.
+            // A strip of one row rounds both corners at each end of it.
+            return Orient(isVertical, separatorLeading, separatorTrailing, false, roundLeading, roundTrailing, roundLeading, roundTrailing);
+        }
+
+        /// <summary>
+        /// The edges of a button in a wrapping strip, which lays its buttons out in rows (columns, on a vertical strip),
+        /// every row filled to the strip's far end (see <see cref="ToggleStripOverflowCalculator.ComputeWrapFill"/>). Along a
+        /// row the buttons meet as they do in a strip of one row. Every row but the last draws a separator across its
+        /// trailing side, toward the row after it. The strip's four corners round on the four buttons at its corners: the
+        /// first row's first and last buttons, and the last row's.
+        /// </summary>
+        /// <param name="indexInRow">The button's place in its row</param>
+        /// <param name="countInRow">How many buttons are in its row</param>
+        /// <param name="row">Which row the button is on, from 0</param>
+        /// <param name="rowCount">How many rows the strip has</param>
+        /// <param name="isVertical">True for a strip laid out top to bottom, its rows being columns</param>
+        public static ToggleStripItemEdges ForWrapped (int indexInRow, int countInRow, int row, int rowCount, bool isVertical)
+        {
+            bool isFirstInRow = indexInRow == 0;
+            bool isLastInRow = indexInRow == countInRow - 1;
+            bool isFirstRow = row == 0;
+            bool isLastRow = row == rowCount - 1;
+            return Orient(
+                isVertical,
+                separatorLeading: !isFirstInRow,
+                separatorTrailing: false,
+                separatorCrossTrailing: !isLastRow,
+                roundLeadingStart: isFirstInRow && isFirstRow,
+                roundTrailingStart: isLastInRow && isFirstRow,
+                roundLeadingEnd: isFirstInRow && isLastRow,
+                roundTrailingEnd: isLastInRow && isLastRow
+            );
+        }
+
+        // Turns edges worked out along and across the strip into left, top, right and bottom. Along is left to right on a
+        // horizontal strip and top to bottom on a vertical one, so leading is left or top and trailing is right or bottom.
+        // Across is top to bottom on a horizontal strip (its rows) and left to right on a vertical one (its columns), so a
+        // cross trailing separator is bottom or right. The rounding names a corner by its end along the strip (leading or
+        // trailing) and its side across it (start, the first row's side, or end, the last row's).
+        private static ToggleStripItemEdges Orient (
+            bool isVertical,
+            bool separatorLeading,
+            bool separatorTrailing,
+            bool separatorCrossTrailing,
+            bool roundLeadingStart,
+            bool roundTrailingStart,
+            bool roundLeadingEnd,
+            bool roundTrailingEnd
+        )
+        {
             return isVertical
                 ? new ToggleStripItemEdges(
-                    SeparatorLeft: false, SeparatorTop: separatorLeading, SeparatorRight: false, SeparatorBottom: separatorTrailing,
-                    RoundTopLeft: roundLeading, RoundTopRight: roundLeading, RoundBottomRight: roundTrailing, RoundBottomLeft: roundTrailing
+                    SeparatorLeft: false, SeparatorTop: separatorLeading, SeparatorRight: separatorCrossTrailing, SeparatorBottom: separatorTrailing,
+                    RoundTopLeft: roundLeadingStart, RoundTopRight: roundLeadingEnd, RoundBottomRight: roundTrailingEnd, RoundBottomLeft: roundTrailingStart
                 )
                 : new ToggleStripItemEdges(
-                    SeparatorLeft: separatorLeading, SeparatorTop: false, SeparatorRight: separatorTrailing, SeparatorBottom: false,
-                    RoundTopLeft: roundLeading, RoundTopRight: roundTrailing, RoundBottomRight: roundTrailing, RoundBottomLeft: roundLeading
+                    SeparatorLeft: separatorLeading, SeparatorTop: false, SeparatorRight: separatorTrailing, SeparatorBottom: separatorCrossTrailing,
+                    RoundTopLeft: roundLeadingStart, RoundTopRight: roundTrailingStart, RoundBottomRight: roundTrailingEnd, RoundBottomLeft: roundLeadingEnd
                 );
         }
     }

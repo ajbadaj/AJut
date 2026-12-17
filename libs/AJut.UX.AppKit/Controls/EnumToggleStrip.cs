@@ -18,7 +18,11 @@ namespace AJut.UX.Controls
     //    selected value.
     //  - Multi select on a [Flags] enum: SelectedItem is every selected flag combined into one
     //    value, and setting it selects each flag it contains. A zero-valued member (None) is never
-    //    selected by that, since every value "contains" it.
+    //    selected by that, since every value "contains" it. The enum's zero member is its None choice and a
+    //    member for every shown flag its All choice: None lights alone, All lights beside every flag, and neither
+    //    is ever in SelectedItems.
+    //  - AddNone, AddAll, NoneLabel, AllLabel, NonePlacement and AllPlacement pass to the inner strip; on a [Flags]
+    //    enum an added None or All stands for zero or every shown flag, and is never added beside the enum's own.
     //
     // The strip settings that matter for an enum (overflow, uniform sizing, separators, padding)
     // pass straight through to the inner ToggleStrip, which is also public as Strip for anything
@@ -149,6 +153,54 @@ namespace AJut.UX.Controls
             set => m_strip.AllowNoSelection = value;
         }
 
+        /// <summary>
+        /// Adds a None choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddNone"/>. A [Flags] enum's own
+        /// zero member is its None choice already, and shows whatever <see cref="AllowNoSelection"/> says.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_strip.AddNone;
+            set => this.PushChoiceSetting(() => m_strip.AddNone = value);
+        }
+
+        /// <summary>
+        /// Adds an All choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddAll"/>. On a [Flags] enum,
+        /// All is every shown flag combined, and a member equal to that is the All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_strip.AddAll;
+            set => this.PushChoiceSetting(() => m_strip.AddAll = value);
+        }
+
+        /// <summary>The added None choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NoneLabel"/>.</summary>
+        public string NoneLabel
+        {
+            get => m_strip.NoneLabel;
+            set => this.PushChoiceSetting(() => m_strip.NoneLabel = value);
+        }
+
+        /// <summary>The added All choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllLabel"/>.</summary>
+        public string AllLabel
+        {
+            get => m_strip.AllLabel;
+            set => this.PushChoiceSetting(() => m_strip.AllLabel = value);
+        }
+
+        /// <summary>Where the added None choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NonePlacement"/>.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_strip.NonePlacement;
+            set => this.PushChoiceSetting(() => m_strip.NonePlacement = value);
+        }
+
+        /// <summary>Where the added All choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllPlacement"/>.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_strip.AllPlacement;
+            set => this.PushChoiceSetting(() => m_strip.AllPlacement = value);
+        }
+
         public eToggleStripOverflow OverflowBehavior
         {
             get => m_strip.OverflowBehavior;
@@ -206,6 +258,21 @@ namespace AJut.UX.Controls
             }
 
             this.StoreSelectedItem(value);
+        }
+
+        // Inside the sync guard: adding or taking away a choice can light a different one, which the inner strip reports,
+        // and the enum value has not changed.
+        private void PushChoiceSetting (Action push)
+        {
+            m_isSyncing = true;
+            try
+            {
+                push();
+            }
+            finally
+            {
+                m_isSyncing = false;
+            }
         }
 
         private void StoreSelectedItem (object value)

@@ -20,7 +20,11 @@ namespace AJut.UX.Controls
     // Selection semantics:
     //  * Single-select (default): SelectedItem is the chosen value.
     //  * Multi-select on a [Flags] enum: SelectedItem is the OR'd combined value, SelectedItems is the per-bit list.
-    //    Picking the enum's zero value (a None) makes SelectedItem zero and turns the other flags off.
+    //    The enum's zero member is its None choice and a member for every shown flag its All choice: None lights alone,
+    //    All lights beside every flag, and neither is ever in SelectedItems. Picking None makes SelectedItem zero and
+    //    turns the flags off.
+    //  * AddNone, AddAll, NoneLabel, AllLabel, NonePlacement and AllPlacement pass to the inner strip; on a [Flags] enum
+    //    an added None or All stands for zero or every shown flag, and is never added beside the enum's own.
     //  * Multi-select on a non-[Flags] enum: SelectedItem is the most recently toggled value (OR is meaningless),
     //    SelectedItems is still the full list.
     [TemplatePart(Name = nameof(PART_ToggleStrip), Type = typeof(ToggleStrip))]
@@ -99,20 +103,123 @@ namespace AJut.UX.Controls
         /// Lays the options out left to right (Horizontal, the default) or top to bottom (Vertical); the inner
         /// <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.Orientation"/>.
         /// </summary>
-        public static readonly DependencyProperty OrientationProperty = DPUtils.Register(_ => _.Orientation, Orientation.Horizontal, (d, e) => d.PushOrientation());
+        public static readonly DependencyProperty OrientationProperty = DPUtils.Register(_ => _.Orientation, Orientation.Horizontal, (d, e) => d.PushLayoutSettings());
         public Orientation Orientation
         {
             get => (Orientation)this.GetValue(OrientationProperty);
             set => this.SetValue(OrientationProperty, value);
         }
 
+        /// <summary>
+        /// What happens to the options that do not fit: clipped, scrolled, moved to a popup, or wrapped onto a next row; the
+        /// inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.OverflowBehavior"/>.
+        /// </summary>
+        public static readonly DependencyProperty OverflowBehaviorProperty = DPUtils.Register(_ => _.OverflowBehavior, eToggleStripOverflow.Clip, (d, e) => d.PushLayoutSettings());
+        public eToggleStripOverflow OverflowBehavior
+        {
+            get => (eToggleStripOverflow)this.GetValue(OverflowBehaviorProperty);
+            set => this.SetValue(OverflowBehaviorProperty, value);
+        }
+
+        /// <summary>
+        /// Grows every option to the longest one along the strip; the inner <see cref="ToggleStrip"/>'s
+        /// <see cref="ToggleStrip.EnsureUniformSize"/>.
+        /// </summary>
+        public static readonly DependencyProperty EnsureUniformSizeProperty = DPUtils.Register(_ => _.EnsureUniformSize, false, (d, e) => d.PushLayoutSettings());
+        public bool EnsureUniformSize
+        {
+            get => (bool)this.GetValue(EnsureUniformSizeProperty);
+            set => this.SetValue(EnsureUniformSizeProperty, value);
+        }
+
         // Pushed from code rather than TemplateBinding: a value set before the template is applied would not
         // reach the inner strip through a TemplateBinding, and a push from OnApplyTemplate would replace one anyway.
-        private void PushOrientation ()
+        private void PushLayoutSettings ()
         {
             if (this.PART_ToggleStrip != null)
             {
                 this.PART_ToggleStrip.Orientation = this.Orientation;
+                this.PART_ToggleStrip.OverflowBehavior = this.OverflowBehavior;
+                this.PART_ToggleStrip.EnsureUniformSize = this.EnsureUniformSize;
+            }
+        }
+
+        /// <summary>
+        /// Adds a None choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddNone"/>. A [Flags] enum's own
+        /// zero member is its None choice already, and shows whatever <see cref="AllowNoSelection"/> says.
+        /// </summary>
+        public static readonly DependencyProperty AddNoneProperty = DPUtils.Register(_ => _.AddNone, false, (d, e) => d.PushChoiceSettings());
+        public bool AddNone
+        {
+            get => (bool)this.GetValue(AddNoneProperty);
+            set => this.SetValue(AddNoneProperty, value);
+        }
+
+        /// <summary>
+        /// Adds an All choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddAll"/>. On a [Flags] enum,
+        /// All is every shown flag combined, and a member equal to that is the All choice already.
+        /// </summary>
+        public static readonly DependencyProperty AddAllProperty = DPUtils.Register(_ => _.AddAll, false, (d, e) => d.PushChoiceSettings());
+        public bool AddAll
+        {
+            get => (bool)this.GetValue(AddAllProperty);
+            set => this.SetValue(AddAllProperty, value);
+        }
+
+        /// <summary>The added None choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NoneLabel"/>.</summary>
+        public static readonly DependencyProperty NoneLabelProperty = DPUtils.Register(_ => _.NoneLabel, IToggleStripHost.kDefaultNoneLabel, (d, e) => d.PushChoiceSettings());
+        public string NoneLabel
+        {
+            get => (string)this.GetValue(NoneLabelProperty);
+            set => this.SetValue(NoneLabelProperty, value);
+        }
+
+        /// <summary>The added All choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllLabel"/>.</summary>
+        public static readonly DependencyProperty AllLabelProperty = DPUtils.Register(_ => _.AllLabel, IToggleStripHost.kDefaultAllLabel, (d, e) => d.PushChoiceSettings());
+        public string AllLabel
+        {
+            get => (string)this.GetValue(AllLabelProperty);
+            set => this.SetValue(AllLabelProperty, value);
+        }
+
+        /// <summary>Where the added None choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NonePlacement"/>.</summary>
+        public static readonly DependencyProperty NonePlacementProperty = DPUtils.Register(_ => _.NonePlacement, eToggleStripChoicePlacement.First, (d, e) => d.PushChoiceSettings());
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(NonePlacementProperty);
+            set => this.SetValue(NonePlacementProperty, value);
+        }
+
+        /// <summary>Where the added All choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllPlacement"/>.</summary>
+        public static readonly DependencyProperty AllPlacementProperty = DPUtils.Register(_ => _.AllPlacement, eToggleStripChoicePlacement.First, (d, e) => d.PushChoiceSettings());
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(AllPlacementProperty);
+            set => this.SetValue(AllPlacementProperty, value);
+        }
+
+        // Pushed from code, as the layout settings are, and inside the sync guard: adding or taking away a choice can light
+        // a different one, which the inner strip reports, and the enum value has not changed.
+        private void PushChoiceSettings ()
+        {
+            if (this.PART_ToggleStrip == null)
+            {
+                return;
+            }
+
+            m_syncing = true;
+            try
+            {
+                this.PART_ToggleStrip.AddNone = this.AddNone;
+                this.PART_ToggleStrip.AddAll = this.AddAll;
+                this.PART_ToggleStrip.NoneLabel = this.NoneLabel;
+                this.PART_ToggleStrip.AllLabel = this.AllLabel;
+                this.PART_ToggleStrip.NonePlacement = this.NonePlacement;
+                this.PART_ToggleStrip.AllPlacement = this.AllPlacement;
+            }
+            finally
+            {
+                m_syncing = false;
             }
         }
 
@@ -164,7 +271,8 @@ namespace AJut.UX.Controls
                 this.PART_ToggleStrip.SeparatorThickness = this.SeparatorThickness;
                 this.PART_ToggleStrip.ItemPadding = this.ItemPadding;
                 this.PART_ToggleStrip.ToggleButtonItemStyle = this.ToggleButtonItemStyle;
-                this.PushOrientation();
+                this.PushLayoutSettings();
+                this.PushChoiceSettings();
 
                 if (this.SelectedItem is Enum existing)
                 {
@@ -228,7 +336,7 @@ namespace AJut.UX.Controls
                 // this value is turned on.
                 EnumSelectionOptions.ApplyValueToItems(this.PART_ToggleStrip.Items, value, this.AllowMultiSelect);
 
-                this.SelectedItems = this.PART_ToggleStrip.Items.Where(i => i.IsSelected).Select(i => i.Data).ToList();
+                this.SelectedItems = this.PART_ToggleStrip.Items.CaptureSelection();
             }
             finally
             {
@@ -254,7 +362,7 @@ namespace AJut.UX.Controls
                     EnumSelectionOptions.ApplyValueToItems(this.PART_ToggleStrip.Items, enumValue, this.AllowMultiSelect);
                 }
 
-                this.SelectedItems = this.PART_ToggleStrip.Items.Where(i => i.IsSelected).Select(i => i.Data).ToList();
+                this.SelectedItems = this.PART_ToggleStrip.Items.CaptureSelection();
                 this.SelectedItem = value;
             }
             finally

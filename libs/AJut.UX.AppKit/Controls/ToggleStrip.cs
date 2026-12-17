@@ -24,6 +24,12 @@ namespace AJut.UX.Controls
     // cannot take per-item padding, separators of a set thickness, uniform sizing, an overflow
     // menu or a vertical layout, and its look cannot follow the AJut palette.
     //
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection. None lights alone when
+    // nothing is selected, and All lights beside every item when every item is. The rules are AJut.UX's
+    // ToggleStripItemCollection, shared with every stack, and the selection comes from its CaptureSelection, which never
+    // holds a None or All choice.
+    // An added choice has no data of the consumer's, so it shows its Name as plain text.
+    //
     // OverflowBehavior, when the items do not fit along the strip:
     //  - Clip: the strip is cut off at its end.
     //  - Scroll: the strip scrolls along its length, and a newly selected item is scrolled into view.
@@ -36,6 +42,13 @@ namespace AJut.UX.Controls
     //    (the one just picked first, then the other selected ones, order kept), and the rest go in a
     //    menu behind a chevron at the end:
     //    the right of a horizontal strip, the foot of a vertical one. The menu opens below it.
+    //  - Wrap: the items that do not fit flow onto the next row (the next column, on a vertical strip),
+    //    placed by AJut.UX's ToggleStripWrapLayout, the same rows, edges and fill as every stack's. Every
+    //    row is filled to the strip's length. AppKit offers a view no length to measure against, so a
+    //    Wrap strip's intrinsic size is its rows at the length it has now: as long as its longest row
+    //    and as deep as its rows together. It measures as one row again whenever its items or settings
+    //    change, so a strip sized by its items (under a max width, say) can grow back; one that should
+    //    follow its container as it widens as well as narrows is pinned at both ends.
     //
     // The ItemsSource collection is only listened to while the strip is in a window, so a
     // long-lived source never keeps a strip that was dropped without being cleaned up. Coming back
@@ -62,6 +75,12 @@ namespace AJut.UX.Controls
         private bool m_isStoringSelection;
         private bool m_allowMultiSelect;
         private bool m_allowNoSelection;
+        private bool m_addNone;
+        private bool m_addAll;
+        private string m_noneLabel = IToggleStripHost.kDefaultNoneLabel;
+        private string m_allLabel = IToggleStripHost.kDefaultAllLabel;
+        private eToggleStripChoicePlacement m_nonePlacement = eToggleStripChoicePlacement.First;
+        private eToggleStripChoicePlacement m_allPlacement = eToggleStripChoicePlacement.First;
         private string m_displayPropertyPath = String.Empty;
         private Func<object, string> m_itemNameSelector;
         private eToggleStripOverflow m_overflowBehavior = eToggleStripOverflow.Clip;
@@ -74,6 +93,11 @@ namespace AJut.UX.Controls
         private NSFont m_font = NSFont.SystemFontOfSize(NSFont.SystemFontSize);
         private readonly List<int> m_overflowIndices = new List<int>();
         private readonly ToggleStripDragScroll m_dragScroll = new ToggleStripDragScroll();
+
+        // In Wrap mode: whether the next intrinsic size is measured as one row (set by every relayout, cleared by the
+        // layout that follows), and the intrinsic size last reported, so a layout asks for a new one only when it changed
+        private bool m_isWrapMeasuredAsOneRow = true;
+        private CGSize m_reportedWrapSize;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public ToggleStrip ()
@@ -222,7 +246,8 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// The selected item's data (the last one selected, with AllowMultiSelect). Setting it selects the
-        /// matching item by Equals, under the strip's usual rules.
+        /// matching item by Equals, under the strip's usual rules; null clears the selection where the strip
+        /// allows none.
         /// </summary>
         public object SelectedItem
         {
@@ -234,19 +259,35 @@ namespace AJut.UX.Controls
                     return;
                 }
 
+                if (value == null)
+                {
+                    m_items.SelectOnly(null);
+                    return;
+                }
+
                 m_items.SelectData(value);
             }
         }
 
         /// <summary>
-        /// Every selected item's data, in strip order. Give it a list to have that list kept filled in
-        /// place (an observable list then notifies as it changes); otherwise a new list is set on each
-        /// change. Like WinUI3's ToggleStrip, changes made to the list from outside are not read back.
+        /// Every selected item's data, in strip order. Setting it selects exactly the items it names, and an
+        /// observable list changed in place selects what it then names, so a view that rebuilds the strip can
+        /// hand it back what was selected. A list set before the items arrive is selected once they do. The
+        /// list is kept filled in place with each change (an observable list then notifies as it changes)
+        /// when it can be changed; otherwise a new list is set on each change.
         /// </summary>
         public IList SelectedItems
         {
             get => m_selectedItems;
-            set => m_selectedItems = value;
+            set
+            {
+                m_selectedItems = value;
+                if (!m_items.FollowSelectionList(value))
+                {
+                    m_selectedItems = m_items.CaptureSelection();
+                    m_items.FollowSelectionList(m_selectedItems);
+                }
+            }
         }
 
         /// <summary>The items as the strip holds them, with their names and selection</summary>
@@ -255,13 +296,119 @@ namespace AJut.UX.Controls
         public bool AllowMultiSelect
         {
             get => m_allowMultiSelect;
-            set => m_allowMultiSelect = value;
+            set
+            {
+                if (m_allowMultiSelect != value)
+                {
+                    m_allowMultiSelect = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         public bool AllowNoSelection
         {
             get => m_allowNoSelection;
-            set => m_allowNoSelection = value;
+            set
+            {
+                if (m_allowNoSelection != value)
+                {
+                    m_allowNoSelection = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. Neither choice is ever in <see cref="SelectedItems"/>.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_addNone;
+            set
+            {
+                if (m_addNone != value)
+                {
+                    m_addNone = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_addAll;
+            set
+            {
+                if (m_addAll != value)
+                {
+                    m_addAll = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>The added None choice's text, shown as plain text.</summary>
+        public string NoneLabel
+        {
+            get => m_noneLabel;
+            set
+            {
+                if (m_noneLabel != value)
+                {
+                    m_noneLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>The added All choice's text, shown as plain text.</summary>
+        public string AllLabel
+        {
+            get => m_allLabel;
+            set
+            {
+                if (m_allLabel != value)
+                {
+                    m_allLabel = value;
+                    m_items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_nonePlacement;
+            set
+            {
+                if (m_nonePlacement != value)
+                {
+                    m_nonePlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_allPlacement;
+            set
+            {
+                if (m_allPlacement != value)
+                {
+                    m_allPlacement = value;
+                    m_items.RefreshChoices();
+                }
+            }
         }
 
         /// <summary>The property of each item's data shown as its name; the data's ToString when empty</summary>
@@ -400,6 +547,12 @@ namespace AJut.UX.Controls
         {
             get
             {
+                if ((m_overflowBehavior == eToggleStripOverflow.Wrap) && (m_buttons.Count > 0))
+                {
+                    m_reportedWrapSize = this.MeasureWrappedSize();
+                    return m_reportedWrapSize;
+                }
+
                 double[] lengths = this.MeasureItemLengths();
                 // Every item measures with a separator's room, and the first one drops it
                 double total = lengths.Length > 0 ? -m_separatorThickness : 0.0;
@@ -440,7 +593,7 @@ namespace AJut.UX.Controls
                 this.ScrollItemIntoView(change.Selected);
             }
 
-            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection));
+            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection, change.IsUserChange));
         }
 
         // ===========[ Public Interface Methods ]==============================
@@ -514,18 +667,12 @@ namespace AJut.UX.Controls
         private void StoreSelectedItems (IList current)
         {
             // Fill a list we were handed in place, the way WinUI3 does for an observable one, so a
-            // binding to it sees the changes; otherwise hand out a new list
-            if (m_selectedItems != null && !m_selectedItems.IsFixedSize && !m_selectedItems.IsReadOnly)
-            {
-                m_selectedItems.Clear();
-                foreach (object data in current)
-                {
-                    m_selectedItems.Add(data);
-                }
-            }
-            else
+            // binding to it sees the changes; otherwise hand out a new list. The items collection fills
+            // it, so the list's own change notices are not taken as a selection set from outside.
+            if ((m_selectedItems == null) || !m_items.FillSelectionList(m_selectedItems, current))
             {
                 m_selectedItems = new List<object>(EnumerateData(current));
+                m_items.FollowSelectionList(m_selectedItems);
             }
         }
 
@@ -557,6 +704,7 @@ namespace AJut.UX.Controls
 
         private void RelayoutItems ()
         {
+            m_isWrapMeasuredAsOneRow = true;
             this.InvalidateIntrinsicContentSize();
             this.NeedsLayout = true;
             this.NeedsDisplay = true;
@@ -617,14 +765,113 @@ namespace AJut.UX.Controls
             return textHeight + (double)m_itemPadding.Top + (double)m_itemPadding.Bottom;
         }
 
+        // Each item's depth across the strip, with no separator. A horizontal strip's items are all one height. A vertical
+        // strip's are their own widths (all the widest, with EnsureUniformSize), so in Wrap mode each column is as wide as
+        // its widest item, as WinUI3's and WPF's are.
+        private double[] MeasureItemCrossLengths ()
+        {
+            var crossLengths = new double[m_buttons.Count];
+            if (this.IsVertical && !m_ensureUniformSize)
+            {
+                for (int i = 0; i < crossLengths.Length; ++i)
+                {
+                    crossLengths[i] = m_buttons[i].MeasureWidth();
+                }
+
+                return crossLengths;
+            }
+
+            Array.Fill(crossLengths, this.IsVertical ? this.MeasureWidestItemWidth() : this.MeasureItemHeight());
+            return crossLengths;
+        }
+
+        private ToggleStripWrapLayout ComputeWrapLayout (double availableLength, double fillLength)
+        {
+            return ToggleStripWrapLayout.Compute(
+                this.MeasureItemLengths(),
+                this.MeasureItemCrossLengths(),
+                m_separatorThickness,
+                availableLength,
+                fillLength,
+                this.IsVertical
+            );
+        }
+
+        // What a Wrap strip asks for: its rows split at the length it has now, as long as its longest row and as deep as
+        // its rows together. One row while it has no length yet, and after a relayout, so a strip sized by its items can
+        // grow back to one row and split again from there.
+        private CGSize MeasureWrappedSize ()
+        {
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            double available = (m_isWrapMeasuredAsOneRow || (length <= 0.0)) ? double.PositiveInfinity : length;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(available, double.NaN);
+            return isVertical
+                ? new CGSize((nfloat)layout.CrossLength, (nfloat)layout.Length)
+                : new CGSize((nfloat)layout.Length, (nfloat)layout.CrossLength);
+        }
+
+        // Wrap mode: every item shows, in rows split at the strip's length and filled to it. AppKit has no measure pass
+        // offering a length, so the size a Wrap strip asks for depends on the length it was given: once the items are
+        // placed, it works out what it would ask for at this length, and asks again only when that differs from what it
+        // last asked for. That settles in a pass or two: one row, held to a max width, splits at that width, shrinks to
+        // its longest row, splits into the same rows there, and stops.
+        private void LayoutWrappedItems ()
+        {
+            // Below this a change in the size asked for is rounding, not a different layout
+            const double kSizeTolerance = 0.5;
+
+            // 1. Place every item by its slot
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            bool hasLength = length > 0.0;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(
+                hasLength ? length : double.PositiveInfinity,
+                hasLength ? length : double.NaN
+            );
+
+            for (int i = 0; i < m_buttons.Count; ++i)
+            {
+                ItemButton button = m_buttons[i];
+                ToggleStripWrapLayout.Slot slot = layout.Slots[i];
+                button.Hidden = false;
+                button.SetEdges(slot.Edges);
+                button.Frame = isVertical
+                    ? new CGRect((nfloat)slot.Across, (nfloat)slot.Along, (nfloat)slot.CrossLength, (nfloat)slot.Length)
+                    : new CGRect((nfloat)slot.Along, (nfloat)slot.Across, (nfloat)slot.Length, (nfloat)slot.CrossLength);
+            }
+
+            m_overflowButton.Hidden = true;
+            m_scrollBackArrow.Hidden = true;
+            m_scrollForwardArrow.Hidden = true;
+
+            // 2. Ask for a new size if the rows at this length want a different one
+            m_isWrapMeasuredAsOneRow = false;
+            if (m_buttons.Count > 0)
+            {
+                CGSize wanted = this.MeasureWrappedSize();
+                if ((Math.Abs((double)(wanted.Width - m_reportedWrapSize.Width)) > kSizeTolerance)
+                    || (Math.Abs((double)(wanted.Height - m_reportedWrapSize.Height)) > kSizeTolerance))
+                {
+                    this.InvalidateIntrinsicContentSize();
+                }
+            }
+        }
+
         private void LayoutItems ()
         {
+            m_overflowIndices.Clear();
+            if (m_overflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                this.LayoutWrappedItems();
+                return;
+            }
+
             bool isVertical = this.IsVertical;
             double[] lengths = this.MeasureItemLengths();
             double crossSize = (double)(isVertical ? this.Bounds.Width : this.Bounds.Height);
             double available = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
 
-            m_overflowIndices.Clear();
             bool[] isVisible = new bool[lengths.Length];
             switch (m_overflowBehavior)
             {
@@ -899,14 +1146,21 @@ namespace AJut.UX.Controls
         /// <summary>What <see cref="SelectionChanged"/> reports: the selected data before and after</summary>
         public sealed class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking or tapping an item or selecting one through assistive technology;
+            /// false when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
 
         private sealed class FlippedDocumentView : NSView

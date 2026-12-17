@@ -221,6 +221,26 @@
                         </DockPanel>
                     </GroupBox>
 
+                    <GroupBox Header="Wrap" Margin="0,0,20,0" Padding="10" ToolTip="OverflowBehavior=Wrap">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">
+                                <TextBlock.Inlines>
+                                    <Run Text="These are constrained by MaxWidth (MaxHeight, when vertical) with"/>
+                                    <Run Text="OverflowBehavior=Wrap" FontWeight="Bold" FontFamily="Consolas" FontStyle="Normal"/>
+                                    <Run Text="- items that do not fit flow onto the next row (column), the strip is as long as its longest row, and every row stretches to fill it."/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal">
+                                <ajut:ToggleStrip MaxWidth="220" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,15,0"
+                                                  AllowMultiSelect="True" OverflowBehavior="Wrap"
+                                                  ItemsSource="{StaticResource SevenItems}"/>
+                                <ajut:ToggleStrip Orientation="Vertical" MaxHeight="120" VerticalAlignment="Top"
+                                                  OverflowBehavior="Wrap"
+                                                  ItemsSource="{StaticResource SevenItems}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </GroupBox>
+
                     <GroupBox Header="Disabled" Margin="0,0,20,0" Padding="10" ToolTip="IsEnabled=False">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">
@@ -380,6 +400,60 @@
                         </DockPanel>
                     </GroupBox>
 
+                    <GroupBox Header="None and All" Margin="0,0,20,0" Padding="10" ToolTip="AddNone and AddAll">
+                        <StackPanel>
+                            <ajut:ToggleStrip x:Name="ChoicesStrip" AllowMultiSelect="True" AllowNoSelection="True"
+                                              AddNone="True" AddAll="True" HorizontalAlignment="Left">
+                                <ajut:ToggleStrip.ItemsSource>
+                                    <x:Array Type="{x:Type sys:String}">
+                                        <sys:String>Red</sys:String>
+                                        <sys:String>Green</sys:String>
+                                        <sys:String>Blue</sys:String>
+                                    </x:Array>
+                                </ajut:ToggleStrip.ItemsSource>
+                            </ajut:ToggleStrip>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBlock Text="SelectedItems: " FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding ElementName=ChoicesStrip, Path=SelectedItems}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Margin="0,0,6,0"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <ajut:ToggleStrip AllowMultiSelect="True" AllowNoSelection="True" AddNone="True" AddAll="True"
+                                              NonePlacement="Last" AllPlacement="Last" NoneLabel="Nothing" AllLabel="Everything"
+                                              HorizontalAlignment="Left" Margin="0,10,0,0">
+                                <ajut:ToggleStrip.ItemsSource>
+                                    <x:Array Type="{x:Type sys:String}">
+                                        <sys:String>Red</sys:String>
+                                        <sys:String>Green</sys:String>
+                                        <sys:String>Blue</sys:String>
+                                    </x:Array>
+                                </ajut:ToggleStrip.ItemsSource>
+                            </ajut:ToggleStrip>
+                            <ajut:ToggleStrip AllowNoSelection="True" AddNone="True" AddAll="True"
+                                              HorizontalAlignment="Left" Margin="0,10,0,0">
+                                <ajut:ToggleStrip.ItemsSource>
+                                    <x:Array Type="{x:Type sys:String}">
+                                        <sys:String>Red</sys:String>
+                                        <sys:String>Green</sys:String>
+                                        <sys:String>Blue</sys:String>
+                                    </x:Array>
+                                </ajut:ToggleStrip.ItemsSource>
+                            </ajut:ToggleStrip>
+                            <TextBlock Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="300">
+                                <Run Text="AddNone and AddAll add choices that stand for nothing selected and every item selected. None lights alone when nothing is selected, and All lights beside every item when every item is; clicking a lit one does nothing, and neither is ever in SelectedItems. The second strip puts both Last with its own labels; the third is single-select, where AddAll is ignored."/>
+                            </TextBlock>
+                        </StackPanel>
+                    </GroupBox>
+
                     <GroupBox Header="SelectionChanged (deselect repro)" Margin="0,0,20,0" Padding="10" ToolTip="SelectionChanged must fire on every standalone deselect">
                         <DockPanel>
                             <ajut:ToggleStrip DockPanel.Dock="Top" AllowMultiSelect="True" AllowNoSelection="True"
@@ -408,6 +482,31 @@
                             <TextBlock Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="250">
                                 <TextBlock.Inlines>
                                     <Run Text="Top (multi-select): select two, click one off. Bottom (single-select + allow-none): select one, click it off to empty. The shared counter must tick on each deselect, not only on select."/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                        </DockPanel>
+                    </GroupBox>
+
+                    <GroupBox Header="Who made the change" Margin="0,0,20,0" Padding="10" ToolTip="SelectionChanged's IsUserChange">
+                        <DockPanel>
+                            <ajut:ToggleStrip x:Name="UserChangeStrip" DockPanel.Dock="Top" HorizontalAlignment="Left"
+                                              AllowMultiSelect="True" DisplayPropertyPath="Name"
+                                              SelectionChanged="UserChangeStrip_OnSelectionChanged"/>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,5,0,0">
+                                <Button Content="Set from code: Two and Four" Padding="6,2" Click="UserChangeSetFromCode_OnClick"/>
+                                <Button Content="Rebuild and restore the selection" Padding="6,2" Margin="5,0,0,0" Click="UserChangeRebuild_OnClick"/>
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="0,5,0,0" Opacity="0.7" Text="SelectionChanged log, newest first"/>
+                            <Border DockPanel.Dock="Top" BorderBrush="#80808080" BorderThickness="1" Padding="6" Width="380" HorizontalAlignment="Left">
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="UserChangeLog" FontFamily="Consolas" FontSize="12"/>
+                                </ScrollViewer>
+                            </Border>
+                            <TextBlock Margin="0,5,0,0" FontStyle="Italic" Opacity="0.8" TextWrapping="WrapWithOverflow" MaxWidth="380">
+                                <TextBlock.Inlines>
+                                    <Run Text="SelectionChanged carries"/>
+                                    <Run Text="IsUserChange" FontWeight="Bold" FontFamily="Consolas" FontStyle="Normal"/>
+                                    <Run Text="- true for a click, false for a selection set from code or an ItemsSource swap. Clicking a choice logs true. Set from code selects Two and Four and logs false, or nothing when they are already all that is selected. Rebuild gives the strip fresh choices and puts back what was selected from code: the swap logs false with One selected, then the restore logs false with the earlier selection."/>
                                 </TextBlock.Inlines>
                             </TextBlock>
                         </DockPanel>

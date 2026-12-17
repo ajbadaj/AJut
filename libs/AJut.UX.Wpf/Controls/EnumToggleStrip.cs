@@ -2,10 +2,7 @@ namespace AJut.UX.Controls
 {
     using System;
     using System.Collections;
-    using System.Collections.Generic;
-    using System.ComponentModel;
     using System.Linq;
-    using System.Reflection;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Media;
@@ -13,13 +10,19 @@ namespace AJut.UX.Controls
     using DPUtils = AJut.UX.DPUtils<EnumToggleStrip>;
 
     // Wraps a ToggleStrip and infers the option list from the enum type of SelectedItem
-    // (works the same way EnumComboBox does for ComboBox). Hidden values respect:
+    // (works the same way EnumComboBox does for ComboBox). The options and the selection rules are AJut.UX's
+    // EnumSelectionOptions, the same as every other stack's EnumToggleStrip. Hidden values respect:
     //  * [Browsable(false)] from System.ComponentModel
     //  * [ExcludeFromSelection] from AJut
     //
     // Selection semantics:
     //  * Single-select (default): SelectedItem is the chosen value.
     //  * Multi-select on a [Flags] enum: SelectedItem is the OR'd combined value, SelectedItems is the per-bit list.
+    //    The enum's zero member is its None choice and a member for every shown flag its All choice: None lights alone,
+    //    All lights beside every flag, and neither is ever in SelectedItems. Picking None makes SelectedItem zero and
+    //    turns the flags off.
+    //  * AddNone, AddAll, NoneLabel, AllLabel, NonePlacement and AllPlacement pass to the inner strip; on a [Flags] enum
+    //    an added None or All stands for zero or every shown flag, and is never added beside the enum's own.
     //  * Multi-select on a non-[Flags] enum: SelectedItem is the most recently toggled value (OR is meaningless),
     //    SelectedItems is still the full list.
     [TemplatePart(Name = nameof(PART_ToggleStrip), Type = typeof(ToggleStrip))]
@@ -27,7 +30,6 @@ namespace AJut.UX.Controls
     {
         // ================== [ Fields ]================================
         private Type m_determinedItemType;
-        private bool m_isFlagsEnum;
         private bool m_syncing;
 
         // ================== [ Construction ]================================
@@ -115,6 +117,22 @@ namespace AJut.UX.Controls
         {
             get => (Brush)this.GetValue(BackgroundHoverOverPressedProperty);
             set => this.SetValue(BackgroundHoverOverPressedProperty, value);
+        }
+
+        /// <summary>The inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.BackgroundHeld"/>: an option's fill while it is held down.</summary>
+        public static readonly DependencyProperty BackgroundHeldProperty = DPUtils.Register(_ => _.BackgroundHeld);
+        public Brush BackgroundHeld
+        {
+            get => (Brush)this.GetValue(BackgroundHeldProperty);
+            set => this.SetValue(BackgroundHeldProperty, value);
+        }
+
+        /// <summary>The inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.BackgroundHeldOverPressed"/>: a selected option's fill while it is held down.</summary>
+        public static readonly DependencyProperty BackgroundHeldOverPressedProperty = DPUtils.Register(_ => _.BackgroundHeldOverPressed);
+        public Brush BackgroundHeldOverPressed
+        {
+            get => (Brush)this.GetValue(BackgroundHeldOverPressedProperty);
+            set => this.SetValue(BackgroundHeldOverPressedProperty, value);
         }
 
         public static readonly DependencyProperty ForegroundHoverProperty = DPUtils.Register(_ => _.ForegroundHover);
@@ -205,6 +223,82 @@ namespace AJut.UX.Controls
             set => this.SetValue(OrientationProperty, value);
         }
 
+        /// <summary>
+        /// What happens to the options that do not fit: clipped, scrolled, moved to a popup, or wrapped onto a next row; the
+        /// inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.OverflowBehavior"/>.
+        /// </summary>
+        public static readonly DependencyProperty OverflowBehaviorProperty = DPUtils.Register(_ => _.OverflowBehavior, eToggleStripOverflow.Clip);
+        public eToggleStripOverflow OverflowBehavior
+        {
+            get => (eToggleStripOverflow)this.GetValue(OverflowBehaviorProperty);
+            set => this.SetValue(OverflowBehaviorProperty, value);
+        }
+
+        /// <summary>
+        /// Grows every option to the longest one along the strip; the inner <see cref="ToggleStrip"/>'s
+        /// <see cref="ToggleStrip.EnsureUniformSize"/>.
+        /// </summary>
+        public static readonly DependencyProperty EnsureUniformSizeProperty = DPUtils.Register(_ => _.EnsureUniformSize, false);
+        public bool EnsureUniformSize
+        {
+            get => (bool)this.GetValue(EnsureUniformSizeProperty);
+            set => this.SetValue(EnsureUniformSizeProperty, value);
+        }
+
+        /// <summary>
+        /// Adds a None choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddNone"/>. A [Flags] enum's own
+        /// zero member is its None choice already, and shows whatever <see cref="AllowNoSelection"/> says.
+        /// </summary>
+        public static readonly DependencyProperty AddNoneProperty = DPUtils.Register(_ => _.AddNone, false);
+        public bool AddNone
+        {
+            get => (bool)this.GetValue(AddNoneProperty);
+            set => this.SetValue(AddNoneProperty, value);
+        }
+
+        /// <summary>
+        /// Adds an All choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddAll"/>. On a [Flags] enum,
+        /// All is every shown flag combined, and a member equal to that is the All choice already.
+        /// </summary>
+        public static readonly DependencyProperty AddAllProperty = DPUtils.Register(_ => _.AddAll, false);
+        public bool AddAll
+        {
+            get => (bool)this.GetValue(AddAllProperty);
+            set => this.SetValue(AddAllProperty, value);
+        }
+
+        /// <summary>The added None choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NoneLabel"/>.</summary>
+        public static readonly DependencyProperty NoneLabelProperty = DPUtils.Register(_ => _.NoneLabel, IToggleStripHost.kDefaultNoneLabel);
+        public string NoneLabel
+        {
+            get => (string)this.GetValue(NoneLabelProperty);
+            set => this.SetValue(NoneLabelProperty, value);
+        }
+
+        /// <summary>The added All choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllLabel"/>.</summary>
+        public static readonly DependencyProperty AllLabelProperty = DPUtils.Register(_ => _.AllLabel, IToggleStripHost.kDefaultAllLabel);
+        public string AllLabel
+        {
+            get => (string)this.GetValue(AllLabelProperty);
+            set => this.SetValue(AllLabelProperty, value);
+        }
+
+        /// <summary>Where the added None choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NonePlacement"/>.</summary>
+        public static readonly DependencyProperty NonePlacementProperty = DPUtils.Register(_ => _.NonePlacement, eToggleStripChoicePlacement.First);
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(NonePlacementProperty);
+            set => this.SetValue(NonePlacementProperty, value);
+        }
+
+        /// <summary>Where the added All choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllPlacement"/>.</summary>
+        public static readonly DependencyProperty AllPlacementProperty = DPUtils.Register(_ => _.AllPlacement, eToggleStripChoicePlacement.First);
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => (eToggleStripChoicePlacement)this.GetValue(AllPlacementProperty);
+            set => this.SetValue(AllPlacementProperty, value);
+        }
+
         // ================== [ Properties ]================================
         public ToggleStrip PART_ToggleStrip { get; private set; }
 
@@ -225,7 +319,6 @@ namespace AJut.UX.Controls
                 if (this.SelectedItem is Enum existing)
                 {
                     m_determinedItemType = existing.GetType();
-                    m_isFlagsEnum = m_determinedItemType.IsTaggedWithAttribute<FlagsAttribute>();
                 }
 
                 this.RebuildItems();
@@ -244,7 +337,6 @@ namespace AJut.UX.Controls
             if (itemType != m_determinedItemType)
             {
                 m_determinedItemType = itemType;
-                m_isFlagsEnum = itemType.IsTaggedWithAttribute<FlagsAttribute>();
                 this.RebuildItems();
                 return;
             }
@@ -264,7 +356,7 @@ namespace AJut.UX.Controls
             {
                 this.PART_ToggleStrip.AllowMultiSelect = this.AllowMultiSelect;
                 this.PART_ToggleStrip.AllowNoSelection = this.AllowNoSelection;
-                this.PART_ToggleStrip.ItemsSource = GatherVisibleEnumValues(m_determinedItemType).ToArray();
+                this.PART_ToggleStrip.ItemsSource = EnumSelectionOptions.GetSelectableValues(m_determinedItemType).ToArray();
             }
             finally
             {
@@ -277,69 +369,16 @@ namespace AJut.UX.Controls
             }
         }
 
-        private static IEnumerable<Enum> GatherVisibleEnumValues (Type enumType)
-        {
-            foreach (FieldInfo field in enumType.GetFields(BindingFlags.Public | BindingFlags.Static))
-            {
-                Enum value = (Enum)field.GetValue(null);
-
-                BrowsableAttribute browsable = field.GetCustomAttribute<BrowsableAttribute>(false);
-                if (browsable != null && !browsable.Browsable)
-                {
-                    continue;
-                }
-
-                if (field.IsDefined(typeof(ExcludeFromSelectionAttribute), false))
-                {
-                    continue;
-                }
-
-                yield return value;
-            }
-        }
-
         private void PushSelectionFromValue (Enum value)
         {
             m_syncing = true;
             try
             {
-                if (this.AllowMultiSelect && m_isFlagsEnum)
-                {
-                    long combined = Convert.ToInt64(value);
+                // The shared rules: [Flags] multi-select sets each flag (select first, deselect after), otherwise
+                // this value is turned on.
+                EnumSelectionOptions.ApplyValueToItems(this.PART_ToggleStrip.Items, value, this.AllowMultiSelect);
 
-                    // Select desired first, then deselect undesired - so CanBeDeselected stays true while we work
-                    foreach (ToggleStrip.ToggleItem item in this.PART_ToggleStrip.Items)
-                    {
-                        long bits = Convert.ToInt64(item.Data);
-                        bool shouldBeSelected = bits != 0 && (combined & bits) == bits;
-                        if (shouldBeSelected && !item.IsSelected)
-                        {
-                            item.IsSelected = true;
-                        }
-                    }
-                    foreach (ToggleStrip.ToggleItem item in this.PART_ToggleStrip.Items)
-                    {
-                        long bits = Convert.ToInt64(item.Data);
-                        bool shouldBeSelected = bits != 0 && (combined & bits) == bits;
-                        if (!shouldBeSelected && item.IsSelected)
-                        {
-                            item.IsSelected = false;
-                        }
-                    }
-                }
-                else
-                {
-                    // Single-select (or non-Flags multi-select): force this one on. For single-select the
-                    // inner strip auto-deselects siblings; for non-Flags multi we leave existing on, since
-                    // SelectedItem only carries one value of intent.
-                    ToggleStrip.ToggleItem match = this.PART_ToggleStrip.Items.FirstOrDefault(i => value.Equals(i.Data));
-                    if (match != null && !match.IsSelected)
-                    {
-                        match.IsSelected = true;
-                    }
-                }
-
-                this.SelectedItems = this.PART_ToggleStrip.Items.Where(i => i.IsSelected).Select(i => i.Data).ToList();
+                this.SelectedItems = this.PART_ToggleStrip.Items.CaptureSelection();
             }
             finally
             {
@@ -357,21 +396,16 @@ namespace AJut.UX.Controls
             m_syncing = true;
             try
             {
-                this.SelectedItems = e.CurrentSelection;
+                object value = EnumSelectionOptions.ValueFromSelection(m_determinedItemType, this.AllowMultiSelect, e.CurrentSelection, this.PART_ToggleStrip.SelectedItem);
 
-                if (this.AllowMultiSelect && m_isFlagsEnum)
+                // The items follow the value they made, so picking a [Flags] None turns the other flags off
+                if (value is Enum enumValue)
                 {
-                    long combined = 0;
-                    foreach (object obj in e.CurrentSelection)
-                    {
-                        combined |= Convert.ToInt64(obj);
-                    }
-                    this.SelectedItem = Enum.ToObject(m_determinedItemType, combined);
+                    EnumSelectionOptions.ApplyValueToItems(this.PART_ToggleStrip.Items, enumValue, this.AllowMultiSelect);
                 }
-                else
-                {
-                    this.SelectedItem = this.PART_ToggleStrip.SelectedItem;
-                }
+
+                this.SelectedItems = this.PART_ToggleStrip.Items.CaptureSelection();
+                this.SelectedItem = value;
             }
             finally
             {

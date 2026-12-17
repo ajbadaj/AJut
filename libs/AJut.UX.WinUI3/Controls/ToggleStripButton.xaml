@@ -13,8 +13,9 @@
          Normal state uses a literal #01000000 background (nearly-transparent, hit-testable)
          rather than a ThemeResource - it is purely structural and needs no theme variation. -->
     <Style TargetType="local:ToggleStripButton">
-        <Setter Property="IsTabStop" Value="False"/>
-        <Setter Property="UseSystemFocusVisuals" Value="False"/>
+        <!-- Each choice is a Tab stop, with the system focus visual, and takes Space and Enter as a tap (OnKeyDown) -->
+        <Setter Property="IsTabStop" Value="True"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
         <Setter Property="Padding" Value="8,4"/>
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
         <Setter Property="HorizontalContentAlignment" Value="Center"/>

@@ -5,6 +5,8 @@
     <Style TargetType="local:EnumToggleStrip">
         <!-- Mirror ToggleStrip's default Setters so an unstyled EnumToggleStrip looks identical to a default ToggleStrip.
              TemplateBinding wins over the inner ToggleStrip's own Style Setters, so we have to seed our own defaults here. -->
+        <!-- Not a Tab stop itself: Tab goes straight to its strip's choices, which are -->
+        <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>

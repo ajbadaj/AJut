@@ -11,6 +11,46 @@ namespace AJut.UX.Tests
         private const double kItemWidth = 100.0;
         private const double kButtonWidth = 30.0;
 
+        // ===[ Whether to split at all ]===
+
+        [TestMethod]
+        public void TSOC_AStripSizedByItsItems_IsNotSplit ()
+        {
+            Assert.IsFalse(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: false, offeredLength: 500), "Left aligned with no Width, in a parent with room");
+            Assert.IsFalse(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: true, offeredLength: double.PositiveInfinity), "Stretched inside a StackPanel along its axis");
+        }
+
+        [TestMethod]
+        public void TSOC_AStripWhoseLayoutSetsItsLength_IsSplit ()
+        {
+            Assert.IsTrue(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: true, isStretched: false, offeredLength: double.PositiveInfinity), "Given a Width, even where the parent sizes to content");
+            Assert.IsTrue(ToggleStripOverflowCalculator.IsLengthSetByLayout(hasSetLength: false, isStretched: true, offeredLength: 500), "Stretched to a parent with a length");
+        }
+
+        // ===[ Wrapping ]===
+
+        [TestMethod]
+        public void TSOC_Wrap_StartsANewRowForAnItemThatWouldRunPast_AndKeepsTheOrder ()
+        {
+            // 100 + 100 fits in 250, a third would make 300.
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { kItemWidth, kItemWidth, kItemWidth, kItemWidth, kItemWidth }, 250);
+            CollectionAssert.AreEqual(new[] { 0, 0, 1, 1, 2 }, rows);
+        }
+
+        [TestMethod]
+        public void TSOC_Wrap_AnItemLongerThanARow_StillTakesARowOfItsOwn ()
+        {
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { 50.0, 400.0, 50.0 }, 250);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, rows, "The long item starts its own row and nothing follows it on there");
+        }
+
+        [TestMethod]
+        public void TSOC_Wrap_WithNoLimit_KeepsOneRow ()
+        {
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(new[] { kItemWidth, kItemWidth, kItemWidth }, double.PositiveInfinity);
+            CollectionAssert.AreEqual(new[] { 0, 0, 0 }, rows);
+        }
+
         // ===[ Nothing to do ]===
 
         [TestMethod]

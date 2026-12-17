@@ -13,10 +13,15 @@ namespace AJut.UX.Controls
     // left out). The sync between the value and the strip's selection is AJut.UX's too:
     //  - Single select: SelectedItem is the selected value.
     //  - Multi-select on a [Flags] enum: SelectedItem is the OR of every selected value, and SelectedItems the values.
-    //    Picking the enum's zero value (a None) makes SelectedItem zero and turns the other flags off.
+    //    Picking the enum's zero value (a None) makes SelectedItem zero and turns the other flags off. The enum's zero
+    //    member is its None choice and a member for every shown flag its All choice: None lights alone, All lights
+    //    beside every flag, and neither is ever in SelectedItems.
+    //  - AddNone, AddAll, NoneLabel, AllLabel, NonePlacement and AllPlacement pass to the inner strip; on a [Flags] enum
+    //    an added None or All stands for zero or every shown flag, and is never added beside the enum's own.
     //  - Multi-select on any other enum: SelectedItem is the most recently selected value, and SelectedItems all of them.
-    // A user change sends ValueChanged; a SelectedItem set from code does not. The inner strip is exposed as Strip, for
-    // its look (ItemPadding, SeparatorThickness, OverflowBehavior and the rest).
+    // A user change sends ValueChanged; a SelectedItem set from code does not. Orientation, OverflowBehavior and
+    // EnsureUniformSize pass straight through to the inner strip, which is exposed as Strip for its look (ItemPadding,
+    // SeparatorThickness and the rest).
 
     public class EnumToggleStrip : UIControl
     {
@@ -144,11 +149,73 @@ namespace AJut.UX.Controls
             set => m_strip.AllowNoSelection = value;
         }
 
+        /// <summary>
+        /// Adds a None choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddNone"/>. A [Flags] enum's own
+        /// zero member is its None choice already, and shows whatever <see cref="AllowNoSelection"/> says.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_strip.AddNone;
+            set => this.PushChoiceSetting(() => m_strip.AddNone = value);
+        }
+
+        /// <summary>
+        /// Adds an All choice; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AddAll"/>. On a [Flags] enum,
+        /// All is every shown flag combined, and a member equal to that is the All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_strip.AddAll;
+            set => this.PushChoiceSetting(() => m_strip.AddAll = value);
+        }
+
+        /// <summary>The added None choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NoneLabel"/>.</summary>
+        public string NoneLabel
+        {
+            get => m_strip.NoneLabel;
+            set => this.PushChoiceSetting(() => m_strip.NoneLabel = value);
+        }
+
+        /// <summary>The added All choice's text; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllLabel"/>.</summary>
+        public string AllLabel
+        {
+            get => m_strip.AllLabel;
+            set => this.PushChoiceSetting(() => m_strip.AllLabel = value);
+        }
+
+        /// <summary>Where the added None choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.NonePlacement"/>.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_strip.NonePlacement;
+            set => this.PushChoiceSetting(() => m_strip.NonePlacement = value);
+        }
+
+        /// <summary>Where the added All choice goes; the inner <see cref="ToggleStrip"/>'s <see cref="ToggleStrip.AllPlacement"/>.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_strip.AllPlacement;
+            set => this.PushChoiceSetting(() => m_strip.AllPlacement = value);
+        }
+
         /// <summary>Whether the options run left to right (Horizontal, the default) or top to bottom; passed on to the inner strip.</summary>
         public UILayoutConstraintAxis Orientation
         {
             get => m_strip.Orientation;
             set => m_strip.Orientation = value;
+        }
+
+        /// <summary>What happens to the options that do not fit: clipped, scrolled, moved to a popup, or wrapped onto a next row; passed on to the inner strip.</summary>
+        public eToggleStripOverflow OverflowBehavior
+        {
+            get => m_strip.OverflowBehavior;
+            set => m_strip.OverflowBehavior = value;
+        }
+
+        /// <summary>Whether every option grows to the longest one along the strip; passed on to the inner strip.</summary>
+        public bool EnsureUniformSize
+        {
+            get => m_strip.EnsureUniformSize;
+            set => m_strip.EnsureUniformSize = value;
         }
 
         /// <summary>Whether the values take touches; passed on to the inner strip, which a UIControl's own Enabled does not reach.</summary>
@@ -205,15 +272,28 @@ namespace AJut.UX.Controls
             try
             {
                 EnumSelectionOptions.ApplyValueToItems(m_strip.Items, value, this.AllowMultiSelect);
-                m_selectedItems = m_strip.Items.Where(_IsSelected).Select(_Data).ToList();
+                m_selectedItems = m_strip.Items.CaptureSelection();
             }
             finally
             {
                 m_isSyncing = false;
             }
+        }
 
-            static bool _IsSelected (ToggleStripItem item) => item.IsSelected;
-            static object _Data (ToggleStripItem item) => item.Data;
+        // Inside the sync guard: adding or taking away a choice can light a different one, which the inner strip reports,
+        // and the enum value has not changed.
+        private void PushChoiceSetting (Action push)
+        {
+            m_isSyncing = true;
+            try
+            {
+                push();
+                m_selectedItems = m_strip.Items.CaptureSelection();
+            }
+            finally
+            {
+                m_isSyncing = false;
+            }
         }
     }
 }

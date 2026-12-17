@@ -10,6 +10,8 @@
          ToggleStripButton controls own all button-level visual state - no Border.Resources
          overrides are needed here. -->
     <Style TargetType="local:ToggleStrip">
+        <!-- Not a Tab stop itself: Tab goes straight to its choices, which are -->
+        <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>

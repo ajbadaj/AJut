@@ -8,6 +8,8 @@ namespace AJutShowRoomUIKit.UI.Controls
 
     public sealed class ToggleStripPage : ShowroomPageController
     {
+        private static readonly string[] kSevenItems = new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven" };
+
         private readonly ObservableCollection<string> m_sizes = new ObservableCollection<string> { "Small", "Medium", "Large" };
         private readonly ToggleStrip m_single = new ToggleStrip();
         private readonly ToggleStrip m_multi = new ToggleStrip { AllowMultiSelect = true, AllowNoSelection = true };
@@ -15,6 +17,9 @@ namespace AJutShowRoomUIKit.UI.Controls
         private readonly ToggleStrip m_scrolling = new ToggleStrip { OverflowBehavior = eToggleStripOverflow.Scroll };
         private readonly ToggleStrip m_vertical = new ToggleStrip { Orientation = UILayoutConstraintAxis.Vertical };
         private readonly ToggleStrip m_verticalOverflow = new ToggleStrip { Orientation = UILayoutConstraintAxis.Vertical, OverflowBehavior = eToggleStripOverflow.OverflowPopup };
+        private readonly ToggleStrip m_wrap = new ToggleStrip { AllowMultiSelect = true, OverflowBehavior = eToggleStripOverflow.Wrap };
+        private readonly ToggleStrip m_verticalWrap = new ToggleStrip { Orientation = UILayoutConstraintAxis.Vertical, OverflowBehavior = eToggleStripOverflow.Wrap };
+        private readonly ToggleStrip m_wideWrap = new ToggleStrip { OverflowBehavior = eToggleStripOverflow.Wrap };
         private readonly UILabel m_report = new UILabel { Lines = 0, Text = "No change yet" };
         private readonly UIButton m_addSize = UIButton.FromType(UIButtonType.System);
 
@@ -26,6 +31,9 @@ namespace AJutShowRoomUIKit.UI.Controls
             m_scrolling.ItemsSource = new[] { "January", "February", "March", "April", "May", "June", "July", "August" };
             m_vertical.ItemsSource = new[] { "Top", "Middle", "Bottom" };
             m_verticalOverflow.ItemsSource = new[] { "Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" };
+            m_wrap.ItemsSource = kSevenItems;
+            m_verticalWrap.ItemsSource = kSevenItems;
+            m_wideWrap.ItemsSource = new[] { "January", "February", "March", "April", "May", "June", "July", "August" };
             m_addSize.SetTitle("Add a size to the source", UIControlState.Normal);
         }
 
@@ -53,6 +61,8 @@ namespace AJutShowRoomUIKit.UI.Controls
             const float kOverflowDemoWidth = 260f;
             const float kVerticalDemoWidth = 140f;
             const float kVerticalOverflowDemoHeight = 170f;
+            const float kWrapDemoMaxWidth = 220f;
+            const float kVerticalWrapDemoMaxHeight = 120f;
 
             this.AddHeading("ToggleStrip");
             this.AddText("A row of joined toggle buttons. Single select by default; the selection rules (one selected, the swap reported once) are AJut.UX's, shared with every stack.");
@@ -92,6 +102,16 @@ var strip = new ToggleStrip
     OverflowBehavior = eToggleStripOverflow.OverflowPopup,
     ItemsSource = planets,
 };");
+
+            this.AddHeading("Wrap");
+            this.AddText("Wrap: the items that do not fit flow onto the next row (column, when vertical), so every item shows. These are held to a max width (a max height, when vertical): each is as long as its longest row, and every row stretches to fill it.");
+            m_wrap.TranslatesAutoresizingMaskIntoConstraints = false;
+            m_wrap.WidthAnchor.ConstraintLessThanOrEqualTo(kWrapDemoMaxWidth).Active = true;
+            m_verticalWrap.TranslatesAutoresizingMaskIntoConstraints = false;
+            m_verticalWrap.HeightAnchor.ConstraintLessThanOrEqualTo(kVerticalWrapDemoMaxHeight).Active = true;
+            this.AddDemoRow(m_wrap, m_verticalWrap);
+            this.AddText("Across the page, it wraps at the page's width, and turning the device lays the rows out again.");
+            this.AddWide(m_wideWrap);
 
             this.AddDemo(m_report);
         }

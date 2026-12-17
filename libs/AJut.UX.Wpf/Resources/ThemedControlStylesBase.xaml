@@ -114,8 +114,9 @@
         </Style.Triggers>
     </Style>
 
-    <!-- The selected item is tinted with the primary highlight and keeps the strip's text color. Hover, over any item, is
-         the full primary highlight with the light text that sits on it, so hover and selection read as one color. -->
+    <!-- The selected item is tinted with the primary highlight and keeps the strip's text color. Hover is the full primary
+         highlight with the light text that sits on it, so hover and selection read as one color; hover over the selected
+         item is the bright highlight, so it differs from hover, and a held item is the dark one, as WinUI3's pressed. -->
     <Style TargetType="{x:Type ajut_ctrls:ToggleStrip}">
         <Setter Property="FocusVisualStyle" Value="{DynamicResource AJut_Style_FocusVisual}"/>
         <Setter Property="OverflowPopupBackground" Value="{DynamicResource AJut_Brush_PopupBackground}"/>
@@ -124,7 +125,9 @@
         <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopOutControlBackground}" />
         <Setter Property="BackgroundPressedColorBase" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
         <Setter Property="BackgroundHover" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
-        <Setter Property="BackgroundHoverOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+        <Setter Property="BackgroundHoverOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}"/>
+        <Setter Property="BackgroundHeld" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+        <Setter Property="BackgroundHeldOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
         <Setter Property="SeparatorThickness" Value="1"/>
         <Setter Property="SeparatorBrush" Value="{DynamicResource AJut_Brush_OverlayBlockoutBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_NormalText}"/>
@@ -159,7 +162,9 @@
         <Setter Property="Background" Value="{DynamicResource AJut_Brush_PopOutControlBackground}" />
         <Setter Property="BackgroundPressedColorBase" Value="{DynamicResource AJut_Color_PrimaryHighlight}"/>
         <Setter Property="BackgroundHover" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
-        <Setter Property="BackgroundHoverOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlight}"/>
+        <Setter Property="BackgroundHoverOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlightBright}"/>
+        <Setter Property="BackgroundHeld" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
+        <Setter Property="BackgroundHeldOverPressed" Value="{DynamicResource AJut_Brush_PrimaryHighlightDark}"/>
         <Setter Property="SeparatorThickness" Value="1"/>
         <Setter Property="SeparatorBrush" Value="{DynamicResource AJut_Brush_OverlayBlockoutBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_NormalText}"/>

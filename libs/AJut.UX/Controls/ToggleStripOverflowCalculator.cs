@@ -1,5 +1,6 @@
 namespace AJut.UX.Controls
 {
+    using System;
     using System.Collections.Generic;
 
     // ===========[ ToggleStripOverflowCalculator ]==============================
@@ -143,6 +144,97 @@ namespace AJut.UX.Controls
             }
 
             return new ToggleStripOverflowResult(visible, overflow);
+        }
+
+        /// <summary>
+        /// Whether a strip's length along its axis is set by its layout rather than by its items, which is when its items can
+        /// be split against that length. A strip sized by its items is as long as the items it shows, so splitting against
+        /// its own length moves an item to the overflow, which shortens the strip, which splits again: it shrinks to one item,
+        /// or its toolkit gives up on the layout (WinUI3 throws a LayoutCycleException). A strip sized by its items never
+        /// overflows, and shows every item, clipped by whatever holds it.
+        /// </summary>
+        /// <param name="hasSetLength">
+        /// The strip was given its length along its axis: a Width or Height of its own, or an exact size from its parent
+        /// </param>
+        /// <param name="isStretched">The strip stretches along its axis to the length its parent offers</param>
+        /// <param name="offeredLength">
+        /// The length the strip's parent offers it along its axis; infinite when the parent sizes to its content along that
+        /// axis, as a StackPanel does along its own, where stretching has nothing to stretch to
+        /// </param>
+        public static bool IsLengthSetByLayout (bool hasSetLength, bool isStretched, double offeredLength)
+        {
+            return hasSetLength
+                || (isStretched && !double.IsInfinity(offeredLength) && !double.IsNaN(offeredLength));
+        }
+
+        /// <summary>
+        /// The row each item of a wrapping strip goes on (a column, on a vertical strip), in strip order. Items flow along
+        /// the strip and the next one starts a new row when it would run past <paramref name="availableLength"/>; the first
+        /// item on a row never wraps, even when it alone is longer. Wrapping hides nothing and moves nothing out of order,
+        /// so every item, selected or not, stays in the strip. An unbounded length puts everything on one row.
+        /// </summary>
+        /// <param name="itemLengths">Each item's length along the strip, in strip order</param>
+        /// <param name="availableLength">The length a row can take: the strip's inside length along its axis</param>
+        public static int[] ComputeWrapRows (IReadOnlyList<double> itemLengths, double availableLength)
+        {
+            // The flow is SimpleWrapLayout's, every stack's wrap panel's, run along the strip's axis. Each item is given a
+            // cross size of exactly one with no spacing, so the line an item lands on is its slot's Y.
+            const double kLineThickness = 1.0;
+            int count = itemLengths?.Count ?? 0;
+            var sizes = new WrapItemSize[count];
+            for (int i = 0; i < count; ++i)
+            {
+                sizes[i] = new WrapItemSize(itemLengths[i], kLineThickness);
+            }
+
+            SimpleWrapLayout layout = SimpleWrapLayout.Compute(sizes, availableLength, 0.0, 0.0);
+            var rows = new int[count];
+            for (int i = 0; i < count; ++i)
+            {
+                rows[i] = (int)Math.Round(layout.Slots[i].Y / kLineThickness);
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// The length each item of a wrapping strip grows by so every row ends flush with the strip's far end, the last row
+        /// too: a row shorter than <paramref name="stripLength"/> shares what it is short by equally among its items, the way
+        /// justified text spreads its spaces, so no row leaves empty strip after it. A row already as long takes nothing.
+        /// </summary>
+        /// <param name="itemLengths">Each item's length as it sits in its row, in strip order</param>
+        /// <param name="rows">The row each item is on, from <see cref="ComputeWrapRows"/></param>
+        /// <param name="stripLength">
+        /// How far the strip runs along its axis inside its frame: the length its layout sets, or its longest row when it is
+        /// sized by its items
+        /// </param>
+        public static double[] ComputeWrapFill (IReadOnlyList<double> itemLengths, IReadOnlyList<int> rows, double stripLength)
+        {
+            int count = itemLengths?.Count ?? 0;
+            var fill = new double[count];
+            if ((count == 0) || double.IsInfinity(stripLength) || double.IsNaN(stripLength))
+            {
+                return fill;
+            }
+
+            // 1. How long each row runs, and how many items it holds
+            int rowCount = rows[count - 1] + 1;
+            var rowLengths = new double[rowCount];
+            var rowItemCounts = new int[rowCount];
+            for (int i = 0; i < count; ++i)
+            {
+                rowLengths[rows[i]] += itemLengths[i];
+                ++rowItemCounts[rows[i]];
+            }
+
+            // 2. Each item takes an equal share of what its row is short by
+            for (int i = 0; i < count; ++i)
+            {
+                int row = rows[i];
+                fill[i] = Math.Max(0.0, stripLength - rowLengths[row]) / rowItemCounts[row];
+            }
+
+            return fill;
         }
 
         private static bool IsItemSelected (IReadOnlyList<bool> isSelected, int index)

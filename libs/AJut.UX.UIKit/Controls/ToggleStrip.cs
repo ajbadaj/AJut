@@ -32,10 +32,23 @@ namespace AJut.UX.Controls
     // the orientation, and each button's separators and rounded corners come from AJut.UX's ToggleStripItemEdges, the
     // same rules every stack uses.
     //
+    // None and All: AddNone and AddAll add choices that stand for an empty and a full selection. None lights alone when
+    // nothing is selected, and All lights beside every item when every item is. The rules are AJut.UX's
+    // ToggleStripItemCollection, shared with every stack, and the selection comes from its CaptureSelection, which never
+    // holds a None or All choice.
+    // An added choice has no data of the consumer's, so it shows its Name as plain text.
+    //
     // OverflowBehavior picks what happens when the items do not fit: Clip, Scroll (the strip scrolls along its length,
     // with a dot just outside each end it can still scroll toward), or OverflowPopup (the items that do not fit move into
     // a menu on a "more" button that takes the rest of the strip, its chevron at the trailing end, the right or the foot,
-    // laid out by AJut.UX's ToggleStripOverflowCalculator, which keeps selected items in the strip where it can).
+    // laid out by AJut.UX's ToggleStripOverflowCalculator, which keeps selected items in the strip where it can), or
+    // Wrap (the items that do not fit flow onto the next row, or the next column on a vertical strip, and every row is
+    // filled to the strip's length). A stack view lays out one row only, so a Wrap strip holds its buttons in a view of
+    // their own and places them by frame, by AJut.UX's ToggleStripWrapLayout, the same rows, edges and fill as every
+    // stack's. Auto Layout offers a view no length to measure against, so a Wrap strip's intrinsic size is its rows at the
+    // length it has now: as long as its longest row and as deep as its rows together. It measures as one row again
+    // whenever its buttons change, so a strip sized by its items (under a max width, say) can grow back; one that should
+    // follow its container as it widens as well as narrows is pinned at both ends.
     //
     // Enabled reaches every button, which a UIControl's own Enabled does not: disabled, the strip takes a disabled
     // ComboBox's flat fill and border, the buttons take no touches and their text dims, while their fills stay so the
@@ -90,6 +103,14 @@ namespace AJut.UX.Controls
             TranslatesAutoresizingMaskIntoConstraints = false,
         };
         private readonly OverflowButton m_overflowButton = new OverflowButton();
+
+        // Holds the buttons in Wrap mode, placed by frame, in place of the stacks, which can only lay out one row
+        private readonly UIView m_wrapHost = new UIView
+        {
+            ClipsToBounds = true,
+            Hidden = true,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
         private readonly UIView m_scrollBackIndicator = new UIView { UserInteractionEnabled = false, Hidden = true };
         private readonly UIView m_scrollForwardIndicator = new UIView { UserInteractionEnabled = false, Hidden = true };
         private NSLayoutConstraint[] m_horizontalConstraints;
@@ -102,6 +123,12 @@ namespace AJut.UX.Controls
         private IList m_selectedItems = Array.Empty<object>();
         private bool m_allowMultiSelect;
         private bool m_allowNoSelection;
+        private bool m_addNone;
+        private bool m_addAll;
+        private string m_noneLabel = IToggleStripHost.kDefaultNoneLabel;
+        private string m_allLabel = IToggleStripHost.kDefaultAllLabel;
+        private eToggleStripChoicePlacement m_nonePlacement = eToggleStripChoicePlacement.First;
+        private eToggleStripChoicePlacement m_allPlacement = eToggleStripChoicePlacement.First;
         private string m_displayPropertyPath;
         private Func<object, string> m_itemNameSelector;
         private nfloat m_separatorThickness = MobileLook.ToggleStrip.SeparatorThickness;
@@ -116,6 +143,12 @@ namespace AJut.UX.Controls
         private nfloat m_cornerRadius = MobileLook.ToggleStrip.CornerRadius;
         private bool m_isApplyingFromCode;
         private nfloat m_lastOverflowLength = -1f;
+
+        // In Wrap mode: whether the next intrinsic size is measured as one row (set by every change to the buttons, cleared
+        // by the layout that follows), and the intrinsic size last reported, so a layout asks for a new one only when it
+        // changed
+        private bool m_isWrapMeasuredAsOneRow = true;
+        private CGSize m_reportedWrapSize;
 
         // ===========[ Setup/Construction/Teardown ]===================================
         public ToggleStrip () : base(CGRect.Empty)
@@ -144,6 +177,7 @@ namespace AJut.UX.Controls
             this.Layer.InsertSublayer(m_surface, 0);
             m_outer.ClipsToBounds = true;
             m_outer.Layer.CornerRadius = m_cornerRadius;
+            m_wrapHost.Layer.CornerRadius = m_cornerRadius;
 
             // The stack lays its items out inside its margins, which are zero but where a Scroll strip's dot has to go
             // just inside an end (see SetScrollDotRoom); a view's default margins and the safe area would add room of
@@ -156,6 +190,7 @@ namespace AJut.UX.Controls
             m_outer.AddArrangedSubview(m_scroller);
             m_outer.AddArrangedSubview(m_overflowButton);
             this.AddSubview(m_outer);
+            this.AddSubview(m_wrapHost);
 
             // The dots are in front of everything and take no touches, and take no layout space either: they are placed
             // by hand, past the strip's bounds, so the strip doesn't move as they come and go
@@ -175,6 +210,10 @@ namespace AJut.UX.Controls
                 m_outer.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor),
                 m_outer.TopAnchor.ConstraintEqualTo(this.TopAnchor),
                 m_outer.BottomAnchor.ConstraintEqualTo(this.BottomAnchor),
+                m_wrapHost.LeadingAnchor.ConstraintEqualTo(this.LeadingAnchor),
+                m_wrapHost.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor),
+                m_wrapHost.TopAnchor.ConstraintEqualTo(this.TopAnchor),
+                m_wrapHost.BottomAnchor.ConstraintEqualTo(this.BottomAnchor),
                 m_row.LeadingAnchor.ConstraintEqualTo(m_scroller.ContentLayoutGuide.LeadingAnchor),
                 m_row.TrailingAnchor.ConstraintEqualTo(m_scroller.ContentLayoutGuide.TrailingAnchor),
                 m_row.TopAnchor.ConstraintEqualTo(m_scroller.ContentLayoutGuide.TopAnchor),
@@ -299,41 +338,179 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The data of the selected item (the most recently selected one, under multi-select). Setting it selects the matching item.</summary>
+        /// <summary>
+        /// The data of the selected item (the most recently selected one, under multi-select). Setting it selects the matching
+        /// item; null clears the selection where the strip allows none.
+        /// </summary>
         public object SelectedItem
         {
             get => m_selectedItem;
             set
             {
-                m_selectedItem = value;
-                if (value != null)
+                m_isApplyingFromCode = true;
+                try
                 {
-                    m_isApplyingFromCode = true;
-                    try
+                    if (value == null)
                     {
+                        this.Items.SelectOnly(null);
+                    }
+                    else
+                    {
+                        // Kept for the items to select once they arrive, when there are none yet
+                        m_selectedItem = value;
                         this.Items.SelectData(value);
                     }
-                    finally
-                    {
-                        m_isApplyingFromCode = false;
-                    }
+                }
+                finally
+                {
+                    m_isApplyingFromCode = false;
                 }
             }
         }
 
-        /// <summary>The data of every selected item, in strip order.</summary>
-        public IList SelectedItems => m_selectedItems;
+        /// <summary>
+        /// The data of every selected item, in strip order. Setting it selects exactly the items it names, and an observable
+        /// list changed in place selects what it then names, so a view that rebuilds the strip can hand it back what was
+        /// selected. A list set before the items arrive is selected once they do. Each change after that hands out a new list.
+        /// </summary>
+        public IList SelectedItems
+        {
+            get => m_selectedItems;
+            set
+            {
+                m_isApplyingFromCode = true;
+                try
+                {
+                    m_selectedItems = value ?? Array.Empty<object>();
+                    if (!this.Items.FollowSelectionList(value))
+                    {
+                        m_selectedItems = this.Items.CaptureSelection();
+                        this.Items.FollowSelectionList(m_selectedItems);
+                    }
+                }
+                finally
+                {
+                    m_isApplyingFromCode = false;
+                }
+            }
+        }
 
         public bool AllowMultiSelect
         {
             get => m_allowMultiSelect;
-            set => m_allowMultiSelect = value;
+            set
+            {
+                if (m_allowMultiSelect != value)
+                {
+                    m_allowMultiSelect = value;
+                    this.Items.RefreshChoices();
+                }
+            }
         }
 
         public bool AllowNoSelection
         {
             get => m_allowNoSelection;
-            set => m_allowNoSelection = value;
+            set
+            {
+                if (m_allowNoSelection != value)
+                {
+                    m_allowNoSelection = value;
+                    this.Items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds a None choice, lit while nothing is selected, that deselects everything when picked. Ignored unless
+        /// <see cref="AllowNoSelection"/> is true, and beside a [Flags] enum's own zero member, which is the None choice
+        /// already. Neither choice is ever in <see cref="SelectedItems"/>.
+        /// </summary>
+        public bool AddNone
+        {
+            get => m_addNone;
+            set
+            {
+                if (m_addNone != value)
+                {
+                    m_addNone = value;
+                    this.Items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds an All choice, lit while every item is selected, that selects every item when picked. Ignored unless
+        /// <see cref="AllowMultiSelect"/> is true, and beside a [Flags] enum's own member for every shown flag, which is the
+        /// All choice already.
+        /// </summary>
+        public bool AddAll
+        {
+            get => m_addAll;
+            set
+            {
+                if (m_addAll != value)
+                {
+                    m_addAll = value;
+                    this.Items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>The added None choice's text, shown as plain text.</summary>
+        public string NoneLabel
+        {
+            get => m_noneLabel;
+            set
+            {
+                if (m_noneLabel != value)
+                {
+                    m_noneLabel = value;
+                    this.Items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>The added All choice's text, shown as plain text.</summary>
+        public string AllLabel
+        {
+            get => m_allLabel;
+            set
+            {
+                if (m_allLabel != value)
+                {
+                    m_allLabel = value;
+                    this.Items.ResetNames();
+                }
+            }
+        }
+
+        /// <summary>Whether the added None choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement NonePlacement
+        {
+            get => m_nonePlacement;
+            set
+            {
+                if (m_nonePlacement != value)
+                {
+                    m_nonePlacement = value;
+                    this.Items.RefreshChoices();
+                }
+            }
+        }
+
+        /// <summary>Whether the added All choice goes before the items (First, the default) or after them. None always comes before All.</summary>
+        public eToggleStripChoicePlacement AllPlacement
+        {
+            get => m_allPlacement;
+            set
+            {
+                if (m_allPlacement != value)
+                {
+                    m_allPlacement = value;
+                    this.Items.RefreshChoices();
+                }
+            }
         }
 
         /// <summary>The property of each item's data to show as its name; empty names items by their data's ToString.</summary>
@@ -397,6 +574,8 @@ namespace AJut.UX.Controls
                 {
                     button.SetPadding(value);
                 }
+
+                this.RemeasureWrap();
             }
         }
 
@@ -409,13 +588,13 @@ namespace AJut.UX.Controls
                 m_ensureUniformSize = value;
                 m_row.Distribution = value ? UIStackViewDistribution.FillEqually : UIStackViewDistribution.Fill;
 
-                // The overflow split measures by it, so it is worked out again
+                // The overflow split and the wrapped rows measure by it, so they are worked out again
                 m_lastOverflowLength = -1f;
-                this.SetNeedsLayout();
+                this.RemeasureWrap();
             }
         }
 
-        /// <summary>What happens when the items do not fit: Clip (the default), Scroll, or OverflowPopup.</summary>
+        /// <summary>What happens when the items do not fit: Clip (the default), Scroll, OverflowPopup, or Wrap.</summary>
         public eToggleStripOverflow OverflowBehavior
         {
             get => m_overflowBehavior;
@@ -436,6 +615,7 @@ namespace AJut.UX.Controls
                 this.Layer.CornerRadius = value;
                 m_surface.CornerRadius = value;
                 m_outer.Layer.CornerRadius = value;
+                m_wrapHost.Layer.CornerRadius = value;
                 this.ApplyItemEdges();
             }
         }
@@ -464,6 +644,24 @@ namespace AJut.UX.Controls
 
                 m_overflowButton.Enabled = value;
                 this.SetNeedsLayout();
+            }
+        }
+
+        /// <summary>
+        /// None, so the strip's size comes from its buttons through its stacks; in Wrap mode, its rows at the length it has
+        /// now (one row until it has a length).
+        /// </summary>
+        public override CGSize IntrinsicContentSize
+        {
+            get
+            {
+                if ((m_overflowBehavior == eToggleStripOverflow.Wrap) && (m_buttons.Count > 0))
+                {
+                    m_reportedWrapSize = this.MeasureWrappedSize();
+                    return m_reportedWrapSize;
+                }
+
+                return base.IntrinsicContentSize;
             }
         }
 
@@ -515,6 +713,10 @@ namespace AJut.UX.Controls
                 m_lastOverflowLength = length;
                 this.UpdateOverflowLayout();
             }
+            else if (m_overflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                this.LayoutWrappedButtons();
+            }
 
             this.UpdateScrollIndicators();
         }
@@ -525,7 +727,10 @@ namespace AJut.UX.Controls
             m_selectedItem = change.SelectedItem;
             m_selectedItems = change.CurrentSelection;
 
-            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection));
+            // The new list is what SelectedItems hands out now, so a list set from outside before it is no longer followed
+            this.Items.FollowSelectionList(m_selectedItems);
+
+            this.SelectionChanged?.Invoke(this, new ToggleStripSelectionChangedEventArgs(change.PreviousSelection, change.CurrentSelection, change.IsUserChange));
             if (!m_isApplyingFromCode)
             {
                 this.SendActionForControlEvents(UIControlEvent.ValueChanged);
@@ -582,16 +787,27 @@ namespace AJut.UX.Controls
             }
 
             m_buttons.Clear();
+            bool isWrapped = m_overflowBehavior == eToggleStripOverflow.Wrap;
             foreach (ToggleStripItem item in this.Items)
             {
                 var button = new ToggleStripButton(item, m_itemPadding) { Enabled = this.Enabled };
                 m_buttons.Add(button);
-                m_row.AddArrangedSubview(button);
+                if (isWrapped)
+                {
+                    // Placed by frame from here on, which Auto Layout turns into constraints, so it starts at its least
+                    // height rather than at a zero height its own least-height constraint would fight
+                    button.Frame = new CGRect(0, 0, 0, MobileLook.ToggleStrip.ItemMinHeight);
+                    m_wrapHost.AddSubview(button);
+                }
+                else
+                {
+                    m_row.AddArrangedSubview(button);
+                }
             }
 
             this.ApplyItemEdges();
             m_lastOverflowLength = -1f;
-            this.SetNeedsLayout();
+            this.RemeasureWrap();
         }
 
         private void ApplyOrientation ()
@@ -605,11 +821,21 @@ namespace AJut.UX.Controls
 
             this.ApplyItemEdges();
             m_lastOverflowLength = -1f;
-            this.SetNeedsLayout();
+            this.RemeasureWrap();
         }
 
         private void ApplyOverflowBehavior ()
         {
+            // A Wrap strip places its buttons in a view of their own and every other mode stacks them in the row, so
+            // moving between the two makes the buttons again in the other
+            bool isWrapped = m_overflowBehavior == eToggleStripOverflow.Wrap;
+            m_outer.Hidden = isWrapped;
+            m_wrapHost.Hidden = !isWrapped;
+            if ((m_buttons.Count > 0) && ((m_buttons[0].Superview == m_wrapHost) != isWrapped))
+            {
+                this.RebuildButtons();
+            }
+
             m_scroller.ScrollEnabled = m_overflowBehavior == eToggleStripOverflow.Scroll;
             if (m_overflowBehavior != eToggleStripOverflow.OverflowPopup)
             {
@@ -623,14 +849,21 @@ namespace AJut.UX.Controls
             }
 
             m_lastOverflowLength = -1f;
-            this.SetNeedsLayout();
+            this.RemeasureWrap();
         }
 
         // Gives each button showing its separators and rounded corners by its place among the buttons showing, through
         // AJut.UX's ToggleStripItemEdges, so they read as one control the same way on every stack. A hidden (overflowed)
         // button does not count, and the last one showing draws a trailing separator when the overflow button follows it.
+        // A Wrap strip's buttons take theirs from their place in their row, which only layout knows.
         private void ApplyItemEdges ()
         {
+            if (m_overflowBehavior == eToggleStripOverflow.Wrap)
+            {
+                this.SetNeedsLayout();
+                return;
+            }
+
             var showing = new List<ToggleStripButton>(m_buttons.Count);
             foreach (ToggleStripButton button in m_buttons)
             {
@@ -781,18 +1014,119 @@ namespace AJut.UX.Controls
             this.ApplyItemEdges();
         }
 
+        // A Wrap strip's size comes from its buttons, so a change to them (new buttons, a new name, padding, orientation)
+        // measures it again from one row, which lets a strip sized by its items grow back before it splits again
+        private void RemeasureWrap ()
+        {
+            m_isWrapMeasuredAsOneRow = true;
+            this.InvalidateIntrinsicContentSize();
+            this.SetNeedsLayout();
+        }
+
+        private ToggleStripWrapLayout ComputeWrapLayout (double availableLength, double fillLength)
+        {
+            // 1. Each button's natural size, along the strip and across it. A button is never shorter than its least
+            //    height, which a constraint of its own holds it to.
+            bool isVertical = this.IsVertical;
+            var lengths = new double[m_buttons.Count];
+            var crossLengths = new double[m_buttons.Count];
+            double longest = 0.0;
+            for (int index = 0; index < m_buttons.Count; ++index)
+            {
+                CGSize natural = m_buttons[index].IntrinsicContentSize;
+                double width = (double)natural.Width;
+                double height = Math.Max((double)natural.Height, MobileLook.ToggleStrip.ItemMinHeight);
+                lengths[index] = isVertical ? height : width;
+                crossLengths[index] = isVertical ? width : height;
+                longest = Math.Max(longest, lengths[index]);
+            }
+
+            // 2. EnsureUniformSize gives every button the longest one's length, as FillEqually does in the row
+            if (m_ensureUniformSize)
+            {
+                Array.Fill(lengths, longest);
+            }
+
+            // A separator is a line laid over a button's edge and takes no room of its own, here as in the row, so the
+            // layout is given no thickness for it
+            return ToggleStripWrapLayout.Compute(lengths, crossLengths, 0.0, availableLength, fillLength, isVertical);
+        }
+
+        // What a Wrap strip asks for: its rows split at the length it has now, as long as its longest row and as deep as
+        // its rows together. One row while it has no length yet, and after a change to its buttons.
+        private CGSize MeasureWrappedSize ()
+        {
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            double available = (m_isWrapMeasuredAsOneRow || (length <= 0.0)) ? double.PositiveInfinity : length;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(available, double.NaN);
+            return isVertical
+                ? new CGSize(layout.CrossLength, layout.Length)
+                : new CGSize(layout.Length, layout.CrossLength);
+        }
+
+        // Wrap mode: every button shows, in rows split at the strip's length and filled to it. Auto Layout offers a view
+        // no length to measure against, so the size a Wrap strip asks for depends on the length it was given: once the
+        // buttons are placed, it works out what it would ask for at this length, and asks again only when that differs
+        // from what it last asked for. That settles in a pass or two: one row, held to a max width, splits at that width,
+        // shrinks to its longest row, splits into the same rows there, and stops.
+        private void LayoutWrappedButtons ()
+        {
+            // Below this a change in the size asked for is rounding, not a different layout
+            const double kSizeTolerance = 0.5;
+
+            // 1. Place every button by its slot. The host fills the strip, so the strip's bounds are the host's.
+            bool isVertical = this.IsVertical;
+            double length = (double)(isVertical ? this.Bounds.Height : this.Bounds.Width);
+            bool hasLength = length > 0.0;
+            ToggleStripWrapLayout layout = this.ComputeWrapLayout(
+                hasLength ? length : double.PositiveInfinity,
+                hasLength ? length : double.NaN
+            );
+
+            for (int index = 0; index < m_buttons.Count; ++index)
+            {
+                ToggleStripButton button = m_buttons[index];
+                ToggleStripWrapLayout.Slot slot = layout.Slots[index];
+                button.Hidden = false;
+                button.ApplyEdges(slot.Edges, m_separatorThickness, m_cornerRadius);
+                button.Frame = isVertical
+                    ? new CGRect(slot.Across, slot.Along, slot.CrossLength, slot.Length)
+                    : new CGRect(slot.Along, slot.Across, slot.Length, slot.CrossLength);
+            }
+
+            // 2. Ask for a new size if the rows at this length want a different one
+            m_isWrapMeasuredAsOneRow = false;
+            if (m_buttons.Count > 0)
+            {
+                CGSize wanted = this.MeasureWrappedSize();
+                if ((Math.Abs((double)(wanted.Width - m_reportedWrapSize.Width)) > kSizeTolerance)
+                    || (Math.Abs((double)(wanted.Height - m_reportedWrapSize.Height)) > kSizeTolerance))
+                {
+                    this.InvalidateIntrinsicContentSize();
+                }
+            }
+        }
+
         // ===========[ Subclasses/structs ]===================================
         /// <summary>The change a <see cref="SelectionChanged"/> reports: the data selected before it, and after it, in strip order.</summary>
         public class ToggleStripSelectionChangedEventArgs : EventArgs
         {
-            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection)
+            public ToggleStripSelectionChangedEventArgs (IList previousSelection, IList currentSelection, bool isUserChange = true)
             {
                 this.PreviousSelection = previousSelection;
                 this.CurrentSelection = currentSelection;
+                this.IsUserChange = isUserChange;
             }
 
             public IList PreviousSelection { get; }
             public IList CurrentSelection { get; }
+
+            /// <summary>
+            /// True when the user made the change, by clicking or tapping an item or selecting one through assistive technology;
+            /// false when code set SelectedItem or SelectedItems, or a change to the items source took selected items away.
+            /// </summary>
+            public bool IsUserChange { get; }
         }
 
         // The face every button in the strip shares, the toggle buttons and the overflow button alike, so the strip reads
@@ -1080,6 +1414,13 @@ namespace AJut.UX.Controls
             private void Item_OnPropertyChanged (object sender, PropertyChangedEventArgs e)
             {
                 this.Refresh();
+
+                // A stack follows a button's new length by itself. A Wrap strip places its buttons by hand, in a host
+                // that is the strip's own subview, so a new name has it measure its rows again.
+                if ((e.PropertyName == nameof(ToggleStripItem.Name)) && (this.Superview?.Superview is ToggleStrip strip))
+                {
+                    strip.RemeasureWrap();
+                }
             }
         }
 
