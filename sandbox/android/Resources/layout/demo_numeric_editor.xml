@@ -53,4 +53,82 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:fontFamily="monospace" />
+
+    <!-- ====[ Compact sizing ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Compact sizing"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="Each editor sets only what its label says, under the default, so one that looks like the default is a setting that does nothing. The Field rows are set in code, on the editor's Field." />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Default" />
+
+    <ajut.ux.controls.NumericEditor
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="layout_height 32dp" />
+
+    <ajut.ux.controls.NumericEditor
+        android:layout_width="match_parent"
+        android:layout_height="32dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Field text size 12sp" />
+
+    <ajut.ux.controls.NumericEditor
+        android:id="@+id/demo_numeric_compact_text_size"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Field padding 2dp" />
+
+    <ajut.ux.controls.NumericEditor
+        android:id="@+id/demo_numeric_compact_padding"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="All three" />
+
+    <ajut.ux.controls.NumericEditor
+        android:id="@+id/demo_numeric_compact_all"
+        android:layout_width="match_parent"
+        android:layout_height="32dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="layout_width 120dp" />
+
+    <ajut.ux.controls.NumericEditor
+        android:layout_width="120dp"
+        android:layout_height="wrap_content" />
 </LinearLayout>

@@ -64,6 +64,55 @@
                 </StackPanel>
             </Grid>
 
+            <!-- ====[ Compact sizing ]==== -->
+            <TextBlock Text="Compact sizing" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                       Text="Each row sets only what its label says, beside the default, so a row that looks like the default is a setting that does nothing. With TextBoxHeight left unset, the editor sizes to its FontSize and TextBoxPadding."/>
+
+            <Grid HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Default" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="0" Grid.Column="1" Width="160" Value="42" Margin="0,4"/>
+
+                <TextBlock Grid.Row="1" Text="TextBoxPadding 0 and 2,0" VerticalAlignment="Center" Margin="0,4"/>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ajut:NumericEditor Width="160" Value="42" TextBoxPadding="0" Margin="0,4"/>
+                    <ajut:NumericEditor Width="160" Value="42" TextBoxPadding="2,0" Margin="0,4"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="2" Text="TextBoxHeight 18" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="2" Grid.Column="1" Width="160" Value="42" TextBoxHeight="18" Margin="0,4"/>
+
+                <TextBlock Grid.Row="3" Text="FontSize 11" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="3" Grid.Column="1" Width="160" Value="42" FontSize="11" Margin="0,4"/>
+
+                <TextBlock Grid.Row="4" Text="All three" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="4" Grid.Column="1" Width="160" Value="42" TextBoxHeight="18" TextBoxPadding="2,0" FontSize="11" Margin="0,4"/>
+
+                <TextBlock Grid.Row="5" Text="TextBoxPadding 2,0 and FontSize 11" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="5" Grid.Column="1" Width="160" Value="42" TextBoxPadding="2,0" FontSize="11" Margin="0,4"/>
+
+                <TextBlock Grid.Row="6" Text="TextBoxHeight 44 (text stays centered)" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="6" Grid.Column="1" Width="160" Value="42" TextBoxHeight="44" Margin="0,4"/>
+
+                <TextBlock Grid.Row="7" Text="Width 60" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="7" Grid.Column="1" Width="60" HorizontalAlignment="Left" Value="42" Margin="0,4"/>
+            </Grid>
+
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="220"/>
         </StackPanel>
     </ScrollViewer>
