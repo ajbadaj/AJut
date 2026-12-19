@@ -1,5 +1,7 @@
 namespace AJut.UX.Theming
 {
+    using AJut.UX.Helpers;
+
     public static partial class MobileLook
     {
         // ===========[ Subclasses/structs ]===================================
@@ -65,6 +67,9 @@ namespace AJut.UX.Theming
             /// <summary>The space between the well's edges and the text.</summary>
             public const float WellTextPadding = 6f;
 
+            /// <summary>The well's shadow along its top and left, as NumericEditor's well has.</summary>
+            public const float WellShadowThickness = 1.4f;
+
             /// <summary>The warning glyph, square.</summary>
             public const float WarningGlyphSize = 16f;
 
@@ -76,6 +81,10 @@ namespace AJut.UX.Theming
 
             /// <summary>The space between the calendar and the time picker, when both are offered.</summary>
             public const float PickerSpacing = 8f;
+
+            // ===========[ Shading ]===================================
+            /// <summary>The well's shadow color. The same over any theme, as NumericEditor's is.</summary>
+            public static readonly ColorArgb WellShadow = new ColorArgb(0x80, 0x00, 0x00, 0x00);
 
             // ===========[ Public Interface Methods ]===================================
             /// <summary>
