@@ -369,10 +369,13 @@ namespace AJut.UX.Controls
             this.Background = m_frame;
             this.SetPadding(border, border, border, border);
 
-            // 2. The field, in its well
-            var well = new GradientDrawable();
-            well.SetColor(ThemeColors.Resolve(context, kWell).ToAndroidColor());
-            well.SetCornerRadius(Math.Max(0f, cornerRadius - border));
+            // 2. The field, in its well: square cornered, with the shadow inset NumericEditor's well has
+            var well = new FieldWell(
+                ThemeColors.Resolve(context, kWell).ToAndroidColor(),
+                MobileLook.DateTimeEditIngressControl.WellShadow.ToAndroidColor(),
+                MobileLook.DateTimeEditIngressControl.WellShadowThickness,
+                m_density
+            );
             m_field = new EditText(context)
             {
                 Background = well,

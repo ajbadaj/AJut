@@ -66,7 +66,7 @@ namespace AJut.UX.Controls
             TranslatesAutoresizingMaskIntoConstraints = false,
         };
         private readonly UIView m_wellHost = new UIView();
-        private readonly UIView m_well = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
+        private readonly InsetWell m_well = new InsetWell { TranslatesAutoresizingMaskIntoConstraints = false };
         private readonly UITextField m_textField = new UITextField
         {
             AutocorrectionType = UITextAutocorrectionType.No,
@@ -120,8 +120,6 @@ namespace AJut.UX.Controls
             // 2. The field in its well, the warning glyph, the picker button. The row fills the frame's height, so the
             //  picker button's fill does too; the well sits in a clear host there, inset from the frame's top and bottom
             //  (and its leading edge, through the row) so the frame's surface shows around it, as on Android.
-            m_well.BackgroundColor = ThemedColors.Get(MobileLook.DateTimeEditIngressControl.WellSurface);
-            m_well.Layer.CornerRadius = (nfloat)Math.Max(0.0, (double)(MobileLook.DateTimeEditIngressControl.CornerRadius - border));
             m_well.AddSubview(m_textField);
             m_wellHost.AddSubview(m_well);
             m_wellHost.SetContentHuggingPriority((float)UILayoutPriority.DefaultLow, UILayoutConstraintAxis.Horizontal);
@@ -666,6 +664,47 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]===================================
+        // The text's well: the text box color, square cornered, sunk into the frame by a shadow along its top and left, as
+        //  NumericEditor's well is. A view that draws itself is drawn again when the appearance changes, so the themed fill
+        //  follows light and dark with nothing to refresh.
+        private sealed class InsetWell : UIView
+        {
+            private const float kShadowThickness = MobileLook.DateTimeEditIngressControl.WellShadowThickness;
+            private static readonly UIColor kShadow = MobileLook.DateTimeEditIngressControl.WellShadow.ToUIColor();
+
+            public InsetWell () : base(CGRect.Empty)
+            {
+                this.BackgroundColor = UIColor.Clear;
+                this.Opaque = false;
+                this.ContentMode = UIViewContentMode.Redraw;
+            }
+
+            public override void Draw (CGRect rect)
+            {
+                CGRect bounds = this.Bounds;
+                nfloat left = bounds.X;
+                nfloat top = bounds.Y;
+                nfloat right = bounds.X + bounds.Width;
+                nfloat bottom = bounds.Y + bounds.Height;
+
+                // The shadow runs the whole top, then the rest of the left side, and the fill takes what is left
+                Fill(kShadow, left, top, right, top + kShadowThickness);
+                Fill(kShadow, left, top + kShadowThickness, left + kShadowThickness, bottom);
+                Fill(ThemedColors.Get(MobileLook.DateTimeEditIngressControl.WellSurface), left + kShadowThickness, top + kShadowThickness, right, bottom);
+            }
+
+            private static void Fill (UIColor color, nfloat left, nfloat top, nfloat right, nfloat bottom)
+            {
+                if ((color == null) || (right <= left) || (bottom <= top))
+                {
+                    return;
+                }
+
+                color.SetFill();
+                UIGraphics.RectFill(new CGRect(left, top, right - left, bottom - top));
+            }
+        }
+
         // The picker button: the frame's surface at rest, the highlight under a mouse, trackpad or Pencil, and the pressed
         //  fill while pressed and while its pickers are open, with its glyph lit on those fills
         private sealed class PickerButton : UIButton

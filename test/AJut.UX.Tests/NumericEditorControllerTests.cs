@@ -91,6 +91,22 @@ namespace AJut.UX.Tests
             Assert.AreEqual("42", host.LastText);
         }
 
+        // A XAML literal such as Value="2.71828" written before the type arrives as text first. Text with no enforced type
+        //  parses as a float, which holds 2.71828 only to about 7 digits.
+        [TestMethod]
+        public void NEC_EnforcedType_SetAfterAValueAsText_ParsesTheTextAsIt ()
+        {
+            var host = new TestHost();
+            var controller = new NumericEditorController(host);
+            controller.OnValueChanged("2.71828");
+
+            controller.OnEnforcedTypeChanged(typeof(double));
+
+            Assert.AreEqual(2.71828, controller.Value, "The text is parsed as a double, not parsed as a float and then converted");
+            Assert.AreEqual(2.71828, host.LastValue);
+            Assert.AreEqual("2.71828", host.LastText);
+        }
+
         [TestMethod]
         public void NEC_EnforcedType_ANumberOfAnotherType_IsKeptInIt_ThroughEdits ()
         {

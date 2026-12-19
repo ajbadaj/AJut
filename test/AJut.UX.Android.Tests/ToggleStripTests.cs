@@ -429,7 +429,8 @@ namespace AJut.UX.Tests
             // None is the first option
             _Buttons(strip.Strip)[0].PerformClick();
             Assert.AreEqual(eParts.None, strip.SelectedItem);
-            CollectionAssert.AreEqual(new object[] { eParts.None }, strip.SelectedItems.Cast<object>().ToArray(), "Only None is left picked");
+            Assert.AreEqual(0, strip.SelectedItems.Count, "None is no flag, so no flag is left picked");
+            Assert.AreEqual("None", string.Join(", ", strip.Strip.Items.Where(item => item.IsSelected).Select(item => item.Data)), "Only None is lit");
 
             _Buttons(strip.Strip)[2].PerformClick();
             Assert.AreEqual(eParts.Body, strip.SelectedItem);

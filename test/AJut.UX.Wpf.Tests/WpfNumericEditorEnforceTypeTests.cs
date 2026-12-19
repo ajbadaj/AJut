@@ -41,6 +41,22 @@ namespace AJut.UX.Tests
             });
         }
 
+        // Text with no enforced type parses as a float, which holds 2.71828 only to about 7 digits
+        [TestMethod]
+        public void WpfNumericEditor_EnforcedTypeSetAfterAValueAsText_ParsesTheTextAsIt ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var editor = new NumericEditor();
+                editor.Value = "2.71828";
+
+                editor.EnforceNumericType = typeof(double);
+
+                Assert.AreEqual(2.71828, editor.Value, "The text is parsed as a double, not parsed as a float and then converted");
+                Assert.AreEqual("2.71828", editor.DisplayValue.Text);
+            });
+        }
+
         [TestMethod]
         public void WpfNumericEditor_EnforcedTypeCleared_DetectsTheTypeAgain ()
         {

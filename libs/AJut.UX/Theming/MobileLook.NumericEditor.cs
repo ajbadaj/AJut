@@ -78,7 +78,8 @@ namespace AJut.UX.Theming
             /// <summary>The well's shadow along its top and left.</summary>
             public const float WellShadowThickness = 1.4f;
 
-            /// <summary>The well's light line along its bottom and right.</summary>
+            /// <summary>No longer drawn: the well's inset is its shadow alone, along its top and left.</summary>
+            [Obsolete("The well's inset is its shadow alone now. WellLightThickness is no longer drawn and is removed in the next major version.")]
             public const float WellLightThickness = 1f;
 
             /// <summary>The space between the well's edges and the number.</summary>
@@ -97,7 +98,8 @@ namespace AJut.UX.Theming
             /// <summary>The well's shadow color. The same over any theme, as on WinUI3.</summary>
             public static readonly ColorArgb WellShadow = new ColorArgb(0x80, 0x00, 0x00, 0x00);
 
-            /// <summary>The well's light line color. The same over any theme, as on WinUI3.</summary>
+            /// <summary>No longer drawn: the well's inset is its shadow alone, along its top and left.</summary>
+            [Obsolete("The well's inset is its shadow alone now. WellLight is no longer drawn and is removed in the next major version.")]
             public static readonly ColorArgb WellLight = new ColorArgb(0x5F, 0xFF, 0xFF, 0xFF);
 
             /// <summary>How long a step button is held before it starts to repeat.</summary>

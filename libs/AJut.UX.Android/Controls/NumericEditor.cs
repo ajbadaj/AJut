@@ -430,7 +430,12 @@ namespace AJut.UX.Controls
                 Gravity = GravityFlags.Center,
                 ImeOptions = ImeAction.Done,
                 InputType = InputTypes.ClassNumber | InputTypes.NumberFlagSigned | InputTypes.NumberFlagDecimal,
-                Background = new FieldWell(ThemeColors.Resolve(context, kWellBackground).ToAndroidColor(), m_density),
+                Background = new FieldWell(
+                    ThemeColors.Resolve(context, kWellBackground).ToAndroidColor(),
+                    MobileLook.NumericEditor.WellShadow.ToAndroidColor(),
+                    MobileLook.NumericEditor.WellShadowThickness,
+                    m_density
+                ),
             };
             m_field.SetSingleLine(true);
             m_field.SetMinEms(3);
@@ -718,65 +723,6 @@ namespace AJut.UX.Controls
 
                 m_owner.StepOnce(m_positive, m_amount);
                 m_owner.m_repeatHandler?.PostDelayed(this, (long)MobileLook.NumericEditor.RepeatInterval.TotalMilliseconds);
-            }
-        }
-
-        // The field's background: the text box color, sunk into the frame by the edge lighting WinUI3's NumericEditor
-        //  draws with two nested borders, a shadow along the top and left and a light line along the bottom and right.
-        //  The lighting is the same literal shading over any theme, as it is there.
-        private sealed class FieldWell : Drawable
-        {
-            private static readonly Color kShadow = MobileLook.NumericEditor.WellShadow.ToAndroidColor();
-            private static readonly Color kLight = MobileLook.NumericEditor.WellLight.ToAndroidColor();
-
-            private readonly Paint m_paint = new Paint();
-            private readonly Color m_fill;
-            private readonly float m_shadowThickness;
-            private readonly float m_lightThickness;
-            private int m_alpha = 255;
-
-            public FieldWell (Color fill, float density)
-            {
-                m_fill = fill;
-                m_shadowThickness = Math.Max(1f, MobileLook.NumericEditor.WellShadowThickness * density);
-                m_lightThickness = Math.Max(1f, MobileLook.NumericEditor.WellLightThickness * density);
-            }
-
-            public override int Opacity => (int)Format.Translucent;
-
-            public override void Draw (Canvas canvas)
-            {
-                Rect bounds = this.Bounds;
-                float left = bounds.Left;
-                float top = bounds.Top;
-                float right = bounds.Right;
-                float bottom = bounds.Bottom;
-
-                // The light line runs the whole right side and the whole bottom, and the shadow the rest of the top and
-                //  left, the way the outer border (bottom and right) holds the inner one (top and left) on WinUI3
-                this.Fill(canvas, kLight, right - m_lightThickness, top, right, bottom);
-                this.Fill(canvas, kLight, left, bottom - m_lightThickness, right - m_lightThickness, bottom);
-                this.Fill(canvas, kShadow, left, top, right - m_lightThickness, top + m_shadowThickness);
-                this.Fill(canvas, kShadow, left, top + m_shadowThickness, left + m_shadowThickness, bottom - m_lightThickness);
-                this.Fill(canvas, m_fill, left + m_shadowThickness, top + m_shadowThickness, right - m_lightThickness, bottom - m_lightThickness);
-            }
-
-            public override void SetAlpha (int alpha)
-            {
-                m_alpha = alpha;
-                this.InvalidateSelf();
-            }
-
-            public override void SetColorFilter (ColorFilter? colorFilter)
-            {
-                m_paint.SetColorFilter(colorFilter);
-                this.InvalidateSelf();
-            }
-
-            private void Fill (Canvas canvas, Color color, float left, float top, float right, float bottom)
-            {
-                m_paint.Color = new Color(color.R, color.G, color.B, (byte)(color.A * m_alpha / 255));
-                canvas.DrawRect(left, top, right, bottom, m_paint);
             }
         }
     }

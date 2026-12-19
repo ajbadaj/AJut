@@ -13,7 +13,8 @@
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>
-        <Setter Property="Padding" Value="0,1,0,0"/>
+        <!-- The text box's padding: as tall as a NumericEditor, with the text where a NumericEditor's sits -->
+        <Setter Property="Padding" Value="2,2,0,2"/>
         <Setter Property="InvalidTextBorderBrush" Value="#C31"/>
         <Setter Property="InvalidTextGlowBrush" Value="#C31"/>
         <Setter Property="InvalidForegroundSymbol" Value="#FCD"/>
