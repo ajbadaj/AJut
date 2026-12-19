@@ -664,12 +664,18 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]===================================
-        // The text's well: the text box color, square cornered, sunk into the frame by a shadow along its top and left, as
-        //  NumericEditor's well is. A view that draws itself is drawn again when the appearance changes, so the themed fill
-        //  follows light and dark with nothing to refresh.
+        // The text's well: the text box color, sunk into the frame by a shadow along its top and left, as NumericEditor's
+        //  well is. Its leading corners round with the frame's, and its trailing corners stay square where it meets the
+        //  picker button, as WPF's well is shaped. A view that draws itself is drawn again when the appearance changes, so
+        //  the themed fill follows light and dark with nothing to refresh.
+        //
+        // The shadow is the well's whole shape, then the fill over it, set in by the shadow's thickness on the top and
+        //  leading side with its corners rounded by the radius less that thickness. The two curves share their ends, so the
+        //  shadow follows the rounded corners and tapers to nothing where the bottom corner meets the bottom edge.
         private sealed class InsetWell : UIView
         {
             private const float kShadowThickness = MobileLook.DateTimeEditIngressControl.WellShadowThickness;
+            private const float kCornerRadius = MobileLook.DateTimeEditIngressControl.CornerRadius;
             private static readonly UIColor kShadow = MobileLook.DateTimeEditIngressControl.WellShadow.ToUIColor();
 
             public InsetWell () : base(CGRect.Empty)
@@ -682,26 +688,47 @@ namespace AJut.UX.Controls
             public override void Draw (CGRect rect)
             {
                 CGRect bounds = this.Bounds;
-                nfloat left = bounds.X;
-                nfloat top = bounds.Y;
-                nfloat right = bounds.X + bounds.Width;
-                nfloat bottom = bounds.Y + bounds.Height;
+                var inner = new CGRect(
+                    bounds.X + kShadowThickness,
+                    bounds.Y + kShadowThickness,
+                    bounds.Width - kShadowThickness,
+                    bounds.Height - kShadowThickness
+                );
 
-                // The shadow runs the whole top, then the rest of the left side, and the fill takes what is left
-                Fill(kShadow, left, top, right, top + kShadowThickness);
-                Fill(kShadow, left, top + kShadowThickness, left + kShadowThickness, bottom);
-                Fill(ThemedColors.Get(MobileLook.DateTimeEditIngressControl.WellSurface), left + kShadowThickness, top + kShadowThickness, right, bottom);
+                Fill(kShadow, bounds, kCornerRadius);
+                Fill(ThemedColors.Get(MobileLook.DateTimeEditIngressControl.WellSurface), inner, Math.Max(0f, kCornerRadius - kShadowThickness));
             }
 
-            private static void Fill (UIColor color, nfloat left, nfloat top, nfloat right, nfloat bottom)
+            private static void Fill (UIColor color, CGRect area, double radius)
             {
-                if ((color == null) || (right <= left) || (bottom <= top))
+                if ((color == null) || (area.Width <= 0) || (area.Height <= 0))
                 {
                     return;
                 }
 
                 color.SetFill();
-                UIGraphics.RectFill(new CGRect(left, top, right - left, bottom - top));
+                LeadingRoundedRect(area, radius).Fill();
+            }
+
+            // A rect with its leading (left) corners rounded by the radius, held to half its height and its width, and its
+            //  trailing corners square
+            private static UIBezierPath LeadingRoundedRect (CGRect area, double radius)
+            {
+                var r = (nfloat)Math.Min(radius, Math.Min(area.Width, area.Height / 2.0));
+                if (r <= 0)
+                {
+                    return UIBezierPath.FromRect(area);
+                }
+
+                var path = new UIBezierPath();
+                path.MoveTo(new CGPoint(area.Right, area.Top));
+                path.AddLineTo(new CGPoint(area.Left + r, area.Top));
+                path.AddCurveToPoint(new CGPoint(area.Left, area.Top + r), new CGPoint(area.Left, area.Top), new CGPoint(area.Left, area.Top));
+                path.AddLineTo(new CGPoint(area.Left, area.Bottom - r));
+                path.AddCurveToPoint(new CGPoint(area.Left + r, area.Bottom), new CGPoint(area.Left, area.Bottom), new CGPoint(area.Left, area.Bottom));
+                path.AddLineTo(new CGPoint(area.Right, area.Bottom));
+                path.ClosePath();
+                return path;
             }
         }
 

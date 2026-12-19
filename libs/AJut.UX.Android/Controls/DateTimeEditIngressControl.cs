@@ -369,12 +369,14 @@ namespace AJut.UX.Controls
             this.Background = m_frame;
             this.SetPadding(border, border, border, border);
 
-            // 2. The field, in its well: square cornered, with the shadow inset NumericEditor's well has
+            // 2. The field, in its well, with the shadow inset NumericEditor's well has. Its leading corners round with the
+            //    frame's, and its trailing corners stay square where it meets the picker button, as WPF's well is shaped.
             var well = new FieldWell(
                 ThemeColors.Resolve(context, kWell).ToAndroidColor(),
                 MobileLook.DateTimeEditIngressControl.WellShadow.ToAndroidColor(),
                 MobileLook.DateTimeEditIngressControl.WellShadowThickness,
-                m_density
+                m_density,
+                MobileLook.DateTimeEditIngressControl.CornerRadius
             );
             m_field = new EditText(context)
             {

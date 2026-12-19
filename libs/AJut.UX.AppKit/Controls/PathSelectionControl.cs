@@ -707,12 +707,12 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]====================================
-        // The well the text sits in, inset from the row: while focused it fills, with a dark edge along its top and left and
-        //  a light one along its bottom and right, WinUI3's rim lighting
+        // The well the text sits in, inset from the row: while focused it fills, sunk by a dark edge along its top and left,
+        //  as WinUI3's is. Its leading corners round with the frame's and its trailing corners stay square at the buttons.
         private sealed class PathWell : NSView
         {
             public const double kMargin = 3.0;
-            private const double kRimThickness = 1.0;
+            private const double kShadowThickness = 1.0;
 
             private bool m_isFocused;
 
@@ -747,18 +747,13 @@ namespace AJut.UX.Controls
                     return;
                 }
 
-                CGRect well = this.Bounds.Inset((nfloat)kMargin, (nfloat)kMargin);
-                ThemedColors.Get(ThemedColorKeys.PathSelection_FocusedWellBackground).SetFill();
-                NSBezierPath.FillRect(well);
-
-                // The view is flipped, so the top edge is at the well's lowest y
-                ThemedColors.Get(ThemedColorKeys.PathSelection_FocusRimDark).SetFill();
-                NSBezierPath.FillRect(new CGRect(well.X, well.Y, well.Width, (nfloat)kRimThickness));
-                NSBezierPath.FillRect(new CGRect(well.X, well.Y, (nfloat)kRimThickness, well.Height));
-
-                ThemedColors.Get(ThemedColorKeys.PathSelection_FocusRimBright).SetFill();
-                NSBezierPath.FillRect(new CGRect(well.X, well.Bottom - (nfloat)kRimThickness, well.Width, (nfloat)kRimThickness));
-                NSBezierPath.FillRect(new CGRect(well.Right - (nfloat)kRimThickness, well.Y, (nfloat)kRimThickness, well.Height));
+                InsetWellDrawing.Draw(
+                    this.Bounds.Inset((nfloat)kMargin, (nfloat)kMargin),
+                    kCornerRadius,
+                    kShadowThickness,
+                    ThemedColors.Get(ThemedColorKeys.PathSelection_FocusedWellBackground),
+                    ThemedColors.Get(ThemedColorKeys.PathSelection_FocusRimDark)
+                );
             }
 
             public override void ViewDidChangeEffectiveAppearance ()

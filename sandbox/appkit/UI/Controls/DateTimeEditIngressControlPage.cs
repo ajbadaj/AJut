@@ -87,6 +87,17 @@ namespace AJutShowRoomAppKit.UI.Controls
             readOnly.IsReadOnly = true;
             this.AddLabeledDemo("Read only", readOnly);
 
+            // 8. Compact sizing, PathSelectionControl's knobs: the well's height, and the space between it and the text
+            DateTimeEditIngressControl shortWell = MakeControl();
+            shortWell.UnsetTextPrompt = "Type a date";
+            shortWell.TextBoxHeight = 18.0;
+            this.AddLabeledDemo("Compact: TextBoxHeight 18", shortWell);
+
+            DateTimeEditIngressControl narrowPadding = MakeControl();
+            narrowPadding.UnsetTextPrompt = "Type a date";
+            narrowPadding.TextBoxPadding = new NSEdgeInsets(0, 2, 0, 2);
+            this.AddLabeledDemo("Compact: TextBoxPadding 2 across", narrowPadding);
+
             this.AddCode(
 @"var due = new DateTimeEditIngressControl { UnsetTextPrompt = ""No date"" };
 bindings.BindEditDateTime(

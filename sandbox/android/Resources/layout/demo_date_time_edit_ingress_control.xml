@@ -122,4 +122,79 @@
         android:layout_height="wrap_content"
         app:ajutIncludeTime="true"
         app:ajutIsReadOnly="true" />
+
+    <!-- ====[ Compact sizing ]==== -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Compact sizing"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="The same settings as NumericEditor's compact rows, on the control's TextField, set in code. The control holds itself to a 44dp touch height unless its minimum height is lowered, as the last row does." />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Default, beside a NumericEditor" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <ajut.ux.controls.DateTimeEditIngressControl
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            app:ajutUnsetTextPrompt="Type a date" />
+
+        <ajut.ux.controls.NumericEditor
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="TextField text size 12sp" />
+
+    <ajut.ux.controls.DateTimeEditIngressControl
+        android:id="@+id/demo_date_compact_text_size"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:ajutUnsetTextPrompt="Type a date" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="TextField padding 2dp" />
+
+    <ajut.ux.controls.DateTimeEditIngressControl
+        android:id="@+id/demo_date_compact_padding"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:ajutUnsetTextPrompt="Type a date" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Both, and no minimum height" />
+
+    <ajut.ux.controls.DateTimeEditIngressControl
+        android:id="@+id/demo_date_compact_all"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:ajutUnsetTextPrompt="Type a date" />
 </LinearLayout>

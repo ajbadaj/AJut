@@ -588,7 +588,8 @@ namespace AJut.UX.Theming
         /// <summary>The prompt shown while no path is set. AppKit only: WinUI3's text box takes the stock placeholder color.</summary>
         public const string PathSelection_PlaceholderText = "AJut_PathSelectionControl_PlaceholderText";
 
-        /// <summary>The light edge along the bottom and right of the focused well. AppKit only, WinUI3's literal.</summary>
+        /// <summary>No longer drawn: the focused well is sunk by its dark edge alone, along its top and left, as on WinUI3.</summary>
+        [Obsolete("The focused well is sunk by its dark edge alone now. PathSelection_FocusRimBright is no longer drawn and is removed in the next major version.")]
         public const string PathSelection_FocusRimBright = "AJut_PathSelectionControl_FocusRimBright";
 
         /// <summary>The dark edge along the top and left of the focused well. AppKit only, WinUI3's literal.</summary>
@@ -638,7 +639,8 @@ namespace AJut.UX.Theming
         /// <summary>The prompt shown while there is no value and nothing typed. AppKit only: WinUI3's text box takes the stock placeholder color.</summary>
         public const string DateTimeEdit_PlaceholderText = "AJut_DateTimeEditIngressControl_PlaceholderText";
 
-        /// <summary>The light edge along the bottom and right of the focused well. AppKit only, WinUI3's literal.</summary>
+        /// <summary>No longer drawn: the focused well is sunk by its dark edge alone, along its top and left, as on WinUI3.</summary>
+        [Obsolete("The focused well is sunk by its dark edge alone now. DateTimeEdit_FocusRimBright is no longer drawn and is removed in the next major version.")]
         public const string DateTimeEdit_FocusRimBright = "AJut_DateTimeEditIngressControl_FocusRimBright";
 
         /// <summary>The dark edge along the top and left of the focused well. AppKit only, WinUI3's literal.</summary>
@@ -993,7 +995,10 @@ namespace AJut.UX.Theming
             RegisterAppKitOnly(PathSelection_PlaceholderText, NSColor.PlaceholderText, "TextControlPlaceholderForeground");
 
             //     The rim lights are WinUI3's literals, and stay so themed: with no alias, themed falls back to these
+            //     The light edge is no longer drawn, and stays registered for anyone who still reads it
+#pragma warning disable CS0618
             ThemedColors.SetUnthemedDefault(PathSelection_FocusRimBright, Srgb(0x55FFFFFF));
+#pragma warning restore CS0618
             ThemedColors.SetUnthemedDefault(PathSelection_FocusRimDark, Srgb(0x88000000));
 
             // 23. BumpStack and PageStack, AppKit only
@@ -1078,7 +1083,10 @@ namespace AJut.UX.Theming
             RegisterAppKitOnly(DateTimeEdit_PlaceholderText, NSColor.PlaceholderText, "TextControlPlaceholderForeground");
 
             //     The rim lights are WinUI3's literals, and stay so themed: with no alias, themed falls back to these
+            //     The light edge is no longer drawn, and stays registered for anyone who still reads it
+#pragma warning disable CS0618
             ThemedColors.SetUnthemedDefault(DateTimeEdit_FocusRimBright, Srgb(0x55FFFFFF));
+#pragma warning restore CS0618
             ThemedColors.SetUnthemedDefault(DateTimeEdit_FocusRimDark, Srgb(0x88000000));
 
             // 28. AJutToggleButton's checked set, AppKit only
