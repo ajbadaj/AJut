@@ -67,8 +67,9 @@
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <!-- The outer corners. The text well's left corners and the picker button's right corners follow them. -->
         <Setter Property="CornerRadius" Value="3"/>
-        <!-- Padding is the text box's margin inside its well, nothing by default -->
-        <Setter Property="Padding" Value="0"/>
+        <!-- Padding is the text box's margin inside its well. 2 across sets the text as far in from the control's edge as
+             WPF's, clear of the well's rounded corner, and nothing above or below leaves the well's height to TextBoxHeight. -->
+        <Setter Property="Padding" Value="2,0"/>
         <!-- The same sizing as NumericEditor: a well 22 tall with a padding of 2 around the text. TextBoxHeight="NaN" sizes
              the well to FontSize and TextBoxPadding instead (see PART_TextBox below). -->
         <Setter Property="TextBoxHeight" Value="22"/>
