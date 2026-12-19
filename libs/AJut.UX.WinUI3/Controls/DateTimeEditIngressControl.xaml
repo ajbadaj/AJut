@@ -74,7 +74,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="0,3,3,0"
+                            CornerRadius="3"
                             ToolTipService.ToolTip="{TemplateBinding CurrentToolTip}">
                         <Grid>
                             <Grid.ColumnDefinitions>
