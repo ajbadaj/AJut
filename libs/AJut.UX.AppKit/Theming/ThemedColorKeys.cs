@@ -660,17 +660,9 @@ namespace AJut.UX.Theming
 
         // ===========[ PageStack ]=============================================
         // AppKit only, each aliased to what WinUI3's theme style gives the PageStack (WinUI3 sets them through style
-        // setters, not keys). The page buttons take BumpStack's choices; unthemed the dots are a secondary label with
-        // the current one a full label, themed the symbol color with the current one in the primary highlight.
-
-        /// <summary>A page button's fill, opaque, since the neighbor pages peek in under it</summary>
-        public const string PageStack_ButtonBackground = "AJut_PageStack_ButtonBackground";
-
-        /// <summary>A page button's chevron</summary>
-        public const string PageStack_ButtonForeground = "AJut_PageStack_ButtonForeground";
-
-        /// <summary>A page button's outline, which sets it apart from the page peeking in under it</summary>
-        public const string PageStack_ButtonBorder = "AJut_PageStack_ButtonBorder";
+        // setters, not keys). Unthemed the dots are a secondary label with the current one a full label, themed the symbol
+        // color with the current one in the primary highlight. The progression buttons are AJutButtons, which take the
+        // button keys themselves.
 
         /// <summary>Every dot in the strip but the current page's</summary>
         public const string PageStack_Dot = "AJut_PageStack_Dot";
@@ -1002,9 +994,6 @@ namespace AJut.UX.Theming
             RegisterAppKitOnly(BumpStack_ButtonBorder, NSColor.Separator, "AJut_Brush_ButtonBorder");
 
             //     PageStack, AppKit only
-            RegisterAppKitOnly(PageStack_ButtonBackground, NSColor.WindowBackground, "AJut_Brush_ControlBackground");
-            RegisterAppKitOnly(PageStack_ButtonForeground, NSColor.SecondaryLabel, "AJut_Brush_SymbolForeground");
-            RegisterAppKitOnly(PageStack_ButtonBorder, NSColor.Separator, "AJut_Brush_ButtonBorder");
             RegisterAppKitOnly(PageStack_Dot, NSColor.SecondaryLabel, "AJut_Brush_SymbolForeground");
             RegisterAppKitOnly(PageStack_CurrentDot, NSColor.Label, "AJut_Brush_PrimaryHighlight");
 

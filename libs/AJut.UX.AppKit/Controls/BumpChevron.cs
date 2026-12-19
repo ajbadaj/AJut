@@ -6,7 +6,8 @@ namespace AJut.UX.Controls
     // ===========[ BumpChevron ]================================================
     // The arrow a bump button draws, shared by BumpStack's buttons and a Scroll mode ToggleStrip's: a thin chevron pointing
     // the way the button scrolls, and the strength the whole button draws at, the way WinUI3's bump buttons fade
-    // (brighter under the pointer and while pressed, dimmed when it can't go further).
+    // (brighter under the pointer and while pressed, dimmed when it can't go further). PageStack's progression buttons
+    // take only the chevron, since they are AJutButtons and draw each state in its own colors.
     internal static class BumpChevron
     {
         private const double kNormalOpacity = 0.8;
