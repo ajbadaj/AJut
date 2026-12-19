@@ -20,8 +20,8 @@ namespace AJut.UX.Controls
     // DateTimeEditController, which the UIKit and Android controls run too, over the DateTimeEditRules every stack calls.
     // This class shows the result and hosts the pickers.
     //
-    // The look is PathSelectionControl's, which is WinUI3's: a bordered row (thicker along the bottom, rounded at the right
-    // end) holding the text in a well that lights up while focused, the warning glyph while the text can't be read, then
+    // The look is PathSelectionControl's, which is WinUI3's: a bordered row (thicker along the bottom, rounded at every
+    // corner) holding the text in a well that lights up while focused, the warning glyph while the text can't be read, then
     // the picker button. The border is the accent while focus is inside, and the invalid color while the text can't be
     // read, which wins.
     //
@@ -59,7 +59,7 @@ namespace AJut.UX.Controls
         private const int kMiddayHour = 12;
 
         private readonly DateTimeEditController m_controller;
-        private readonly DateFrame m_frame;
+        private readonly ThemedView m_frame;
         private readonly ThemedView m_bottomEdge;
         private readonly FillStack m_row;
         private readonly DateWell m_well;
@@ -85,12 +85,13 @@ namespace AJut.UX.Controls
             m_controller = new DateTimeEditController(this);
 
             // 1. The frame and its thicker bottom edge
-            m_frame = new DateFrame
+            m_frame = new ThemedView
             {
                 BackgroundColorKey = ThemedColorKeys.DateTimeEdit_Background,
                 BorderColorKey = ThemedColorKeys.DateTimeEdit_NormalBorder,
                 BorderThickness = kBorderThickness,
                 CornerRadius = kCornerRadius,
+                TranslatesAutoresizingMaskIntoConstraints = false,
             };
 
             m_bottomEdge = new ThemedView
@@ -156,7 +157,7 @@ namespace AJut.UX.Controls
                 m_row.BottomAnchor.ConstraintEqualTo(m_bottomEdge.TopAnchor),
                 m_bottomEdge.HeightAnchor.ConstraintEqualTo((nfloat)kBorderThickness),
                 m_bottomEdge.BottomAnchor.ConstraintEqualTo(m_frame.BottomAnchor, (nfloat)(-kBorderThickness)),
-                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor),
+                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor, (nfloat)kCornerRadius),
                 m_bottomEdge.TrailingAnchor.ConstraintEqualTo(m_frame.TrailingAnchor, (nfloat)(-kCornerRadius)),
                 m_frame.TopAnchor.ConstraintEqualTo(this.TopAnchor),
                 m_frame.BottomAnchor.ConstraintEqualTo(this.BottomAnchor),
@@ -629,25 +630,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]====================================
-        // The bordered frame: rounded at its right end only, as WinUI3's is, where the picker button sits
-        private sealed class DateFrame : ThemedView
-        {
-            public DateFrame ()
-            {
-                this.TranslatesAutoresizingMaskIntoConstraints = false;
-            }
-
-            private DateFrame (NativeHandle handle) : base(handle)
-            {
-            }
-
-            protected override void ApplyLayerColors (CALayer layer)
-            {
-                base.ApplyLayerColors(layer);
-                layer.MaskedCorners = CACornerMask.MaxXMinYCorner | CACornerMask.MaxXMaxYCorner;
-            }
-        }
-
         // The well the text sits in, inset from the row: while focused it fills, with a dark edge along its top and left and
         //  a light one along its bottom and right, WinUI3's rim lighting
         private sealed class DateWell : NSView

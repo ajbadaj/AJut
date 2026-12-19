@@ -15,7 +15,7 @@
     <sys:String x:Key="OpenInExplorer">&#xE8A7;</sys:String>
 
     <Style TargetType="{x:Type local:PathSelectionControl}">
-        <Setter Property="ap:BorderXTA.CornerRadius" Value="0,3,3,0"/>
+        <Setter Property="ap:BorderXTA.CornerRadius" Value="3"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>

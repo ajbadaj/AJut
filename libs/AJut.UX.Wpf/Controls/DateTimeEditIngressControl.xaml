@@ -9,7 +9,7 @@
          invalid colors, and a glow and a warning mark while the text can't be read. The literal colors here are the
          unthemed look; ThemedControlStylesBase.xaml lays the theme's brushes over them. -->
     <Style TargetType="{x:Type local:DateTimeEditIngressControl}">
-        <Setter Property="ap:BorderXTA.CornerRadius" Value="0,3,3,0"/>
+        <Setter Property="ap:BorderXTA.CornerRadius" Value="3"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>

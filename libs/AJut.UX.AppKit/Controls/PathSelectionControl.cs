@@ -19,7 +19,7 @@ namespace AJut.UX.Controls
     // control follows, so a path gets the same answer and reason here as on Windows. This class shows the result and runs
     // the Mac's own pickers (NSOpenPanel, NSSavePanel), as a sheet on the control's window.
     //
-    // The look is WinUI3's: a bordered row (thicker along the bottom, rounded at the right end) holding the text in a well
+    // The look is WinUI3's: a bordered row (thicker along the bottom, rounded at every corner) holding the text in a well
     // that lights up while focused, the warning glyph while the path is invalid, then the buttons. The border is the
     // accent while focus is inside, and the invalid color while the path is invalid and not empty, which wins.
     //
@@ -55,7 +55,7 @@ namespace AJut.UX.Controls
 
         private readonly FillStack m_layout;
         private readonly NSTextField m_header;
-        private readonly PathFrame m_frame;
+        private readonly ThemedView m_frame;
         private readonly ThemedView m_bottomEdge;
         private readonly FillStack m_row;
         private readonly PathWell m_well;
@@ -95,12 +95,13 @@ namespace AJut.UX.Controls
             m_header.TextColor = ThemedColors.Get(ThemedColorKeys.PathSelection_Text);
 
             // 2. The frame and its thicker bottom edge
-            m_frame = new PathFrame
+            m_frame = new ThemedView
             {
                 BackgroundColorKey = ThemedColorKeys.PathSelection_Background,
                 BorderColorKey = ThemedColorKeys.PathSelection_NormalBorder,
                 BorderThickness = kBorderThickness,
                 CornerRadius = kCornerRadius,
+                TranslatesAutoresizingMaskIntoConstraints = false,
             };
 
             m_bottomEdge = new ThemedView
@@ -173,7 +174,7 @@ namespace AJut.UX.Controls
                 m_row.BottomAnchor.ConstraintEqualTo(m_bottomEdge.TopAnchor),
                 m_bottomEdge.HeightAnchor.ConstraintEqualTo((nfloat)kBorderThickness),
                 m_bottomEdge.BottomAnchor.ConstraintEqualTo(m_frame.BottomAnchor, (nfloat)(-kBorderThickness)),
-                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor),
+                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor, (nfloat)kCornerRadius),
                 m_bottomEdge.TrailingAnchor.ConstraintEqualTo(m_frame.TrailingAnchor, (nfloat)(-kCornerRadius)),
             });
 
@@ -706,25 +707,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]====================================
-        // The bordered frame: rounded at its right end only, as WinUI3's is, where the browse button sits
-        private sealed class PathFrame : ThemedView
-        {
-            public PathFrame ()
-            {
-                this.TranslatesAutoresizingMaskIntoConstraints = false;
-            }
-
-            private PathFrame (NativeHandle handle) : base(handle)
-            {
-            }
-
-            protected override void ApplyLayerColors (CALayer layer)
-            {
-                base.ApplyLayerColors(layer);
-                layer.MaskedCorners = CACornerMask.MaxXMinYCorner | CACornerMask.MaxXMaxYCorner;
-            }
-        }
-
         // The well the text sits in, inset from the row: while focused it fills, with a dark edge along its top and left and
         //  a light one along its bottom and right, WinUI3's rim lighting
         private sealed class PathWell : NSView
