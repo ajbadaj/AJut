@@ -9,16 +9,88 @@
     xmlns:ui="using:AJutShowRoomWinUI.UI"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Custom page button content shown through a template: the text with a rule under it -->
+        <DataTemplate x:Key="PageButtonContentTemplate">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <Rectangle Height="2" Fill="{ThemeResource AccentFillColorDefaultBrush}" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+
     <ScrollViewer Padding="16">
         <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
             <TextBlock Text="PageStack" FontSize="20" FontWeight="SemiBold"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.8"
                        Text="BumpStack's sibling for paging: one page shows at a time, and the neighbor pages peek in, faded, past the page buttons. A click on a page button or a dot runs an animated transition. With the stack focused, the arrow keys, Home and End page too. The dot strip shows DotReach dots each side of the current page, plus a smaller, faded edge dot while there are more pages past them; clicking an edge dot goes just past the window."/>
 
-            <StackPanel Orientation="Horizontal" Spacing="16">
-                <CheckBox x:Name="ShowDotsCheck" Content="ShowDots (every stack below)" IsChecked="True"/>
-                <CheckBox x:Name="ShowPageCountCheck" Content="ShowPageCount (every stack below)" IsChecked="True"/>
-            </StackPanel>
+            <!-- ====[ The knobs, for every stack below ]==== -->
+            <Expander Header="PageStack properties (every stack below)"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Left">
+                <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <CheckBox x:Name="ShowDotsCheck" Content="ShowDots" IsChecked="True"/>
+                        <CheckBox x:Name="ShowPageCountCheck" Content="ShowPageCount" IsChecked="True"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="TransitionDuration, in milliseconds" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="TransitionDurationSlider" Width="260" Minimum="0" Maximum="1500" StepFrequency="1" Value="600"/>
+                        <TextBlock Text="{x:Bind TransitionDurationSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="PagePeek" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="PagePeekSlider" Width="260" Minimum="0" Maximum="60" StepFrequency="1" Value="16"/>
+                        <TextBlock Text="{x:Bind PagePeekSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="PageSpacing" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="PageSpacingSlider" Width="260" Minimum="0" Maximum="30" StepFrequency="1" Value="8"/>
+                        <TextBlock Text="{x:Bind PageSpacingSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="Progression buttons" FontSize="11" Opacity="0.7" Margin="0,8,0,0"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonMaxLength (0 runs the full length)" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonMaxLengthSlider" Width="260" Minimum="0" Maximum="250" StepFrequency="1" Value="90"/>
+                        <TextBlock Text="{x:Bind ButtonMaxLengthSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonEdgeMargin" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonEdgeMarginSlider" Width="260" Minimum="0" Maximum="20" StepFrequency="1" Value="3"/>
+                        <TextBlock Text="{x:Bind ButtonEdgeMarginSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonContentMargin (end pages)" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonContentMarginSlider" Width="260" Minimum="0" Maximum="40" StepFrequency="1" Value="3"/>
+                        <TextBlock Text="{x:Bind ButtonContentMarginSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonPadding, left and right" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonPaddingSidesSlider" Width="260" Minimum="0" Maximum="20" StepFrequency="1" Value="9"/>
+                        <TextBlock Text="{x:Bind ButtonPaddingSidesSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonPadding, top and bottom" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonPaddingEndsSlider" Width="260" Minimum="0" Maximum="20" StepFrequency="1" Value="7"/>
+                        <TextBlock Text="{x:Bind ButtonPaddingEndsSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="ProgressionButtonCornerRadius" Width="260" VerticalAlignment="Center"/>
+                        <Slider x:Name="ButtonCornerRadiusSlider" Width="260" Minimum="0" Maximum="30" StepFrequency="1" Value="0"/>
+                        <TextBlock Text="{x:Bind ButtonCornerRadiusSlider.Value, Mode=OneWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <CheckBox x:Name="CustomButtonContentCheck" Content="BackButtonContent and ForwardButtonContent"/>
+                        <CheckBox x:Name="CustomButtonTemplateCheck" Content="Show that content through a ContentTemplate"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <CheckBox x:Name="GhostButtonsCheck" Content="ProgressionButtonIsGhost" IsChecked="True"/>
+                        <CheckBox x:Name="AccentButtonsCheck" Content="ProgressionButtonPropagatedAccentColor" VerticalAlignment="Center"/>
+                        <ajut:ColorEditIngressControl x:Name="AccentColorEdit" EditColor="#FF2E7D5B" Width="160" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
 
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
@@ -27,6 +99,20 @@
                                     DotReach="3"
                                     ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
                                     ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                                    ProgressionButtonMaxLength="{x:Bind ButtonMaxLengthSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonEdgeMargin="{x:Bind ButtonEdgeMarginSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonContentMargin="{x:Bind ButtonContentMarginSlider.Value, Mode=OneWay}"
+                                    PagePeek="{x:Bind PagePeekSlider.Value, Mode=OneWay}"
+                                    PageSpacing="{x:Bind PageSpacingSlider.Value, Mode=OneWay}"
+                                    TransitionDuration="{x:Bind DurationFor(TransitionDurationSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonPadding="{x:Bind PaddingFor(ButtonPaddingSidesSlider.Value, ButtonPaddingEndsSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonCornerRadius="{x:Bind CornerRadiusFor(ButtonCornerRadiusSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonIsGhost="{x:Bind IsOn(GhostButtonsCheck.IsChecked), Mode=OneWay}"
+                                    ProgressionButtonPropagatedAccentColor="{x:Bind AccentFor(AccentButtonsCheck.IsChecked, AccentColorEdit.EditColor), Mode=OneWay}"
+                                    BackButtonContent="{x:Bind BackContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContent="{x:Bind ForwardContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    BackButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
                                     BorderBrush="#80808080" BorderThickness="1"/>
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="SelectedIndex:" FontSize="11" Opacity="0.7"/>
@@ -34,11 +120,24 @@
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Spacing="4">
-                    <TextBlock Text="Vertical, 6 pages, a slower TransitionDuration" FontSize="11" Opacity="0.7"/>
+                    <TextBlock Text="Vertical, 6 pages" FontSize="11" Opacity="0.7"/>
                     <ajut:PageStack x:Name="PageStackVertical" Orientation="Vertical" Width="260" Height="240" HorizontalAlignment="Left"
-                                    TransitionDuration="0:0:0.6"
                                     ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
                                     ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                                    ProgressionButtonMaxLength="{x:Bind ButtonMaxLengthSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonEdgeMargin="{x:Bind ButtonEdgeMarginSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonContentMargin="{x:Bind ButtonContentMarginSlider.Value, Mode=OneWay}"
+                                    PagePeek="{x:Bind PagePeekSlider.Value, Mode=OneWay}"
+                                    PageSpacing="{x:Bind PageSpacingSlider.Value, Mode=OneWay}"
+                                    TransitionDuration="{x:Bind DurationFor(TransitionDurationSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonPadding="{x:Bind PaddingFor(ButtonPaddingSidesSlider.Value, ButtonPaddingEndsSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonCornerRadius="{x:Bind CornerRadiusFor(ButtonCornerRadiusSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonIsGhost="{x:Bind IsOn(GhostButtonsCheck.IsChecked), Mode=OneWay}"
+                                    ProgressionButtonPropagatedAccentColor="{x:Bind AccentFor(AccentButtonsCheck.IsChecked, AccentColorEdit.EditColor), Mode=OneWay}"
+                                    BackButtonContent="{x:Bind BackContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContent="{x:Bind ForwardContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    BackButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
                                     BorderBrush="#80808080" BorderThickness="1"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
@@ -46,11 +145,25 @@
                     <ajut:PageStack x:Name="PageStackFew" Width="420" Height="120" HorizontalAlignment="Left" SelectedIndex="2"
                                     ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
                                     ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                                    ProgressionButtonMaxLength="{x:Bind ButtonMaxLengthSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonEdgeMargin="{x:Bind ButtonEdgeMarginSlider.Value, Mode=OneWay}"
+                                    ProgressionButtonContentMargin="{x:Bind ButtonContentMarginSlider.Value, Mode=OneWay}"
+                                    PagePeek="{x:Bind PagePeekSlider.Value, Mode=OneWay}"
+                                    PageSpacing="{x:Bind PageSpacingSlider.Value, Mode=OneWay}"
+                                    TransitionDuration="{x:Bind DurationFor(TransitionDurationSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonPadding="{x:Bind PaddingFor(ButtonPaddingSidesSlider.Value, ButtonPaddingEndsSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonCornerRadius="{x:Bind CornerRadiusFor(ButtonCornerRadiusSlider.Value), Mode=OneWay}"
+                                    ProgressionButtonIsGhost="{x:Bind IsOn(GhostButtonsCheck.IsChecked), Mode=OneWay}"
+                                    ProgressionButtonPropagatedAccentColor="{x:Bind AccentFor(AccentButtonsCheck.IsChecked, AccentColorEdit.EditColor), Mode=OneWay}"
+                                    BackButtonContent="{x:Bind BackContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContent="{x:Bind ForwardContentFor(CustomButtonContentCheck.IsChecked), Mode=OneWay}"
+                                    BackButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
+                                    ForwardButtonContentTemplate="{x:Bind ContentTemplateFor(CustomButtonTemplateCheck.IsChecked), Mode=OneWay}"
                                     BorderBrush="#80808080" BorderThickness="1"/>
                 </StackPanel>
             </StackPanel>
 
-            <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="160"/>
+            <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="240"/>
         </StackPanel>
     </ScrollViewer>
 </Page>
