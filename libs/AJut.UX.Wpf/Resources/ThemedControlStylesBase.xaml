@@ -100,10 +100,10 @@
         </Setter>
         <Setter Property="InsetShadowBrush" Value="{DynamicResource AJut_Brush_Shadow}"/>
         <Setter Property="InsetHighlightBrush" Value="{DynamicResource AJut_Brush_Rimlighting}"/>
-        <!-- A band of 3 around a text box about 22 tall at the default font, as WinUI3's default editor has. The theme's
-             TextBox template counts its padding twice (see TextBoxPadding), so 2 here is 4 above and below the number. -->
+        <!-- A band of 3 around a text box about 22 tall at the default font, as WinUI3's default editor has, with 4 above
+             and below the number -->
         <Setter Property="Padding" Value="3"/>
-        <Setter Property="TextBoxPadding" Value="2"/>
+        <Setter Property="TextBoxPadding" Value="4"/>
         <!-- Sides only: the label is held to the text box's height, so a top and bottom margin pushed it past a compact
              editor's edge and cut the glyph off -->
         <Setter Property="LabelPadding" Value="4,0"/>
@@ -1338,13 +1338,16 @@
 
     <!-- Text boxes and password boxes are a size up from the app's text, with room around the text, so they read as
          places to type rather than a line of text in a box. EditableTextBlock and NumericEditor set their own text box's
-         size and padding, since their text has to stay where it already sits. -->
+         size and padding, since their text has to stay where it already sits.
+
+         The template leaves Padding off PART_ContentHost: the TextBox and PasswordBox already put their Padding around
+         the text themselves, so a margin of it on the host as well would count it twice. -->
     <Style TargetType="{x:Type TextBox}">
         <Setter Property="Background" Value="{DynamicResource AJut_Brush_TextBoxBackground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_TextBoxBorder}"/>
         <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}" />
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Padding" Value="4,3"/>
+        <Setter Property="Padding" Value="8,6"/>
         <Setter Property="SelectionBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlight}" />
         <Setter Property="CaretBrush" Value="{DynamicResource AJut_Brush_InteractiveText}" />
         <Setter Property="IsEnabled" Value="{Binding RelativeSource={RelativeSource Self}, Path=(ajut_ap:Edit.IsEditable)}"/>
@@ -1353,7 +1356,7 @@
                 <ControlTemplate TargetType="{x:Type TextBox}">
                     <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}"
                             CornerRadius="{ajut:TemplateBinding Path=(ajut_ap:BorderXTA.CornerRadius)}">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        <ScrollViewer x:Name="PART_ContentHost"/>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -1383,7 +1386,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource AJut_Brush_TextBoxBorder}"/>
         <Setter Property="Foreground" Value="{DynamicResource AJut_Brush_InteractiveTextUnfocused}" />
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Padding" Value="4,3"/>
+        <Setter Property="Padding" Value="8,6"/>
         <Setter Property="CaretBrush" Value="{DynamicResource AJut_Brush_InteractiveText}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource AJut_Brush_PrimaryHighlight}" />
         <Setter Property="IsEnabled" Value="{Binding RelativeSource={RelativeSource Self}, Path=(ajut_ap:Edit.IsEditable)}"/>
@@ -1392,7 +1395,7 @@
                 <ControlTemplate TargetType="{x:Type PasswordBox}">
                     <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}"
                             CornerRadius="{ajut:TemplateBinding Path=(ajut_ap:BorderXTA.CornerRadius)}">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        <ScrollViewer x:Name="PART_ContentHost"/>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>

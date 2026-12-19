@@ -291,8 +291,7 @@ namespace AJut.UX.Controls
         public static readonly DependencyProperty TextBoxPaddingProperty = DPUtils.Register(_ => _.TextBoxPadding, new Thickness(0.0));
         /// <summary>
         /// The padding inside the text box, around the number, as WinUI3's TextBoxPadding. Padding is the band of the
-        /// editor's own background around the text box. With the AJut theme loaded the padding counts twice, since the
-        /// theme's TextBox template applies it as a margin and WPF's TextBox applies it again.
+        /// editor's own background around the text box.
         /// </summary>
         public Thickness TextBoxPadding
         {
