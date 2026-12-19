@@ -3,6 +3,7 @@ namespace AJut.UX.Tests
     using System;
     using System.Linq;
     using AJut.UX.Controls;
+    using AJut.UX.Theming;
     using CoreGraphics;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using UIKit;
@@ -123,8 +124,9 @@ namespace AJut.UX.Tests
             stack.SelectedIndex = 2;
             stack.LayoutIfNeeded();
 
-            // A button is 4 + 12 + 4 plus a 1 point outline each side: 22, then the peek (16) and the gap (8)
-            const double kClearance = 22.0 + 16.0 + 8.0;
+            // The edge margin (3), then a button: 9 + 12 + 9 plus a 1 point outline each side, 32, then the peek (16) and
+            //  the gap (8). Page 2 of 5 is not an end page, so the pages do not slide.
+            const double kClearance = 3.0 + 32.0 + 16.0 + 8.0;
             const double kPageLength = kStackWidth - (2.0 * kClearance);
             CGRect shown = _HostOf(stack, 2).Frame;
             Assert.AreEqual(kClearance, (double)shown.X, 0.001);
@@ -138,6 +140,22 @@ namespace AJut.UX.Tests
             Assert.IsFalse(_HostOf(stack, 1).Hidden);
             Assert.IsTrue(_HostOf(stack, 0).Hidden, "Two pages away can't be seen at all");
             Assert.IsTrue(_HostOf(stack, 4).Hidden);
+        }
+
+        [TestMethod]
+        public void ProgressionButtonColorKeys_ReachTheButtonsOnlyWhileSet ()
+        {
+            PageStack stack = _Stack(pageCount: 3);
+            var back = (AJutButton)_BackButton(stack);
+            Assert.IsNull(back.NormalBackground, "Unset, the slot is left to the theme and the accent");
+            Assert.IsNull(back.NormalForeground);
+            Assert.IsNull(back.NormalBorderBrush);
+
+            stack.ProgressionButtonBackgroundColorKey = ThemedColorKeys.PageStack_Dot;
+            Assert.IsNotNull(back.NormalBackground, "Set, the key's color is on the slot");
+
+            stack.ProgressionButtonBackgroundColorKey = null;
+            Assert.IsNull(back.NormalBackground, "Cleared, the slot goes back to the theme and the accent");
         }
 
         [TestMethod]
