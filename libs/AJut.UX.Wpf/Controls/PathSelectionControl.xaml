@@ -19,7 +19,8 @@
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>
-        <Setter Property="Padding" Value="0,1,0,0"/>
+        <!-- The text box's padding: as tall as a NumericEditor, with the text where a NumericEditor's sits -->
+        <Setter Property="Padding" Value="2,2,0,2"/>
         <Setter Property="DefaultButtonMDL2Icon" Value="{StaticResource OpenDialogIcon}"/>
         <Setter Property="OpenInExplorerMDL2Icon" Value="{StaticResource OpenInExplorer}"/>
         <Setter Property="InvalidPathBorderBrush" Value="#C31"/>
