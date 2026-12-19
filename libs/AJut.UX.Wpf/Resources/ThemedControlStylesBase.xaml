@@ -99,7 +99,6 @@
             </Setter.Value>
         </Setter>
         <Setter Property="InsetShadowBrush" Value="{DynamicResource AJut_Brush_Shadow}"/>
-        <Setter Property="InsetHighlightBrush" Value="{DynamicResource AJut_Brush_Rimlighting}"/>
         <!-- A band of 3 around a text box about 22 tall at the default font, as WinUI3's default editor has, with 4 above
              and below the number -->
         <Setter Property="Padding" Value="3"/>

@@ -646,20 +646,17 @@ namespace AJut.UX.Controls
         }
 
         // The number's well: the text box color, set in from the frame on every side so the frame's surface shows around
-        // it, and sunk into it by the edge lighting WinUI3's NumericEditor draws with two nested borders, a shadow along
-        // the top and left and a light line along the bottom and right. The lighting is the same literal shading over any
-        // theme, as it is on WinUI3.
+        // it, and sunk into it by the shadow WinUI3's NumericEditor draws along the top and left of its well. The shadow
+        // is the same literal shading over any theme, as it is on WinUI3.
         private sealed class FieldWell : NSView
         {
-            // WinUI3's: the well's margin, its inner border (#8000, 1.4 on the top and left) and outer border (#5FFF, 1
-            // on the right and bottom), and the TextBox's padding of 4 across and 2 down
+            // WinUI3's: the well's margin, its border (#8000, 1.4 on the top and left), and the TextBox's padding of 4
+            // across and 2 down
             private const double kInset = 3.0;
             private const double kShadowThickness = 1.4;
-            private const double kLightThickness = 1.0;
             private const double kTextPaddingX = 4.0;
             private const double kTextPaddingY = 2.0;
             private static readonly NSColor kShadow = new ColorArgb(0x88, 0x00, 0x00, 0x00).ToNSColor();
-            private static readonly NSColor kLight = new ColorArgb(0x55, 0xFF, 0xFF, 0xFF).ToNSColor();
 
             public FieldWell (NSTextField field)
             {
@@ -669,10 +666,10 @@ namespace AJut.UX.Controls
                 NSLayoutConstraint.ActivateConstraints(new[]
                 {
                     field.LeadingAnchor.ConstraintEqualTo(this.LeadingAnchor, (nfloat)(kInset + kShadowThickness + kTextPaddingX)),
-                    field.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor, (nfloat)(-(kInset + kLightThickness + kTextPaddingX))),
+                    field.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor, (nfloat)(-(kInset + kTextPaddingX))),
                     field.CenterYAnchor.ConstraintEqualTo(this.CenterYAnchor),
                     field.TopAnchor.ConstraintGreaterThanOrEqualTo(this.TopAnchor, (nfloat)(kInset + kShadowThickness + kTextPaddingY)),
-                    field.BottomAnchor.ConstraintLessThanOrEqualTo(this.BottomAnchor, (nfloat)(-(kInset + kLightThickness + kTextPaddingY))),
+                    field.BottomAnchor.ConstraintLessThanOrEqualTo(this.BottomAnchor, (nfloat)(-(kInset + kTextPaddingY))),
                 });
             }
 
@@ -697,15 +694,11 @@ namespace AJut.UX.Controls
                 nfloat right = bounds.X + bounds.Width;
                 nfloat bottom = bounds.Y + bounds.Height;
                 var shadow = (nfloat)kShadowThickness;
-                var light = (nfloat)kLightThickness;
 
-                // The light line runs the whole right side and the whole bottom, and the shadow the rest of the top and
-                // left, the way the outer border (bottom and right) holds the inner one (top and left) on WinUI3
-                Fill(kLight, right - light, top, right, bottom);
-                Fill(kLight, left, bottom - light, right - light, bottom);
-                Fill(kShadow, left, top, right - light, top + shadow);
-                Fill(kShadow, left, top + shadow, left + shadow, bottom - light);
-                Fill(ThemedColors.Get(ThemedColorKeys.NumericEditor_TextBoxBackground), left + shadow, top + shadow, right - light, bottom - light);
+                // The shadow runs the whole top, then the rest of the left side, and the fill takes what is left
+                Fill(kShadow, left, top, right, top + shadow);
+                Fill(kShadow, left, top + shadow, left + shadow, bottom);
+                Fill(ThemedColors.Get(ThemedColorKeys.NumericEditor_TextBoxBackground), left + shadow, top + shadow, right, bottom);
             }
 
             private static void Fill (NSColor color, nfloat left, nfloat top, nfloat right, nfloat bottom)

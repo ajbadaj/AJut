@@ -758,18 +758,15 @@ namespace AJut.UX.Controls
         }
 
         // The text field's well: the text box color, inset from the frame's top and bottom so the frame shows around it,
-        // and sunk into it by the edge lighting WinUI3's NumericEditor draws with two nested borders, a shadow along the
-        // top and left and a light line along the bottom and right. The lighting is the same literal shading over any
-        // theme, as it is there. A view that draws itself is drawn again when the appearance changes, so the themed fill
-        // follows light and dark with nothing to refresh.
+        // and sunk into it by the shadow WinUI3's NumericEditor draws along the top and left of its well. The shadow is the
+        // same literal shading over any theme, as it is there. A view that draws itself is drawn again when the appearance
+        // changes, so the themed fill follows light and dark with nothing to refresh.
         private sealed class FieldWell : UIView
         {
             private const float kInset = MobileLook.NumericEditor.WellInset;
             private const float kShadowThickness = MobileLook.NumericEditor.WellShadowThickness;
-            private const float kLightThickness = MobileLook.NumericEditor.WellLightThickness;
             private const float kTextPadding = MobileLook.NumericEditor.WellTextPadding;
             private static readonly UIColor kShadow = MobileLook.NumericEditor.WellShadow.ToUIColor();
-            private static readonly UIColor kLight = MobileLook.NumericEditor.WellLight.ToUIColor();
 
             public FieldWell (UITextField field) : base(CGRect.Empty)
             {
@@ -782,9 +779,9 @@ namespace AJut.UX.Controls
                 NSLayoutConstraint.ActivateConstraints(new[]
                 {
                     field.LeadingAnchor.ConstraintEqualTo(this.LeadingAnchor, kShadowThickness + kTextPadding),
-                    field.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor, -(kLightThickness + kTextPadding)),
+                    field.TrailingAnchor.ConstraintEqualTo(this.TrailingAnchor, -kTextPadding),
                     field.TopAnchor.ConstraintEqualTo(this.TopAnchor, kInset + kShadowThickness),
-                    field.BottomAnchor.ConstraintEqualTo(this.BottomAnchor, -(kInset + kLightThickness)),
+                    field.BottomAnchor.ConstraintEqualTo(this.BottomAnchor, -kInset),
                 });
             }
 
@@ -796,13 +793,10 @@ namespace AJut.UX.Controls
                 nfloat right = bounds.X + bounds.Width;
                 nfloat bottom = bounds.Y + bounds.Height - kInset;
 
-                // The light line runs the whole right side and the whole bottom, and the shadow the rest of the top and
-                // left, the way the outer border (bottom and right) holds the inner one (top and left) on WinUI3
-                Fill(kLight, right - kLightThickness, top, right, bottom);
-                Fill(kLight, left, bottom - kLightThickness, right - kLightThickness, bottom);
-                Fill(kShadow, left, top, right - kLightThickness, top + kShadowThickness);
-                Fill(kShadow, left, top + kShadowThickness, left + kShadowThickness, bottom - kLightThickness);
-                Fill(ThemedColors.Get(MobileLook.NumericEditor.WellSurface), left + kShadowThickness, top + kShadowThickness, right - kLightThickness, bottom - kLightThickness);
+                // The shadow runs the whole top, then the rest of the left side, and the fill takes what is left
+                Fill(kShadow, left, top, right, top + kShadowThickness);
+                Fill(kShadow, left, top + kShadowThickness, left + kShadowThickness, bottom);
+                Fill(ThemedColors.Get(MobileLook.NumericEditor.WellSurface), left + kShadowThickness, top + kShadowThickness, right, bottom);
             }
 
             private static void Fill (UIColor color, nfloat left, nfloat top, nfloat right, nfloat bottom)

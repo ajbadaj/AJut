@@ -128,12 +128,12 @@
 
                             <!-- ===[ Column 0: TextBox ]=== -->
 
-                            <!-- PART_TextWell: the inset well, rims and all. TextBoxHeight sizes the well rather than the
-                                 TextBox, and the well is centered rather than stretched, so its rims always sit on its
+                            <!-- PART_TextWell: the inset well, its shadow rim along the top and left and no light rim, as
+                                 PathSelectionControl's text box has. TextBoxHeight sizes the well rather than the
+                                 TextBox, and the well is centered rather than stretched, so its rim always sits on its
                                  own edges and its height (plus its margin) is what sets the editor's height. The label
                                  column follows it from code (see TextWell_OnSizeChanged). -->
                             <Border x:Name="PART_TextWell"
-                                    BorderBrush="#5FFF" BorderThickness="0,0,1,1"
                                     Height="{TemplateBinding TextBoxHeight}"
                                     VerticalAlignment="Center"
                                     Margin="3">

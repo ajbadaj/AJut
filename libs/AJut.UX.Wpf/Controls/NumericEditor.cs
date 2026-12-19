@@ -356,10 +356,10 @@ namespace AJut.UX.Controls
             set => this.SetValue(InsetShadowBrushProperty, value);
         }
 
+        [Obsolete("The text area's inset is its shadow edge alone now, as PathSelectionControl's is. InsetHighlightBrush has no effect and is removed in the next major version.")]
         public static readonly DependencyProperty InsetHighlightBrushProperty = DPUtils.Register(_ => _.InsetHighlightBrush);
-        /// <summary>
-        /// The text area's inset edge along its bottom and right, the side catching the light
-        /// </summary>
+        /// <summary>No longer has an effect: the text area's inset is its shadow edge alone, along its top and left</summary>
+        [Obsolete("The text area's inset is its shadow edge alone now, as PathSelectionControl's is. InsetHighlightBrush has no effect and is removed in the next major version.")]
         public Brush InsetHighlightBrush
         {
             get => (Brush)this.GetValue(InsetHighlightBrushProperty);

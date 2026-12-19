@@ -31,7 +31,6 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="ErrorBrush" Value="#920"/>
         <Setter Property="InsetShadowBrush" Value="#8000"/>
-        <Setter Property="InsetHighlightBrush" Value="#5FFF"/>
         <Setter Property="Background">
             <Setter.Value>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" >
@@ -195,9 +194,8 @@
                                                Grid.Column="1" Margin="2,4,2,2" FontSize="12"
                                                Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:NumericEditor}}, Path=ErrorBrush}"
                                                Visibility="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:NumericEditor}}, Path=DisplayValue.ShouldShowError, Converter={conv:BooleanToVisibilityConverter}}"/>
-                                    <Border BorderBrush="{TemplateBinding InsetShadowBrush}" BorderThickness="1.4,1.4,0,0">
-                                        <Border BorderBrush="{TemplateBinding InsetHighlightBrush}" BorderThickness="0,0,1,1"/>
-                                    </Border>
+                                    <!-- The inset is its shadow edge alone, as PathSelectionControl's and DateTimeEditIngressControl's -->
+                                    <Border BorderBrush="{TemplateBinding InsetShadowBrush}" BorderThickness="1.4,1.4,0,0"/>
                                 </Grid>
                             </DockPanel>
                         </Grid>
