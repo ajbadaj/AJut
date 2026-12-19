@@ -185,22 +185,67 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// The space kept at each end of the stack beyond the shown page: a page button's length, the peek of the neighbor
-        /// page past it, and the gap between pages. With no page buttons there is no neighbor to peek at, so the page takes
-        /// the whole stack.
+        /// The space kept at each end of the stack beyond the shown page: the space between a page button and the stack's
+        /// edge, the button's length, the peek of the neighbor page past it, and the gap between pages. With no page buttons
+        /// there is no neighbor to peek at, so the page takes the whole stack.
         /// </summary>
         /// <param name="arePageButtonsShown">Whether the page buttons show (<see cref="ArePageButtonsShown"/>)</param>
         /// <param name="buttonLength">A page button's length along the stack</param>
         /// <param name="pagePeek">How much of each neighbor page shows between its page button and the shown page</param>
         /// <param name="pageSpacing">The gap between one page and the next</param>
-        public static double PageClearance (bool arePageButtonsShown, double buttonLength, double pagePeek, double pageSpacing)
+        /// <param name="buttonEdgeMargin">The space between each page button and the edge of the stack it sits against</param>
+        public static double PageClearance (bool arePageButtonsShown, double buttonLength, double pagePeek, double pageSpacing, double buttonEdgeMargin = 0.0)
         {
             if (!arePageButtonsShown)
             {
                 return 0.0;
             }
 
-            return Math.Max(0.0, buttonLength) + Math.Max(0.0, pagePeek) + Math.Max(0.0, pageSpacing);
+            return Math.Max(0.0, buttonEdgeMargin)
+                + Math.Max(0.0, buttonLength)
+                + Math.Max(0.0, pagePeek)
+                + Math.Max(0.0, pageSpacing);
+        }
+
+        /// <summary>
+        /// How far every page slides along the stack so a page at either end sits <paramref name="contentMargin"/> past its
+        /// progression button, rather than leaving room for a neighbor that is not there. Every page is inset for the
+        /// peek and the gap on both sides (<see cref="PageClearance"/>); on the first page nothing peeks before it, so the
+        /// pages slide back by the peek and the gap less the content margin, and on the last page forward by as much. The
+        /// page keeps its width, so the neighbor on the other side peeks in wider by the same amount. Between an end page
+        /// and the one next to it the slide follows the position, so a transition eases it in or out. Negative is toward
+        /// the start of the stack (left or up).
+        /// </summary>
+        /// <param name="position">Where the stack is, as a page index that can sit between two pages</param>
+        /// <param name="pageCount">How many pages there are</param>
+        /// <param name="pagePeek">How much of each neighbor page shows between its page button and the shown page</param>
+        /// <param name="pageSpacing">The gap between one page and the next</param>
+        /// <param name="contentMargin">How far an end page sits past its progression button</param>
+        public static double EndPageShift (double position, int pageCount, double pagePeek, double pageSpacing, double contentMargin)
+        {
+            if (pageCount <= 1)
+            {
+                return 0.0;
+            }
+
+            // 1. How much room an end page gives up: the peek and gap it was inset for, less the margin it keeps
+            double slack = Math.Max(0.0, pagePeek) + Math.Max(0.0, pageSpacing) - Math.Max(0.0, contentMargin);
+
+            // 2. How far into each end the stack is: 1 on the end page, 0 from the page next to it inward
+            double intoStart = Math.Clamp(1.0 - position, 0.0, 1.0);
+            double intoEnd = Math.Clamp(position - (pageCount - 2), 0.0, 1.0);
+            return (intoEnd - intoStart) * slack;
+        }
+
+        /// <summary>
+        /// How far a page button may run across the stack, along the side it sits on: up and down a horizontal stack's ends,
+        /// side to side across a vertical one's. A capped button centers on the pages. Zero, a negative or NaN leaves it
+        /// uncapped (positive infinity), so it runs the stack's full length past the dot strip.
+        /// </summary>
+        /// <param name="buttonMaxLength">The stack's ProgressionButtonMaxLength</param>
+        public static double PageButtonLengthLimit (double buttonMaxLength)
+        {
+            return (buttonMaxLength > 0.0) ? buttonMaxLength : double.PositiveInfinity;
         }
 
         /// <summary>

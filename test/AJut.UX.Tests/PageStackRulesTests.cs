@@ -142,6 +142,45 @@ namespace AJut.UX.Tests
             Assert.AreEqual(44.0, PageStackRules.PageClearance(arePageButtonsShown: true, buttonLength: 20.0, pagePeek: 16.0, pageSpacing: 8.0));
             Assert.AreEqual(0.0, PageStackRules.PageClearance(false, 20.0, 16.0, 8.0), "A lone page takes the whole stack");
             Assert.AreEqual(20.0, PageStackRules.PageClearance(true, 20.0, -5.0, -1.0), "A negative peek or gap counts as none");
+            Assert.AreEqual(47.0, PageStackRules.PageClearance(true, 20.0, 16.0, 8.0, buttonEdgeMargin: 3.0), "The edge margin sits before the button");
+            Assert.AreEqual(44.0, PageStackRules.PageClearance(true, 20.0, 16.0, 8.0, buttonEdgeMargin: -3.0), "A negative edge margin counts as none");
+        }
+
+        [TestMethod]
+        public void EndPageShift_SlidesAnEndPageToTheContentMargin_AndEasesOutByTheNextPage ()
+        {
+            // Peek 16 and gap 8, less a content margin of 3: an end page gives up 21
+            Assert.AreEqual(-21.0, PageStackRules.EndPageShift(position: 0.0, pageCount: 5, pagePeek: 16.0, pageSpacing: 8.0, contentMargin: 3.0));
+            Assert.AreEqual(-10.5, PageStackRules.EndPageShift(0.5, 5, 16.0, 8.0, 3.0), "Halfway off the first page");
+            Assert.AreEqual(0.0, PageStackRules.EndPageShift(1.0, 5, 16.0, 8.0, 3.0), "A middle page keeps both peeks");
+            Assert.AreEqual(0.0, PageStackRules.EndPageShift(3.0, 5, 16.0, 8.0, 3.0));
+            Assert.AreEqual(10.5, PageStackRules.EndPageShift(3.5, 5, 16.0, 8.0, 3.0), "Halfway onto the last page");
+            Assert.AreEqual(21.0, PageStackRules.EndPageShift(4.0, 5, 16.0, 8.0, 3.0));
+        }
+
+        [TestMethod]
+        public void EndPageShift_WithTwoPages_BothAreEndPages_AndALonePageNeverShifts ()
+        {
+            Assert.AreEqual(-21.0, PageStackRules.EndPageShift(0.0, 2, 16.0, 8.0, 3.0));
+            Assert.AreEqual(0.0, PageStackRules.EndPageShift(0.5, 2, 16.0, 8.0, 3.0), "Mid transition the two ends cancel");
+            Assert.AreEqual(21.0, PageStackRules.EndPageShift(1.0, 2, 16.0, 8.0, 3.0));
+            Assert.AreEqual(0.0, PageStackRules.EndPageShift(0.0, 1, 16.0, 8.0, 3.0), "A lone page has no page buttons to sit past");
+        }
+
+        [TestMethod]
+        public void EndPageShift_HoldsAtTheEnd_ForASwipePulledPastIt ()
+        {
+            Assert.AreEqual(-21.0, PageStackRules.EndPageShift(-0.4, 5, 16.0, 8.0, 3.0));
+            Assert.AreEqual(21.0, PageStackRules.EndPageShift(4.3, 5, 16.0, 8.0, 3.0));
+        }
+
+        [TestMethod]
+        public void PageButtonLengthLimit_IsTheMaxLength_OrUncappedWhenUnset ()
+        {
+            Assert.AreEqual(60.0, PageStackRules.PageButtonLengthLimit(60.0));
+            Assert.AreEqual(double.PositiveInfinity, PageStackRules.PageButtonLengthLimit(0.0), "Zero runs the full length");
+            Assert.AreEqual(double.PositiveInfinity, PageStackRules.PageButtonLengthLimit(-10.0), "A negative length counts as unset");
+            Assert.AreEqual(double.PositiveInfinity, PageStackRules.PageButtonLengthLimit(double.NaN), "NaN counts as unset");
         }
 
         [TestMethod]
