@@ -22,6 +22,13 @@ namespace AJut.UX.Controls
     // sits, how faded it is, how a transition eases, and which dots the strip shows are AJut.UX's PageStackRules and
     // PageStackDotRange, which WinUI3's and AppKit's PageStacks follow too.
     //
+    // The page buttons (the progression buttons) are AJutButtons, so they take its look, ghosting and accent. They run along
+    // their side of the stack up to ProgressionButtonMaxLength, centered on the pages, or the stack's full length past the
+    // dot strip when it is zero, and sit ProgressionButtonEdgeMargin off the edge they are against
+    // (ApplyProgressionButtonPlacement). Each shows its arrow glyph unless it is given content of its own
+    // (BackButtonContent, ForwardButtonContent, each with a template), and the pages are inset by the longer of the two.
+    // The first and last pages slide to sit ProgressionButtonContentMargin past their button (PageStackRules.EndPageShift).
+    //
     // Each child goes in a page host the stack owns (a ContentControl), so the stack can move, fade and disable a page
     // without writing to the consumer's own element. The hosts are stacked in one grid cell, so the stack sizes across
     // itself to its largest page, and each is moved along the stack by a render transform. A page that is not the shown
@@ -40,8 +47,8 @@ namespace AJut.UX.Controls
     //
     // Template parts:
     //   PART_PageViewport  - the shown page's area, inset from both ends; holds the page hosts
-    //   PART_BackButton    - left/top page button
-    //   PART_ForwardButton - right/bottom page button
+    //   PART_BackButton    - left/top progression button (an AJutButton)
+    //   PART_ForwardButton - right/bottom progression button (an AJutButton)
     //   PART_DotsHost      - the dot strip, padded by DotStripPadding
     //   PART_DotsClip      - a canvas sized to the strip's dots, clipping to them
     //   PART_DotsPanel     - holds the dots, and slides along the canvas
@@ -55,8 +62,8 @@ namespace AJut.UX.Controls
     [ContentProperty(nameof(Children))]
     [DefaultProperty(nameof(Children))]
     [TemplatePart(Name = nameof(PART_PageViewport), Type = typeof(Grid))]
-    [TemplatePart(Name = nameof(PART_BackButton), Type = typeof(Button))]
-    [TemplatePart(Name = nameof(PART_ForwardButton), Type = typeof(Button))]
+    [TemplatePart(Name = nameof(PART_BackButton), Type = typeof(AJutButton))]
+    [TemplatePart(Name = nameof(PART_ForwardButton), Type = typeof(AJutButton))]
     [TemplatePart(Name = nameof(PART_DotsHost), Type = typeof(Border))]
     [TemplatePart(Name = nameof(PART_DotsClip), Type = typeof(Canvas))]
     [TemplatePart(Name = nameof(PART_DotsPanel), Type = typeof(StackPanel))]
@@ -116,11 +123,13 @@ namespace AJut.UX.Controls
             if (this.PART_BackButton != null)
             {
                 this.PART_BackButton.Click -= this.OnBackClick;
+                this.PART_BackButton.SizeChanged -= this.OnPageButtonSizeChanged;
             }
 
             if (this.PART_ForwardButton != null)
             {
                 this.PART_ForwardButton.Click -= this.OnForwardClick;
+                this.PART_ForwardButton.SizeChanged -= this.OnPageButtonSizeChanged;
             }
 
             this.PART_DotsPanel?.Children.Clear();
@@ -152,11 +161,13 @@ namespace AJut.UX.Controls
             if (this.PART_BackButton != null)
             {
                 this.PART_BackButton.Click += this.OnBackClick;
+                this.PART_BackButton.SizeChanged += this.OnPageButtonSizeChanged;
             }
 
             if (this.PART_ForwardButton != null)
             {
                 this.PART_ForwardButton.Click += this.OnForwardClick;
+                this.PART_ForwardButton.SizeChanged += this.OnPageButtonSizeChanged;
             }
 
             if (this.PART_DotsPanel != null)
@@ -171,6 +182,7 @@ namespace AJut.UX.Controls
             }
 
             m_isHorizontal = this.Orientation == Orientation.Horizontal;
+            this.ApplyProgressionButtonBrushes();
             this.JumpTo(this.EffectiveSelectedIndex);
             this.RefreshPageGeometry();
             this.RefreshButtonsAndDots();
@@ -243,6 +255,18 @@ namespace AJut.UX.Controls
         }
 
         private void OnPageViewportSizeChanged (object sender, SizeChangedEventArgs e) => this.RefreshPageLayout();
+
+        // Custom button content can change size after it is set (an image loading, text changing), and the pages' inset
+        //  follows the buttons' length along the stack. Only that length matters: the length across follows the stack.
+        private void OnPageButtonSizeChanged (object sender, SizeChangedEventArgs e)
+        {
+            bool didLengthChange = m_isHorizontal ? e.WidthChanged : e.HeightChanged;
+            if (didLengthChange)
+            {
+                this.RefreshPageGeometry();
+            }
+        }
+
         private void OnBackClick (object sender, RoutedEventArgs e) => this.GoTo(this.EffectiveSelectedIndex - 1);
         private void OnForwardClick (object sender, RoutedEventArgs e) => this.GoTo(this.EffectiveSelectedIndex + 1);
 
@@ -362,7 +386,7 @@ namespace AJut.UX.Controls
             set => this.SetValue(DotReachProperty, value);
         }
 
-        public static readonly DependencyProperty TransitionDurationProperty = DPUtils.Register(_ => _.TransitionDuration, TimeSpan.FromMilliseconds(250));
+        public static readonly DependencyProperty TransitionDurationProperty = DPUtils.Register(_ => _.TransitionDuration, TimeSpan.FromMilliseconds(600));
         /// <summary>How long a transition from one page to another takes, eased out; zero jumps straight there</summary>
         public TimeSpan TransitionDuration
         {
@@ -394,39 +418,152 @@ namespace AJut.UX.Controls
             set => this.SetValue(InactivePageOpacityProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonBackgroundProperty = DPUtils.Register(_ => _.ButtonBackground);
-        public Brush ButtonBackground
+        public static readonly DependencyProperty ProgressionButtonBackgroundProperty = DPUtils.Register(_ => _.ProgressionButtonBackground, (d, e) => d.ApplyProgressionButtonBrushes());
+        /// <summary>
+        /// The progression buttons' background at rest. Left unset, it is the AJutButton look (or the accent's, with
+        /// ProgressionButtonPropagatedAccentColor set). The buttons sit over the neighbor pages' peeks, so a see-through
+        /// background shows the peek through them.
+        /// </summary>
+        public Brush ProgressionButtonBackground
         {
-            get => (Brush)this.GetValue(ButtonBackgroundProperty);
-            set => this.SetValue(ButtonBackgroundProperty, value);
+            get => (Brush)this.GetValue(ProgressionButtonBackgroundProperty);
+            set => this.SetValue(ProgressionButtonBackgroundProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonForegroundProperty = DPUtils.Register(_ => _.ButtonForeground);
-        public Brush ButtonForeground
+        public static readonly DependencyProperty ProgressionButtonForegroundProperty = DPUtils.Register(_ => _.ProgressionButtonForeground, (d, e) => d.ApplyProgressionButtonBrushes());
+        /// <summary>The progression buttons' glyph and text at rest. Left unset, it is the AJutButton look (or the accent's).</summary>
+        public Brush ProgressionButtonForeground
         {
-            get => (Brush)this.GetValue(ButtonForegroundProperty);
-            set => this.SetValue(ButtonForegroundProperty, value);
+            get => (Brush)this.GetValue(ProgressionButtonForegroundProperty);
+            set => this.SetValue(ProgressionButtonForegroundProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonBorderProperty = DPUtils.Register(_ => _.ButtonBorder);
-        public Brush ButtonBorder
+        public static readonly DependencyProperty ProgressionButtonBorderBrushProperty = DPUtils.Register(_ => _.ProgressionButtonBorderBrush, (d, e) => d.ApplyProgressionButtonBrushes());
+        /// <summary>The progression buttons' border at rest. Left unset, it is the AJutButton look (or the accent's).</summary>
+        public Brush ProgressionButtonBorderBrush
         {
-            get => (Brush)this.GetValue(ButtonBorderProperty);
-            set => this.SetValue(ButtonBorderProperty, value);
+            get => (Brush)this.GetValue(ProgressionButtonBorderBrushProperty);
+            set => this.SetValue(ProgressionButtonBorderBrushProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonFontSizeProperty = DPUtils.Register(_ => _.ButtonFontSize, 16.0, (d, e) => d.RefreshPageGeometry());
-        public double ButtonFontSize
+        public static readonly DependencyProperty ProgressionButtonIsGhostProperty = DPUtils.Register(_ => _.ProgressionButtonIsGhost, true);
+        /// <summary>
+        /// When true (the default), the progression buttons draw no background or border at rest, as an AJutButton's
+        /// IsGhost does, so the neighbor pages' peeks show through them until they are pointed at
+        /// </summary>
+        public bool ProgressionButtonIsGhost
         {
-            get => (double)this.GetValue(ButtonFontSizeProperty);
-            set => this.SetValue(ButtonFontSizeProperty, value);
+            get => (bool)this.GetValue(ProgressionButtonIsGhostProperty);
+            set => this.SetValue(ProgressionButtonIsGhostProperty, value);
         }
 
-        public static readonly DependencyProperty ButtonPaddingProperty = DPUtils.Register(_ => _.ButtonPadding, new Thickness(7.0), (d, e) => d.RefreshPageGeometry());
-        public Thickness ButtonPadding
+        public static readonly DependencyProperty ProgressionButtonPropagatedAccentColorProperty = DPUtils.Register(_ => _.ProgressionButtonPropagatedAccentColor);
+        /// <summary>
+        /// An optional accent the progression buttons take every state's colors from, as an AJutButton's
+        /// PropagatedAccentColor does. Left at its default, a color with no alpha, there is none.
+        /// </summary>
+        public Color ProgressionButtonPropagatedAccentColor
         {
-            get => (Thickness)this.GetValue(ButtonPaddingProperty);
-            set => this.SetValue(ButtonPaddingProperty, value);
+            get => (Color)this.GetValue(ProgressionButtonPropagatedAccentColorProperty);
+            set => this.SetValue(ProgressionButtonPropagatedAccentColorProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonFontSizeProperty = DPUtils.Register(_ => _.ProgressionButtonFontSize, 16.0, (d, e) => d.RefreshPageGeometry());
+        /// <summary>The size of the progression buttons' arrow glyphs</summary>
+        public double ProgressionButtonFontSize
+        {
+            get => (double)this.GetValue(ProgressionButtonFontSizeProperty);
+            set => this.SetValue(ProgressionButtonFontSizeProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonPaddingProperty = DPUtils.Register(_ => _.ProgressionButtonPadding, new Thickness(9, 7, 9, 7), (d, e) => d.RefreshPageGeometry());
+        /// <summary>The space inside each progression button, around its glyph or content</summary>
+        public Thickness ProgressionButtonPadding
+        {
+            get => (Thickness)this.GetValue(ProgressionButtonPaddingProperty);
+            set => this.SetValue(ProgressionButtonPaddingProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonMaxLengthProperty = DPUtils.Register(_ => _.ProgressionButtonMaxLength, 90.0, (d, e) => d.RefreshPageGeometry());
+        /// <summary>
+        /// How far each progression button may run along the side it sits on: up and down when horizontal, side to side
+        /// when vertical. A capped button centers on the pages. Zero (or NaN) runs it the stack's full length, past the dot
+        /// strip.
+        /// </summary>
+        public double ProgressionButtonMaxLength
+        {
+            get => (double)this.GetValue(ProgressionButtonMaxLengthProperty);
+            set => this.SetValue(ProgressionButtonMaxLengthProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonEdgeMarginProperty = DPUtils.Register(_ => _.ProgressionButtonEdgeMargin, 3.0, (d, e) => d.RefreshPageGeometry());
+        /// <summary>
+        /// The space between each progression button and the edge of the stack it sits against: the left and right ends
+        /// when horizontal, the top and bottom when vertical. The pages are inset by it too, so the peeks keep their size.
+        /// </summary>
+        public double ProgressionButtonEdgeMargin
+        {
+            get => (double)this.GetValue(ProgressionButtonEdgeMarginProperty);
+            set => this.SetValue(ProgressionButtonEdgeMarginProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonContentMarginProperty = DPUtils.Register(_ => _.ProgressionButtonContentMargin, 3.0, (d, e) => d.RefreshPageLayout());
+        /// <summary>
+        /// How far the first page sits past the back progression button, and the last page past the forward one. A page
+        /// in the middle leaves room for its neighbors' peeks (PagePeek and PageSpacing) on both sides; an end page has no
+        /// neighbor on its far side, so the pages slide to bring it this close, and the neighbor on the other side peeks
+        /// in wider by as much. Moving off an end page eases the slide out with the transition.
+        /// </summary>
+        public double ProgressionButtonContentMargin
+        {
+            get => (double)this.GetValue(ProgressionButtonContentMarginProperty);
+            set => this.SetValue(ProgressionButtonContentMarginProperty, value);
+        }
+
+        public static readonly DependencyProperty ProgressionButtonCornerRadiusProperty = DPUtils.Register(_ => _.ProgressionButtonCornerRadius);
+        /// <summary>The corner radius of each progression button</summary>
+        public CornerRadius ProgressionButtonCornerRadius
+        {
+            get => (CornerRadius)this.GetValue(ProgressionButtonCornerRadiusProperty);
+            set => this.SetValue(ProgressionButtonCornerRadiusProperty, value);
+        }
+
+        public static readonly DependencyProperty BackButtonContentProperty = DPUtils.Register(_ => _.BackButtonContent, (d, e) => d.RefreshPageGeometry());
+        /// <summary>
+        /// What the back progression button shows, through BackButtonContentTemplate if there is one. With none, it is the
+        /// back arrow glyph.
+        /// </summary>
+        public object BackButtonContent
+        {
+            get => this.GetValue(BackButtonContentProperty);
+            set => this.SetValue(BackButtonContentProperty, value);
+        }
+
+        public static readonly DependencyProperty BackButtonContentTemplateProperty = DPUtils.Register(_ => _.BackButtonContentTemplate, (d, e) => d.RefreshPageGeometry());
+        /// <summary>The template BackButtonContent shows through</summary>
+        public DataTemplate BackButtonContentTemplate
+        {
+            get => (DataTemplate)this.GetValue(BackButtonContentTemplateProperty);
+            set => this.SetValue(BackButtonContentTemplateProperty, value);
+        }
+
+        public static readonly DependencyProperty ForwardButtonContentProperty = DPUtils.Register(_ => _.ForwardButtonContent, (d, e) => d.RefreshPageGeometry());
+        /// <summary>
+        /// What the forward progression button shows, through ForwardButtonContentTemplate if there is one. With none, it is
+        /// the forward arrow glyph.
+        /// </summary>
+        public object ForwardButtonContent
+        {
+            get => this.GetValue(ForwardButtonContentProperty);
+            set => this.SetValue(ForwardButtonContentProperty, value);
+        }
+
+        public static readonly DependencyProperty ForwardButtonContentTemplateProperty = DPUtils.Register(_ => _.ForwardButtonContentTemplate, (d, e) => d.RefreshPageGeometry());
+        /// <summary>The template ForwardButtonContent shows through</summary>
+        public DataTemplate ForwardButtonContentTemplate
+        {
+            get => (DataTemplate)this.GetValue(ForwardButtonContentTemplateProperty);
+            set => this.SetValue(ForwardButtonContentTemplateProperty, value);
         }
 
         public static readonly DependencyProperty DotBrushProperty = DPUtils.Register(_ => _.DotBrush, (d, e) => d.RefreshButtonsAndDots());
@@ -640,7 +777,16 @@ namespace AJut.UX.Controls
                 this.PART_ForwardButton.Visibility = visibility;
             }
 
-            double clearance = PageStackRules.PageClearance(areButtonsShown, this.MeasureButtonLength(), this.PagePeek, this.PageSpacing);
+            this.ApplyProgressionButtonPlacement(this.PART_BackButton, isBack: true);
+            this.ApplyProgressionButtonPlacement(this.PART_ForwardButton, isBack: false);
+
+            double clearance = PageStackRules.PageClearance(
+                areButtonsShown,
+                this.MeasureButtonLength(),
+                this.PagePeek,
+                this.PageSpacing,
+                this.ProgressionButtonEdgeMargin
+            );
             bool isDotStripShown = PageStackRules.IsDotStripShown(this.ShowDots, this.ShowPageCount, this.Children.Count);
             Thickness padding = EffectivePadding(
                 this.PagePadding,
@@ -669,10 +815,20 @@ namespace AJut.UX.Controls
 
             double pageLength = m_isHorizontal ? this.PART_PageViewport.ActualWidth : this.PART_PageViewport.ActualHeight;
             int shownPage = this.EffectiveSelectedIndex;
+
+            // An end page has no neighbor on its far side to leave a peek for, so every page slides to put it
+            //  ProgressionButtonContentMargin past that side's button
+            double endShift = PageStackRules.EndPageShift(
+                m_position,
+                m_pageHosts.Count,
+                this.PagePeek,
+                this.PageSpacing,
+                this.ProgressionButtonContentMargin
+            );
             for (int i = 0; i < m_pageHosts.Count; ++i)
             {
                 ContentControl host = m_pageHosts[i];
-                double offset = PageStackRules.PageOffset(i, m_position, pageLength, this.PageSpacing);
+                double offset = PageStackRules.PageOffset(i, m_position, pageLength, this.PageSpacing) + endShift;
                 var transform = (TranslateTransform)host.RenderTransform;
                 transform.X = m_isHorizontal ? offset : 0.0;
                 transform.Y = m_isHorizontal ? 0.0 : offset;
@@ -913,16 +1069,90 @@ namespace AJut.UX.Controls
             return length > 0.0 ? length : fallback;
         }
 
+        // The longer of the two page buttons along the stack, since custom content can make them differ, and the pages are
+        //  inset the same at both ends so the shown page stays centered
         private double MeasureButtonLength ()
         {
-            if (this.PART_BackButton == null)
+            double length = Math.Max(
+                _MeasureAlong(this.PART_BackButton, m_isHorizontal),
+                _MeasureAlong(this.PART_ForwardButton, m_isHorizontal)
+            );
+            return length > 0.0 ? length : kFallbackButtonLength;
+
+            static double _MeasureAlong (Button button, bool isHorizontal)
             {
-                return kFallbackButtonLength;
+                if (button == null)
+                {
+                    return 0.0;
+                }
+
+                button.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                // The measure takes in the button's edge margin, which PageClearance adds on its own from
+                //  ProgressionButtonEdgeMargin
+                Thickness margin = button.Margin;
+                return isHorizontal
+                    ? button.DesiredSize.Width - margin.Left - margin.Right
+                    : button.DesiredSize.Height - margin.Top - margin.Bottom;
+            }
+        }
+
+        // Places each progression button on its side of the stack, from code as WinUI3's PageStack does, so the two stay
+        //  one design. Every value here turns on the orientation.
+        //  * Caps how far it runs along that side. Uncapped, it spans the dot strip's row (or column) too, running the
+        //    stack's full length; capped, it keeps to the pages' cell, so it centers on the pages rather than on the pages
+        //    and the strip together. The strip's row (or column) is the empty Auto one in the other orientation, so one cell
+        //    is the pages' either way.
+        //  * Holds it ProgressionButtonEdgeMargin off the edge of the stack it sits against.
+        private void ApplyProgressionButtonPlacement (Button button, bool isBack)
+        {
+            double limit = PageStackRules.PageButtonLengthLimit(this.ProgressionButtonMaxLength);
+            int span = double.IsPositiveInfinity(limit) ? 2 : 1;
+            Grid.SetRowSpan(button, span);
+            Grid.SetColumnSpan(button, span);
+            button.MaxHeight = m_isHorizontal ? limit : double.PositiveInfinity;
+            button.MaxWidth = m_isHorizontal ? double.PositiveInfinity : limit;
+
+            double edge = this.ProgressionButtonEdgeMargin;
+            Thickness margin = m_isHorizontal
+                ? new Thickness(isBack ? edge : 0.0, 0.0, isBack ? 0.0 : edge, 0.0)
+                : new Thickness(0.0, isBack ? edge : 0.0, 0.0, isBack ? 0.0 : edge);
+            if (!button.Margin.Equals(margin))
+            {
+                button.Margin = margin;
+            }
+        }
+
+        // Hands the rest look brushes to the progression buttons only when they are set. An AJutButton counts a local or
+        //  template value on a slot as set by hand, a TemplateBinding carrying null included, and a slot set by hand keeps
+        //  the theme and the accent off it. So these are set from code when given and cleared when not, never TemplateBound.
+        private void ApplyProgressionButtonBrushes ()
+        {
+            _Apply(this.PART_BackButton as AJutButton);
+            _Apply(this.PART_ForwardButton as AJutButton);
+
+            void _Apply (AJutButton button)
+            {
+                if (button == null)
+                {
+                    return;
+                }
+
+                _ApplySlot(button, AJutButton.NormalBackgroundProperty, this.ProgressionButtonBackground);
+                _ApplySlot(button, AJutButton.NormalForegroundProperty, this.ProgressionButtonForeground);
+                _ApplySlot(button, AJutButton.NormalBorderBrushProperty, this.ProgressionButtonBorderBrush);
             }
 
-            this.PART_BackButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double length = m_isHorizontal ? this.PART_BackButton.DesiredSize.Width : this.PART_BackButton.DesiredSize.Height;
-            return length > 0.0 ? length : kFallbackButtonLength;
+            static void _ApplySlot (AJutButton button, DependencyProperty slot, Brush brush)
+            {
+                if (brush == null)
+                {
+                    button.ClearValue(slot);
+                }
+                else
+                {
+                    button.SetValue(slot, brush);
+                }
+            }
         }
     }
 }

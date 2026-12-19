@@ -1,13 +1,14 @@
 namespace AJutShowRoomWinUI.UI.Controls
 {
+    using System;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Media;
     using Windows.UI;
 
     /// <summary>
-    /// The PageStack demos: horizontal with dots, vertical, and a few pages with no dots. The pages are stocked from code
-    /// because they are demo data, not layout.
+    /// The PageStack demos: horizontal with dots, vertical, and a few pages with no dots, with the page and progression
+    /// button knobs turned for all three at once. The pages are stocked from code because they are demo data, not layout.
     /// </summary>
     public sealed partial class PageStackPage : Page
     {
@@ -19,11 +20,33 @@ namespace AJutShowRoomWinUI.UI.Controls
 
         public string DemoCode { get; } = @"<ajut:PageStack x:Name=""PageStackHorizontal"" Width=""420"" Height=""180""
                 ShowDots=""True"" DotReach=""3"" ShowPageCount=""True""/>
-<ajut:PageStack Orientation=""Vertical"" ShowDots=""True"" TransitionDuration=""0:0:0.6""/>
+<ajut:PageStack Orientation=""Vertical"" ShowDots=""True"" TransitionDuration=""0:0:0.3""/>
+
+<!-- The progression buttons are AJutButtons, run at most ProgressionButtonMaxLength (90 by default; 0 runs the full
+     length) along their side, and sit ProgressionButtonEdgeMargin (3 by default) off the edge. The first and last
+     pages sit ProgressionButtonContentMargin (3 by default) past their button. -->
+<ajut:PageStack ProgressionButtonMaxLength=""120"" ProgressionButtonEdgeMargin=""6"" ProgressionButtonContentMargin=""4""
+                ProgressionButtonCornerRadius=""4"" ProgressionButtonPadding=""8,4,8,4""
+                ProgressionButtonIsGhost=""False"" ProgressionButtonPropagatedAccentColor=""#FF2E7D5B""
+                BackButtonContent=""Back"" ForwardButtonContent=""Next""
+                ForwardButtonContentTemplate=""{StaticResource PageButtonContentTemplate}""/>
 
 // Pages are added like any panel's children, and SelectedIndex picks one (two way bindable)
 this.PageStackHorizontal.Children.Add(page);
 this.PageStackHorizontal.SelectedIndex = 4;";
+
+        // The page and progression button knobs, turned from the showroom's sliders and checkboxes
+        public Thickness PaddingFor (double sides, double ends) => new Thickness(sides, ends, sides, ends);
+        public CornerRadius CornerRadiusFor (double radius) => new CornerRadius(radius);
+        public bool IsOn (bool? isChecked) => isChecked == true;
+        public TimeSpan DurationFor (double milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
+        public Color AccentFor (bool? isAccented, Color accent) => (isAccented == true) ? accent : default;
+        public object? BackContentFor (bool? isCustom) => (isCustom == true) ? "Back" : null;
+        public object? ForwardContentFor (bool? isCustom) => (isCustom == true) ? "Next" : null;
+        public DataTemplate? ContentTemplateFor (bool? isTemplated)
+        {
+            return (isTemplated == true) ? (DataTemplate)this.Resources["PageButtonContentTemplate"] : null;
+        }
 
         private void StockPageStackDemos ()
         {

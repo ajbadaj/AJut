@@ -21,10 +21,18 @@ namespace AJut.UX.Controls
     //
     // Each child goes in a page host the stack owns, pinned to its edges, so the stack can move and fade a page without
     // writing to the consumer's own view. The hosts, page buttons, dots and page count are placed by frame in Layout, the
-    // hosts in a view that clips to its bounds. The page buttons run the stack's full height (width, when vertical), past
-    // the dot strip. A page that is not the shown one takes no clicks, and one that can't be seen at all is hidden, which
-    // also takes it out of the key view loop. Across the stack it is as thick as its thickest page (plus the page padding
-    // and the dot strip), as WinUI3's sizes to its largest page; along the stack it has no size of its own.
+    // hosts in a view that clips to its bounds. A page that is not the shown one takes no clicks, and one that can't be
+    // seen at all is hidden, which also takes it out of the key view loop. Across the stack it is as thick as its thickest
+    // page (plus the page padding and the dot strip), as WinUI3's sizes to its largest page; along the stack it has no
+    // size of its own.
+    //
+    // The page buttons (the progression buttons) are AJutButtons, so they take its look, ghosting and accent, as WinUI3's
+    // do. They run along their side of the stack up to ProgressionButtonMaxLength, centered on the pages, or the stack's
+    // full length past the dot strip when it is zero, and sit ProgressionButtonEdgeMargin off the edge they are against.
+    // Each draws its chevron unless it is given an image of its own (BackButtonContent, ForwardButtonContent), and the
+    // pages are inset by the longer of the two. The first and last pages slide to sit ProgressionButtonContentMargin past
+    // their button (PageStackRules.EndPageShift). The rest look color keys reach the buttons only when set
+    // (ApplyProgressionButtonLook says why).
     //
     // The dot strip slides with the pages: a pick turns its dot current at once, and the strip then shifts by however many
     // dots the pick was away, on the same clock and easing as the page transition, so the current dot settles back where
@@ -45,8 +53,14 @@ namespace AJut.UX.Controls
     /// </summary>
     public class PageStack : ThemedView
     {
-        private const double kBorderThickness = 1.0;
         private const double kDotPadding = 3.0;
+        private const double kDefaultTransitionMilliseconds = 600.0;
+        private const double kDefaultProgressionButtonFontSize = 12.0;
+        private const double kDefaultProgressionButtonMaxLength = 90.0;
+        private const double kDefaultProgressionButtonEdgeMargin = 3.0;
+        private const double kDefaultProgressionButtonContentMargin = 3.0;
+        private const double kDefaultProgressionButtonPaddingSides = 9.0;
+        private const double kDefaultProgressionButtonPaddingEnds = 7.0;
         private const double kDefaultDotStripGap = 4.0;
         private const double kDefaultPageGap = 5.0;
         private const double kPageCountGap = 8.0;
@@ -77,14 +91,27 @@ namespace AJut.UX.Controls
         private double m_pageSpacing = 8.0;
         private double m_pagePeek = 16.0;
         private double m_inactivePageOpacity = 0.25;
-        private double m_buttonFontSize = 12.0;
-        private NSEdgeInsets m_buttonPadding = new NSEdgeInsets(0, 4, 0, 4);
+        private double m_progressionButtonFontSize = kDefaultProgressionButtonFontSize;
+        private NSEdgeInsets m_progressionButtonPadding = new NSEdgeInsets(
+            (nfloat)kDefaultProgressionButtonPaddingEnds,
+            (nfloat)kDefaultProgressionButtonPaddingSides,
+            (nfloat)kDefaultProgressionButtonPaddingEnds,
+            (nfloat)kDefaultProgressionButtonPaddingSides
+        );
+        private double m_progressionButtonMaxLength = kDefaultProgressionButtonMaxLength;
+        private double m_progressionButtonEdgeMargin = kDefaultProgressionButtonEdgeMargin;
+        private double m_progressionButtonContentMargin = kDefaultProgressionButtonContentMargin;
+        private double m_progressionButtonCornerRadius;
+        private bool m_progressionButtonIsGhost = true;
+        private NSColor m_progressionButtonPropagatedAccentColor;
+        private string m_progressionButtonBackgroundColorKey;
+        private string m_progressionButtonForegroundColorKey;
+        private string m_progressionButtonBorderColorKey;
+        private NSImage m_backButtonContent;
+        private NSImage m_forwardButtonContent;
         private NSEdgeInsets m_pagePadding = kUnsetInsets;
         private NSEdgeInsets m_dotStripPadding = kUnsetInsets;
         private double m_dotSize = 8.0;
-        private string m_buttonBackgroundColorKey = ThemedColorKeys.PageStack_ButtonBackground;
-        private string m_buttonForegroundColorKey = ThemedColorKeys.PageStack_ButtonForeground;
-        private string m_buttonBorderColorKey = ThemedColorKeys.PageStack_ButtonBorder;
         private string m_dotColorKey = ThemedColorKeys.PageStack_Dot;
         private string m_currentDotColorKey = ThemedColorKeys.PageStack_CurrentDot;
         private double m_pageThickness;
@@ -122,6 +149,7 @@ namespace AJut.UX.Controls
             this.Children = new ObservableCollection<NSView>();
             this.Children.CollectionChanged += this.OnChildrenChanged;
             this.ApplyOrientation();
+            this.ApplyProgressionButtonLook();
             this.RefreshDots();
         }
 
@@ -379,7 +407,7 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>How long a transition from one page to another takes, eased out; zero jumps straight there</summary>
-        public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(250);
+        public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(kDefaultTransitionMilliseconds);
 
         /// <summary>The gap between one page and the next, in points</summary>
         public double PageSpacing
@@ -445,39 +473,6 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The <see cref="ThemedColors"/> key the page buttons fill with</summary>
-        public string ButtonBackgroundColorKey
-        {
-            get => m_buttonBackgroundColorKey;
-            set
-            {
-                m_buttonBackgroundColorKey = value;
-                this.RedrawButtonsAndDots();
-            }
-        }
-
-        /// <summary>The <see cref="ThemedColors"/> key the page buttons' chevrons are drawn in</summary>
-        public string ButtonForegroundColorKey
-        {
-            get => m_buttonForegroundColorKey;
-            set
-            {
-                m_buttonForegroundColorKey = value;
-                this.RedrawButtonsAndDots();
-            }
-        }
-
-        /// <summary>The <see cref="ThemedColors"/> key the page buttons are outlined in, so they stand apart from the peeks under them</summary>
-        public string ButtonBorderColorKey
-        {
-            get => m_buttonBorderColorKey;
-            set
-            {
-                m_buttonBorderColorKey = value;
-                this.RedrawButtonsAndDots();
-            }
-        }
-
         /// <summary>The <see cref="ThemedColors"/> key every dot but the current page's fills with, and the page count is drawn in</summary>
         public string DotColorKey
         {
@@ -500,26 +495,184 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The size of the page buttons' chevrons, in points: the glyph's font size on the other stacks</summary>
-        public double ButtonFontSize
+        /// <summary>
+        /// How far each progression button may run along the side it sits on, in points: up and down when horizontal, side
+        /// to side when vertical. A capped button centers on the pages. Zero (or NaN) runs it the stack's full length, past
+        /// the dot strip. 90 by default.
+        /// </summary>
+        public double ProgressionButtonMaxLength
         {
-            get => m_buttonFontSize;
+            get => m_progressionButtonMaxLength;
             set
             {
-                m_buttonFontSize = value;
+                m_progressionButtonMaxLength = value;
                 this.NeedsLayout = true;
-                this.RedrawButtonsAndDots();
             }
         }
 
-        /// <summary>The space around each page button's chevron</summary>
-        public NSEdgeInsets ButtonPadding
+        /// <summary>
+        /// The space between each progression button and the edge of the stack it sits against, in points: the left and
+        /// right ends when horizontal, the top and bottom when vertical. The pages are inset by it too, so the peeks keep
+        /// their size. 3 by default.
+        /// </summary>
+        public double ProgressionButtonEdgeMargin
         {
-            get => m_buttonPadding;
+            get => m_progressionButtonEdgeMargin;
             set
             {
-                m_buttonPadding = value;
+                m_progressionButtonEdgeMargin = value;
                 this.NeedsLayout = true;
+            }
+        }
+
+        /// <summary>
+        /// How far the first page sits past the back progression button, and the last page past the forward one, in points.
+        /// A page in the middle leaves room for its neighbors' peeks (PagePeek and PageSpacing) on both sides; an end page
+        /// has no neighbor on its far side, so the pages slide to bring it this close, and the neighbor on the other side
+        /// peeks in wider by as much. Moving off an end page eases the slide out with the transition. 3 by default.
+        /// </summary>
+        public double ProgressionButtonContentMargin
+        {
+            get => m_progressionButtonContentMargin;
+            set
+            {
+                m_progressionButtonContentMargin = value;
+                this.NeedsLayout = true;
+            }
+        }
+
+        /// <summary>
+        /// The space inside each progression button, around its chevron or image: 9 left and right, 7 top and bottom by
+        /// default
+        /// </summary>
+        public NSEdgeInsets ProgressionButtonPadding
+        {
+            get => m_progressionButtonPadding;
+            set
+            {
+                m_progressionButtonPadding = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>The corner radius of each progression button, in points, 0 by default</summary>
+        public double ProgressionButtonCornerRadius
+        {
+            get => m_progressionButtonCornerRadius;
+            set
+            {
+                m_progressionButtonCornerRadius = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>The size of the progression buttons' chevrons, in points: the glyph's font size on the other stacks</summary>
+        public double ProgressionButtonFontSize
+        {
+            get => m_progressionButtonFontSize;
+            set
+            {
+                m_progressionButtonFontSize = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// When true (the default), the progression buttons draw no background or border at rest, as an AJutButton's
+        /// IsGhost does, so the neighbor pages' peeks show through them until they are pointed at
+        /// </summary>
+        public bool ProgressionButtonIsGhost
+        {
+            get => m_progressionButtonIsGhost;
+            set
+            {
+                m_progressionButtonIsGhost = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// An optional accent the progression buttons take every state's colors from, as an AJutButton's
+        /// PropagatedAccentColor does. Null, the default, means none.
+        /// </summary>
+        public NSColor ProgressionButtonPropagatedAccentColor
+        {
+            get => m_progressionButtonPropagatedAccentColor;
+            set
+            {
+                m_progressionButtonPropagatedAccentColor = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// The <see cref="ThemedColors"/> key the progression buttons fill with at rest. Null, the default, leaves it to the
+        /// AJutButton look (or the accent's, with ProgressionButtonPropagatedAccentColor set). The buttons sit over the
+        /// neighbor pages' peeks, so a see-through fill shows the peek through them.
+        /// </summary>
+        public string ProgressionButtonBackgroundColorKey
+        {
+            get => m_progressionButtonBackgroundColorKey;
+            set
+            {
+                m_progressionButtonBackgroundColorKey = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// The <see cref="ThemedColors"/> key the progression buttons' chevrons and images draw in at rest. Null, the
+        /// default, leaves it to the AJutButton look (or the accent's).
+        /// </summary>
+        public string ProgressionButtonForegroundColorKey
+        {
+            get => m_progressionButtonForegroundColorKey;
+            set
+            {
+                m_progressionButtonForegroundColorKey = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// The <see cref="ThemedColors"/> key the progression buttons are outlined in at rest. Null, the default, leaves it
+        /// to the AJutButton look (or the accent's).
+        /// </summary>
+        public string ProgressionButtonBorderColorKey
+        {
+            get => m_progressionButtonBorderColorKey;
+            set
+            {
+                m_progressionButtonBorderColorKey = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// The image the back progression button shows, drawn as a template in the button's foreground at its own size. With
+        /// none, it is the back chevron. The pages are inset by the longer of the two buttons.
+        /// </summary>
+        public NSImage BackButtonContent
+        {
+            get => m_backButtonContent;
+            set
+            {
+                m_backButtonContent = value;
+                this.ApplyProgressionButtonLook();
+            }
+        }
+
+        /// <summary>
+        /// The image the forward progression button shows, drawn as a template in the button's foreground at its own size.
+        /// With none, it is the forward chevron. The pages are inset by the longer of the two buttons.
+        /// </summary>
+        public NSImage ForwardButtonContent
+        {
+            get => m_forwardButtonContent;
+            set
+            {
+                m_forwardButtonContent = value;
+                this.ApplyProgressionButtonLook();
             }
         }
 
@@ -726,12 +879,14 @@ namespace AJut.UX.Controls
             }
         }
 
-        // A page button's length along the stack: its chevron, the padding on either side of it along the stack, and its outline
+        // The longer of the two progression buttons along the stack, since an image of its own can make one longer, and the
+        //  pages are inset the same at both ends so the shown page stays centered
         private double ButtonLength ()
         {
-            return this.IsHorizontal
-                ? (double)(m_buttonPadding.Left + m_buttonPadding.Right) + m_buttonFontSize + (2.0 * kBorderThickness)
-                : (double)(m_buttonPadding.Top + m_buttonPadding.Bottom) + m_buttonFontSize + (2.0 * kBorderThickness);
+            return Math.Max(
+                m_backButton.LengthAlong(this.IsHorizontal),
+                m_forwardButton.LengthAlong(this.IsHorizontal)
+            );
         }
 
         private double DotCellLength () => m_dotSize + (2.0 * kDotPadding);
@@ -775,7 +930,7 @@ namespace AJut.UX.Controls
         }
 
         // Places and fades each page for where the stack is now, mid transition or not, inside the page padding, and the
-        //  page buttons at the ends, the whole way across the stack
+        //  progression buttons at the ends
         private void LayoutPagesAndButtons (double dotStrip)
         {
             CGRect bounds = this.Bounds;
@@ -787,8 +942,13 @@ namespace AJut.UX.Controls
             int pageCount = this.Children.Count;
             int shownPage = this.EffectiveSelectedIndex;
             bool areButtonsShown = PageStackRules.ArePageButtonsShown(pageCount);
-            double buttonLength = this.ButtonLength();
-            double clearance = PageStackRules.PageClearance(areButtonsShown, buttonLength, m_pagePeek, m_pageSpacing);
+            double clearance = PageStackRules.PageClearance(
+                areButtonsShown,
+                this.ButtonLength(),
+                m_pagePeek,
+                m_pageSpacing,
+                m_progressionButtonEdgeMargin
+            );
             NSEdgeInsets padding = this.EffectivePagePadding();
             double width = (double)pagesArea.Width;
             double height = (double)pagesArea.Height;
@@ -799,10 +959,19 @@ namespace AJut.UX.Controls
                 ? Math.Max(0.0, height - (double)(padding.Top + padding.Bottom))
                 : Math.Max(0.0, width - (double)(padding.Left + padding.Right));
 
+            // An end page has no neighbor on its far side to leave a peek for, so every page slides to put it
+            //  ProgressionButtonContentMargin past that side's button
+            double endShift = PageStackRules.EndPageShift(
+                m_position,
+                m_pageHosts.Count,
+                m_pagePeek,
+                m_pageSpacing,
+                m_progressionButtonContentMargin
+            );
             for (int i = 0; i < m_pageHosts.Count; ++i)
             {
                 PageHost host = m_pageHosts[i];
-                double offset = PageStackRules.PageOffset(i, m_position, pageLength, m_pageSpacing);
+                double offset = PageStackRules.PageOffset(i, m_position, pageLength, m_pageSpacing) + endShift;
                 host.Frame = this.IsHorizontal
                     ? new CGRect((nfloat)(clearance + (double)padding.Left + offset), padding.Top, (nfloat)pageLength, (nfloat)pageThickness)
                     : new CGRect(padding.Left, (nfloat)(clearance + (double)padding.Top + offset), (nfloat)pageThickness, (nfloat)pageLength);
@@ -817,16 +986,67 @@ namespace AJut.UX.Controls
             m_forwardButton.Hidden = !areButtonsShown;
             m_backButton.Enabled = PageStackRules.CanGoBack(shownPage);
             m_forwardButton.Enabled = PageStackRules.CanGoForward(shownPage, pageCount);
+            this.PlaceProgressionButton(m_backButton, isBack: true, pagesArea);
+            this.PlaceProgressionButton(m_forwardButton, isBack: false, pagesArea);
+        }
+
+        // Places a progression button on its side of the stack, at its own length along the stack, held
+        //  ProgressionButtonEdgeMargin off the edge it sits against (only that side: the other faces the pages, which
+        //  PageClearance insets past it). Uncapped, it runs the stack's full length across, past the dot strip. Capped, it
+        //  keeps to the pages' area and centers on it, so it centers on the pages rather than on the pages and the strip
+        //  together, as WinUI3's keeps to the pages' grid cell.
+        private void PlaceProgressionButton (PageButton button, bool isBack, CGRect pagesArea)
+        {
+            CGRect bounds = this.Bounds;
+            double edge = Math.Max(0.0, m_progressionButtonEdgeMargin);
+            double limit = PageStackRules.PageButtonLengthLimit(m_progressionButtonMaxLength);
+            bool isCapped = !double.IsPositiveInfinity(limit);
+            double length = button.LengthAlong(this.IsHorizontal);
             if (this.IsHorizontal)
             {
-                m_backButton.Frame = new CGRect(0, 0, (nfloat)buttonLength, bounds.Height);
-                m_forwardButton.Frame = new CGRect((nfloat)((double)bounds.Width - buttonLength), 0, (nfloat)buttonLength, bounds.Height);
+                double across = isCapped ? Math.Min(limit, (double)pagesArea.Height) : (double)bounds.Height;
+                double top = isCapped ? (double)pagesArea.Y + (((double)pagesArea.Height - across) / 2.0) : 0.0;
+                double left = isBack ? edge : (double)bounds.Width - edge - length;
+                button.Frame = new CGRect((nfloat)left, (nfloat)top, (nfloat)length, (nfloat)across);
             }
             else
             {
-                m_backButton.Frame = new CGRect(0, 0, bounds.Width, (nfloat)buttonLength);
-                m_forwardButton.Frame = new CGRect(0, (nfloat)((double)bounds.Height - buttonLength), bounds.Width, (nfloat)buttonLength);
+                double across = isCapped ? Math.Min(limit, (double)pagesArea.Width) : (double)bounds.Width;
+                double left = isCapped ? (double)pagesArea.X + (((double)pagesArea.Width - across) / 2.0) : 0.0;
+                double top = isBack ? edge : (double)bounds.Height - edge - length;
+                button.Frame = new CGRect((nfloat)left, (nfloat)top, (nfloat)across, (nfloat)length);
             }
+        }
+
+        // Hands the progression button properties to the two AJutButtons, and lays the stack out again, since the padding,
+        //  chevron size and images set each button's length. The rest look colors go on only when their key is set: an
+        //  AJutButton counts a slot holding a color as set by hand, and a slot set by hand keeps the theme and the accent off
+        //  it, so an unset key leaves the slot null, which hands it back to them.
+        private void ApplyProgressionButtonLook ()
+        {
+            if (m_backButton == null)
+            {
+                return;
+            }
+
+            _Apply(m_backButton, m_backButtonContent);
+            _Apply(m_forwardButton, m_forwardButtonContent);
+            this.NeedsLayout = true;
+
+            void _Apply (PageButton button, NSImage content)
+            {
+                button.Content = content;
+                button.GlyphSize = m_progressionButtonFontSize;
+                button.Padding = m_progressionButtonPadding;
+                button.CornerRadius = m_progressionButtonCornerRadius;
+                button.IsGhost = m_progressionButtonIsGhost;
+                button.PropagatedAccentColor = m_progressionButtonPropagatedAccentColor;
+                button.NormalBackground = _ColorFor(m_progressionButtonBackgroundColorKey);
+                button.NormalForeground = _ColorFor(m_progressionButtonForegroundColorKey);
+                button.NormalBorder = _ColorFor(m_progressionButtonBorderColorKey);
+            }
+
+            static NSColor _ColorFor (string key) => String.IsNullOrEmpty(key) ? null : ThemedColors.Get(key);
         }
 
         // Places the dot strip past the pages: the dots' clip and the page count after it, centered along the stack inside
@@ -1121,14 +1341,17 @@ namespace AJut.UX.Controls
             public override bool IsFlipped => true;
         }
 
-        // A page button: the stack's button fill and outline with a chevron pointing its way, faded the way BumpStack's
-        //  are (brighter under the pointer and while pressed, dimmed when there is no page that way). It activates once per
-        //  click, and holds the stack weakly, since the stack retains it.
-        private sealed class PageButton : ManagedButton
+        // A progression button: an AJutButton, so its fill, outline and foreground are the AJut button look, its ghosting
+        //  and its accent, as WinUI3's are. Over that it draws a chevron pointing its way, or the image it was given, as a
+        //  template in the state's foreground, centered inside its padding and border. It activates once per click, and
+        //  holds the stack weakly, since the stack retains it.
+        private sealed class PageButton : AJutButton
         {
             private readonly WeakReference<PageStack> m_owner;
             private readonly bool m_isForward;
             private bool m_isHorizontal = true;
+            private double m_glyphSize = kDefaultProgressionButtonFontSize;
+            private NSImage m_content;
 
             public PageButton (PageStack owner, bool isForward)
             {
@@ -1152,6 +1375,7 @@ namespace AJut.UX.Controls
                 base.Dispose(disposing);
             }
 
+            /// <summary>Whether the stack runs horizontally, so the chevron points left and right rather than up and down</summary>
             public bool IsHorizontal
             {
                 get => m_isHorizontal;
@@ -1162,30 +1386,98 @@ namespace AJut.UX.Controls
                 }
             }
 
-            public override void DrawRect (CGRect dirtyRect)
+            /// <summary>The chevron's size, in points</summary>
+            public double GlyphSize
             {
-                if ((m_owner == null) || !m_owner.TryGetTarget(out PageStack owner))
+                get => m_glyphSize;
+                set
                 {
+                    m_glyphSize = value;
+                    this.InvalidateIntrinsicContentSize();
+                    this.NeedsDisplay = true;
+                }
+            }
+
+            /// <summary>The image drawn in place of the chevron, or null for the chevron</summary>
+            public NSImage Content
+            {
+                get => m_content;
+                set
+                {
+                    m_content = value;
+                    this.InvalidateIntrinsicContentSize();
+                    this.NeedsDisplay = true;
+                }
+            }
+
+            /// <summary>The chevron's square, or the image's own size, plus the padding and the border on each side</summary>
+            public override CGSize IntrinsicContentSize
+            {
+                get
+                {
+                    CGSize content = (m_content != null) ? m_content.Size : new CGSize((nfloat)m_glyphSize, (nfloat)m_glyphSize);
+                    NSEdgeInsets padding = this.Padding;
+                    double borders = 2.0 * this.BorderThickness;
+                    return new CGSize(
+                        (nfloat)((double)content.Width + (double)(padding.Left + padding.Right) + borders),
+                        (nfloat)((double)content.Height + (double)(padding.Top + padding.Bottom) + borders)
+                    );
+                }
+            }
+
+            /// <summary>How long the button is along the stack: its width when horizontal, its height when vertical</summary>
+            public double LengthAlong (bool isHorizontal)
+            {
+                CGSize size = this.IntrinsicContentSize;
+                return (double)(isHorizontal ? size.Width : size.Height);
+            }
+
+            internal override void DrawContent (CGRect bounds, NSColor foreground)
+            {
+                // The middle of what is inside the padding and the border, so a lopsided padding moves it as it would a title
+                NSEdgeInsets padding = this.Padding;
+                double border = this.BorderThickness;
+                double centerX = (double)bounds.X + border + (double)padding.Left
+                    + (((double)bounds.Width - (2.0 * border) - (double)(padding.Left + padding.Right)) / 2.0);
+                double centerY = (double)bounds.Y + border + (double)padding.Top
+                    + (((double)bounds.Height - (2.0 * border) - (double)(padding.Top + padding.Bottom)) / 2.0);
+
+                if (m_content == null)
+                {
+                    var glyphRect = new CGRect(
+                        (nfloat)(centerX - (m_glyphSize / 2.0)),
+                        (nfloat)(centerY - (m_glyphSize / 2.0)),
+                        (nfloat)m_glyphSize,
+                        (nfloat)m_glyphSize
+                    );
+                    BumpChevron.Stroke(glyphRect, m_isForward, m_isHorizontal, m_glyphSize, foreground);
                     return;
                 }
 
+                CGSize size = m_content.Size;
+                var imageRect = new CGRect(
+                    (nfloat)(centerX - ((double)size.Width / 2.0)),
+                    (nfloat)(centerY - ((double)size.Height / 2.0)),
+                    size.Width,
+                    size.Height
+                );
+                DrawTinted(m_content, imageRect, foreground);
+            }
+
+            // Draws the image as a template, in one color, as DateTimeEditIngressControl's picker button draws its
+            //  PickerButtonContent. The tint is laid over the image's own pixels only (source atop) inside a transparency
+            //  layer of its own, which starts empty, so the button's fill under the image keeps its color; without the
+            //  layer, source atop would tint the fill as well.
+            private static void DrawTinted (NSImage image, CGRect rect, NSColor color)
+            {
                 CGContext context = NSGraphicsContext.CurrentContext.CGContext;
-                context.SetAlpha((nfloat)BumpChevron.OpacityFor(this.CurrentState));
+                context.SaveState();
                 context.BeginTransparencyLayer();
-
-                // 1. Fill and outline, the outline inside the bounds
-                CGRect outline = this.Bounds.Inset((nfloat)(kBorderThickness / 2.0), (nfloat)(kBorderThickness / 2.0));
-                ThemedColors.Get(owner.m_buttonBackgroundColorKey).SetFill();
-                NSBezierPath.FillRect(this.Bounds);
-                ThemedColors.Get(owner.m_buttonBorderColorKey).SetStroke();
-                NSBezierPath border = NSBezierPath.FromRect(outline);
-                border.LineWidth = (nfloat)kBorderThickness;
-                border.Stroke();
-
-                // 2. The chevron, pointing the way the button pages
-                BumpChevron.Stroke(this.Bounds, m_isForward, m_isHorizontal, owner.m_buttonFontSize, ThemedColors.Get(owner.m_buttonForegroundColorKey));
-
+                image.Draw(rect, CGRect.Empty, NSCompositingOperation.SourceOver, (nfloat)1.0, true, null);
+                color.SetFill();
+                NSGraphics.RectFill(rect, NSCompositingOperation.SourceAtop);
                 context.EndTransparencyLayer();
+                context.RestoreState();
             }
 
             private void OnActivated (object sender, EventArgs e)

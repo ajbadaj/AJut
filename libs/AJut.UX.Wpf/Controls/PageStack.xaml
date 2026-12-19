@@ -2,37 +2,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:AJut.UX.Controls">
 
-    <!-- ====================[ PageStack page button ]==================== -->
-    <!-- A page button keeps the fill, glyph and outline its PageStack gives it in every state and shows its state by
-         opacity alone, as BumpStack's bump buttons do: brighter under the pointer, dimmed when there is no page that way.
-         The glyph is the button's Content, a Segoe MDL2 Assets code point. -->
-    <Style x:Key="AJut_Style_PageStackPageButton" TargetType="{x:Type Button}">
-        <Setter Property="Focusable" Value="False"/>
-        <Setter Property="Opacity" Value="0.8"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Button}">
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}">
-                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="{TemplateBinding Content}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Opacity" Value="1"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.4"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!-- ====================[ PageStackDot ]==================== -->
     <!-- One dot in the strip. The transparent border around the dot is its hit area. The pointer fades the whole dot, and
          Kind picks its fill and size: the current page's dot takes CurrentDotBrush, and an edge dot (more pages past the
@@ -111,13 +80,10 @@
     <!-- ====================[ PageStack ]==================== -->
     <!-- One page at a time, with a page button at each end and an optional dot strip. The page hosts, their placement and
          fading, the page buttons' visibility and enabling, and the dots are driven from code-behind; the template lays out
-         the page area, the two overlaid page buttons and the dot strip, and the Orientation triggers turn them. Unthemed,
-         the page buttons take BumpStack's light button fill and dark glyphs. The page buttons sit over the neighbor pages'
-         peeks, so they are outlined to stand apart from what is behind them. -->
+         the page area, the two overlaid page buttons and the dot strip, and the Orientation triggers turn them. The page
+         buttons are AJutButtons and take its look, themed or not; they sit over the neighbor pages' peeks, and as ghosts
+         (the default) show the peek through them at rest, drawing their fill and outline once pointed at. -->
     <Style TargetType="{x:Type local:PageStack}">
-        <Setter Property="ButtonBackground" Value="#DDD"/>
-        <Setter Property="ButtonBorder" Value="#707070"/>
-        <Setter Property="ButtonForeground" Value="#333"/>
         <Setter Property="DotBrush" Value="#8A8A8A"/>
         <Setter Property="CurrentDotBrush" Value="#333"/>
         <Setter Property="Template">
@@ -180,43 +146,71 @@
                             <!-- The page buttons run the stack's full height (or width, when vertical), past the dot strip,
                                  over the neighbor pages' peeks. They sit outside the page area's clip, which would cut them
                                  off at the dot strip. An empty Auto row or column takes no room, so both spans hold in
-                                 either orientation. -->
-                            <Button x:Name="PART_BackButton"
-                                    Grid.RowSpan="2"
-                                    Grid.ColumnSpan="2"
-                                    Style="{StaticResource AJut_Style_PageStackPageButton}"
-                                    AutomationProperties.Name="Previous page"
-                                    HorizontalAlignment="Left"
-                                    Content="&#xE973;"
-                                    Background="{TemplateBinding ButtonBackground}"
-                                    Foreground="{TemplateBinding ButtonForeground}"
-                                    BorderBrush="{TemplateBinding ButtonBorder}"
-                                    FontSize="{TemplateBinding ButtonFontSize}"
-                                    Padding="{TemplateBinding ButtonPadding}"
-                                    Visibility="Collapsed"/>
-                            <Button x:Name="PART_ForwardButton"
-                                    Grid.RowSpan="2"
-                                    Grid.ColumnSpan="2"
-                                    Style="{StaticResource AJut_Style_PageStackPageButton}"
-                                    AutomationProperties.Name="Next page"
-                                    HorizontalAlignment="Right"
-                                    Content="&#xE974;"
-                                    Background="{TemplateBinding ButtonBackground}"
-                                    Foreground="{TemplateBinding ButtonForeground}"
-                                    BorderBrush="{TemplateBinding ButtonBorder}"
-                                    FontSize="{TemplateBinding ButtonFontSize}"
-                                    Padding="{TemplateBinding ButtonPadding}"
-                                    Visibility="Collapsed"/>
+                                 either orientation. Code caps their length (ProgressionButtonMaxLength), and holds them
+                                 ProgressionButtonEdgeMargin off the edge they sit against, as WinUI3's PageStack does.
+                                 They are AJutButtons, so they take its look, IsGhost and accent; the rest look brushes are
+                                 handed to them from code, only when set. Each shows its arrow glyph, or its
+                                 BackButtonContent / ForwardButtonContent when there is any (the triggers below). -->
+                            <local:AJutButton x:Name="PART_BackButton"
+                                              Grid.RowSpan="2"
+                                              Grid.ColumnSpan="2"
+                                              Focusable="False"
+                                              AutomationProperties.Name="Previous page"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Stretch"
+                                              IsGhost="{TemplateBinding ProgressionButtonIsGhost}"
+                                              PropagatedAccentColor="{TemplateBinding ProgressionButtonPropagatedAccentColor}"
+                                              Padding="{TemplateBinding ProgressionButtonPadding}"
+                                              CornerRadius="{TemplateBinding ProgressionButtonCornerRadius}"
+                                              BorderThickness="1"
+                                              Visibility="Collapsed">
+                                <Grid>
+                                    <TextBlock x:Name="BackGlyph" FontFamily="Segoe MDL2 Assets" Text="&#xE973;" FontSize="{TemplateBinding ProgressionButtonFontSize}" Visibility="Collapsed"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <ContentPresenter x:Name="BackContentPresenter"
+                                                      Content="{TemplateBinding BackButtonContent}"
+                                                      ContentTemplate="{TemplateBinding BackButtonContentTemplate}"/>
+                                </Grid>
+                            </local:AJutButton>
+                            <local:AJutButton x:Name="PART_ForwardButton"
+                                              Grid.RowSpan="2"
+                                              Grid.ColumnSpan="2"
+                                              Focusable="False"
+                                              AutomationProperties.Name="Next page"
+                                              HorizontalAlignment="Right"
+                                              VerticalAlignment="Stretch"
+                                              IsGhost="{TemplateBinding ProgressionButtonIsGhost}"
+                                              PropagatedAccentColor="{TemplateBinding ProgressionButtonPropagatedAccentColor}"
+                                              Padding="{TemplateBinding ProgressionButtonPadding}"
+                                              CornerRadius="{TemplateBinding ProgressionButtonCornerRadius}"
+                                              BorderThickness="1"
+                                              Visibility="Collapsed">
+                                <Grid>
+                                    <TextBlock x:Name="ForwardGlyph" FontFamily="Segoe MDL2 Assets" Text="&#xE974;" FontSize="{TemplateBinding ProgressionButtonFontSize}" Visibility="Collapsed"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <ContentPresenter x:Name="ForwardContentPresenter"
+                                                      Content="{TemplateBinding ForwardButtonContent}"
+                                                      ContentTemplate="{TemplateBinding ForwardButtonContentTemplate}"/>
+                                </Grid>
+                            </local:AJutButton>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="BackButtonContent" Value="{x:Null}">
+                            <Setter TargetName="BackGlyph" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="BackContentPresenter" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="ForwardButtonContent" Value="{x:Null}">
+                            <Setter TargetName="ForwardGlyph" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="ForwardContentPresenter" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
                         <Trigger Property="Orientation" Value="Vertical">
                             <Setter TargetName="PART_BackButton" Property="HorizontalAlignment" Value="Stretch"/>
                             <Setter TargetName="PART_BackButton" Property="VerticalAlignment" Value="Top"/>
-                            <Setter TargetName="PART_BackButton" Property="Content" Value="&#xE70E;"/>
+                            <Setter TargetName="BackGlyph" Property="Text" Value="&#xE70E;"/>
                             <Setter TargetName="PART_ForwardButton" Property="HorizontalAlignment" Value="Stretch"/>
                             <Setter TargetName="PART_ForwardButton" Property="VerticalAlignment" Value="Bottom"/>
-                            <Setter TargetName="PART_ForwardButton" Property="Content" Value="&#xE70D;"/>
+                            <Setter TargetName="ForwardGlyph" Property="Text" Value="&#xE70D;"/>
                             <Setter TargetName="PART_DotsHost" Property="Grid.Row" Value="0"/>
                             <Setter TargetName="PART_DotsHost" Property="Grid.Column" Value="1"/>
                             <Setter TargetName="PART_DotsHost" Property="HorizontalAlignment" Value="Left"/>

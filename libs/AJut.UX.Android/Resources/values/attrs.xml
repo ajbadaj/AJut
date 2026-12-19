@@ -379,5 +379,17 @@
     <attr name="ajutPagePeek" format="dimension" />
     <attr name="ajutInactivePageOpacity" format="float" />
     <attr name="ajutDotSize" format="dimension" />
+    <!-- How far each progression button runs across the stack; 0 runs the stack's full length, past the dot strip -->
+    <attr name="ajutProgressionButtonMaxLength" format="dimension" />
+    <attr name="ajutProgressionButtonEdgeMargin" format="dimension" />
+    <attr name="ajutProgressionButtonContentMargin" format="dimension" />
+    <attr name="ajutProgressionButtonCornerRadius" format="dimension" />
+    <!-- The chevrons' size -->
+    <attr name="ajutProgressionButtonFontSize" format="dimension" />
+    <attr name="ajutProgressionButtonIsGhost" format="boolean" />
+    <attr name="ajutProgressionButtonPropagatedAccentColor" format="color" />
+    <!-- A drawable each shows in place of its chevron -->
+    <attr name="ajutBackButtonContent" format="reference" />
+    <attr name="ajutForwardButtonContent" format="reference" />
   </declare-styleable>
 </resources>

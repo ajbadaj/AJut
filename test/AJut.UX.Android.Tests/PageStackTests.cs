@@ -4,6 +4,7 @@ namespace AJut.UX.Tests
     using System.Linq;
     using System.Threading.Tasks;
     using AJut.UX.Controls;
+    using AJut.UX.Theming;
     using Android.OS;
     using Android.Views;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -73,6 +74,7 @@ namespace AJut.UX.Tests
             Assert.IsTrue(_IsShown(root.FindViewById(Resource.Id.page_stack_last)!));
             Assert.IsTrue(stack.ShowDots);
             Assert.IsFalse(stack.IsSwipeEnabled);
+            Assert.IsFalse(((AJutButton)_Button(stack, "Previous page")).IsGhost, "ajutProgressionButtonIsGhost reaches the button");
         }
 
         // ===========[ Page buttons and dots ]=================================
@@ -107,6 +109,26 @@ namespace AJut.UX.Tests
 
             Assert.AreEqual(3, stack.SelectedIndex);
             Assert.IsTrue(_IsShown(stack.Children[3]));
+        }
+
+        // ===========[ Progression buttons ]===================================
+        [TestMethod]
+        public void ProgressionButtons_TakeTheRestColors_OnlyWhileTheyAreSet ()
+        {
+            const uint kHandSetArgb = 0xFF112233;
+
+            PageStack stack = _Stack(3);
+            var back = (AJutButton)_Button(stack, "Previous page");
+            Assert.IsTrue(back.IsGhost);
+            Assert.IsNull(back.NormalBackground, "An untouched stack leaves the slot to the theme and the accent");
+            Assert.IsNull(back.NormalForeground);
+            Assert.IsNull(back.NormalBorder);
+
+            stack.ProgressionButtonBackground = ThemedColor.FromArgb("PageStackTests_NotAPaletteKey", kHandSetArgb, kHandSetArgb);
+            Assert.AreEqual(unchecked((int)kHandSetArgb), back.NormalBackground!.Value.ToArgb());
+
+            stack.ProgressionButtonBackground = null;
+            Assert.IsNull(back.NormalBackground, "Unset again, the slot is cleared rather than left at the last color");
         }
 
         // ===========[ Swiping ]===============================================
