@@ -17,30 +17,197 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:alpha="0.7"
-        android:text="BumpStack's sibling for paging: one page shows at a time, and the neighbor pages peek in, faded, past the page buttons. A tap on a page button or a dot runs an animated transition, and a swipe along the stack drags the pages with the finger, landing on the nearest page, or the next one on a quick flick. The dot strip shows ajutDotReach dots each side of the current page, plus a smaller, faded edge dot while there are more pages past them; tapping an edge dot goes just past the range." />
+        android:text="BumpStack's sibling for paging: one page shows at a time, and the neighbor pages peek in, faded, past the page buttons. A tap on a page button or a dot runs an animated transition, and a swipe along the stack drags the pages with the finger, landing on the nearest page, or the next one on a quick flick. The dot strip shows ajutDotReach dots each side of the current page, plus a smaller, faded edge dot while there are more pages past them; tapping an edge dot goes just past the range. The page buttons are AJutButtons." />
+
+    <!-- ====[ The knobs, for every stack below ]==== -->
+    <TextView
+        android:id="@+id/demo_page_stack_knobs_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="PageStack properties (every stack below)"
+        android:textStyle="bold" />
 
     <CheckBox
         android:id="@+id/demo_page_stack_show_dots"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:checked="true"
-        android:text="ShowDots (every stack below)" />
+        android:text="ShowDots" />
 
     <CheckBox
         android:id="@+id/demo_page_stack_show_page_count"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:checked="true"
-        android:text="ShowPageCount (every stack below)" />
+        android:text="ShowPageCount" />
 
     <CheckBox
         android:id="@+id/demo_page_stack_swipe"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:checked="true"
-        android:text="IsSwipeEnabled (every stack below)" />
+        android:text="IsSwipeEnabled" />
 
+    <TextView
+        android:id="@+id/demo_page_stack_transition_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_transition"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="1500"
+        android:progress="600" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_peek_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_peek"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="60"
+        android:progress="16" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_spacing_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_spacing"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="30"
+        android:progress="8" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:alpha="0.7"
+        android:text="Progression buttons" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_max_length_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_max_length"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="250"
+        android:progress="90" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_edge_margin_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_edge_margin"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="20"
+        android:progress="3" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_content_margin_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_content_margin"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="40"
+        android:progress="3" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_padding_sides_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_padding_sides"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="20"
+        android:progress="9" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_padding_ends_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_padding_ends"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="20"
+        android:progress="7" />
+
+    <TextView
+        android:id="@+id/demo_page_stack_button_corner_radius_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <SeekBar
+        android:id="@+id/demo_page_stack_button_corner_radius"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="30"
+        android:progress="0" />
+
+    <CheckBox
+        android:id="@+id/demo_page_stack_button_custom_content"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="BackButtonContent and ForwardButtonContent" />
+
+    <CheckBox
+        android:id="@+id/demo_page_stack_button_ghost"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="ProgressionButtonIsGhost" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <CheckBox
+            android:id="@+id/demo_page_stack_button_accent"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="ProgressionButtonPropagatedAccentColor" />
+
+        <ajut.ux.controls.ColorEditIngressControl
+            android:id="@+id/demo_page_stack_button_accent_color"
+            android:layout_width="80dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
+            app:ajutEditColor="#FF2E7D5B" />
+    </LinearLayout>
+
+    <!-- ====[ The stacks ]==== -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -65,15 +232,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="Vertical, 6 pages, a slower ajutTransitionDuration" />
+        android:text="Vertical, 6 pages" />
 
     <ajut.ux.controls.PageStack
         android:id="@+id/demo_page_stack_vertical"
         android:layout_width="260dp"
         android:layout_height="240dp"
         android:layout_marginTop="4dp"
-        app:ajutOrientation="vertical"
-        app:ajutTransitionDuration="600" />
+        app:ajutOrientation="vertical" />
 
     <TextView
         android:layout_width="match_parent"
