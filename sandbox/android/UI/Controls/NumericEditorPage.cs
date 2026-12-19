@@ -3,6 +3,7 @@ namespace AJutShowRoomAndroid
     using AJut;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
+    using Android.Util;
     using Android.Views;
     using Android.Widget;
 
@@ -24,6 +25,18 @@ namespace AJutShowRoomAndroid
 
             binder.BindValue(root.FindViewById<NumericEditor>(Resource.Id.demo_numeric_double)!, m_settings, nameof(DemoSettings.Scale), () => m_settings.Scale, value => m_settings.Scale = value);
             binder.BindLabel(root.FindViewById<TextView>(Resource.Id.demo_numeric_double_value)!, m_settings, nameof(DemoSettings.Scale), () => $"Scale = {m_settings.Scale} (double)");
+
+            // Compact sizing: the layout can't reach the editor's Field, so its text size and padding are set here
+            const float kCompactTextSizeSp = 12f;
+            const float kCompactPaddingDp = 2f;
+            int compactPadding = (int)(kCompactPaddingDp * (root.Resources?.DisplayMetrics?.Density ?? 1f));
+
+            root.FindViewById<NumericEditor>(Resource.Id.demo_numeric_compact_text_size)!.Field.SetTextSize(ComplexUnitType.Sp, kCompactTextSizeSp);
+            root.FindViewById<NumericEditor>(Resource.Id.demo_numeric_compact_padding)!.Field.SetPadding(compactPadding, compactPadding, compactPadding, compactPadding);
+
+            EditText allThree = root.FindViewById<NumericEditor>(Resource.Id.demo_numeric_compact_all)!.Field;
+            allThree.SetTextSize(ComplexUnitType.Sp, kCompactTextSizeSp);
+            allThree.SetPadding(compactPadding, compactPadding, compactPadding, compactPadding);
         }
 
         // ===========[ Subclasses/structs ]===================================

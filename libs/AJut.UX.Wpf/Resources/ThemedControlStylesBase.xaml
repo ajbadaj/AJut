@@ -100,8 +100,13 @@
         </Setter>
         <Setter Property="InsetShadowBrush" Value="{DynamicResource AJut_Brush_Shadow}"/>
         <Setter Property="InsetHighlightBrush" Value="{DynamicResource AJut_Brush_Rimlighting}"/>
-        <Setter Property="Padding" Value="1"/>
-        <Setter Property="LabelPadding" Value="4"/>
+        <!-- A band of 3 around a text box about 22 tall at the default font, as WinUI3's default editor has. The theme's
+             TextBox template counts its padding twice (see TextBoxPadding), so 2 here is 4 above and below the number. -->
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="TextBoxPadding" Value="2"/>
+        <!-- Sides only: the label is held to the text box's height, so a top and bottom margin pushed it past a compact
+             editor's edge and cut the glyph off -->
+        <Setter Property="LabelPadding" Value="4,0"/>
         <Setter Property="FontFamily" Value="Consolas"/>
         <!-- Focus and hover show on the border only; the label glyph keeps its color -->
         <Style.Triggers>

@@ -43,8 +43,11 @@
             </Setter.Value>
         </Setter>
         <Setter Property="TextBoxBackground" Value="#444"/>
-        <Setter Property="TextBoxHeight" Value="26"/>
-        <Setter Property="TextBoxPadding" Value="4,2"/>
+        <!-- A fixed TextBoxHeight by default; set it to NaN and the text box sizes to FontSize and TextBoxPadding instead
+             (see PART_TextBox below) -->
+        <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}"/>
+        <Setter Property="TextBoxHeight" Value="22"/>
+        <Setter Property="TextBoxPadding" Value="2"/>
 
         <Setter Property="Template">
             <Setter.Value>
@@ -125,54 +128,83 @@
 
                             <!-- ===[ Column 0: TextBox ]=== -->
 
-                            <Border BorderBrush="#5FFF" BorderThickness="0,0,1,1"
+                            <!-- PART_TextWell: the inset well, rims and all. TextBoxHeight sizes the well rather than the
+                                 TextBox, and the well is centered rather than stretched, so its rims always sit on its
+                                 own edges and its height (plus its margin) is what sets the editor's height. The label
+                                 column follows it from code (see TextWell_OnSizeChanged). -->
+                            <Border x:Name="PART_TextWell"
+                                    BorderBrush="#5FFF" BorderThickness="0,0,1,1"
+                                    Height="{TemplateBinding TextBoxHeight}"
+                                    VerticalAlignment="Center"
                                     Margin="3">
                                 <Border BorderBrush="#8000" BorderThickness="1.4,1.4,0,0"
                                         Background="{TemplateBinding TextBoxBackground}">
-                                    <TextBox x:Name="PART_TextBox"
-                                             FontFamily="Consolas"
-                                             BorderThickness="0"
-                                             Background="Transparent"
-                                             BorderBrush="Transparent"
-                                             CornerRadius="0"
-                                             Header="{TemplateBinding TextBoxHeader}"
-                                             Height="{TemplateBinding TextBoxHeight}"
-                                             Padding="{TemplateBinding TextBoxPadding}"
-                                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                             TextAlignment="{TemplateBinding TextAlignment}">
-                                        <TextBox.Style>
-                                            <Style TargetType="TextBox">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="TextBox">
-                                                            <Grid>
-                                                                <Grid.RowDefinitions>
-                                                                    <RowDefinition Height="Auto" />
-                                                                    <RowDefinition Height="*" />
-                                                                    <RowDefinition Height="Auto" />
-                                                                </Grid.RowDefinitions>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <ContentPresenter x:Name="HeaderContentPresenter" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" FontWeight="Normal" Foreground="{ThemeResource TextControlHeaderForeground}" Margin="{ThemeResource TextBoxTopHeaderMargin}" TextWrapping="Wrap" VerticalAlignment="Top" Visibility="Collapsed" x:DeferLoadStrategy="Lazy" />
-                                                                <ScrollViewer x:Name="ContentElement" Grid.Row="1" Grid.Column="0" HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}" IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}" IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" ZoomMode="Disabled" />
-                                                                <TextBlock x:Name="PlaceholderTextContentPresenter" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Foreground="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForeground}}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Text="{TemplateBinding PlaceholderText}" TextAlignment="{TemplateBinding TextAlignment}" TextWrapping="{TemplateBinding TextWrapping}" IsHitTestVisible="False" />
-                                                                <ContentPresenter x:Name="DescriptionPresenter"
-                                                                                  Grid.Row="2"
-                                                                                  Grid.Column="0"
-                                                                                  Grid.ColumnSpan="2"
-                                                                                  Content="{TemplateBinding Description}"
-                                                                                  Foreground="{ThemeResource SystemControlDescriptionTextForegroundBrush}"
-                                                                                  AutomationProperties.AccessibilityView="Raw"
-                                                                                  x:Load="False"/>
-                                                            </Grid>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </TextBox.Style>
-                                    </TextBox>
+                                    <!-- A well shorter than the text eats the padding before the text. The TextBox's
+                                         padding is inside its own ScrollViewer, and a ScrollViewer never asks for more
+                                         height than it is given, so a TextBox held to 18 with 6 of padding top and
+                                         bottom kept 6 for a 19 tall line and showed none of it. A vertical StackPanel
+                                         measures its child with unlimited height, so the TextBox always gets its
+                                         natural height; centered in a shorter well it overflows evenly top and bottom,
+                                         and the well clips it (Center keeps its offset when the child does not fit;
+                                         only Stretch falls back to Top). -->
+                                    <StackPanel VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                                        <!-- The editor's own size, whatever WinUI gives text boxes. An explicit Style does not
+                                             replace a control's built-in style: WinUI applies DefaultTextBoxStyle first, and this
+                                             Style only overrides what it sets. DefaultTextBoxStyle sets MinHeight 32
+                                             (TextControlThemeMinHeight), MinWidth 64 (TextControlThemeMinWidth) and FontSize 14,
+                                             and a minimum beats a set Height, so before these were set here TextBoxHeight did
+                                             nothing below 32, FontSize on the editor never reached the text, and the box could
+                                             not shrink. Overriding the two theme resources in an editor's Resources does not
+                                             reach those setters either. So the minimums are zeroed and FontSize is passed down
+                                             here. The text sits at the top of a WinUI text box, so ContentElement and the
+                                             placeholder are centered in the template below, in case a header or a retemplate
+                                             gives the TextBox more height than its text. -->
+                                        <TextBox x:Name="PART_TextBox"
+                                                 MinHeight="0"
+                                                 MinWidth="0"
+                                                 FontFamily="Consolas"
+                                                 FontSize="{TemplateBinding FontSize}"
+                                                 BorderThickness="0"
+                                                 Background="Transparent"
+                                                 BorderBrush="Transparent"
+                                                 CornerRadius="0"
+                                                 Header="{TemplateBinding TextBoxHeader}"
+                                                 Padding="{TemplateBinding TextBoxPadding}"
+                                                 TextAlignment="{TemplateBinding TextAlignment}">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox">
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="TextBox">
+                                                                <Grid>
+                                                                    <Grid.RowDefinitions>
+                                                                        <RowDefinition Height="Auto" />
+                                                                        <RowDefinition Height="*" />
+                                                                        <RowDefinition Height="Auto" />
+                                                                    </Grid.RowDefinitions>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <ContentPresenter x:Name="HeaderContentPresenter" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" FontWeight="Normal" Foreground="{ThemeResource TextControlHeaderForeground}" Margin="{ThemeResource TextBoxTopHeaderMargin}" TextWrapping="Wrap" VerticalAlignment="Top" Visibility="Collapsed" x:DeferLoadStrategy="Lazy" />
+                                                                    <ScrollViewer x:Name="ContentElement" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}" IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}" IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" ZoomMode="Disabled" />
+                                                                    <TextBlock x:Name="PlaceholderTextContentPresenter" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Grid.ColumnSpan="2" Foreground="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForeground}}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" Text="{TemplateBinding PlaceholderText}" TextAlignment="{TemplateBinding TextAlignment}" TextWrapping="{TemplateBinding TextWrapping}" IsHitTestVisible="False" />
+                                                                    <ContentPresenter x:Name="DescriptionPresenter"
+                                                                                      Grid.Row="2"
+                                                                                      Grid.Column="0"
+                                                                                      Grid.ColumnSpan="2"
+                                                                                      Content="{TemplateBinding Description}"
+                                                                                      Foreground="{ThemeResource SystemControlDescriptionTextForegroundBrush}"
+                                                                                      AutomationProperties.AccessibilityView="Raw"
+                                                                                      x:Load="False"/>
+                                                                </Grid>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
+                                    </StackPanel>
                                 </Border>
                             </Border>
 
@@ -202,8 +234,10 @@
                                              can be overriden with LabelContent (and/or LabelContentTemplate).
                                         
                                              PART_DefaultLabel shows when LabelContent is null;
-                                             PART_LabelArea shows the custom LabelContent. -->
-                                <Grid Grid.RowSpan="2" IsHitTestVisible="False" Padding="3">
+                                             PART_LabelArea shows the custom LabelContent.
+                                             PART_LabelHost's height is set from code to the text well's, so the label scales
+                                             to the text instead of setting the editor's height. -->
+                                <Grid x:Name="PART_LabelHost" Grid.RowSpan="2" IsHitTestVisible="False" Padding="3">
                                     <Viewbox x:Name="PART_DefaultLabel" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3"
                                              MaxWidth="22">
                                         <Path Fill="{Binding RelativeSource={RelativeSource Mode=TemplatedParent}, Path=Foreground}"

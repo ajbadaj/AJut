@@ -23,6 +23,8 @@ namespace AJut.UX.Controls
     //   PART_TextBox         - TextBox for direct numeric text entry
     //   PART_DefaultLabel    - Viewbox showing "#" glyph when LabelContent is null
     //   PART_LabelArea       - ContentControl showing custom LabelContent
+    //   PART_TextWell        - Border around the TextBox; TextBoxHeight sizes it, and it sets the editor's height
+    //   PART_LabelHost       - Grid holding the label, kept as tall as PART_TextWell so the label never sets the height
     //
     // VSM groups:
     //   FocusStates (on PART_Root)           - Focused / Unfocused
@@ -35,6 +37,8 @@ namespace AJut.UX.Controls
     [TemplatePart(Name = nameof(PART_TextBox), Type = typeof(TextBox))]
     [TemplatePart(Name = nameof(PART_DefaultLabel), Type = typeof(FrameworkElement))]
     [TemplatePart(Name = nameof(PART_LabelArea), Type = typeof(ContentControl))]
+    [TemplatePart(Name = nameof(PART_TextWell), Type = typeof(FrameworkElement))]
+    [TemplatePart(Name = nameof(PART_LabelHost), Type = typeof(FrameworkElement))]
     public class NumericEditor : Control, INumericEditorHost
     {
         // ===========[ Instance fields ]==========================================
@@ -44,6 +48,8 @@ namespace AJut.UX.Controls
         private TextBox PART_TextBox;
         private FrameworkElement PART_DefaultLabel;
         private ContentControl PART_LabelArea;
+        private FrameworkElement PART_TextWell;
+        private FrameworkElement PART_LabelHost;
 
         // Owns the view model and the re-entrancy guard; this control only routes its events in and shows what it writes back
         private readonly NumericEditorController m_controller;
@@ -177,7 +183,12 @@ namespace AJut.UX.Controls
             set => this.SetValue(TextBoxHeaderProperty, value);
         }
 
-        public static readonly DependencyProperty TextBoxHeightProperty = DPUtils.Register(_ => _.TextBoxHeight);
+        public static readonly DependencyProperty TextBoxHeightProperty = DPUtils.Register(_ => _.TextBoxHeight, double.NaN);
+        /// <summary>
+        /// The fixed height of the well the text box sits in (22 in the default style). NaN sizes it to the text instead:
+        /// the editor's FontSize plus TextBoxPadding, so lowering either shrinks the editor. The text stays centered in a
+        /// taller well, and a shorter one clips the padding first, evenly top and bottom.
+        /// </summary>
         public double TextBoxHeight
         {
             get => (double)this.GetValue(TextBoxHeightProperty);
@@ -245,6 +256,11 @@ namespace AJut.UX.Controls
                 this.PART_TextBox.KeyDown -= this.TextBox_OnKeyDown;
             }
 
+            if (this.PART_TextWell != null)
+            {
+                this.PART_TextWell.SizeChanged -= this.TextWell_OnSizeChanged;
+            }
+
             // 2. Acquire new parts
             this.PART_Root = this.GetTemplateChild(nameof(PART_Root)) as Border;
             this.PART_IncreaseButton = this.GetTemplateChild(nameof(PART_IncreaseButton)) as RepeatButton;
@@ -252,6 +268,8 @@ namespace AJut.UX.Controls
             this.PART_TextBox = this.GetTemplateChild(nameof(PART_TextBox)) as TextBox;
             this.PART_DefaultLabel = this.GetTemplateChild(nameof(PART_DefaultLabel)) as FrameworkElement;
             this.PART_LabelArea = this.GetTemplateChild(nameof(PART_LabelArea)) as ContentControl;
+            this.PART_TextWell = this.GetTemplateChild(nameof(PART_TextWell)) as FrameworkElement;
+            this.PART_LabelHost = this.GetTemplateChild(nameof(PART_LabelHost)) as FrameworkElement;
 
             // 3. Seed VSM - the border state and NoError are the initial states (no TemplateBinding on BorderBrush)
             this.UpdateBorderState(false);
@@ -272,6 +290,11 @@ namespace AJut.UX.Controls
             {
                 this.PART_TextBox.TextChanged += this.TextBox_OnTextChanged;
                 this.PART_TextBox.KeyDown += this.TextBox_OnKeyDown;
+            }
+
+            if (this.PART_TextWell != null)
+            {
+                this.PART_TextWell.SizeChanged += this.TextWell_OnSizeChanged;
             }
 
             // Push the current text and error state into the new parts (template-before-data case)
@@ -323,6 +346,20 @@ namespace AJut.UX.Controls
 
         private void IncreaseButton_OnClick (object sender, RoutedEventArgs e) => this.DoNudge(positive: true);
         private void DecreaseButton_OnClick (object sender, RoutedEventArgs e) => this.DoNudge(positive: false);
+
+        private void TextWell_OnSizeChanged (object sender, SizeChangedEventArgs e)
+        {
+            // The default label is a Viewbox, which grows to fill whatever width it has, so measured on its own it is taller
+            //  than a compact text well and would set the editor's height. Holding its host to the well's height, margin
+            //  included, makes it scale with the text instead. The well is centered rather than stretched, so its size is its
+            //  own and this can't feed back into itself. WinUI gives no change notice on ActualHeight to bind to, so it is
+            //  done here.
+            if (this.PART_LabelHost != null)
+            {
+                Thickness margin = this.PART_TextWell.Margin;
+                this.PART_LabelHost.Height = e.NewSize.Height + margin.Top + margin.Bottom;
+            }
+        }
 
         private void TextBox_OnKeyDown (object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
         {

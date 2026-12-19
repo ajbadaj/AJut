@@ -12,12 +12,12 @@
         <StackPanel Margin="20" DockPanel.Dock="Top">
             <TextBlock Text="Welcome to the NumericEditor!" TextWrapping="WrapWithOverflow" FontSize="18"/>
             <DockPanel>
-                <TextBlock Text="•" Margin="3,0"/>
+                <TextBlock Text="-" Margin="3,0"/>
                 <TextBlock Text="Pressing the label up or down (top or bottom) will nudge the value. If focused inside the textbox, pressing the UP or DOWN arrow keys on the keyboard will do the same."
                                        TextWrapping="WrapWithOverflow"/>
             </DockPanel>
             <DockPanel>
-                <TextBlock Text="•" Margin="3,0"/>
+                <TextBlock Text="-" Margin="3,0"/>
                 <TextBlock Text="In either case holding CTRL while nudging will modify the nudge value to be the big nudge, holding SHIFT will modify the nudge to be the small nudge."
                                        TextWrapping="WrapWithOverflow"/>
             </DockPanel>
@@ -94,6 +94,43 @@
                         </ajut:NumericEditor>
                     </StackPanel>
                 </DockPanel>
+
+                <!-- ====[ Compact sizing ]==== -->
+                <TextBlock Text="Compact sizing" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,4"/>
+                <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8"
+                           Text="Each row sets only what its label says, beside the default, so a row that looks like the default is a setting that does nothing."/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Default" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="0" Grid.Column="1" Width="160" Value="42" Margin="0,4"/>
+
+                    <TextBlock Grid.Row="1" Text="TextBoxPadding 0" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="1" Grid.Column="1" Width="160" Value="42" TextBoxPadding="0" Margin="0,4"/>
+
+                    <TextBlock Grid.Row="2" Text="Height 16" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="2" Grid.Column="1" Width="160" Value="42" Height="16" Margin="0,4"/>
+
+                    <TextBlock Grid.Row="3" Text="FontSize 9" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="3" Grid.Column="1" Width="160" Value="42" FontSize="9" Margin="0,4"/>
+
+                    <TextBlock Grid.Row="4" Text="All three, and Padding 1" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="4" Grid.Column="1" Width="160" Value="42" Padding="1" TextBoxPadding="0" Height="16" FontSize="9" Margin="0,4"/>
+
+                    <TextBlock Grid.Row="5" Text="Width 40" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="5" Grid.Column="1" Width="40" HorizontalAlignment="Left" Value="42" Margin="0,4"/>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
