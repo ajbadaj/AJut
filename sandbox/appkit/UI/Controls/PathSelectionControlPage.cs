@@ -82,6 +82,19 @@ namespace AJutShowRoomAppKit.UI.Controls
             disabled.Enabled = false;
             this.AddLabeledDemo("Disabled", disabled);
 
+            // 6. Compact sizing: the well's height, and the space between it and the text
+            PathSelectionControl shortWell = MakeControl();
+            shortWell.PathType = ePathType.Folder;
+            shortWell.SelectedPath = "/Applications";
+            shortWell.TextBoxHeight = 18.0;
+            this.AddLabeledDemo("Compact: TextBoxHeight 18", shortWell);
+
+            PathSelectionControl narrowPadding = MakeControl();
+            narrowPadding.PathType = ePathType.Folder;
+            narrowPadding.SelectedPath = "/Applications";
+            narrowPadding.TextBoxPadding = new NSEdgeInsets(0, 2, 0, 2);
+            this.AddLabeledDemo("Compact: TextBoxPadding 2 across", narrowPadding);
+
             this.AddCode(
 @"var path = new PathSelectionControl
 {

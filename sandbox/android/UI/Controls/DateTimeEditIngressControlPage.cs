@@ -5,6 +5,7 @@ namespace AJutShowRoomAndroid
     using AJut.UX;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
+    using Android.Util;
     using Android.Views;
     using Android.Widget;
 
@@ -36,6 +37,20 @@ namespace AJutShowRoomAndroid
             m_lastEdit = root.FindViewById<TextView>(Resource.Id.demo_date_and_time_last_edit)!;
             m_dateAndTime = root.FindViewById<DateTimeEditIngressControl>(Resource.Id.demo_date_and_time)!;
             m_dateAndTime.UserEditComplete += this.OnDateAndTimeUserEditComplete;
+
+            // Compact sizing, as NumericEditor's page does it: the layout can't reach the control's TextField, so its text
+            //  size and padding are set here
+            const float kCompactTextSizeSp = 12f;
+            const float kCompactPaddingDp = 2f;
+            int compactPadding = (int)(kCompactPaddingDp * (root.Resources?.DisplayMetrics?.Density ?? 1f));
+
+            root.FindViewById<DateTimeEditIngressControl>(Resource.Id.demo_date_compact_text_size)!.TextField.SetTextSize(ComplexUnitType.Sp, kCompactTextSizeSp);
+            root.FindViewById<DateTimeEditIngressControl>(Resource.Id.demo_date_compact_padding)!.TextField.SetPadding(compactPadding, compactPadding, compactPadding, compactPadding);
+
+            DateTimeEditIngressControl both = root.FindViewById<DateTimeEditIngressControl>(Resource.Id.demo_date_compact_all)!;
+            both.TextField.SetTextSize(ComplexUnitType.Sp, kCompactTextSizeSp);
+            both.TextField.SetPadding(compactPadding, compactPadding, compactPadding, compactPadding);
+            both.SetMinimumHeight(0);
         }
 
         public override void Unbind ()

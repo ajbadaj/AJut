@@ -20,7 +20,6 @@
                     <TextBlock Text="File picker (open)" FontSize="11" Opacity="0.7"/>
                     <ajut:PathSelectionControl x:Name="PathPickFile"
                                                PathType="File"
-                                               TextBoxHeight="22"
                                                UnsetTextPrompt="Select a file..."
                                                TreatEmptyPathAsInvalid="True"
                                                TreatNonExistentPathAsInvalid="True"/>
@@ -31,9 +30,7 @@
                                                PathType="Folder"
                                                UnsetTextPrompt="Select a folder..."
                                                IsOpenInExplorerButtonAllowed="True"
-                                               TreatNonExistentPathAsInvalid="True"
-                                               TextBoxPadding="0"
-                                               />
+                                               TreatNonExistentPathAsInvalid="True"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
                     <TextBlock Text="File picker (save, validates extension)" FontSize="11" Opacity="0.7"/>
@@ -44,6 +41,61 @@
                                                 UnsetTextPrompt="Save path..."/>
                 </StackPanel>
             </StackPanel>
+
+            <!-- ====[ Compact sizing ]==== -->
+            <TextBlock Text="Compact sizing" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                       Text="The same sizing knobs and defaults as NumericEditor. Each row sets only what its label says, so a row that looks like the default is a setting that does nothing. TextBoxHeight NaN sizes the well to its FontSize and TextBoxPadding."/>
+
+            <Grid HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Default, beside a NumericEditor" VerticalAlignment="Center" Margin="0,4"/>
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ajut:PathSelectionControl Width="240" SelectedPath="C:\Windows" PathType="Folder" Margin="0,4"/>
+                    <ajut:NumericEditor Width="100" Value="42" Margin="0,4"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="1" Text="TextBoxPadding 0 and 2,0" VerticalAlignment="Center" Margin="0,4"/>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ajut:PathSelectionControl Width="240" SelectedPath="C:\Windows" PathType="Folder" TextBoxPadding="0" Margin="0,4"/>
+                    <ajut:PathSelectionControl Width="240" SelectedPath="C:\Windows" PathType="Folder" TextBoxPadding="2,0" Margin="0,4"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="2" Text="TextBoxHeight 18" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:PathSelectionControl Grid.Row="2" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectedPath="C:\Windows" PathType="Folder" TextBoxHeight="18" Margin="0,4"/>
+
+                <TextBlock Grid.Row="3" Text="FontSize 11" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:PathSelectionControl Grid.Row="3" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectedPath="C:\Windows" PathType="Folder" FontSize="11" Margin="0,4"/>
+
+                <TextBlock Grid.Row="4" Text="All three, beside a NumericEditor" VerticalAlignment="Center" Margin="0,4"/>
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ajut:PathSelectionControl Width="240" SelectedPath="C:\Windows" PathType="Folder" TextBoxHeight="18" TextBoxPadding="2,0" FontSize="11" Margin="0,4"/>
+                    <ajut:NumericEditor Width="100" Value="42" TextBoxHeight="18" TextBoxPadding="2,0" FontSize="11" Margin="0,4"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="5" Text="TextBoxHeight NaN" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:PathSelectionControl Grid.Row="5" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectedPath="C:\Windows" PathType="Folder" TextBoxHeight="NaN" Margin="0,4"/>
+
+                <TextBlock Grid.Row="6" Text="TextBoxHeight 44 (text stays centered)" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:PathSelectionControl Grid.Row="6" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectedPath="C:\Windows" PathType="Folder" TextBoxHeight="44" Margin="0,4"/>
+
+                <TextBlock Grid.Row="7" Text="CornerRadius 8 (the well and the button follow it)" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:PathSelectionControl Grid.Row="7" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectedPath="C:\Windows" PathType="Folder" CornerRadius="8" Margin="0,4"/>
+            </Grid>
 
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="220"/>
         </StackPanel>

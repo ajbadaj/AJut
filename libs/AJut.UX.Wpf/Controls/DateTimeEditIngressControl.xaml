@@ -5,16 +5,29 @@
                     xmlns:ajconv="clr-namespace:AJut.UX.Converters"
                     xmlns:ap="clr-namespace:AJut.UX.AttachedProperties">
 
+    <!-- The text box's own template, the same as the themed TextBox's, so its corners follow BorderXTA.CornerRadius
+         unthemed too: the well's left corners round with the control's and its right corners stay square at the button.
+         The stock TextBox template ignores BorderXTA.CornerRadius, which left the unthemed well square. -->
+    <ControlTemplate x:Key="DateTimeEditTextBoxTemplate" TargetType="{x:Type TextBox}">
+        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}"
+                CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius)}">
+            <ScrollViewer x:Name="PART_ContentHost"/>
+        </Border>
+    </ControlTemplate>
+
     <!-- Drawn as PathSelectionControl is: a text box and a button in one border, the border taking the focused and
          invalid colors, and a glow and a warning mark while the text can't be read. The literal colors here are the
          unthemed look; ThemedControlStylesBase.xaml lays the theme's brushes over them. -->
     <Style TargetType="{x:Type local:DateTimeEditIngressControl}">
-        <Setter Property="ap:BorderXTA.CornerRadius" Value="0,3,3,0"/>
+        <Setter Property="ap:BorderXTA.CornerRadius" Value="3"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>
-        <!-- The text box's padding: as tall as a NumericEditor, with the text where a NumericEditor's sits -->
-        <Setter Property="Padding" Value="2,2,0,2"/>
+        <!-- The same knobs as NumericEditor: Padding is the band of the control's background around the text box, and
+             TextBoxPadding sizes the text box. These keep it as tall as a NumericEditor, with the text where a
+             NumericEditor's sits. -->
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="TextBoxPadding" Value="2,2,0,2"/>
         <Setter Property="InvalidTextBorderBrush" Value="#C31"/>
         <Setter Property="InvalidTextGlowBrush" Value="#C31"/>
         <Setter Property="InvalidForegroundSymbol" Value="#FCD"/>
@@ -85,8 +98,9 @@
                                 <TextBox x:Name="PART_TextBox" Grid.Column="0"
                                          IsReadOnly="{TemplateBinding IsReadOnly}"
                                          ap:BorderXTA.CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={ajconv:CornerRadiusSideExtractionConverter Side=Left}}"
-                                         BorderThickness="1,1,0,0" BorderBrush="{TemplateBinding TextBoxBorderBrush}" Margin="3" FontSize="12"
-                                         VerticalContentAlignment="Center" Padding="{ajut:TemplateBinding Path=Padding}"/>
+                                         BorderThickness="1,1,0,0" BorderBrush="{TemplateBinding TextBoxBorderBrush}" Margin="{TemplateBinding Padding}"
+                                         FontSize="12" Template="{StaticResource DateTimeEditTextBoxTemplate}"
+                                         VerticalContentAlignment="Center" Padding="{TemplateBinding TextBoxPadding}"/>
                                 <TextBlock Margin="10,3" Padding="{Binding ElementName=PART_TextBox, Path=Padding}" Opacity="0.5" FontStyle="Italic"
                                            FontSize="{Binding ElementName=PART_TextBox, Path=FontSize}" IsHitTestVisible="False"
                                            Text="{TemplateBinding UnsetTextPrompt}" HorizontalAlignment="Stretch">

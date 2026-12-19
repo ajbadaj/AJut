@@ -83,6 +83,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Text="Default" VerticalAlignment="Center" Margin="0,4"/>
@@ -111,6 +112,9 @@
 
                 <TextBlock Grid.Row="7" Text="Width 60" VerticalAlignment="Center" Margin="0,4"/>
                 <ajut:NumericEditor Grid.Row="7" Grid.Column="1" Width="60" HorizontalAlignment="Left" Value="42" Margin="0,4"/>
+
+                <TextBlock Grid.Row="8" Text="CornerRadius 8 (the well follows it)" VerticalAlignment="Center" Margin="0,4"/>
+                <ajut:NumericEditor Grid.Row="8" Grid.Column="1" Width="160" Value="42" CornerRadius="8" Margin="0,4"/>
             </Grid>
 
             <ui:ShowroomCodeDisplay CodeText="{x:Bind DemoCode}" Height="220"/>

@@ -14,13 +14,26 @@
     <sys:String x:Key="WarningSymbol">&#xE7BA;</sys:String>
     <sys:String x:Key="OpenInExplorer">&#xE8A7;</sys:String>
 
+    <!-- The text box's own template, the same as the themed TextBox's, so its corners follow BorderXTA.CornerRadius
+         unthemed too: the well's left corners round with the control's and its right corners stay square at the buttons.
+         The stock TextBox template ignores BorderXTA.CornerRadius, which left the unthemed well square. -->
+    <ControlTemplate x:Key="PathSelectionTextBoxTemplate" TargetType="{x:Type TextBox}">
+        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}"
+                CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius)}">
+            <ScrollViewer x:Name="PART_ContentHost"/>
+        </Border>
+    </ControlTemplate>
+
     <Style TargetType="{x:Type local:PathSelectionControl}">
-        <Setter Property="ap:BorderXTA.CornerRadius" Value="0,3,3,0"/>
+        <Setter Property="ap:BorderXTA.CornerRadius" Value="3"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
         <Setter Property="Background" Value="#CCC"/>
         <Setter Property="BorderBrush" Value="Black"/>
-        <!-- The text box's padding: as tall as a NumericEditor, with the text where a NumericEditor's sits -->
-        <Setter Property="Padding" Value="2,2,0,2"/>
+        <!-- The same knobs as NumericEditor: Padding is the band of the control's background around the text box, and
+             TextBoxPadding sizes the text box. These keep it as tall as a NumericEditor, with the text where a
+             NumericEditor's sits. -->
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="TextBoxPadding" Value="2,2,0,2"/>
         <Setter Property="DefaultButtonMDL2Icon" Value="{StaticResource OpenDialogIcon}"/>
         <Setter Property="OpenInExplorerMDL2Icon" Value="{StaticResource OpenInExplorer}"/>
         <Setter Property="InvalidPathBorderBrush" Value="#C31"/>
@@ -95,8 +108,9 @@
                                 <TextBox x:Name="PART_PathTextBox" Grid.Column="0" Text="{ajut:TemplateBinding Path=SelectedPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsReadOnly="{TemplateBinding IsReadOnly}"
                                          ap:BorderXTA.CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={ajconv:CornerRadiusSideExtractionConverter Side=Left}}"
-                                         BorderThickness="1,1,0,0" BorderBrush="{TemplateBinding TextBoxBorderBrush}" Margin="3" FontSize="12"
-                                         VerticalContentAlignment="Center" Padding="{ajut:TemplateBinding Path=Padding}"/>
+                                         BorderThickness="1,1,0,0" BorderBrush="{TemplateBinding TextBoxBorderBrush}" Margin="{TemplateBinding Padding}"
+                                         FontSize="12" Template="{StaticResource PathSelectionTextBoxTemplate}"
+                                         VerticalContentAlignment="Center" Padding="{TemplateBinding TextBoxPadding}"/>
                                 <TextBlock Margin="10,3" Padding="{Binding ElementName=PART_PathTextBox, Path=Padding}" Opacity="0.5" FontStyle="Italic" 
                                            FontSize="{Binding ElementName=PART_PathTextBox, Path=FontSize}" IsHitTestVisible="False"
                                            Text="{TemplateBinding UnsetTextPrompt}" HorizontalAlignment="Stretch">

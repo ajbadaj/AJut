@@ -686,30 +686,17 @@ namespace AJut.UX.Controls
                 this.NeedsDisplay = true;
             }
 
+            // The shadow along the top and left, the fill inside it. The leading corners round with the frame's, and the
+            //  trailing corners stay square where the well meets the step column.
             public override void DrawRect (CGRect dirtyRect)
             {
-                CGRect bounds = this.Bounds.Inset((nfloat)kInset, (nfloat)kInset);
-                nfloat left = bounds.X;
-                nfloat top = bounds.Y;
-                nfloat right = bounds.X + bounds.Width;
-                nfloat bottom = bounds.Y + bounds.Height;
-                var shadow = (nfloat)kShadowThickness;
-
-                // The shadow runs the whole top, then the rest of the left side, and the fill takes what is left
-                Fill(kShadow, left, top, right, top + shadow);
-                Fill(kShadow, left, top + shadow, left + shadow, bottom);
-                Fill(ThemedColors.Get(ThemedColorKeys.NumericEditor_TextBoxBackground), left + shadow, top + shadow, right, bottom);
-            }
-
-            private static void Fill (NSColor color, nfloat left, nfloat top, nfloat right, nfloat bottom)
-            {
-                if ((color == null) || (right <= left) || (bottom <= top))
-                {
-                    return;
-                }
-
-                color.SetFill();
-                NSBezierPath.FillRect(new CGRect(left, top, right - left, bottom - top));
+                InsetWellDrawing.Draw(
+                    this.Bounds.Inset((nfloat)kInset, (nfloat)kInset),
+                    kCornerRadius,
+                    kShadowThickness,
+                    ThemedColors.Get(ThemedColorKeys.NumericEditor_TextBoxBackground),
+                    kShadow
+                );
             }
         }
 

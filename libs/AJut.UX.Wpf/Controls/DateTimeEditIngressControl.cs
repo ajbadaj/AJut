@@ -354,6 +354,17 @@ namespace AJut.UX.Controls
             set => this.SetValue(ButtonPressedForegroundProperty, value);
         }
 
+        public static readonly DependencyProperty TextBoxPaddingProperty = DPUtils.Register(_ => _.TextBoxPadding, new Thickness(0.0));
+        /// <summary>
+        /// The padding inside the text box, around the text, as NumericEditor's TextBoxPadding. Padding is the band of the
+        /// control's own background around the text box.
+        /// </summary>
+        public Thickness TextBoxPadding
+        {
+            get => (Thickness)this.GetValue(TextBoxPaddingProperty);
+            set => this.SetValue(TextBoxPaddingProperty, value);
+        }
+
         public static readonly DependencyProperty TextBoxBorderBrushProperty = DPUtils.RegisterFP(_ => _.TextBoxBorderBrush, null, null, CoerceUtils.CallbackForBrush);
         /// <summary>The text box's inset edge, drawn along its top and left</summary>
         public Brush TextBoxBorderBrush

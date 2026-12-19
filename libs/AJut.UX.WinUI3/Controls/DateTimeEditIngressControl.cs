@@ -247,6 +247,26 @@ namespace AJut.UX.Controls
             set => this.SetValue(UnsetTextPromptProperty, value);
         }
 
+        public static readonly DependencyProperty TextBoxHeightProperty = DPUtils.Register(_ => _.TextBoxHeight, double.NaN);
+        /// <summary>
+        /// The fixed height of the well the text box sits in, 22 in the default style, as NumericEditor's. NaN sizes it to
+        /// the text: FontSize plus TextBoxPadding. The text stays centered in a taller well, and a shorter one clips the
+        /// padding first, evenly top and bottom.
+        /// </summary>
+        public double TextBoxHeight
+        {
+            get => (double)this.GetValue(TextBoxHeightProperty);
+            set => this.SetValue(TextBoxHeightProperty, value);
+        }
+
+        public static readonly DependencyProperty TextBoxPaddingProperty = DPUtils.Register(_ => _.TextBoxPadding);
+        /// <summary>The padding inside the text box, around the text</summary>
+        public Thickness TextBoxPadding
+        {
+            get => (Thickness)this.GetValue(TextBoxPaddingProperty);
+            set => this.SetValue(TextBoxPaddingProperty, value);
+        }
+
         public static readonly DependencyProperty PickerButtonContentProperty = DPUtils.Register(_ => _.PickerButtonContent, (d, e) => d.UpdateVisualState());
         /// <summary>
         /// What the picker button shows. With none, it is the calendar glyph, or the clock glyph for a time only control.

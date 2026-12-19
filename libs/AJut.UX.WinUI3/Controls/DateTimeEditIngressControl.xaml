@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:local="using:AJut.UX.Controls">
+                    xmlns:local="using:AJut.UX.Controls"
+                    xmlns:ajut_conv="using:AJut.UX.Converters">
 
     <!-- ===[ DateTimeEditIngressControl ]=== -->
     <!-- Default style: WinUI3 system resources and the AJut_DateTimeEditIngressControl_ keys, whose unthemed defaults are
@@ -64,8 +65,15 @@
         <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
-        <Setter Property="Padding" Value="2"/>
-        <Setter Property="MinHeight" Value="22"/>
+        <!-- The outer corners. The text well's left corners and the picker button's right corners follow them. -->
+        <Setter Property="CornerRadius" Value="3"/>
+        <!-- Padding is the text box's margin inside its well. 2 across sets the text as far in from the control's edge as
+             WPF's, clear of the well's rounded corner, and nothing above or below leaves the well's height to TextBoxHeight. -->
+        <Setter Property="Padding" Value="2,0"/>
+        <!-- The same sizing as NumericEditor: a well 22 tall with a padding of 2 around the text. TextBoxHeight="NaN" sizes
+             the well to FontSize and TextBoxPadding instead (see PART_TextBox below). -->
+        <Setter Property="TextBoxHeight" Value="22"/>
+        <Setter Property="TextBoxPadding" Value="2"/>
         <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -74,7 +82,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="0,3,3,0"
+                            CornerRadius="{TemplateBinding CornerRadius}"
                             ToolTipService.ToolTip="{TemplateBinding CurrentToolTip}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -83,14 +91,22 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- The text box the value is shown and typed in. WinUI's built-in DefaultTextBoxStyle still
-                                 applies under the explicit Style below, with MinHeight 32, MinWidth 64 and FontSize 14, so
-                                 the minimums and FontSize are set here from the control, and the text is centered in a
-                                 text box stretched taller than it (see NumericEditor.xaml). -->
-                            <Border x:Name="RimLighting_Bright" Grid.Column="0" BorderBrush="Transparent" BorderThickness="0,0,1,1" Margin="3">
-                                <Border x:Name="RimLighting_Dark" BorderBrush="Transparent" BorderThickness="1.4,1.4,0,0">
+                            <!-- TextWell: the inset well, drawn while the text box has focus, as PathSelectionControl's. Its
+                                 shadow runs along the top and left alone, as NumericEditor's does. Its left corners follow
+                                 the control's, and its right corners stay square where it meets the picker button.
+                                 TextBoxHeight sizes the well rather than the TextBox, so its rim sits on its own edges. -->
+                            <Border x:Name="TextWell" Grid.Column="0" BorderBrush="Transparent" BorderThickness="1.4,1.4,0,0" Margin="3"
+                                    Height="{TemplateBinding TextBoxHeight}"
+                                    CornerRadius="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=CornerRadius, Converter={ajut_conv:CornerRadiusSideExtractionConverter Side=Left}}">
+                                <!-- A well shorter than the text eats the padding before the text, as NumericEditor's does:
+                                     a vertical StackPanel measures the TextBox with unlimited height, so it keeps its natural
+                                     height, and centered in a shorter well it overflows evenly and is clipped (see
+                                     NumericEditor.xaml). WinUI's built-in DefaultTextBoxStyle still applies under the
+                                     explicit Style below, with MinHeight 32, MinWidth 64 and FontSize 14, so the minimums are
+                                     zeroed and FontSize is set here from the control. -->
+                                <StackPanel VerticalAlignment="Center">
                                     <TextBox x:Name="PART_TextBox"
-                                             MinHeight="{TemplateBinding MinHeight}"
+                                             MinHeight="0"
                                              MinWidth="0"
                                              PlaceholderText="{TemplateBinding UnsetTextPrompt}"
                                              FontFamily="{TemplateBinding FontFamily}"
@@ -99,13 +115,12 @@
                                              BorderThickness="0"
                                              Background="Transparent"
                                              CornerRadius="0"
-                                             Padding="2"
+                                             Padding="{TemplateBinding TextBoxPadding}"
                                              Margin="{TemplateBinding Padding}"
-                                             VerticalAlignment="Stretch"
                                              VerticalContentAlignment="Center">
                                         <TextBox.Style>
                                             <!-- A text box with none of its own chrome, as PathSelectionControl's: the control's
-                                                 border and rim lighting stand in for it -->
+                                                 border and well stand in for it -->
                                             <Style TargetType="TextBox">
                                                 <Setter Property="Template">
                                                     <Setter.Value>
@@ -120,7 +135,7 @@
                                             </Style>
                                         </TextBox.Style>
                                     </TextBox>
-                                </Border>
+                                </StackPanel>
                             </Border>
 
                             <!-- Warning icon: visible while the text can't be read as a date or time -->
@@ -136,12 +151,12 @@
                                           Foreground="{ThemeResource AJut_DateTimeEditIngressControl_WarningIconForeground}"/>
                             </Border>
 
-                            <!-- Picker button: rounds the control's right end. It shows the calendar glyph, the clock glyph
-                                 for a time alone, or PickerButtonContent when there is any (PickerGlyphStates). The glyphs
-                                 take their color from the button's states. -->
+                            <!-- Picker button: rounds the control's right end, inside the border. It shows the calendar glyph,
+                                 the clock glyph for a time alone, or PickerButtonContent when there is any
+                                 (PickerGlyphStates). The glyphs take their color from the button's states. -->
                             <Button x:Name="PART_PickerButton"
                                     Grid.Column="2"
-                                    CornerRadius="0,2,2,0"
+                                    CornerRadius="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=CornerRadius, Converter={ajut_conv:CornerRadiusSideExtractionConverter Side=Right, Reduction=1}}"
                                     Style="{StaticResource AJut_Style_DateTimeEditIngressControlButton}">
                                 <Grid>
                                     <FontIcon x:Name="PART_CalendarGlyph" Glyph="&#xE787;" FontFamily="Segoe Fluent Icons" FontSize="14"/>
@@ -175,16 +190,14 @@
                             <VisualStateGroup x:Name="TextBoxFocusStates">
                                 <VisualState x:Name="TextBoxUnfocused">
                                     <VisualState.Setters>
-                                        <Setter Target="RimLighting_Bright.BorderBrush" Value="Transparent"/>
-                                        <Setter Target="RimLighting_Dark.BorderBrush" Value="Transparent"/>
-                                        <Setter Target="RimLighting_Dark.Background" Value="Transparent"/>
+                                        <Setter Target="TextWell.BorderBrush" Value="Transparent"/>
+                                        <Setter Target="TextWell.Background" Value="Transparent"/>
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="TextBoxFocused">
                                     <VisualState.Setters>
-                                        <Setter Target="RimLighting_Bright.BorderBrush" Value="#5FFF"/>
-                                        <Setter Target="RimLighting_Dark.BorderBrush" Value="#8000"/>
-                                        <Setter Target="RimLighting_Dark.Background" Value="{ThemeResource AJut_DateTimeEditIngressControl_FocusedTextBoxBackgroundBrush}"/>
+                                        <Setter Target="TextWell.BorderBrush" Value="#8000"/>
+                                        <Setter Target="TextWell.Background" Value="{ThemeResource AJut_DateTimeEditIngressControl_FocusedTextBoxBackgroundBrush}"/>
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>

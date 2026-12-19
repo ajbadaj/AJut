@@ -20,8 +20,8 @@ namespace AJut.UX.Controls
     // DateTimeEditController, which the UIKit and Android controls run too, over the DateTimeEditRules every stack calls.
     // This class shows the result and hosts the pickers.
     //
-    // The look is PathSelectionControl's, which is WinUI3's: a bordered row (thicker along the bottom, rounded at the right
-    // end) holding the text in a well that lights up while focused, the warning glyph while the text can't be read, then
+    // The look is PathSelectionControl's, which is WinUI3's: a bordered row (thicker along the bottom, rounded at every
+    // corner) holding the text in a well that lights up while focused, the warning glyph while the text can't be read, then
     // the picker button. The border is the accent while focus is inside, and the invalid color while the text can't be
     // read, which wins.
     //
@@ -50,8 +50,6 @@ namespace AJut.UX.Controls
         private const double kBorderThickness = 1.0;
         private const double kWarningGlyphWidth = 22.0;
         private const double kFontSize = 12.0;
-        private const double kTextBoxHeight = 22.0;
-        private const double kTextPadding = 7.0;
         private const double kPopoverPadding = 8.0;
 
         // What NSDatePicker is handed and hands back is a moment, which it places on a day by its own time zone. A date goes
@@ -59,10 +57,13 @@ namespace AJut.UX.Controls
         private const int kMiddayHour = 12;
 
         private readonly DateTimeEditController m_controller;
-        private readonly DateFrame m_frame;
+        private readonly ThemedView m_frame;
         private readonly ThemedView m_bottomEdge;
         private readonly FillStack m_row;
         private readonly DateWell m_well;
+        private readonly NSLayoutConstraint m_wellHeight;
+        private readonly NSLayoutConstraint m_fieldLeading;
+        private readonly NSLayoutConstraint m_fieldTrailing;
         private readonly DateTextField m_field;
         private readonly DateFieldDelegate m_fieldDelegate;
         private readonly NSImageView m_warningGlyph;
@@ -75,6 +76,8 @@ namespace AJut.UX.Controls
         private readonly PopoverDelegate m_popoverDelegate;
 
         private string m_unsetTextPrompt;
+        private double m_textBoxHeight = 22.0;
+        private NSEdgeInsets m_textBoxPadding = new NSEdgeInsets(2, 7, 2, 7);
         private NSImage m_pickerButtonContent;
         private bool m_isFocused;
         private bool m_isSyncingPickers;
@@ -85,12 +88,13 @@ namespace AJut.UX.Controls
             m_controller = new DateTimeEditController(this);
 
             // 1. The frame and its thicker bottom edge
-            m_frame = new DateFrame
+            m_frame = new ThemedView
             {
                 BackgroundColorKey = ThemedColorKeys.DateTimeEdit_Background,
                 BorderColorKey = ThemedColorKeys.DateTimeEdit_NormalBorder,
                 BorderThickness = kBorderThickness,
                 CornerRadius = kCornerRadius,
+                TranslatesAutoresizingMaskIntoConstraints = false,
             };
 
             m_bottomEdge = new ThemedView
@@ -118,13 +122,17 @@ namespace AJut.UX.Controls
 
             m_well = new DateWell();
             m_well.AddSubview(m_field);
+            m_fieldLeading = m_field.LeadingAnchor.ConstraintEqualTo(m_well.LeadingAnchor);
+            m_fieldTrailing = m_field.TrailingAnchor.ConstraintEqualTo(m_well.TrailingAnchor);
+            m_wellHeight = m_well.HeightAnchor.ConstraintEqualTo((nfloat)0);
             NSLayoutConstraint.ActivateConstraints(new[]
             {
-                m_field.LeadingAnchor.ConstraintEqualTo(m_well.LeadingAnchor, (nfloat)(DateWell.kMargin + kTextPadding)),
-                m_field.TrailingAnchor.ConstraintEqualTo(m_well.TrailingAnchor, (nfloat)(-(DateWell.kMargin + kTextPadding))),
+                m_fieldLeading,
+                m_fieldTrailing,
                 m_field.CenterYAnchor.ConstraintEqualTo(m_well.CenterYAnchor),
-                m_well.HeightAnchor.ConstraintEqualTo((nfloat)(kTextBoxHeight + (2.0 * DateWell.kMargin))),
+                m_wellHeight,
             });
+            this.ApplyTextBoxMetrics();
 
             // 3. The warning glyph, in the row only while the text can't be read (see ShowTextState)
             m_warningGlyph = new NSImageView
@@ -156,7 +164,7 @@ namespace AJut.UX.Controls
                 m_row.BottomAnchor.ConstraintEqualTo(m_bottomEdge.TopAnchor),
                 m_bottomEdge.HeightAnchor.ConstraintEqualTo((nfloat)kBorderThickness),
                 m_bottomEdge.BottomAnchor.ConstraintEqualTo(m_frame.BottomAnchor, (nfloat)(-kBorderThickness)),
-                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor),
+                m_bottomEdge.LeadingAnchor.ConstraintEqualTo(m_frame.LeadingAnchor, (nfloat)kCornerRadius),
                 m_bottomEdge.TrailingAnchor.ConstraintEqualTo(m_frame.TrailingAnchor, (nfloat)(-kCornerRadius)),
                 m_frame.TopAnchor.ConstraintEqualTo(this.TopAnchor),
                 m_frame.BottomAnchor.ConstraintEqualTo(this.BottomAnchor),
@@ -385,6 +393,28 @@ namespace AJut.UX.Controls
         /// <summary>True while the picker popover is open</summary>
         public bool ShowEditDisplay => m_popover.Shown;
 
+        /// <summary>The height of the field's well, in points, as PathSelectionControl's: 22 by default</summary>
+        public double TextBoxHeight
+        {
+            get => m_textBoxHeight;
+            set
+            {
+                m_textBoxHeight = value;
+                this.ApplyTextBoxMetrics();
+            }
+        }
+
+        /// <summary>The space between the field's well and its text: 2 above and below and 7 across by default, which keeps the text clear of the pop-out frame</summary>
+        public NSEdgeInsets TextBoxPadding
+        {
+            get => m_textBoxPadding;
+            set
+            {
+                m_textBoxPadding = value;
+                this.ApplyTextBoxMetrics();
+            }
+        }
+
         /// <summary>The text field inside, for anything not passed through here (font, for one)</summary>
         public NSTextField TextField => m_field;
 
@@ -462,6 +492,13 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        private void ApplyTextBoxMetrics ()
+        {
+            m_wellHeight.Constant = (nfloat)(m_textBoxHeight + (2.0 * DateWell.kMargin));
+            m_fieldLeading.Constant = (nfloat)(DateWell.kMargin + (double)m_textBoxPadding.Left);
+            m_fieldTrailing.Constant = (nfloat)(-(DateWell.kMargin + (double)m_textBoxPadding.Right));
+        }
+
         // The invalid border wins over the focused one; the well's focused look follows focus alone, so text that can't be
         //  read shows its border around it rather than taking it away mid-edit
         private void RefreshVisualState ()
@@ -629,31 +666,12 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]====================================
-        // The bordered frame: rounded at its right end only, as WinUI3's is, where the picker button sits
-        private sealed class DateFrame : ThemedView
-        {
-            public DateFrame ()
-            {
-                this.TranslatesAutoresizingMaskIntoConstraints = false;
-            }
-
-            private DateFrame (NativeHandle handle) : base(handle)
-            {
-            }
-
-            protected override void ApplyLayerColors (CALayer layer)
-            {
-                base.ApplyLayerColors(layer);
-                layer.MaskedCorners = CACornerMask.MaxXMinYCorner | CACornerMask.MaxXMaxYCorner;
-            }
-        }
-
-        // The well the text sits in, inset from the row: while focused it fills, with a dark edge along its top and left and
-        //  a light one along its bottom and right, WinUI3's rim lighting
+        // The well the text sits in, inset from the row: while focused it fills, sunk by a dark edge along its top and left,
+        //  as WinUI3's is. Its leading corners round with the frame's and its trailing corners stay square at the button.
         private sealed class DateWell : NSView
         {
             public const double kMargin = 3.0;
-            private const double kRimThickness = 1.0;
+            private const double kShadowThickness = 1.0;
 
             private bool m_isFocused;
 
@@ -688,18 +706,13 @@ namespace AJut.UX.Controls
                     return;
                 }
 
-                CGRect well = this.Bounds.Inset((nfloat)kMargin, (nfloat)kMargin);
-                ThemedColors.Get(ThemedColorKeys.DateTimeEdit_FocusedWellBackground).SetFill();
-                NSBezierPath.FillRect(well);
-
-                // The view is flipped, so the top edge is at the well's lowest y
-                ThemedColors.Get(ThemedColorKeys.DateTimeEdit_FocusRimDark).SetFill();
-                NSBezierPath.FillRect(new CGRect(well.X, well.Y, well.Width, (nfloat)kRimThickness));
-                NSBezierPath.FillRect(new CGRect(well.X, well.Y, (nfloat)kRimThickness, well.Height));
-
-                ThemedColors.Get(ThemedColorKeys.DateTimeEdit_FocusRimBright).SetFill();
-                NSBezierPath.FillRect(new CGRect(well.X, well.Bottom - (nfloat)kRimThickness, well.Width, (nfloat)kRimThickness));
-                NSBezierPath.FillRect(new CGRect(well.Right - (nfloat)kRimThickness, well.Y, (nfloat)kRimThickness, well.Height));
+                InsetWellDrawing.Draw(
+                    this.Bounds.Inset((nfloat)kMargin, (nfloat)kMargin),
+                    kCornerRadius,
+                    kShadowThickness,
+                    ThemedColors.Get(ThemedColorKeys.DateTimeEdit_FocusedWellBackground),
+                    ThemedColors.Get(ThemedColorKeys.DateTimeEdit_FocusRimDark)
+                );
             }
 
             public override void ViewDidChangeEffectiveAppearance ()
