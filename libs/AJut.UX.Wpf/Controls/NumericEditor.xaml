@@ -5,6 +5,15 @@
                     xmlns:local="clr-namespace:AJut.UX.Controls"
                     xmlns:conv="clr-namespace:AJut.UX.Converters">
 
+    <!-- The text box's own template, the same as the themed TextBox's, so its corners follow BorderXTA.CornerRadius
+         unthemed too and its fill keeps inside the inset's rounded corners. The stock TextBox template ignores
+         BorderXTA.CornerRadius. -->
+    <ControlTemplate x:Key="NumericEditorTextBoxTemplate" TargetType="{x:Type TextBox}">
+        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}"
+                CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius)}">
+            <ScrollViewer x:Name="PART_ContentHost"/>
+        </Border>
+    </ControlTemplate>
 
     <!-- The label is held to the text box's height, so the glyph's inset from its top and bottom is the Viewbox's margin -->
     <DataTemplate x:Key="DefaultNumericEditorLabelTemplate">
@@ -186,16 +195,21 @@
                                         <ColumnDefinition />
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <!-- The editor's own size and padding, whatever a theme gives text boxes -->
+                                    <!-- The editor's own size and padding, whatever a theme gives text boxes. The well's
+                                         corners follow the editor's on the side away from the buttons and stay square
+                                         where it meets them (Side=Left for the buttons on the right, swapped by the
+                                         LabelButtonDock triggers below). -->
                                     <TextBox x:Name="PART_TextArea" BorderThickness="0" TextAlignment="{TemplateBinding NumberTextAlignment}" Padding="{TemplateBinding TextBoxPadding}"
-                                             FontSize="{TemplateBinding FontSize}"
+                                             FontSize="{TemplateBinding FontSize}" Template="{StaticResource NumericEditorTextBoxTemplate}"
+                                             ap:BorderXTA.CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Left}}"
                                              Text="{ajut:TemplateBinding Path=DisplayValue.Text, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" IsReadOnly="{TemplateBinding IsReadOnly}" IsReadOnlyCaretVisible="True"/>
                                     <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" HorizontalAlignment="Right" 
                                                Grid.Column="1" Margin="2,4,2,2" FontSize="12"
                                                Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:NumericEditor}}, Path=ErrorBrush}"
                                                Visibility="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:NumericEditor}}, Path=DisplayValue.ShouldShowError, Converter={conv:BooleanToVisibilityConverter}}"/>
                                     <!-- The inset is its shadow edge alone, as PathSelectionControl's and DateTimeEditIngressControl's -->
-                                    <Border BorderBrush="{TemplateBinding InsetShadowBrush}" BorderThickness="1.4,1.4,0,0"/>
+                                    <Border x:Name="TextWellInset" BorderBrush="{TemplateBinding InsetShadowBrush}" BorderThickness="1.4,1.4,0,0"
+                                            CornerRadius="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Left}}"/>
                                 </Grid>
                             </DockPanel>
                         </Grid>
@@ -210,6 +224,20 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Frame" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+
+                        <!-- The well's square side is the one beside the buttons, wherever LabelButtonDock puts them -->
+                        <Trigger Property="LabelButtonDock" Value="Left">
+                            <Setter TargetName="PART_TextArea" Property="ap:BorderXTA.CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Right}}"/>
+                            <Setter TargetName="TextWellInset" Property="CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Right}}"/>
+                        </Trigger>
+                        <Trigger Property="LabelButtonDock" Value="Top">
+                            <Setter TargetName="PART_TextArea" Property="ap:BorderXTA.CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Bottom}}"/>
+                            <Setter TargetName="TextWellInset" Property="CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Bottom}}"/>
+                        </Trigger>
+                        <Trigger Property="LabelButtonDock" Value="Bottom">
+                            <Setter TargetName="PART_TextArea" Property="ap:BorderXTA.CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Top}}"/>
+                            <Setter TargetName="TextWellInset" Property="CornerRadius" Value="{ajut:TemplateBinding Path=(ap:BorderXTA.CornerRadius), Converter={conv:CornerRadiusSideExtractionConverter Side=Top}}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -7,6 +7,7 @@
              xmlns:conv="clr-namespace:AJut.UX.Converters;assembly=AJut.UX.Wpf"
              xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
              xmlns:ajut_core_io="clr-namespace:AJut.IO;assembly=AJut.Core"
+             xmlns:ap="clr-namespace:AJut.UX.AttachedProperties;assembly=AJut.UX.Wpf"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
              x:Name="Self">
@@ -49,5 +50,44 @@
                 <TextBox x:Name="FileFilter" Text="{Binding Source={x:Static ajut_core_io:ImageTypes.AnyOrAllImageTypeFilter}, Mode=OneTime}" MaxWidth="300" VerticalAlignment="Center"/>
             </StackPanel>
         </StackPanel>
+
+        <!-- ====[ Compact sizing ]==== -->
+        <TextBlock Text="Compact sizing" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,4"/>
+        <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8" MaxWidth="560" HorizontalAlignment="Left"
+                   Text="The same knobs as NumericEditor: Padding is the band around the text box, and TextBoxPadding the padding inside it. Each row sets only what its label says."/>
+        <Grid HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Default, beside a NumericEditor" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                <ajut:PathSelectionControl Width="240" PathType="Folder" SelectedPath="C:\Windows" Margin="0,4,8,4"/>
+                <ajut:NumericEditor Width="100" Value="42" Margin="0,4"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="1" Text="TextBoxPadding 0" VerticalAlignment="Center"/>
+            <ajut:PathSelectionControl Grid.Row="1" Grid.Column="1" Width="240" HorizontalAlignment="Left" PathType="Folder" SelectedPath="C:\Windows" TextBoxPadding="0" Margin="0,4"/>
+
+            <TextBlock Grid.Row="2" Text="Padding 1" VerticalAlignment="Center"/>
+            <ajut:PathSelectionControl Grid.Row="2" Grid.Column="1" Width="240" HorizontalAlignment="Left" PathType="Folder" SelectedPath="C:\Windows" Padding="1" Margin="0,4"/>
+
+            <TextBlock Grid.Row="3" Text="Both, beside a NumericEditor" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                <ajut:PathSelectionControl Width="240" PathType="Folder" SelectedPath="C:\Windows" Padding="1" TextBoxPadding="0" Margin="0,4,8,4"/>
+                <ajut:NumericEditor Width="100" Value="42" Padding="1" TextBoxPadding="0" Margin="0,4"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="4" Text="CornerRadius 8 (the well follows it)" VerticalAlignment="Center"/>
+            <ajut:PathSelectionControl Grid.Row="4" Grid.Column="1" Width="240" HorizontalAlignment="Left" PathType="Folder" SelectedPath="C:\Windows" ap:BorderXTA.CornerRadius="8" Margin="0,4"/>
+        </Grid>
     </StackPanel>
 </UserControl>

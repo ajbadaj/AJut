@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
+             xmlns:ap="clr-namespace:AJut.UX.AttachedProperties;assembly=AJut.UX.Wpf"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
              x:Name="Self">
@@ -60,5 +61,44 @@
                                       TimeFormat="{Binding ElementName=Main, Path=TimeFormat}"
                                       MinuteStepCarriesIntoHour="{Binding ElementName=MinuteCarries, Path=IsChecked}"/>
         </WrapPanel>
+
+        <!-- ====[ Compact sizing ]==== -->
+        <TextBlock Text="Compact sizing" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,4"/>
+        <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8"
+                   Text="The same knobs as NumericEditor: Padding is the band around the text box, and TextBoxPadding the padding inside it. Each row sets only what its label says."/>
+        <Grid HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Default, beside a NumericEditor" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                <ajut:DateTimeEditIngressControl Width="200" UnsetTextPrompt="Type a date" Margin="0,4,8,4"/>
+                <ajut:NumericEditor Width="100" Value="42" Margin="0,4"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="1" Text="TextBoxPadding 0" VerticalAlignment="Center"/>
+            <ajut:DateTimeEditIngressControl Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left" UnsetTextPrompt="Type a date" TextBoxPadding="0" Margin="0,4"/>
+
+            <TextBlock Grid.Row="2" Text="Padding 1" VerticalAlignment="Center"/>
+            <ajut:DateTimeEditIngressControl Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" UnsetTextPrompt="Type a date" Padding="1" Margin="0,4"/>
+
+            <TextBlock Grid.Row="3" Text="Both, beside a NumericEditor" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                <ajut:DateTimeEditIngressControl Width="200" UnsetTextPrompt="Type a date" Padding="1" TextBoxPadding="0" Margin="0,4,8,4"/>
+                <ajut:NumericEditor Width="100" Value="42" Padding="1" TextBoxPadding="0" Margin="0,4"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="4" Text="CornerRadius 8 (the well follows it)" VerticalAlignment="Center"/>
+            <ajut:DateTimeEditIngressControl Grid.Row="4" Grid.Column="1" Width="200" HorizontalAlignment="Left" UnsetTextPrompt="Type a date" ap:BorderXTA.CornerRadius="8" Margin="0,4"/>
+        </Grid>
     </StackPanel>
 </UserControl>
