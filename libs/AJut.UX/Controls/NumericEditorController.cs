@@ -1,6 +1,7 @@
 namespace AJut.UX.Controls
 {
     using System.Diagnostics.CodeAnalysis;
+    using AJut.TypeManagement;
 
     /// <summary>
     /// What a toolkit's NumericEditor gives <see cref="NumericEditorController"/>: its settings, plus the three things
@@ -38,6 +39,10 @@ namespace AJut.UX.Controls
         private readonly INumericEditorHost m_host;
         private NumericEditorViewModel? m_viewModel;
         private bool m_isPushing;
+
+        // The text the current Value arrived as (a XAML literal), or null when it arrived as a number or was edited or
+        //  nudged since. An enforced type set after the text parses this text again, see OnEnforcedTypeChanged.
+        private string? m_valueText;
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type? m_enforcedType;
@@ -100,6 +105,7 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            m_valueText = newValue as string;
             m_viewModel = new NumericEditorViewModel(m_host, newValue ?? 0.0, m_enforcedType);
             bool changedType = (newValue != null) && (newValue.GetType() != m_viewModel.SourceValue.GetType());
             this.Push(m_viewModel, showText: true, showValue: changedType);
@@ -110,7 +116,8 @@ namespace AJut.UX.Controls
         /// Call from the host's enforced type change (WPF and WinUI3 name it EnforceNumericType). The value is then kept in
         /// <paramref name="enforcedType"/> however it arrives: text, or a number of another type. Null goes back to
         /// detecting the type from each value. A value that already arrived is converted to the new type and written
-        /// back, so it doesn't matter whether the type or the value is set first.
+        /// back, so it doesn't matter whether the type or the value is set first. A value that arrived as text is parsed
+        /// again from that text, so Value="2.71828" set before a double type is 2.71828, not the float it first parsed to.
         /// </summary>
         public void OnEnforcedTypeChanged ([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type? enforcedType)
         {
@@ -120,8 +127,19 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            // Text with no enforced type parses as a float, and converting that float to a wider type keeps its
+            //  rounding (2.71828f is 2.718280076980591 as a double). So text is parsed again as the new type. Text that
+            //  doesn't parse as it ("2.5" for an int) converts the number it became instead, as any other value does.
             object previousValue = m_viewModel.SourceValue;
-            m_viewModel = new NumericEditorViewModel(m_host, previousValue, m_enforcedType);
+            object newSourceValue = previousValue;
+            if ((m_valueText != null)
+                && (m_enforcedType != null)
+                && NumericConversion.TryParseString(m_valueText, m_enforcedType, out object reparsedValue))
+            {
+                newSourceValue = reparsedValue;
+            }
+
+            m_viewModel = new NumericEditorViewModel(m_host, newSourceValue, m_enforcedType);
             this.Push(m_viewModel, showText: true, showValue: !Equals(previousValue, m_viewModel.SourceValue));
             this.RefreshErrorState();
         }
@@ -138,6 +156,7 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            m_valueText = null;
             m_viewModel ??= new NumericEditorViewModel(m_host, 0.0, m_enforcedType);
             m_viewModel.Text = text ?? string.Empty;
             this.Push(m_viewModel, showText: false, showValue: true);
@@ -170,6 +189,7 @@ namespace AJut.UX.Controls
         /// </summary>
         public void Nudge (bool positive, double amount)
         {
+            m_valueText = null;
             m_viewModel ??= new NumericEditorViewModel(m_host, 0.0, m_enforcedType);
             m_viewModel.Nudge(positive, amount);
             this.Push(m_viewModel, showText: true, showValue: true);
