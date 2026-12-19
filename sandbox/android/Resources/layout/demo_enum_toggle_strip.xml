@@ -74,4 +74,85 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         app:ajutOrientation="vertical" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="None and All"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="On a [Flags] enum, None is zero and All is every shown flag combined. The enum's own zero member is its None choice, and a member equal to every shown flag its All choice, each kept where the enum declares it. None lights alone, All lights beside every flag, and neither is ever in SelectedItems." />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:alpha="0.7"
+        android:text="Multi-select [Flags] enum declaring its own None and All (eSeasons)" />
+
+    <ajut.ux.controls.EnumToggleStrip
+        android:id="@+id/demo_seasons_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAllowMultiSelect="true" />
+
+    <TextView
+        android:id="@+id/demo_seasons_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
+        android:text="Multi-select [Flags] enum with ajutAddAll, placed last (eToppings declares None but no All)" />
+
+    <ajut.ux.controls.EnumToggleStrip
+        android:id="@+id/demo_choices_toppings_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAddAll="true"
+        app:ajutAllPlacement="last"
+        app:ajutAllowMultiSelect="true"
+        app:ajutAllowNoSelection="true" />
+
+    <TextView
+        android:id="@+id/demo_choices_toppings_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
+        android:text="Plain enum with ajutAllowNoSelection and ajutAddNone (eDisplayMode)" />
+
+    <ajut.ux.controls.EnumToggleStrip
+        android:id="@+id/demo_choices_mode_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAddNone="true"
+        app:ajutAllowNoSelection="true" />
+
+    <TextView
+        android:id="@+id/demo_choices_mode_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
 </LinearLayout>

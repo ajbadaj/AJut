@@ -45,6 +45,98 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
+        android:text="None and All"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0.7"
+        android:text="ajutAddNone and ajutAddAll add choices that stand for nothing selected and for every item selected. None lights alone when nothing is selected, and All lights beside every item when every item is. Picking one selects what it means, and tapping a lit one does nothing. Neither is ever in SelectedItems, shown under each strip. ajutAddNone needs ajutAllowNoSelection, and ajutAddAll needs ajutAllowMultiSelect." />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:alpha="0.7"
+        android:text="Multi-select with ajutAllowNoSelection, ajutAddNone and ajutAddAll, both first" />
+
+    <ajut.ux.controls.ToggleStrip
+        android:id="@+id/demo_choices_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAddAll="true"
+        app:ajutAddNone="true"
+        app:ajutAllowMultiSelect="true"
+        app:ajutAllowNoSelection="true"
+        app:ajutItems="@array/demo_colors" />
+
+    <TextView
+        android:id="@+id/demo_choices_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
+        android:text="Both last, labeled Nothing and Everything" />
+
+    <ajut.ux.controls.ToggleStrip
+        android:id="@+id/demo_choices_last_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAddAll="true"
+        app:ajutAddNone="true"
+        app:ajutAllLabel="Everything"
+        app:ajutAllPlacement="last"
+        app:ajutAllowMultiSelect="true"
+        app:ajutAllowNoSelection="true"
+        app:ajutItems="@array/demo_colors"
+        app:ajutNoneLabel="Nothing"
+        app:ajutNonePlacement="last" />
+
+    <TextView
+        android:id="@+id/demo_choices_last_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
+        android:text="Single-select with ajutAddNone and ajutAddAll (ajutAddAll is ignored on a single-select strip)" />
+
+    <ajut.ux.controls.ToggleStrip
+        android:id="@+id/demo_choices_single_strip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        app:ajutAddAll="true"
+        app:ajutAddNone="true"
+        app:ajutAllowNoSelection="true"
+        app:ajutItems="@array/demo_colors" />
+
+    <TextView
+        android:id="@+id/demo_choices_single_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
         android:text="Too many to fit: scroll"
         android:textStyle="bold" />
 
@@ -122,16 +214,17 @@
         android:text="Wrap: what does not fit flows onto the next row (column, when vertical), and every row fills the strip. These two are sized by their items in a 220dp wide and a 120dp tall space, so each is as long as its longest row."
         android:textStyle="bold" />
 
+    <!-- One above the other: side by side, a phone's width has no room for the vertical strip's columns -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
         <FrameLayout
             android:layout_width="220dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp">
+            android:layout_marginBottom="12dp">
 
             <ajut.ux.controls.ToggleStrip
                 android:layout_width="wrap_content"

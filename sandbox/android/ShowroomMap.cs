@@ -35,7 +35,7 @@ namespace AJutShowRoomAndroid
             new AreaEntry("PropertyGrid", () => new PropertyGridPage()),
             new AreaEntry("SimpleWrapPanel", () => new SimpleWrapPanelPage()),
             new AreaEntry("Svg", () => new SvgPage()),
-            new AreaEntry("ToggleStrip", () => new DemoPage("ToggleStrip", Resource.Layout.demo_toggle_strip, Resource.Raw.demo_toggle_strip_source)),
+            new AreaEntry("ToggleStrip", () => new ToggleStripPage()),
             new AreaEntry("UIElementRepeater", () => new UIElementRepeaterPage())
         );
 
