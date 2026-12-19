@@ -22,6 +22,11 @@ namespace AJut.UX.Controls
         private bool m_blockValueChangeReentrancy;
         private object m_textEditPreviousData = null;
 
+        // The text the current Value arrived as (a XAML literal), or null when it arrived as a number. Every Value set,
+        //  an edit or a nudge included, passes through OnCoerceValue, which keeps this current. An enforced type set
+        //  after the text parses this text again, see OnEnforceNumericTypeChanged.
+        private string m_valueText;
+
         // ===========================[ Construction ]============================================
         public NumericEditor ()
         {
@@ -542,6 +547,10 @@ namespace AJut.UX.Controls
         // The view model is rebuilt from the value already there rather than told the new type. A value set before the type
         //  (XAML sets attributes in the order they're written) then takes it, and a type cleared to null goes back to being
         //  detected from the value, where telling the view model a null type would leave it forced to nothing.
+        //
+        // A value that arrived as text is parsed again from that text. Text with no enforced type parses as a float, and
+        //  converting that float to a wider type keeps its rounding (2.71828f is 2.718280076980591 as a double). Text that
+        //  doesn't parse as the new type ("2.5" for an int) converts the number it became instead, as any other value does.
         private void OnEnforceNumericTypeChanged ()
         {
             if (m_blockValueChangeReentrancy)
@@ -554,7 +563,15 @@ namespace AJut.UX.Controls
                 m_blockValueChangeReentrancy = true;
 
                 object previousValue = this.DisplayValue.SourceValue;
-                this.DisplayValue = new NumericEditorViewModel(this, previousValue, this.EnforceNumericType);
+                object newSourceValue = previousValue;
+                if ((m_valueText != null)
+                    && (this.EnforceNumericType != null)
+                    && NumericConversion.TryParseString(m_valueText, this.EnforceNumericType, out object reparsedValue))
+                {
+                    newSourceValue = reparsedValue;
+                }
+
+                this.DisplayValue = new NumericEditorViewModel(this, newSourceValue, this.EnforceNumericType);
                 if (!Equals(previousValue, this.DisplayValue.SourceValue))
                 {
                     this.SetCurrentValue(ValueProperty, this.DisplayValue.SourceValue);
@@ -568,6 +585,7 @@ namespace AJut.UX.Controls
 
         private object OnCoerceValue (object baseValue)
         {
+            m_valueText = baseValue as string;
             if (baseValue is string strCasted)
             {
                 if (this.DisplayValue.TryParseString(strCasted, out object castedValue))
