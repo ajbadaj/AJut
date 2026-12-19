@@ -185,9 +185,9 @@ namespace AJut.UX.Controls
 
         public static readonly DependencyProperty TextBoxHeightProperty = DPUtils.Register(_ => _.TextBoxHeight, double.NaN);
         /// <summary>
-        /// The fixed height of the well the text box sits in. NaN (the default) sizes it to the text: the editor's FontSize
-        /// plus TextBoxPadding, so lowering either shrinks the editor. The text stays centered in a taller well, and a
-        /// shorter one clips the padding first, evenly top and bottom.
+        /// The fixed height of the well the text box sits in (22 in the default style). NaN sizes it to the text instead:
+        /// the editor's FontSize plus TextBoxPadding, so lowering either shrinks the editor. The text stays centered in a
+        /// taller well, and a shorter one clips the padding first, evenly top and bottom.
         /// </summary>
         public double TextBoxHeight
         {

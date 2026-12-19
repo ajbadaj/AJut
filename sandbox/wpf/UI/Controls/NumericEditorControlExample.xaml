@@ -116,8 +116,8 @@
                     <TextBlock Grid.Row="0" Text="Default" VerticalAlignment="Center"/>
                     <ajut:NumericEditor Grid.Row="0" Grid.Column="1" Width="160" Value="42" Margin="0,4"/>
 
-                    <TextBlock Grid.Row="1" Text="Padding 1,0,0,0" VerticalAlignment="Center"/>
-                    <ajut:NumericEditor Grid.Row="1" Grid.Column="1" Width="160" Value="42" Padding="1,0,0,0" Margin="0,4"/>
+                    <TextBlock Grid.Row="1" Text="TextBoxPadding 0" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="1" Grid.Column="1" Width="160" Value="42" TextBoxPadding="0" Margin="0,4"/>
 
                     <TextBlock Grid.Row="2" Text="Height 16" VerticalAlignment="Center"/>
                     <ajut:NumericEditor Grid.Row="2" Grid.Column="1" Width="160" Value="42" Height="16" Margin="0,4"/>
@@ -125,8 +125,8 @@
                     <TextBlock Grid.Row="3" Text="FontSize 9" VerticalAlignment="Center"/>
                     <ajut:NumericEditor Grid.Row="3" Grid.Column="1" Width="160" Value="42" FontSize="9" Margin="0,4"/>
 
-                    <TextBlock Grid.Row="4" Text="All three" VerticalAlignment="Center"/>
-                    <ajut:NumericEditor Grid.Row="4" Grid.Column="1" Width="160" Value="42" Padding="1,0,0,0" Height="16" FontSize="9" Margin="0,4"/>
+                    <TextBlock Grid.Row="4" Text="All three, and Padding 1" VerticalAlignment="Center"/>
+                    <ajut:NumericEditor Grid.Row="4" Grid.Column="1" Width="160" Value="42" Padding="1" TextBoxPadding="0" Height="16" FontSize="9" Margin="0,4"/>
 
                     <TextBlock Grid.Row="5" Text="Width 40" VerticalAlignment="Center"/>
                     <ajut:NumericEditor Grid.Row="5" Grid.Column="1" Width="40" HorizontalAlignment="Left" Value="42" Margin="0,4"/>

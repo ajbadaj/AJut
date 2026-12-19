@@ -43,10 +43,11 @@
             </Setter.Value>
         </Setter>
         <Setter Property="TextBoxBackground" Value="#444"/>
-        <!-- TextBoxHeight is left at NaN, so the text box sizes to FontSize and TextBoxPadding. This padding keeps the
-             default editor the height it was when WinUI's 32 minimum held the text box (see PART_TextBox below). -->
+        <!-- A fixed TextBoxHeight by default; set it to NaN and the text box sizes to FontSize and TextBoxPadding instead
+             (see PART_TextBox below) -->
         <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}"/>
-        <Setter Property="TextBoxPadding" Value="4,6"/>
+        <Setter Property="TextBoxHeight" Value="22"/>
+        <Setter Property="TextBoxPadding" Value="2"/>
 
         <Setter Property="Template">
             <Setter.Value>
