@@ -15,16 +15,41 @@
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
                    Text="BumpStack's sibling for paging: one page shows at a time, and the neighbor pages peek in, faded, past the page buttons. A click on a page button or a dot runs an animated transition. With the stack focused, the arrow keys, Home and End page too. The dot strip shows DotReach dots each side of the current page, plus a smaller, faded edge dot while there are more pages past them; clicking an edge dot goes just past the window."/>
 
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-            <CheckBox x:Name="ShowDotsCheck" Content="ShowDots (every stack below)" IsChecked="True" Margin="0,0,16,0"/>
-            <CheckBox x:Name="ShowPageCountCheck" Content="ShowPageCount (every stack below)" IsChecked="True"/>
-        </StackPanel>
+        <!-- ====[ The knobs, for every stack below ]==== -->
+        <Expander Header="PageStack properties (every stack below)" Margin="0,0,0,10">
+            <StackPanel Margin="0,6,0,0">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <CheckBox x:Name="ShowDotsCheck" Content="ShowDots" IsChecked="True" Margin="0,0,16,0"/>
+                    <CheckBox x:Name="ShowPageCountCheck" Content="ShowPageCount" IsChecked="True" Margin="0,0,16,0"/>
+                    <CheckBox x:Name="GhostButtonsCheck" Content="ProgressionButtonIsGhost" IsChecked="True"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="ProgressionButtonMaxLength (0 runs the full length)" Width="300" VerticalAlignment="Center"/>
+                    <Slider x:Name="ButtonMaxLengthSlider" Width="260" Minimum="0" Maximum="250" IsSnapToTickEnabled="True" TickFrequency="1" Value="90"/>
+                    <TextBlock Text="{Binding ElementName=ButtonMaxLengthSlider, Path=Value}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="ProgressionButtonEdgeMargin" Width="300" VerticalAlignment="Center"/>
+                    <Slider x:Name="ButtonEdgeMarginSlider" Width="260" Minimum="0" Maximum="20" IsSnapToTickEnabled="True" TickFrequency="1" Value="3"/>
+                    <TextBlock Text="{Binding ElementName=ButtonEdgeMarginSlider, Path=Value}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="ProgressionButtonContentMargin (end pages)" Width="300" VerticalAlignment="Center"/>
+                    <Slider x:Name="ButtonContentMarginSlider" Width="260" Minimum="0" Maximum="40" IsSnapToTickEnabled="True" TickFrequency="1" Value="3"/>
+                    <TextBlock Text="{Binding ElementName=ButtonContentMarginSlider, Path=Value}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </Expander>
 
         <TextBlock Text="Horizontal, 12 pages, DotReach=2" FontWeight="Bold"/>
         <ajut:PageStack x:Name="PageStackHorizontal" Width="420" Height="180" HorizontalAlignment="Left"
                         DotReach="2" BorderBrush="#80808080" BorderThickness="1"
                         ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
-                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}">
+                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                        ProgressionButtonMaxLength="{Binding ElementName=ButtonMaxLengthSlider, Path=Value}"
+                        ProgressionButtonEdgeMargin="{Binding ElementName=ButtonEdgeMarginSlider, Path=Value}"
+                        ProgressionButtonContentMargin="{Binding ElementName=ButtonContentMarginSlider, Path=Value}"
+                        ProgressionButtonIsGhost="{Binding ElementName=GhostButtonsCheck, Path=IsChecked}">
             <Border Style="{StaticResource PageStackExample_Style_Page}" Background="#884690C8">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="Page 1" FontSize="18" HorizontalAlignment="Center"/>
@@ -103,11 +128,15 @@
             <TextBlock Text="{Binding ElementName=PageStackHorizontal, Path=SelectedIndex}"/>
         </StackPanel>
 
-        <TextBlock Text="Vertical, 5 pages, a slower TransitionDuration" FontWeight="Bold"/>
+        <TextBlock Text="Vertical, 5 pages" FontWeight="Bold"/>
         <ajut:PageStack Orientation="Vertical" Width="260" Height="240" HorizontalAlignment="Left" Margin="0,0,0,10"
-                        TransitionDuration="0:0:0.6" BorderBrush="#80808080" BorderThickness="1"
+                        BorderBrush="#80808080" BorderThickness="1"
                         ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
-                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}">
+                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                        ProgressionButtonMaxLength="{Binding ElementName=ButtonMaxLengthSlider, Path=Value}"
+                        ProgressionButtonEdgeMargin="{Binding ElementName=ButtonEdgeMarginSlider, Path=Value}"
+                        ProgressionButtonContentMargin="{Binding ElementName=ButtonContentMarginSlider, Path=Value}"
+                        ProgressionButtonIsGhost="{Binding ElementName=GhostButtonsCheck, Path=IsChecked}">
                 <Border Style="{StaticResource PageStackExample_Style_Page}" Background="#884690C8">
                     <TextBlock Text="Card 1" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -128,7 +157,11 @@
         <TextBlock Text="Three pages, starting on the last (SelectedIndex=2 set before the pages are added)" FontWeight="Bold"/>
         <ajut:PageStack Width="420" Height="120" HorizontalAlignment="Left" SelectedIndex="2" BorderBrush="#80808080" BorderThickness="1"
                         ShowDots="{Binding ElementName=ShowDotsCheck, Path=IsChecked}"
-                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}">
+                        ShowPageCount="{Binding ElementName=ShowPageCountCheck, Path=IsChecked}"
+                        ProgressionButtonMaxLength="{Binding ElementName=ButtonMaxLengthSlider, Path=Value}"
+                        ProgressionButtonEdgeMargin="{Binding ElementName=ButtonEdgeMarginSlider, Path=Value}"
+                        ProgressionButtonContentMargin="{Binding ElementName=ButtonContentMarginSlider, Path=Value}"
+                        ProgressionButtonIsGhost="{Binding ElementName=GhostButtonsCheck, Path=IsChecked}">
             <Border Style="{StaticResource PageStackExample_Style_Page}" Background="#884690C8">
                 <TextBlock Text="First" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
