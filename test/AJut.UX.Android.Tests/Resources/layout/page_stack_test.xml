@@ -10,7 +10,8 @@
         android:layout_height="120dp"
         app:ajutSelectedIndex="2"
         app:ajutShowDots="true"
-        app:ajutIsSwipeEnabled="false">
+        app:ajutIsSwipeEnabled="false"
+        app:ajutProgressionButtonIsGhost="false">
 
         <View
             android:id="@+id/page_stack_first"
