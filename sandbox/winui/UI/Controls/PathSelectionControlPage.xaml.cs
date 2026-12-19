@@ -13,7 +13,6 @@ namespace AJutShowRoomWinUI.UI.Controls
         }
 
         public string DemoCode { get; } = @"<ajut:PathSelectionControl PathType=""File""
-                           TextBoxHeight=""22""
                            UnsetTextPrompt=""Select a file...""
                            TreatEmptyPathAsInvalid=""True""
                            TreatNonExistentPathAsInvalid=""True""/>
@@ -21,12 +20,14 @@ namespace AJutShowRoomWinUI.UI.Controls
 <ajut:PathSelectionControl PathType=""Folder""
                            UnsetTextPrompt=""Select a folder...""
                            IsOpenInExplorerButtonAllowed=""True""
-                           TreatNonExistentPathAsInvalid=""True""
-                           TextBoxPadding=""0""/>
+                           TreatNonExistentPathAsInvalid=""True""/>
 
 <ajut:PathSelectionControl PathType=""File""
                            FileDialogType=""SaveFile""
                            FileFilter=""Text files (*.txt)|*.txt""
-                           UnsetTextPrompt=""Save path...""/>";
+                           UnsetTextPrompt=""Save path...""/>
+
+<!-- Compact: the same sizing knobs as NumericEditor -->
+<ajut:PathSelectionControl TextBoxHeight=""18"" TextBoxPadding=""2,0"" FontSize=""11""/>";
     }
 }

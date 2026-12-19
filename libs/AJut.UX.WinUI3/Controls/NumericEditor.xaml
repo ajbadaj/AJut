@@ -1,7 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="using:AJut.UX.Controls"
-                    xmlns:prim="using:Microsoft.UI.Xaml.Controls.Primitives">
+                    xmlns:prim="using:Microsoft.UI.Xaml.Controls.Primitives"
+                    xmlns:ajut_conv="using:AJut.UX.Converters">
 
     <LinearGradientBrush x:Key="AJut_NumericEditor_IncreasePressedBackground"
                          StartPoint="0,0" EndPoint="0,1">
@@ -32,6 +33,8 @@
     <Style TargetType="local:NumericEditor">
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <!-- The outer corners. The text well's left corners follow them. -->
+        <Setter Property="CornerRadius" Value="2"/>
         <Setter Property="Background">
             <Setter.Value>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -57,7 +60,7 @@
                     <Border x:Name="PART_Root"
                             Background="{TemplateBinding Background}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="2"
+                            CornerRadius="{TemplateBinding CornerRadius}"
                             ToolTipService.ToolTip="{TemplateBinding ErrorMessage}">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="FocusStates">
@@ -129,7 +132,8 @@
                             <!-- ===[ Column 0: TextBox ]=== -->
 
                             <!-- PART_TextWell: the inset well, its shadow rim along the top and left and no light rim, as
-                                 PathSelectionControl's text box has. TextBoxHeight sizes the well rather than the
+                                 PathSelectionControl's text box has. Its left corners follow the editor's, and its right
+                                 corners stay square where it meets the buttons. TextBoxHeight sizes the well rather than the
                                  TextBox, and the well is centered rather than stretched, so its rim always sits on its
                                  own edges and its height (plus its margin) is what sets the editor's height. The label
                                  column follows it from code (see TextWell_OnSizeChanged). -->
@@ -138,6 +142,7 @@
                                     VerticalAlignment="Center"
                                     Margin="3">
                                 <Border BorderBrush="#8000" BorderThickness="1.4,1.4,0,0"
+                                        CornerRadius="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=CornerRadius, Converter={ajut_conv:CornerRadiusSideExtractionConverter Side=Left}}"
                                         Background="{TemplateBinding TextBoxBackground}">
                                     <!-- A well shorter than the text eats the padding before the text. The TextBox's
                                          padding is inside its own ScrollViewer, and a ScrollViewer never asks for more
@@ -341,7 +346,7 @@
                             <Border x:Name="PART_ErrorBorder"
                                     Grid.ColumnSpan="3"
                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="2"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
                                     IsHitTestVisible="False"
                                     Visibility="Collapsed"/>
 
