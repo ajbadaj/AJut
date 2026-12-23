@@ -67,7 +67,7 @@ namespace AJut.UX
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
 
             // These static event subscriptions are deliberately for the life of the app: they exist to
-            // outlive everything else, so an unhandled exception or the process exiting can still log.
+            // outlive everything else, so an unhandled exception can still log.
             // The g_isSetup guard keeps them from ever being added twice.
             if (config.OnExceptionReceived != null)
             {
@@ -86,16 +86,7 @@ namespace AJut.UX
                 }
             }
 
-            AppDomain.CurrentDomain.ProcessExit += _OnProcessExit;
             g_isSetup = true;
-
-            void _OnProcessExit (object sender, EventArgs e)
-            {
-                if (Logger.IsEnabled)
-                {
-                    Logger.ForceFlushToFile();
-                }
-            }
 
             void _OnUnhandledException (object sender, UnhandledExceptionEventArgs e)
             {
@@ -105,6 +96,7 @@ namespace AJut.UX
                 }
 
                 g_blockReentrancy = true;
+                CrashLogging.Begin();
                 try
                 {
                     Logger.LogError($"Unhandled exception received: {e.ExceptionObject}");
@@ -121,6 +113,8 @@ namespace AJut.UX
                 {
                     g_blockReentrancy = false;
                 }
+
+                CrashLogging.End(e.IsTerminating ? CrashLogging.eOutcome.Ends : CrashLogging.eOutcome.Survived);
             }
 
             void _OnMarshalManagedException (object sender, ObjCRuntime.MarshalManagedExceptionEventArgs e)
@@ -131,6 +125,7 @@ namespace AJut.UX
                 }
 
                 g_blockReentrancy = true;
+                CrashLogging.Begin();
                 try
                 {
                     Logger.LogError($"Unhandled exception received, leaving managed code through a native frame: {e.Exception}");
@@ -144,6 +139,9 @@ namespace AJut.UX
                 {
                     g_blockReentrancy = false;
                 }
+
+                // Nothing here says whether the process outlives this
+                CrashLogging.End(CrashLogging.eOutcome.MightEnd);
             }
         }
 

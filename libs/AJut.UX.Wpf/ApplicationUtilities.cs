@@ -75,6 +75,7 @@
                 }
 
                 g_blockReentrancy = true;
+                CrashLogging.Begin();
                 try
                 {
                     // Whether this one takes the process down is up to the processor's answer, so there is nothing honest to report yet
@@ -94,13 +95,16 @@
                 {
                     g_blockReentrancy = false;
                 }
+
+                CrashLogging.End(e.Handled ? CrashLogging.eOutcome.Survived : CrashLogging.eOutcome.MightEnd);
             }
+
             void _OnAppExit (object sender, ExitEventArgs e)
             {
-                if (Logger.IsEnabled)
-                {
-                    Logger.ForceFlushToFile();
-                }
+                // The logger flushes itself when the process exits, but that can be a good while after this, or never when a thread
+                //  that is still running keeps the process going until something kills it. An exit that does get there takes the
+                //  time spent here off its own wait.
+                CrashLogging.Flush();
             }
         }
 
