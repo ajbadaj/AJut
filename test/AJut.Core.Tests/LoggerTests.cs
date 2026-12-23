@@ -5,7 +5,7 @@ namespace AJut.Core.UnitTests
     using System.Diagnostics;
     using System.Globalization;
     using System.IO;
-    using System.Reflection;
+    using System.Runtime.InteropServices;
     using System.Text.RegularExpressions;
     using System.Threading;
     using AJut;
@@ -800,6 +800,7 @@ namespace AJut.Core.UnitTests
         {
             Logger.ResetToDefaults();
             Logger.LogFileSplitSizeBytes = kDefaultSplitSize;
+            Logger.WriteWaitLimit = Timeout.InfiniteTimeSpan;
             m_tempDir = Path.Combine(Path.GetTempPath(), $"AJut_SplitTests_{Guid.NewGuid():N}");
         }
 
@@ -1015,12 +1016,14 @@ namespace AJut.Core.UnitTests
     {
         private const string kSortableTimestampFormat = "HH:mm:ss.fffffff";
         private const string kSlowWriteReportTag = "[Logger] Slow log write:";
+        private const string kDroppedLinesTag = "[Logger] Dropped";
         private const string kLostLinesTag = "[Logger] File errors lost";
-        private const int kClockAdvanceMs = 50;
-        private const int kLockHoldMs = 1000;
 
         // The default, spelled out so these tests don't move if it does
         private static readonly TimeSpan kShortWriteWaitLimit = TimeSpan.FromMilliseconds(20);
+
+        // A limit nothing here ever gets to, for telling a call that didn't wait from one that waited its limit out
+        private static readonly TimeSpan kEndlessWriteWaitLimit = TimeSpan.FromHours(1);
 
         private string m_tempDir;
         private bool m_defaultLogToConsole;
@@ -1036,6 +1039,9 @@ namespace AJut.Core.UnitTests
 
             Logger.ShouldLogToConsole = false;
             Logger.ShouldLogToTrace = false;
+
+            // Every line in the file before its call returns, however busy the drive is. The stall tests set limits of their own.
+            Logger.WriteWaitLimit = Timeout.InfiniteTimeSpan;
             m_tempDir = Path.Combine(Path.GetTempPath(), $"AJut_LoggerFileTests_{Guid.NewGuid():N}");
         }
 
@@ -1122,39 +1128,50 @@ namespace AJut.Core.UnitTests
         // ---- Line order ----
 
         [TestMethod]
-        public void LineOrder_TimestampsNeverRunBackward_WhenALineWaitedOnTheWriteLock ()
+        public void LineOrder_TimestampsNeverRunBackward_ThroughAStall ()
         {
-            // Format goes on after the retarget, so this test only ever trips on line order
-            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
+            const int kThreadCount = 8;
+            const int kLinesPerThread = 200;
+
+            // Format goes on after the retarget, so this test only ever trips on line order. The report is on for every write, as
+            //  the logger stamps those itself.
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            this.StartStallableLogFile();
             Logger.DateTimeFormat = kSortableTimestampFormat;
+            Logger.SlowWriteThreshold = TimeSpan.FromTicks(1);
+            this.StallWithOneLineStuck("STUCK-LINE");
 
-            // Gets the first-call costs out of the way, so the waiting thread goes straight to the lock
-            Logger.LogInfo("WARM-UP-LINE");
-
-            object writeLock = GetWriteLock();
-            var waiter = new Thread(LogTheWaitingLine) { IsBackground = true };
-            lock (writeLock)
+            var loggers = new List<LoggingThread>();
+            for (int index = 0; index < kThreadCount; ++index)
             {
-                waiter.Start();
-                Assert.IsTrue(
-                    LoggerTestHelpers.WaitFor(() => (waiter.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0),
-                    "The waiting thread never blocked on the write lock."
-                );
-                Thread.Sleep(kClockAdvanceMs);
-
-                // The lock is re-entrant, so this line goes straight into the file ahead of the one that is waiting
-                Logger.LogInfo("HOLDER-LINE");
+                loggers.Add(new LoggingThread(LogALot));
             }
 
-            Assert.IsTrue(waiter.Join(LoggerTestHelpers.kWaitTimeout), "The waiting thread did not finish.");
+            // Let go partway, so that some of the lines queue behind the stall and the rest are logged as it clears
+            Assert.IsTrue(loggers[0].Join(), "The first thread did not finish.");
+            m_stallableLogFile.Release();
+            foreach (LoggingThread logger in loggers)
+            {
+                Assert.IsTrue(logger.Join(), "A thread that was logging did not finish.");
+            }
+
             string logPath = Logger.LogFilePath;
             Logger.CreateAndStartWritingToLogFileIn(null);
-
-            List<DateTime> stamps = ReadTimestamps(File.ReadAllText(logPath));
-            Assert.AreEqual(3, stamps.Count, "Expected the warm-up, holder, and waiting lines.");
+            string logText = File.ReadAllText(logPath);
+            Assert.AreEqual(kThreadCount * kLinesPerThread, CountOccurrences(logText, "ONE-OF-MANY"), "Lines were lost.");
+            List<DateTime> stamps = ReadTimestamps(logText);
             for (int index = 1; index < stamps.Count; ++index)
             {
                 Assert.IsTrue(stamps[index] >= stamps[index - 1], $"Line {index} is stamped earlier than the line written before it.");
+            }
+
+            void LogALot ()
+            {
+                for (int index = 0; index < kLinesPerThread; ++index)
+                {
+                    Logger.LogInfo("ONE-OF-MANY");
+                }
             }
         }
 
@@ -1207,7 +1224,673 @@ namespace AJut.Core.UnitTests
             AssertHoldsOnceEachInOrder(ReadLiveLog(), "BEFORE-LINE", "HOLDER-LINE", "WAITING-LINE");
         }
 
-        // ---- File errors ----
+        [TestMethod]
+        public void StalledWrite_NobodyWaitsAfterTheFirstCall ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("FIRST-LINE");
+
+            // Waiting at all from here on would be waiting for an hour
+            Logger.WriteWaitLimit = kEndlessWriteWaitLimit;
+            var info = new LoggingThread("INFO-LINE");
+            Assert.IsTrue(info.Join(), "An info line waited on a write that was already known to be stalled.");
+            var error = new LoggingThread(() => Logger.LogError("ERROR-LINE"));
+            Assert.IsTrue(error.Join(), "An error line waited on a write that was already known to be stalled.");
+
+            m_stallableLogFile.Release();
+            Logger.ForceFlushToFile();
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "FIRST-LINE", "INFO-LINE", "ERROR-LINE");
+        }
+
+        [TestMethod]
+        public void StalledWrite_IsOverOnceTheLinesBehindItAreWritten_EvenIfThreadsKeepLogging ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+            Logger.LogInfo("BEHIND-LINE");
+
+            // Each time the file takes a write there is already another line queued, so the queue is never seen empty
+            m_stallableLogFile.LetOneWriteThrough();
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line behind the stuck one was never written.");
+            Logger.LogInfo("STILL-LOGGING");
+            m_stallableLogFile.LetOneWriteThrough();
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The last line was never written.");
+
+            Logger.WriteWaitLimit = kEndlessWriteWaitLimit;
+            var afterTheStall = new LoggingThread("AFTER-LINE");
+            Assert.IsTrue(afterTheStall.WaitUntilBlocked(), "The stall is over, so a line should be back to waiting until it is written.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(afterTheStall.Join(), "The line logged after the stall never got written.");
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "STUCK-LINE", "BEHIND-LINE", "STILL-LOGGING", "AFTER-LINE");
+        }
+
+        [TestMethod]
+        public void StalledWrite_IsOverOnceItClears_EvenIfItWasTheLoggersOwnNoticeThatStalled ()
+        {
+            // Gets a slow write report stuck on its way in, with the thread the report is about still waiting
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            Logger.SlowWriteThreshold = TimeSpan.FromTicks(1);
+            m_stallableLogFile.Stall();
+            var reportedOn = new LoggingThread("REPORTED-LINE");
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line never got as far as the file.");
+            Assert.IsTrue(reportedOn.WaitUntilBlocked(), "The call should be waiting for its line.");
+            m_stallableLogFile.LetOneWriteThrough();
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The report never got as far as the file.");
+
+            // Its limit runs out on the report, which makes that the stall, and then the stall clears
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            Assert.IsTrue(reportedOn.Join(), "The call should have been let go at its limit.");
+            m_stallableLogFile.Release();
+            Assert.IsTrue(LoggerTestHelpers.WaitFor(() => ReadLiveLog().Contains(kSlowWriteReportTag)), "The report was never written.");
+
+            // The report shows up in the file a moment before the logger is done with it, and a line logged in that moment is
+            //  still let go. So keep trying until one waits.
+            m_stallableLogFile.Stall();
+            Logger.WriteWaitLimit = kEndlessWriteWaitLimit;
+            var afterward = new LoggingThread("AFTER-LINE");
+            Assert.IsTrue(LoggerTestHelpers.WaitFor(ALineWaits), "Nothing is stalled any more, so a line should be back to waiting until it is written.");
+
+            bool ALineWaits ()
+            {
+                if (afterward.HasFinished)
+                {
+                    afterward = new LoggingThread("AFTER-LINE");
+                }
+
+                return afterward.IsBlocked;
+            }
+        }
+
+        [TestMethod]
+        public void WriteWaitLimit_ChangedToForeverDuringAStall_WaitsForTheLine ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            Logger.WriteWaitLimit = Timeout.InfiniteTimeSpan;
+            var patient = new LoggingThread("PATIENT-LINE");
+            Assert.IsTrue(patient.WaitUntilBlocked(), "With no limit, a line should be waited for even in a stall.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(patient.Join(), "The line never got written.");
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "STUCK-LINE", "PATIENT-LINE");
+        }
+
+        [TestMethod]
+        public void WriteWaitLimit_LoweredWhileACallWaits_LetsItGo ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.WriteWaitLimit = Timeout.InfiniteTimeSpan;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            var waiter = new LoggingThread("WAITING-LINE");
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line never got as far as the file.");
+            Assert.IsTrue(waiter.WaitUntilBlocked(), "With no limit, the call should be waiting for its line.");
+
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            Assert.IsTrue(waiter.Join(), "The call carried on waiting under a limit that no longer applies.");
+        }
+
+        [TestMethod]
+        public void InterruptedThread_KeepsTheInterruptForAWaitOfItsOwn ()
+        {
+            bool wasInterruptedInItsOwnWait = false;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            var logger = new LoggingThread(LogThenWait);
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line never got as far as the file.");
+            Assert.IsTrue(logger.WaitUntilBlocked(), "The call should be waiting for its line.");
+
+            logger.Interrupt();
+            Assert.IsTrue(logger.Join(), "The interrupted thread never finished.");
+            Assert.IsNull(logger.Failure, $"The interrupt came out of the log call: {logger.Failure}");
+            Assert.IsTrue(wasInterruptedInItsOwnWait, "The log call swallowed the interrupt.");
+
+            void LogThenWait ()
+            {
+                Logger.LogInfo("INTERRUPTED-LINE");
+                try
+                {
+                    Thread.Sleep(Timeout.Infinite);
+                }
+                catch (ThreadInterruptedException)
+                {
+                    wasInterruptedInItsOwnWait = true;
+                }
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void TryFlush_DuringAStall_GivesUpAtItsOwnLimitAndSaysSo (bool isWaitingForever)
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+            Logger.LogInfo("BEHIND-LINE");
+            Logger.WriteWaitLimit = isWaitingForever ? Timeout.InfiniteTimeSpan : kShortWriteWaitLimit;
+
+            Assert.IsFalse(Logger.TryFlush(eLogFlushMode.FlushToOS, kShortWriteWaitLimit), "Nothing can be flushed while the file is stalled.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(Logger.TryFlush(eLogFlushMode.FlushToOS, LoggerTestHelpers.kWaitTimeout), "The file is taking writes again, so the flush should have worked.");
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "STUCK-LINE", "BEHIND-LINE");
+        }
+
+        [TestMethod]
+        public void TryFlush_BufferedLines_AreInTheFileOnceItReturns ()
+        {
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
+            Logger.LogInfo("BUFFERED-LINE");
+
+            Assert.IsTrue(Logger.TryFlush(eLogFlushMode.Buffered, Timeout.InfiniteTimeSpan));
+            StringAssert.Contains(ReadLiveLog(), "BUFFERED-LINE");
+        }
+
+        [TestMethod]
+        public void TryFlush_NoLogFile_HasNothingToDo ()
+        {
+            Logger.LogInfo("GOES-NOWHERE");
+            Assert.IsTrue(Logger.TryFlush(eLogFlushMode.FlushToDisk, Timeout.InfiniteTimeSpan));
+        }
+
+        [TestMethod]
+        public void StalledWrite_FullQueueDropsInfoLinesAndSaysHowMany_ButNeverErrors ()
+        {
+            const int kLinesTooMany = 25;
+
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.LogFileSplitSizeBytes = 0;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+            for (int index = 0; index < Logger.kQueuedLineLimit + kLinesTooMany; ++index)
+            {
+                Logger.LogInfo("INFO-LINE");
+            }
+
+            Logger.LogError("ERROR-LINE");
+            m_stallableLogFile.Release();
+            Assert.IsTrue(LoggerTestHelpers.WaitFor(() => ReadLiveLog().Contains(kDroppedLinesTag)), "The dropped lines were never owned up to.");
+
+            Logger.ForceFlushToFile();
+            string logText = ReadLiveLog();
+            Assert.AreEqual(Logger.kQueuedLineLimit, CountOccurrences(logText, "INFO-LINE"), "Only the lines past the limit should be dropped.");
+            Assert.AreEqual(1, CountOccurrences(logText, "ERROR-LINE"), "An error was dropped.");
+            Assert.AreEqual(1, CountOccurrences(logText, $"{kDroppedLinesTag} {kLinesTooMany} info lines"), "One line should say how many were dropped.");
+            Assert.AreEqual(1, CountOccurrences(logText, kDroppedLinesTag));
+        }
+
+        [TestMethod]
+        public void StalledWrite_LogClosedRightAfterwards_StillSaysWhatWasDropped ()
+        {
+            const int kLinesTooMany = 25;
+
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.LogFileSplitSizeBytes = 0;
+            this.StartStallableLogFile();
+            string logPath = Logger.LogFilePath;
+            this.StallWithOneLineStuck("STUCK-LINE");
+            for (int index = 0; index < Logger.kQueuedLineLimit + kLinesTooMany; ++index)
+            {
+                Logger.LogInfo("INFO-LINE");
+            }
+
+            var closer = new LoggingThread(() => Logger.CreateAndStartWritingToLogFileIn(null));
+            Assert.IsTrue(closer.WaitUntilBlocked(), "Closing the log should be waiting for the lines ahead of it.");
+            m_stallableLogFile.Release();
+            Assert.IsTrue(closer.Join(), "The log was never closed.");
+            Assert.AreEqual(1, CountOccurrences(File.ReadAllText(logPath), $"{kDroppedLinesTag} {kLinesTooMany} info lines"), "Lines were dropped, and the log doesn't say so.");
+        }
+
+        [TestMethod]
+        public void FullQueue_NothingStalled_HoldsLinesBackRatherThanDroppingThem ()
+        {
+            // Buffered lines aren't waited for, so a thread logging flat out can get this far ahead of a perfectly good drive
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            Logger.LogFileSplitSizeBytes = 0;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            var flood = new LoggingThread(Flood);
+            Assert.IsTrue(flood.WaitUntilBlocked(), "The thread should have been held back once the queue was full.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(flood.Join(), "The thread was never let go again.");
+            Logger.ForceFlushToFile();
+            string logText = ReadLiveLog();
+            Assert.AreEqual(2 * Logger.kQueuedLineLimit, CountOccurrences(logText, "FLOOD-LINE"), "Lines were lost with nothing wrong.");
+            Assert.AreEqual(0, CountOccurrences(logText, kDroppedLinesTag));
+
+            static void Flood ()
+            {
+                for (int index = 0; index < 2 * Logger.kQueuedLineLimit; ++index)
+                {
+                    Logger.LogInfo("FLOOD-LINE");
+                }
+            }
+        }
+
+        [TestMethod]
+        public void FullQueue_LongBacklogBeingWritten_MakesRoomAsItGoes ()
+        {
+            // How long it takes to get through a full queue depends on the drive and on how long the lines are. If there were no
+            //  room until all of it was written, a big enough one would look like a stall to the threads waiting for room, and
+            //  cost lines with nothing wrong. Under a tenth of a full queue goes through in each round here.
+            const int kRounds = 4;
+            const int kWritesPerRound = 50;
+            int loggedCount = 0;
+
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            Logger.WriteWaitLimit = kEndlessWriteWaitLimit;
+            Logger.LogFileSplitSizeBytes = 0;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            var flood = new LoggingThread(Flood);
+            Assert.IsTrue(flood.WaitUntilBlocked(), "The thread should have been held back once the queue was full.");
+            for (int round = 0; round < kRounds; ++round)
+            {
+                int loggedBefore = Volatile.Read(ref loggedCount);
+                for (int index = 0; index < kWritesPerRound; ++index)
+                {
+                    m_stallableLogFile.LetOneWriteThrough();
+                }
+
+                Assert.IsTrue(
+                    LoggerTestHelpers.WaitFor(() => Volatile.Read(ref loggedCount) > loggedBefore),
+                    $"Lines were being written, and in round {round} there was still no room for more."
+                );
+                Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The writes that were let through never happened.");
+                Assert.IsTrue(flood.WaitUntilBlocked(), "The thread should be held back again.");
+            }
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(flood.Join(), "The thread was never let go again.");
+
+            void Flood ()
+            {
+                for (int index = 0; index < 4 * Logger.kQueuedLineLimit; ++index)
+                {
+                    Logger.LogInfo("FLOOD-LINE");
+                    Interlocked.Increment(ref loggedCount);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void FullQueue_LinesStillBeingWritten_WaitsPastTheLimitForRoom ()
+        {
+            // Room never comes up here, since errors always get a place and there are more of them queued than get written. What
+            //  counts is that some are written in every round, so the limit never runs out on any one stretch without progress.
+            const int kLinesPastTheLimit = 10000;
+            const int kRounds = 12;
+            const int kWritesPerRound = 6; // Over 500 lines, which is the most the logger writes before it looks up
+            TimeSpan roundLength = TimeSpan.FromMilliseconds(250);
+            TimeSpan waitLimit = TimeSpan.FromSeconds(2);
+
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            Logger.WriteWaitLimit = waitLimit;
+            Logger.LogFileSplitSizeBytes = 0;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            for (int index = 0; index < Logger.kQueuedLineLimit + kLinesPastTheLimit; ++index)
+            {
+                Logger.LogError("ERROR-LINE");
+            }
+
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The errors never got as far as the file.");
+            var timer = Stopwatch.StartNew();
+            var waiter = new LoggingThread("INFO-LINE");
+            for (int round = 0; round < kRounds; ++round)
+            {
+                for (int index = 0; index < kWritesPerRound; ++index)
+                {
+                    m_stallableLogFile.LetOneWriteThrough();
+                }
+
+                Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The writes that were let through never happened.");
+                Thread.Sleep(roundLength);
+            }
+
+            Assert.IsTrue(timer.Elapsed > waitLimit, "The wait has to outlast the limit for this to show anything.");
+            Assert.IsFalse(waiter.HasFinished, "Lines were being written the whole time, and the call still gave up on there being room.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(waiter.Join(), "The thread was never let go again.");
+            Logger.ForceFlushToFile();
+            string logText = ReadLiveLog();
+            Assert.AreEqual(1, CountOccurrences(logText, "INFO-LINE"), "The line was lost with the file still taking lines.");
+            Assert.AreEqual(0, CountOccurrences(logText, kDroppedLinesTag));
+        }
+
+        [TestMethod]
+        public void UIThread_WaitingOnItsLine_TakesNoWindowMessages ()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Windows only: nothing else has window messages to let in");
+            }
+
+            // An answer in this time could only have come from the middle of the log call
+            const int kAnswerLimitMs = 250;
+
+            IntPtr window = IntPtr.Zero;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            m_stallableLogFile.Stall();
+            var uiThread = new LoggingThread(LogWithAWindowOpen, ApartmentState.STA);
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line never got as far as the file.");
+
+            // Its line is stuck, so the thread has nowhere to go but into its wait
+            bool wasAnswered = WindowNatives.SendMessageAndWait(window, kAnswerLimitMs);
+            m_stallableLogFile.Release();
+            Assert.IsTrue(uiThread.Join(), "The UI thread did not finish.");
+            Assert.IsNull(uiThread.Failure, $"The UI thread threw: {uiThread.Failure}");
+            Assert.IsFalse(wasAnswered, "A window message was handled in the middle of a log call.");
+
+            void LogWithAWindowOpen ()
+            {
+                window = WindowNatives.CreateMessageWindow();
+                Logger.LogInfo("UI-THREAD-LINE");
+                WindowNatives.Destroy(window);
+            }
+        }
+
+        [TestMethod]
+        public void TryFlush_LogCallWasInterrupted_StillFlushes ()
+        {
+            bool didFlush = false;
+            bool wasInterruptedInItsOwnWait = false;
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
+            var logger = new LoggingThread(LogAndFlushWhileInterrupted);
+            Assert.IsTrue(logger.Join(), "The interrupted thread never finished.");
+            Assert.IsNull(logger.Failure, $"The interrupt came out of the flush: {logger.Failure}");
+            Assert.IsTrue(didFlush, "The flush gave up over an interrupt that was not meant for it.");
+            Assert.IsTrue(wasInterruptedInItsOwnWait, "The flush swallowed the interrupt.");
+            StringAssert.Contains(ReadLiveLog(), "INTERRUPTED-LINE");
+
+            void LogAndFlushWhileInterrupted ()
+            {
+                Thread.CurrentThread.Interrupt();
+                Logger.LogInfo("INTERRUPTED-LINE");
+                didFlush = Logger.TryFlush(eLogFlushMode.FlushToOS, LoggerTestHelpers.kWaitTimeout);
+                try
+                {
+                    Thread.Sleep(Timeout.Infinite);
+                }
+                catch (ThreadInterruptedException)
+                {
+                    wasInterruptedInItsOwnWait = true;
+                }
+            }
+        }
+
+        [TestMethod]
+        public void TryFlush_ToTheOS_DoesNotWaitOnTheDisk ()
+        {
+            bool didFlush = false;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            // Queued together, so the line's own trip to the disk is owed at the point the flush comes up
+            Logger.FlushMode = eLogFlushMode.FlushToDisk;
+            m_stallableLogFile.StallDiskFlushes();
+            Logger.LogInfo("DISK-LINE");
+            var flusher = new LoggingThread(() => didFlush = Logger.TryFlush(eLogFlushMode.FlushToOS, LoggerTestHelpers.kWaitTimeout / 2));
+            Assert.IsTrue(flusher.WaitUntilBlocked(), "The flush should be waiting for the lines ahead of it.");
+
+            m_stallableLogFile.LetOneWriteThrough();
+            m_stallableLogFile.LetOneWriteThrough();
+            Assert.IsTrue(flusher.Join(), "The flush never came back.");
+            Assert.IsTrue(didFlush, "Everything was with the OS, which is as far as the flush was asked to go.");
+        }
+
+        [TestMethod]
+        public void ExitFlush_AfterAFlushThatGaveUp_OnlyWaitsForWhatIsLeft ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            TimeSpan wholeLimit = Logger.ExitFlushLimit;
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            TimeSpan givenUpAfter = TimeSpan.FromMilliseconds(200);
+            Assert.IsFalse(Logger.TryFlush(eLogFlushMode.FlushToOS, givenUpAfter));
+            Assert.IsTrue(Logger.ExitFlushLimit <= wholeLimit - givenUpAfter, "The time already spent on this stall should come off what the exit waits.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(Logger.TryFlush(eLogFlushMode.FlushToOS, LoggerTestHelpers.kWaitTimeout));
+            Assert.AreEqual(wholeLimit, Logger.ExitFlushLimit, "The stall is over, so the next one gets the whole limit.");
+        }
+
+        [TestMethod]
+        public void ExitFlush_AfterFlushesThatGaveUpTogether_TakesThatTimeOffOnce ()
+        {
+            const int kShortFlushCount = 10;
+            TimeSpan shortLimit = TimeSpan.FromMilliseconds(200);
+            TimeSpan longLimit = TimeSpan.FromMilliseconds(400);
+
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            TimeSpan wholeLimit = Logger.ExitFlushLimit;
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            var timer = Stopwatch.StartNew();
+            var flushes = new List<LoggingThread> { new LoggingThread(() => Logger.TryFlush(eLogFlushMode.FlushToOS, longLimit)) };
+            for (int index = 0; index < kShortFlushCount; ++index)
+            {
+                flushes.Add(new LoggingThread(() => Logger.TryFlush(eLogFlushMode.FlushToOS, shortLimit)));
+            }
+
+            foreach (LoggingThread flush in flushes)
+            {
+                Assert.IsTrue(flush.Join(), "A flush went on past its limit.");
+            }
+
+            TimeSpan allTogether = timer.Elapsed;
+            TimeSpan takenOff = wholeLimit - Logger.ExitFlushLimit;
+            Assert.IsTrue(takenOff <= allTogether, $"The flushes were done in {allTogether.TotalMilliseconds}ms, and {takenOff.TotalMilliseconds}ms came off what the exit waits.");
+            Assert.IsTrue(takenOff >= longLimit, $"The longest flush waited {longLimit.TotalMilliseconds}ms, and only {takenOff.TotalMilliseconds}ms came off what the exit waits.");
+        }
+
+        [TestMethod]
+        public void ExitFlush_LineStillOwedATripToTheDisk_KeepsTheLoggersOwnNotice ()
+        {
+            string logAtExit = null;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.SlowWriteThreshold = TimeSpan.FromTicks(1);
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            // Queued together, so the exit has everything it asked for with the OS while the line's trip to the disk is still going
+            Logger.FlushMode = eLogFlushMode.FlushToDisk;
+            m_stallableLogFile.StallDiskFlushes();
+            Logger.LogInfo("DISK-LINE");
+            var exit = new LoggingThread(ExitAndReadTheLog);
+            Assert.IsTrue(exit.WaitUntilBlocked(), "The exit should be waiting for the lines ahead of it.");
+            m_stallableLogFile.LetOneWriteThrough();
+            m_stallableLogFile.LetOneWriteThrough();
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckDiskFlush(LoggerTestHelpers.kWaitTimeout), "The line's trip to the disk never started.");
+            Assert.IsTrue(exit.WaitUntilBlocked(), "The exit should be waiting for the report on the stall.");
+
+            // The stall is over, and the report on it is the next thing written
+            m_stallableLogFile.ReleaseDiskFlushes();
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The report never got as far as the file.");
+            Assert.IsTrue(LoggerTestHelpers.WaitFor(() => exit.HasFinished || exit.IsBlocked));
+            m_stallableLogFile.Release();
+            Assert.IsTrue(exit.Join(), "The exit never finished.");
+            Assert.AreEqual(1, CountOccurrences(logAtExit, kSlowWriteReportTag), "The process was let go before the report on the stall was in the file.");
+
+            void ExitAndReadTheLog ()
+            {
+                Logger.FlushForExit(LoggerTestHelpers.kWaitTimeout);
+                logAtExit = ReadLiveLog();
+            }
+        }
+
+        // ---- The file, seen from outside ----
+
+        [TestMethod]
+        public void OutsideReader_FollowsTheFileWhileLinesAreLogged ()
+        {
+            const int kLineCount = 3000;
+
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
+            using (var stream = new FileStream(Logger.LogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream))
+            {
+                var logger = new LoggingThread(LogThemAll);
+
+                string followed = String.Empty;
+                Assert.IsTrue(LoggerTestHelpers.WaitFor(HasEveryLine), "A reader following along never got to the last line.");
+                Assert.IsTrue(logger.Join(), "The thread that was logging did not finish.");
+                for (int index = 0; index < kLineCount; ++index)
+                {
+                    Assert.AreEqual(1, CountOccurrences(followed, $"<{index}>"), $"Line {index} was not seen exactly once.");
+                }
+
+                bool HasEveryLine ()
+                {
+                    followed += reader.ReadToEnd();
+
+                    // Only Windows is sure to never show a reader part of a write that is still going in
+                    Assert.IsTrue(
+                        (followed.Length == 0) || followed.EndsWith('>') || !OperatingSystem.IsWindows(),
+                        "The file was caught with half a line in it."
+                    );
+                    return followed.EndsWith($"<{kLineCount - 1}>");
+                }
+            }
+
+            static void LogThemAll ()
+            {
+                for (int index = 0; index < kLineCount; ++index)
+                {
+                    Logger.LogInfo($"<{index}>");
+                }
+            }
+        }
+
+        [TestMethod]
+        public void ReadCurrentLogFromDisk_DuringAStall_WaitsForEverythingLoggedBeforeIt ()
+        {
+            string logText = null;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+            Logger.LogInfo("BEHIND-LINE");
+
+            var reader = new LoggingThread(() => logText = Logger.ReadCurrentLogFromDisk());
+            Assert.IsTrue(reader.WaitUntilBlocked(), "The read should be waiting for the lines ahead of it.");
+            m_stallableLogFile.Release();
+            Assert.IsTrue(reader.Join(), "The read never finished.");
+            AssertHoldsOnceEachInOrder(logText, "STUCK-LINE", "BEHIND-LINE");
+        }
+
+        [TestMethod]
+        public void ReadCurrentLogFromDisk_FileSwitchedRightBehindIt_ReadsTheOneItWasAskedFor ()
+        {
+            string logText = null;
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+
+            // Queued one behind the other, so the switch is done by the time the reader gets to run again
+            var reader = new LoggingThread(() => logText = Logger.ReadCurrentLogFromDisk());
+            Assert.IsTrue(reader.WaitUntilBlocked(), "The read should be waiting for the line ahead of it.");
+            var retarget = new LoggingThread(() => Logger.CreateAndStartWritingToLogFileIn(Path.Combine(m_tempDir, "other")));
+            Assert.IsTrue(retarget.WaitUntilBlocked(), "The switch should be waiting for the read ahead of it.");
+
+            m_stallableLogFile.Release();
+            Assert.IsTrue(reader.Join() && retarget.Join(), "The read or the switch never finished.");
+            Assert.IsNull(reader.Failure, $"The read threw: {reader.Failure}");
+            AssertHoldsOnceEachInOrder(logText, "STUCK-LINE");
+        }
+
+        [TestMethod]
+        public void Retarget_DuringAStall_FinishesTheOldFileFirst ()
+        {
+            string otherDir = Path.Combine(m_tempDir, "other");
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            string oldPath = Logger.LogFilePath;
+            this.StallWithOneLineStuck("STUCK-LINE");
+            Logger.LogInfo("OLD-FILE-LINE");
+
+            var retarget = new LoggingThread(() => Logger.CreateAndStartWritingToLogFileIn(otherDir));
+            Assert.IsTrue(retarget.WaitUntilBlocked(), "The switch should be waiting on the old file.");
+            Logger.LogInfo("NEW-FILE-LINE");
+            m_stallableLogFile.Release();
+            Assert.IsTrue(retarget.Join(), "The switch never finished.");
+            Assert.IsNull(retarget.Failure, $"The switch threw: {retarget.Failure}");
+
+            Logger.ForceFlushToFile();
+            string newLogText = ReadLiveLog();
+            string oldLogText = File.ReadAllText(oldPath);
+            AssertHoldsOnceEachInOrder(oldLogText, "STUCK-LINE", "OLD-FILE-LINE");
+            AssertHoldsOnceEachInOrder(newLogText, "NEW-FILE-LINE");
+            Assert.AreEqual(0, CountOccurrences(oldLogText, "NEW-FILE-LINE"), "A line logged after the switch went in the old file.");
+            Assert.AreEqual(0, CountOccurrences(newLogText, "OLD-FILE-LINE"), "A line logged before the switch went in the new file.");
+        }
+
+        [TestMethod]
+        public void Retarget_FolderCannotBeMade_ThrowsAtTheCaller ()
+        {
+            // A file where the folder should go
+            Directory.CreateDirectory(m_tempDir);
+            string blocked = Path.Combine(m_tempDir, "blocked");
+            File.WriteAllText(blocked, String.Empty);
+
+            Assert.ThrowsExactly<IOException>(() => Logger.CreateAndStartWritingToLogFileIn(blocked));
+            Logger.LogInfo("GOES-NOWHERE");
+            Assert.IsNull(Logger.LogFilePath, "There is no file being written to.");
+        }
+
+        // ---- Splitting ----
+
+        [TestMethod]
+        public void Split_LinesQueuedInAStall_SplitWhereTheyWouldHaveAnyway ()
+        {
+            const int kLineCount = 40;
+            const int kSplitSize = 400;
+
+            // Written as one batch, this is several files' worth
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.LogFileSplitSizeBytes = kSplitSize;
+            this.StartStallableLogFile();
+            this.StallWithOneLineStuck("STUCK-LINE");
+            for (int index = 0; index < kLineCount; ++index)
+            {
+                Logger.LogInfo($"<{index}>");
+            }
+
+            m_stallableLogFile.Release();
+            Logger.CreateAndStartWritingToLogFileIn(null);
+
+            string[] files = Directory.GetFiles(m_tempDir);
+            Assert.IsTrue(files.Length > 2, "The backlog should have been split over several files.");
+            string allText = String.Empty;
+            foreach (string file in files)
+            {
+                string text = File.ReadAllText(file);
+                int lastLineStart = Math.Max(0, text.LastIndexOf("\r\n", StringComparison.Ordinal));
+                Assert.IsTrue(lastLineStart < kSplitSize, $"{Path.GetFileName(file)} carried on past the line that filled it.");
+                allText += text;
+            }
+
+            for (int index = 0; index < kLineCount; ++index)
+            {
+                Assert.AreEqual(1, CountOccurrences(allText, $"<{index}>"), $"Line {index} is not in exactly one of the files.");
+            }
+        }
 
         [TestMethod]
         public void Split_NextFileCannotBeOpened_CarriesOnInTheSameFile ()
@@ -1227,6 +1910,8 @@ namespace AJut.Core.UnitTests
             AssertHoldsOnceEachInOrder(ReadLiveLog(), "FILLS-THE-FILE", "No more files here", "CARRIES-ON");
         }
 
+        // ---- File errors ----
+
         [TestMethod]
         [DataRow(eLogFlushMode.FlushToOS)]
         [DataRow(eLogFlushMode.FlushToDisk)]
@@ -1244,6 +1929,69 @@ namespace AJut.Core.UnitTests
             string logText = ReadLiveLog();
             AssertHoldsOnceEachInOrder(logText, "ROOM-AGAIN", $"{kLostLinesTag} 2 lines", "There is not enough space on the disk");
             Assert.AreEqual(0, CountOccurrences(logText, "LOST-"), "Lines that failed to be written turned up after all.");
+        }
+
+        [TestMethod]
+        public void FullDisk_FlushesSayTheyFailed ()
+        {
+            Logger.FlushMode = eLogFlushMode.Buffered;
+            this.StartStallableLogFile();
+            m_stallableLogFile.WriteFailure = new IOException("There is not enough space on the disk");
+            Logger.LogInfo("LOST-LINE");
+            Assert.IsFalse(Logger.TryFlush(eLogFlushMode.FlushToOS, Timeout.InfiniteTimeSpan), "The line never made it, so the flush did not work.");
+
+            Logger.LogInfo("LOST-LINE");
+            Assert.ThrowsExactly<IOException>(Logger.ForceFlushToFile);
+        }
+
+        [TestMethod]
+        [DataRow(eLogFlushMode.FlushToOS)]
+        [DataRow(eLogFlushMode.FlushToDisk)]
+        public void FullDisk_LineAlreadyLost_FlushesSayTheyFailed (eLogFlushMode flushMode)
+        {
+            // Unlike a buffered line, this one has been and gone by the time of the flush, which has nothing left to try
+            Logger.FlushMode = flushMode;
+            this.StartStallableLogFile();
+            m_stallableLogFile.WriteFailure = new IOException("There is not enough space on the disk");
+            Logger.LogInfo("LOST-LINE");
+            Assert.IsFalse(Logger.TryFlush(eLogFlushMode.FlushToOS, Timeout.InfiniteTimeSpan), "The line never made it, so the flush did not work.");
+            Assert.ThrowsExactly<IOException>(Logger.ForceFlushToFile);
+
+            m_stallableLogFile.WriteFailure = null;
+            Logger.LogInfo("ROOM-AGAIN");
+            Assert.IsTrue(Logger.TryFlush(flushMode, Timeout.InfiniteTimeSpan), "The file is taking lines again, and the log says what it lost.");
+        }
+
+        [TestMethod]
+        public void FullDisk_AppThatLogsEveryException_NeitherHangsNorSpins ()
+        {
+            // The exception is first seen on the thread writing the file, so that is where the app's handler logs from
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            this.StartStallableLogFile();
+            m_stallableLogFile.WriteFailure = new IOException("There is not enough space on the disk");
+            AppDomain.CurrentDomain.FirstChanceException += LogTheException;
+            try
+            {
+                var logger = new LoggingThread("LOST-LINE");
+                Assert.IsTrue(logger.Join(), "Logging from inside of a file error hung the logger.");
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= LogTheException;
+            }
+
+            // The line that was lost, and the one the handler logged about it. Any more would be one error setting off the next.
+            m_stallableLogFile.WriteFailure = null;
+            Logger.LogInfo("ROOM-AGAIN");
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "ROOM-AGAIN", $"{kLostLinesTag} 2 lines");
+
+            static void LogTheException (object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+            {
+                if (e.Exception is IOException)
+                {
+                    Logger.LogError("Seen", e.Exception);
+                }
+            }
         }
 
         // ---- Slow write reporting ----
@@ -1271,41 +2019,32 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
-        public void SlowWriteThreshold_CountsTimeSpentWaitingOnTheWriteLock ()
+        public void SlowWriteThreshold_AStallGetsOneReport_WithTheLinesBehindIt ()
         {
-            // Far under how long the lock is held, so the wait still clears it on a machine slow to get the waiting thread there
             const int kSlowWriteThresholdMs = 50;
 
-            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
-
-            // Gets the first-call costs out of the way before anything is timed, so the waiting thread goes straight to the lock
-            Logger.LogInfo("WARM-UP-LINE");
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            this.StartStallableLogFile();
             Logger.SlowWriteThreshold = TimeSpan.FromMilliseconds(kSlowWriteThresholdMs);
+            this.StallWithOneLineStuck("STUCK-LINE");
+            Logger.LogInfo("BEHIND-ONE");
+            Logger.LogInfo("BEHIND-TWO");
+            Logger.LogError("BEHIND-THREE");
 
-            object writeLock = GetWriteLock();
-            var waiter = new Thread(LogTheWaitingLine) { IsBackground = true, Name = "Waiting logger" };
-            lock (writeLock)
-            {
-                waiter.Start();
-                Assert.IsTrue(
-                    LoggerTestHelpers.WaitFor(() => (waiter.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0),
-                    "The waiting thread never blocked on the write lock."
-                );
-                Thread.Sleep(kLockHoldMs);
-            }
+            // Only has to be at least this long, so a slow machine can't upset it
+            Thread.Sleep(kSlowWriteThresholdMs);
+            m_stallableLogFile.Release();
+            Assert.IsTrue(LoggerTestHelpers.WaitFor(() => ReadLiveLog().Contains(kSlowWriteReportTag)), "The stall was never reported.");
 
-            waiter.Join();
+            Logger.SlowWriteThreshold = TimeSpan.Zero;
+            Logger.ForceFlushToFile();
             string logText = ReadLiveLog();
-            StringAssert.Contains(logText, "on thread", "No slow write report was logged.");
-            StringAssert.Contains(logText, "'Waiting logger'", "The report should name the thread that waited.");
-
-            Match waited = Regex.Match(logText, @"\(([\d.]+)ms waiting for the write lock");
-            Assert.IsTrue(waited.Success, "The report should break out the time spent waiting on the lock.");
-            double waitedMs = Double.Parse(waited.Groups[1].Value, CultureInfo.InvariantCulture);
-            Assert.IsTrue(
-                waitedMs >= kSlowWriteThresholdMs,
-                $"Reported {waitedMs}ms waiting, under the {kSlowWriteThresholdMs}ms threshold, though the lock was held for {kLockHoldMs}ms."
-            );
+            Match report = Regex.Match(logText, @"\[Logger\] Slow log write: ([\d.]+)ms, with (\d+) lines queued behind it");
+            Assert.IsTrue(report.Success, $"The report isn't in the format searches look for: {logText}");
+            Assert.AreEqual(1, CountOccurrences(logText, kSlowWriteReportTag), "One stall should get one report.");
+            Assert.IsTrue(Double.Parse(report.Groups[1].Value, CultureInfo.InvariantCulture) >= kSlowWriteThresholdMs, "The report should say how long the write took.");
+            Assert.AreEqual("3", report.Groups[2].Value, "The report should say how many lines queued up behind the write.");
         }
 
         // ---- Default formats ----
@@ -1343,8 +2082,22 @@ namespace AJut.Core.UnitTests
 
         private FileStream OpenStallableLogFile (string path)
         {
-            m_stallableLogFile = new StallableFileStream(path);
-            return m_stallableLogFile;
+            // Only the first is ever stalled. Anything opened after it is just another log file.
+            var logFile = new StallableFileStream(path);
+            m_stallableLogFile ??= logFile;
+            return logFile;
+        }
+
+        /// <summary>
+        /// Stalls the file with a line stuck on its way in, and leaves the logger knowing it. The limit stays at
+        /// <see cref="kShortWriteWaitLimit"/>.
+        /// </summary>
+        private void StallWithOneLineStuck (string line)
+        {
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            m_stallableLogFile.Stall();
+            Logger.LogInfo(line);
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The line never got as far as the file.");
         }
 
         private static void AssertHoldsOnceEachInOrder (string logText, params string[] fragments)
@@ -1359,22 +2112,9 @@ namespace AJut.Core.UnitTests
             }
         }
 
-        private static void LogTheWaitingLine () => Logger.LogInfo("WAITING-LINE");
-
         private static string ReadLiveLog () => LoggerTestHelpers.ReadFileShared(Logger.LogFilePath);
 
         private static int CountOccurrences (string text, string fragment) => LoggerTestHelpers.CountOccurrences(text, fragment);
-
-        private static object GetWriteLock ()
-        {
-            object loggerInstance = typeof(Logger)
-                .GetField("g_LoggerInstance", BindingFlags.NonPublic | BindingFlags.Static)
-                .GetValue(null);
-
-            return typeof(Logger)
-                .GetField("m_logWritingLock", BindingFlags.NonPublic | BindingFlags.Instance)
-                .GetValue(loggerInstance);
-        }
 
         private static List<DateTime> ReadTimestamps (string logText)
         {
@@ -1450,12 +2190,21 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
+        [DataRow(eLogFlushMode.FlushToOS)]
+        [DataRow(eLogFlushMode.FlushToDisk)]
+        public void StalledWrite_ProcessDying_LosesOnlyLinesLoggedSinceItBegan (eLogFlushMode flushMode)
+        {
+            string logText = this.AssertEveryLineSurvives(eCrashHostDeath.FailFast, flushMode, CrashHostScript.kStallArg);
+            Assert.AreEqual(0, LoggerTestHelpers.CountOccurrences(logText, CrashHostScript.kStalledTag), "The file was stalled, so none of these could have been written.");
+        }
+
+        [TestMethod]
         public void Buffered_ProcessExitingNormally_KeepsItsLastLines ()
         {
             this.AssertEveryLineSurvives(eCrashHostDeath.NormalExit, eLogFlushMode.Buffered);
         }
 
-        private void AssertEveryLineSurvives (eCrashHostDeath death, eLogFlushMode flushMode)
+        private string AssertEveryLineSurvives (eCrashHostDeath death, eLogFlushMode flushMode, params string[] otherArgs)
         {
             var startInfo = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, kCrashHostFileName))
             {
@@ -1465,6 +2214,10 @@ namespace AJut.Core.UnitTests
             startInfo.ArgumentList.Add(death.ToString());
             startInfo.ArgumentList.Add(flushMode.ToString());
             startInfo.ArgumentList.Add(m_tempDir);
+            foreach (string arg in otherArgs)
+            {
+                startInfo.ArgumentList.Add(arg);
+            }
 
             using (Process crashHost = Process.Start(startInfo))
             {
@@ -1483,6 +2236,7 @@ namespace AJut.Core.UnitTests
             Assert.AreEqual(1, LoggerTestHelpers.CountOccurrences(logText, CrashHostScript.kErrorTag), "The error line was lost.");
             Assert.AreEqual(CrashHostScript.kTrailingLineCount, LoggerTestHelpers.CountOccurrences(logText, CrashHostScript.kTrailingTag), "Trailing lines were lost.");
             Assert.AreEqual(1, LoggerTestHelpers.CountOccurrences(logText, CrashHostScript.kLastTag), $"The last line before the {death} was lost.");
+            return logText;
         }
     }
 
@@ -1539,37 +2293,96 @@ namespace AJut.Core.UnitTests
 
 
     /// <summary>
-    /// Logs one line on its own thread, and holds on to anything the log call throws instead of letting it take down the
-    /// test host.
+    /// Logs on a thread of its own, and holds on to anything the log call throws instead of letting it take down the test
+    /// host.
     /// </summary>
     internal sealed class LoggingThread
     {
         private readonly Thread m_thread;
-        private readonly string m_message;
-        private readonly eLogVerbosity m_verbosity;
+        private readonly Action m_log;
 
         public LoggingThread (string message, eLogVerbosity verbosity = eLogVerbosity.Normal)
+            : this(() => Logger.LogInfo(message, verbosity))
         {
-            m_message = message;
-            m_verbosity = verbosity;
+        }
+
+        public LoggingThread (Action log, ApartmentState apartment = ApartmentState.MTA)
+        {
+            m_log = log;
             m_thread = new Thread(this.Run) { IsBackground = true };
+            if (OperatingSystem.IsWindows())
+            {
+                m_thread.SetApartmentState(apartment);
+            }
+
             m_thread.Start();
         }
 
         public Exception Failure { get; private set; }
 
+        public bool HasFinished => !m_thread.IsAlive;
+
+        /// <summary>
+        /// True while the thread is sitting in a wait, as opposed to running or finished
+        /// </summary>
+        public bool IsBlocked => (m_thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
+
         public bool Join () => m_thread.Join(LoggerTestHelpers.kWaitTimeout);
+
+        public void Interrupt () => m_thread.Interrupt();
+
+        public bool WaitUntilBlocked () => LoggerTestHelpers.WaitFor(() => this.IsBlocked);
 
         private void Run ()
         {
             try
             {
-                Logger.LogInfo(m_message, m_verbosity);
+                m_log();
             }
             catch (Exception exc)
             {
                 this.Failure = exc;
             }
         }
+    }
+
+
+    /// <summary>
+    /// The window calls for checking what a waiting UI thread lets in.
+    /// </summary>
+    internal static class WindowNatives
+    {
+        private const uint WM_NULL = 0x0000;
+        private const uint SMTO_NORMAL = 0x0000;
+
+        // The parent of a window that is never on screen and only takes messages
+        private static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
+
+        [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowEx (
+            uint exStyle, string className, string windowName, uint style, int x, int y, int width, int height,
+            IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param
+        );
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+        private static extern IntPtr SendMessageTimeout (IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyWindow (IntPtr window);
+
+        public static IntPtr CreateMessageWindow ()
+        {
+            IntPtr window = CreateWindowEx(0, "STATIC", String.Empty, 0, 0, 0, 0, 0, HWND_MESSAGE, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            return window != IntPtr.Zero ? window : throw new System.ComponentModel.Win32Exception();
+        }
+
+        /// <summary>
+        /// Sends a window a message that does nothing, from another thread.
+        /// </summary>
+        /// <returns>True if the window's own thread handled it in time</returns>
+        public static bool SendMessageAndWait (IntPtr window, int limitMs)
+            => SendMessageTimeout(window, WM_NULL, IntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, (uint)limitMs, out _) != IntPtr.Zero;
+
+        public static void Destroy (IntPtr window) => DestroyWindow(window);
     }
 }

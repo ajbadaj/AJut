@@ -2,20 +2,23 @@
 {
     using System;
     using System.Diagnostics;
-    using System.Globalization;
     using System.IO;
     using System.Threading;
 
     /// <summary>
     /// Transmits logged information from any thread to any combination of a log file, the <see cref="Console"/>, the debug <see cref="Trace"/>, and an attached debugger.
     /// </summary>
-    public class Logger : IDisposable
+    public partial class Logger : IDisposable
     {
         // 24 hour clock, since the 12 hour one needs an AM/PM marker that some cultures print as nothing at all
         private const string kDefaultLogFilenameFormat = "log-{0:MM.dd.yyyy-HH.mm.ss}.txt";
         private const string kDefaultDateTimeFormat = "MM.dd.yyyy-HH.mm.ss";
         private const long kDefaultLogFileSplitSizeBytes = 5L * 1024L * 1024L;
-        private const string kSlowWriteReportFormat = "[WARNING] [Logger] Slow log write: {0:F1}ms on thread {1} '{2}' ({3:F1}ms waiting for the write lock, {4:F1}ms writing)";
+
+        /// <summary>
+        /// How many lines can be queued for the log file before info lines start being dropped. Errors always get a place.
+        /// </summary>
+        internal const int kQueuedLineLimit = 50000;
 
         private static readonly TimeSpan kDefaultWriteWaitLimit = TimeSpan.FromMilliseconds(20);
 
@@ -26,13 +29,7 @@
         private static readonly LogType kErrorType = new ErrorLogType();
         private static volatile Action<string> g_singleOverrideLogTarget;
 
-        private string m_logFilePath;
-        private string m_logFileBasePath;
-        private string m_logFileExtension;
-        private int m_currentSplitIndex;
-        private StreamWriter m_logFileWriter;
-        private FileStream m_logFileStream;
-
+        private readonly LogFileWriter m_fileWriter;
         private readonly LogVerbosityManager m_verbosityManager = new LogVerbosityManager();
 
         private volatile bool m_shouldLogToConsole;
@@ -44,11 +41,10 @@
         private volatile string m_dateTimeFormat = kDefaultDateTimeFormat;
         private long m_slowWriteThresholdTicks;
 
-        private readonly object m_logWritingLock = new object();
-
         #region ========== Instance Code ==========
         private Logger ()
         {
+            m_fileWriter = new LogFileWriter(this);
             SetDebugDefaults();
         }
 
@@ -133,6 +129,8 @@
         /// <remarks>
         /// <see cref="eLogFlushMode.FlushToOS"/> is what most apps want: every line still survives the process crashing, without
         /// each one (and every other thread logging behind it) waiting on the drive.
+        /// <para/>
+        /// A log call only waits so long for this, see <see cref="WriteWaitLimit"/>.
         /// </remarks>
         public static eLogFlushMode FlushMode
         {
@@ -141,13 +139,11 @@
         }
 
         /// <summary>
-        /// When getting a line into the log file takes at least this long - counting both the wait for the write lock and the
-        /// write itself - the logger adds a line of its own saying so, at <see cref="eLogVerbosity.Force"/>, with the time split
-        /// between the two and the thread it happened on. <see cref="TimeSpan.Zero"/> (the default) turns this off.
+        /// When a write to the log file takes at least this long, the logger adds a line of its own saying how long it took and
+        /// how many lines queued up behind it, whatever the verbosity. <see cref="TimeSpan.Zero"/> (the default) turns this off.
         /// </summary>
         /// <remarks>
-        /// A thread that spent its time waiting on the lock was stuck behind somebody else's write, which is otherwise invisible
-        /// in the log. The report line itself is never timed.
+        /// A write that stalls gets one line for the whole stall, once it is over. The report line itself is never timed.
         /// </remarks>
         public static TimeSpan SlowWriteThreshold
         {
@@ -156,16 +152,46 @@
         }
 
         /// <summary>
-        /// The longest a log call waits for its line to get as far as <see cref="FlushMode"/> says before returning without it.
-        /// <see cref="Timeout.InfiniteTimeSpan"/> waits for as long as it takes. Default is 20 milliseconds.
+        /// The longest a log call waits for its line to get as far as <see cref="FlushMode"/> says. When a write takes longer than
+        /// that (the drive has stalled, most likely), the call returns and leaves the line queued, and no other log call waits
+        /// until the queue has caught up. Default is 20 milliseconds.
         /// </summary>
-        public static TimeSpan WriteWaitLimit { get; set; } = kDefaultWriteWaitLimit;
+        /// <remarks>
+        /// The lines logged during a stall still end up in the file, with two exceptions. A process that dies in the middle of one
+        /// loses the lines logged since it began, so call <see cref="TryFlush"/> on the way down wherever there is the chance to.
+        /// And once 50,000 lines are queued, an info line has to wait for room. While lines are still being written it does, even
+        /// past this limit. When nothing has been for this long the write has stalled, and from then until the queue has caught
+        /// up, info lines that find it full are dropped right away. A line in the log says how many were.
+        /// <para/>
+        /// To have every line in the file before its log call returns, however long that takes, set this to
+        /// <see cref="Timeout.InfiniteTimeSpan"/>. <see cref="TimeSpan.Zero"/> never waits at all, and neither does
+        /// <see cref="eLogFlushMode.Buffered"/> unless the queue is full. Can be changed at any time, including while other
+        /// threads are logging.
+        /// <para/>
+        /// Windows only wakes a waiting thread every 15 milliseconds or so, which makes the default come to a little over 30 there.
+        /// </remarks>
+        public static TimeSpan WriteWaitLimit
+        {
+            get => g_LoggerInstance.m_fileWriter.WaitLimit;
+            set => g_LoggerInstance.m_fileWriter.WaitLimit = value;
+        }
 
         /// <summary>
         /// Opens the file at the path it is given for each log file started or split to, so that tests can hand the logger a
-        /// stream they control.
+        /// stream they control. The stream should not buffer, since nothing flushes it.
         /// </summary>
         internal static Func<string, FileStream> LogFileOpener { get; set; } = OpenLogFile;
+
+        /// <summary>
+        /// How long the process would be held up for a stalled log if it exited right now
+        /// </summary>
+        internal static TimeSpan ExitFlushLimit => g_LoggerInstance.m_fileWriter.ExitFlushLimit;
+
+        /// <summary>
+        /// What the logger does when the process exits, so that tests can have it done without exiting
+        /// </summary>
+        /// <param name="noticeWaitLimit">How much longer to wait for the logger's own notices, once every line is out</param>
+        internal static void FlushForExit (TimeSpan noticeWaitLimit) => g_LoggerInstance.m_fileWriter.FlushForExit(noticeWaitLimit);
 
         /// <summary>
         /// The format used when adding in date time to log statements
@@ -198,62 +224,23 @@
             g_LoggerInstance.m_isEnabled = false;
         }
 
-        private void BuildAndSetupLogFileStream (string newLogFilePath = null)
-        {
-            if (newLogFilePath != null)
-            {
-                m_logFileExtension = Path.GetExtension(newLogFilePath);
-                m_logFileBasePath = newLogFilePath.Substring(0, newLogFilePath.Length - m_logFileExtension.Length);
-                m_currentSplitIndex = 0;
-                m_logFilePath = newLogFilePath;
-            }
-            else if (m_currentSplitIndex > 0)
-            {
-                // Split files use base + dash + index (index 0 = original file, no suffix)
-                m_logFilePath = $"{m_logFileBasePath}-{m_currentSplitIndex}{m_logFileExtension}";
-            }
-            // else: m_currentSplitIndex == 0, m_logFilePath is already the original path
-
-            m_logFileStream = LogFileOpener(m_logFilePath);
-            m_logFileWriter = new StreamWriter(m_logFileStream);
-        }
-
         // Append, so reopening a file that already has lines in it carries on after them rather than writing over them
-        private static FileStream OpenLogFile (string path) => File.Open(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-
-        private void TearDownLogFileStream ()
+        private static FileStream OpenLogFile (string path)
         {
-            if (m_logFileWriter != null)
-            {
-                m_logFileWriter.Dispose();
-                m_logFileWriter = null;
-
-                // The writer will close the stream, so we can nullify this too
-                m_logFileStream = null;
-            }
-
-            if (m_logFileStream != null)
-            {
-                m_logFileStream.Dispose();
-                m_logFileStream = null;
-            }
+            // The writer hands over whole batches of lines, and has to know which ones the OS turned down. With a buffer in the
+            //  stream as well, a failed write would leave its lines in there to be tried again by some later one.
+            const int kUnbuffered = 0;
+            return new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, kUnbuffered);
         }
 
         /// <summary>
-        /// Reads back everything written to the current log file so far. The file stays open throughout, and lines logged
-        /// afterward carry on appending to it.
+        /// Reads back everything logged to the current log file so far, waiting for as long as it takes for all of it to be
+        /// written. The file stays open throughout, and lines logged afterward carry on appending to it.
         /// </summary>
         public static string ReadCurrentLogFromDisk ()
         {
-            Logger logger = g_LoggerInstance;
-            string logFilePath;
-            lock (logger.m_logWritingLock)
-            {
-                // Handing what is buffered to the OS is all a reader needs, reads come through the same OS cache
-                logger.m_logFileWriter?.Flush();
-                logFilePath = logger.m_logFilePath;
-            }
-
+            // Handing what is queued and buffered to the OS is all a reader needs, reads come through the same OS cache
+            string logFilePath = g_LoggerInstance.m_fileWriter.FlushForReading();
             using (var stream = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var reader = new StreamReader(stream))
             {
@@ -266,7 +253,7 @@
         /// </summary>
         public void Dispose ()
         {
-            this.TearDownLogFileStream();
+            m_fileWriter.SwitchToFile(null);
         }
 
         #endregion
@@ -274,48 +261,55 @@
         /// <summary>
         /// The file path that the logger is currently writing to
         /// </summary>
-        public static string LogFilePath => g_LoggerInstance.m_logFilePath;
+        public static string LogFilePath => g_LoggerInstance.m_fileWriter.LogFilePath;
 
         /// <summary>
         /// Sets up the log file for writing, closing whatever log file was open before. Every other setting on the logger
-        /// (verbosity and scenarios, formats, flush mode, output switches) carries over untouched.
+        /// (verbosity and scenarios, formats, flush mode, output switches) carries over untouched. Everything logged before this
+        /// goes in the old file and everything after in the new one, so this waits for as long as the old file takes to finish.
         /// </summary>
         /// <param name="directoryPath">Path to the directory under which we should create a new log file, or null to close the current file and stop writing to disk</param>
         public static void CreateAndStartWritingToLogFileIn (string directoryPath)
         {
-            Logger logger = g_LoggerInstance;
-            lock (logger.m_logWritingLock)
+            string logFilePath = null;
+            if (directoryPath != null)
             {
-                logger.TearDownLogFileStream();
-                logger.m_logFilePath = null;
-
-                if (directoryPath != null)
-                {
-                    Directory.CreateDirectory(directoryPath);
-                    string logFileName = AJut.IO.PathHelpers.SanitizeFileName(String.Format(LogFilenameFormat, DateTime.Now));
-                    logger.BuildAndSetupLogFileStream(Path.Combine(directoryPath, logFileName));
-                }
+                string logFileName = AJut.IO.PathHelpers.SanitizeFileName(String.Format(LogFilenameFormat, DateTime.Now));
+                logFilePath = Path.Combine(directoryPath, logFileName);
             }
+
+            g_LoggerInstance.m_fileWriter.SwitchToFile(logFilePath);
         }
 
         /// <summary>
-        /// Forces flushing all pending log statements all the way to the physical disk
+        /// Forces flushing all pending log statements all the way to the physical disk, waiting for as long as that takes
         /// </summary>
         /// <remarks>
         /// NOTE: Lines already reach the OS after each call unless <see cref="FlushMode"/> is <see cref="eLogFlushMode.Buffered"/>,
-        /// which is enough to survive the process dying - this is for surviving the machine going down too
+        /// or a write has stalled, which is enough to survive the process dying - this is for surviving the machine going down
+        /// too. An app that is on its way down should use <see cref="TryFlush"/>, which can't be held up by a stalled drive.
         /// </remarks>
         public static void ForceFlushToFile ()
         {
-            lock (g_LoggerInstance.m_logWritingLock)
-            {
-                // Again, probably paranoid to check both and flush both, but better safe than sorry!
-                if (g_LoggerInstance.m_logFileWriter != null && g_LoggerInstance.m_logFileStream != null)
-                {
-                    g_LoggerInstance.m_logFileWriter.Flush();
-                    g_LoggerInstance.m_logFileStream.Flush(true);
-                }
-            }
+            g_LoggerInstance.m_fileWriter.Flush(eLogFlushMode.FlushToDisk, Timeout.InfiniteTimeSpan)?.ThrowIfFailed();
+        }
+
+        /// <summary>
+        /// Flushes everything logged so far, giving up after a time limit. This is the one to call when the app is going down:
+        /// it gets out whatever a stalled write is still holding up, without risking being held up for good itself. It never
+        /// throws over a file error.
+        /// </summary>
+        /// <param name="pushTo">How far to push. <see cref="eLogFlushMode.FlushToOS"/> is enough to survive the process dying,
+        /// <see cref="eLogFlushMode.FlushToDisk"/> is for surviving the machine going down too. A flush always goes at least as
+        /// far as the OS, so <see cref="eLogFlushMode.Buffered"/> means the same as <see cref="eLogFlushMode.FlushToOS"/> here</param>
+        /// <param name="waitLimit">The longest to wait, whatever <see cref="WriteWaitLimit"/> is, or
+        /// <see cref="Timeout.InfiniteTimeSpan"/> to wait for as long as it takes</param>
+        /// <returns>True if everything logged before the call got that far. False if time ran out, in which case it all still goes
+        /// out if the process lives long enough, or if the file is not taking lines, in which case some are already lost.</returns>
+        public static bool TryFlush (eLogFlushMode pushTo, TimeSpan waitLimit)
+        {
+            LogFileWriter.FileRequest flush = g_LoggerInstance.m_fileWriter.Flush(pushTo, waitLimit);
+            return flush != null && flush.Failure == null;
         }
 
         /// <summary>
@@ -414,10 +408,10 @@
             g_singleOverrideLogTarget = null;
             LogFilenameFormat = kDefaultLogFilenameFormat;
             LogFileSplitSizeBytes = kDefaultLogFileSplitSizeBytes;
-            WriteWaitLimit = kDefaultWriteWaitLimit;
             LogFileOpener = OpenLogFile;
 
             Logger logger = g_LoggerInstance;
+            logger.m_fileWriter.ResetToDefaults();
             logger.m_shouldLogToConsole = false;
             logger.m_shouldLogToTrace = false;
             logger.m_shouldLogToDebug = false;
@@ -456,10 +450,10 @@
                 }
             }
 
-            logger.Emit(logType, message, isSlowWriteReport: false);
+            logger.Emit(logType, message);
         }
 
-        private void Emit (LogType logType, string message, bool isSlowWriteReport)
+        private void Emit (LogType logType, string message)
         {
             Action<string> overrideTarget = g_singleOverrideLogTarget;
             if (overrideTarget != null)
@@ -468,62 +462,23 @@
                 return;
             }
 
-            bool isTimingWrite = !isSlowWriteReport && Interlocked.Read(ref m_slowWriteThresholdTicks) > 0;
-            long lockRequestedAt = isTimingWrite ? Stopwatch.GetTimestamp() : 0;
-            long lockAcquiredAt = 0;
-            string output;
-            lock (m_logWritingLock)
-            {
-                if (isTimingWrite)
-                {
-                    lockAcquiredAt = Stopwatch.GetTimestamp();
-                }
-
-                // Stamped once the lock is held, so the order lines land in the file is the order of their timestamps
-                output = logType.GenerateOutputText(message);
-                this.WriteToLogFile(output);
-            }
-
-            long writtenAt = isTimingWrite ? Stopwatch.GetTimestamp() : 0;
-
+            string output = m_fileWriter.WriteLine(logType, message);
             this.MirrorOutput(logType, output);
-
-            if (isTimingWrite)
-            {
-                this.ReportIfWriteWasSlow(lockRequestedAt, lockAcquiredAt, writtenAt);
-            }
         }
 
         /// <summary>
-        /// Writes one formatted line to the log file, flushes it as far as <see cref="FlushMode"/> says, and splits to a new
-        /// file once this one is big enough. Only call with <see cref="m_logWritingLock"/> held.
+        /// Sends a line the logger wrote about itself to the other outputs. Runs on the thread pool.
         /// </summary>
-        private void WriteToLogFile (string text)
+        private void MirrorNotice (string output)
         {
-            if (m_logFileWriter == null)
+            try
             {
-                return;
+                this.MirrorOutput(kInfoType, output);
             }
-
-            m_logFileWriter.Write(text);
-            switch (m_flushMode)
+            catch
             {
-                case eLogFlushMode.FlushToOS:
-                    // StreamWriter.Flush pushes through the FileStream into a completed OS write, which the process dying can't undo
-                    m_logFileWriter.Flush();
-                    break;
-
-                case eLogFlushMode.FlushToDisk:
-                    m_logFileWriter.Flush();
-                    m_logFileStream.Flush(true);
-                    break;
-            }
-
-            if (LogFileSplitSizeBytes > 0 && m_logFileStream.Position >= LogFileSplitSizeBytes)
-            {
-                ++m_currentSplitIndex;
-                this.TearDownLogFileStream();
-                this.BuildAndSetupLogFileStream();
+                // A trace listener that throws would normally throw at whoever logged. Nobody did here, and left to go it would
+                //  end the process.
             }
         }
 
@@ -563,30 +518,6 @@
                 Debugger.Log(0, null, output);
             }
         }
-
-        private void ReportIfWriteWasSlow (long lockRequestedAt, long lockAcquiredAt, long writtenAt)
-        {
-            TimeSpan total = Stopwatch.GetElapsedTime(lockRequestedAt, writtenAt);
-            if (total.Ticks < Interlocked.Read(ref m_slowWriteThresholdTicks))
-            {
-                return;
-            }
-
-            Thread thread = Thread.CurrentThread;
-            string report = String.Format(
-                CultureInfo.InvariantCulture,
-                kSlowWriteReportFormat,
-                total.TotalMilliseconds,
-                thread.ManagedThreadId,
-                thread.Name ?? "unnamed",
-                Stopwatch.GetElapsedTime(lockRequestedAt, lockAcquiredAt).TotalMilliseconds,
-                Stopwatch.GetElapsedTime(lockAcquiredAt, writtenAt).TotalMilliseconds
-            );
-
-            // Straight to emit, as a Force line would be, without timing it (so a slow disk can't set off a chain of reports)
-            this.Emit(kInfoType, report, isSlowWriteReport: true);
-        }
-
 
         private abstract class LogType
         {
