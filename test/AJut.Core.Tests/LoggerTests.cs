@@ -1001,41 +1001,6 @@ namespace AJut.Core.UnitTests
 
             public override void Reset () { }
         }
-
-        /// <summary>
-        /// Logs one line on its own thread, and holds on to anything the log call throws instead of letting it take
-        /// down the test host.
-        /// </summary>
-        private sealed class LoggingThread
-        {
-            private readonly Thread m_thread;
-            private readonly string m_message;
-            private readonly eLogVerbosity m_verbosity;
-
-            public LoggingThread (string message, eLogVerbosity verbosity)
-            {
-                m_message = message;
-                m_verbosity = verbosity;
-                m_thread = new Thread(this.Run) { IsBackground = true };
-                m_thread.Start();
-            }
-
-            public Exception Failure { get; private set; }
-
-            public bool Join () => m_thread.Join(LoggerTestHelpers.kWaitTimeout);
-
-            private void Run ()
-            {
-                try
-                {
-                    Logger.LogInfo(m_message, m_verbosity);
-                }
-                catch (Exception exc)
-                {
-                    this.Failure = exc;
-                }
-            }
-        }
     }
 
 
@@ -1050,12 +1015,17 @@ namespace AJut.Core.UnitTests
     {
         private const string kSortableTimestampFormat = "HH:mm:ss.fffffff";
         private const string kSlowWriteReportTag = "[Logger] Slow log write:";
+        private const string kLostLinesTag = "[Logger] File errors lost";
         private const int kClockAdvanceMs = 50;
         private const int kLockHoldMs = 1000;
+
+        // The default, spelled out so these tests don't move if it does
+        private static readonly TimeSpan kShortWriteWaitLimit = TimeSpan.FromMilliseconds(20);
 
         private string m_tempDir;
         private bool m_defaultLogToConsole;
         private bool m_defaultLogToTrace;
+        private StallableFileStream m_stallableLogFile;
 
         [TestInitialize]
         public void TestSetup ()
@@ -1072,6 +1042,8 @@ namespace AJut.Core.UnitTests
         [TestCleanup]
         public void TestCleanup ()
         {
+            // First, or a test that failed mid stall would leave the reset waiting on the write it stalled
+            m_stallableLogFile?.Release();
             Logger.ResetToDefaults();
             try
             {
@@ -1211,6 +1183,69 @@ namespace AJut.Core.UnitTests
             StringAssert.Contains(ReadLiveLog(), "STILL-BUFFERED");
         }
 
+        // ---- A write that stalls ----
+
+        [TestMethod]
+        public void StalledWrite_DoesNotHoldTheThreadsThatLog ()
+        {
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.WriteWaitLimit = kShortWriteWaitLimit;
+            this.StartStallableLogFile();
+            Logger.LogInfo("BEFORE-LINE");
+
+            m_stallableLogFile.Stall();
+            var holder = new LoggingThread("HOLDER-LINE");
+            Assert.IsTrue(m_stallableLogFile.WaitForStuckWrite(LoggerTestHelpers.kWaitTimeout), "The holder's line never got as far as the file.");
+            var waiter = new LoggingThread("WAITING-LINE");
+
+            // The file stays stalled until the release below, so getting past these at all is getting past a stalled write
+            Assert.IsTrue(holder.Join(), "The thread whose line is stuck in the write was held for as long as the write was.");
+            Assert.IsTrue(waiter.Join(), "A thread that logged behind the stuck write was held for as long as the write was.");
+
+            m_stallableLogFile.Release();
+            Logger.ForceFlushToFile();
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "BEFORE-LINE", "HOLDER-LINE", "WAITING-LINE");
+        }
+
+        // ---- File errors ----
+
+        [TestMethod]
+        public void Split_NextFileCannotBeOpened_CarriesOnInTheSameFile ()
+        {
+            // Room for what comes after the first line, which would otherwise be big enough to have it try again
+            const int kSplitSize = 1000;
+
+            Logger.FlushMode = eLogFlushMode.FlushToOS;
+            Logger.LogFileSplitSizeBytes = kSplitSize;
+            this.StartStallableLogFile();
+            string originalPath = Logger.LogFilePath;
+            Logger.LogFileOpener = _ => throw new UnauthorizedAccessException("No more files here");
+
+            Logger.LogInfo("FILLS-THE-FILE".PadRight(kSplitSize));
+            Logger.LogInfo("CARRIES-ON");
+            Assert.AreEqual(originalPath, Logger.LogFilePath);
+            AssertHoldsOnceEachInOrder(ReadLiveLog(), "FILLS-THE-FILE", "No more files here", "CARRIES-ON");
+        }
+
+        [TestMethod]
+        [DataRow(eLogFlushMode.FlushToOS)]
+        [DataRow(eLogFlushMode.FlushToDisk)]
+        public void FullDisk_LogCallsDoNotThrow_AndTheLostLinesAreOwnedUpToLater (eLogFlushMode flushMode)
+        {
+            Logger.FlushMode = flushMode;
+            this.StartStallableLogFile();
+            m_stallableLogFile.WriteFailure = new IOException("There is not enough space on the disk");
+            Logger.LogInfo("LOST-INFO");
+            Logger.LogError("LOST-ERROR");
+            Assert.AreEqual(0, new FileInfo(Logger.LogFilePath).Length, "Nothing should have been written.");
+
+            m_stallableLogFile.WriteFailure = null;
+            Logger.LogInfo("ROOM-AGAIN");
+            string logText = ReadLiveLog();
+            AssertHoldsOnceEachInOrder(logText, "ROOM-AGAIN", $"{kLostLinesTag} 2 lines", "There is not enough space on the disk");
+            Assert.AreEqual(0, CountOccurrences(logText, "LOST-"), "Lines that failed to be written turned up after all.");
+        }
+
         // ---- Slow write reporting ----
 
         [TestMethod]
@@ -1295,6 +1330,33 @@ namespace AJut.Core.UnitTests
                 String.Format(Logger.LogFilenameFormat, morning.AddHours(12)),
                 "Logs started at 2am and 2pm get the same file name with the default format."
             );
+        }
+
+        /// <summary>
+        /// Starts a log file whose writes the test can hold up through <see cref="m_stallableLogFile"/>.
+        /// </summary>
+        private void StartStallableLogFile ()
+        {
+            Logger.LogFileOpener = this.OpenStallableLogFile;
+            Logger.CreateAndStartWritingToLogFileIn(m_tempDir);
+        }
+
+        private FileStream OpenStallableLogFile (string path)
+        {
+            m_stallableLogFile = new StallableFileStream(path);
+            return m_stallableLogFile;
+        }
+
+        private static void AssertHoldsOnceEachInOrder (string logText, params string[] fragments)
+        {
+            int previousIndex = -1;
+            foreach (string fragment in fragments)
+            {
+                Assert.AreEqual(1, CountOccurrences(logText, fragment), $"Expected exactly one '{fragment}' in the log.");
+                int index = logText.IndexOf(fragment, StringComparison.Ordinal);
+                Assert.IsTrue(index > previousIndex, $"'{fragment}' is out of order in the log.");
+                previousIndex = index;
+            }
         }
 
         private static void LogTheWaitingLine () => Logger.LogInfo("WAITING-LINE");
@@ -1387,6 +1449,12 @@ namespace AJut.Core.UnitTests
             this.AssertEveryLineSurvives(death, eLogFlushMode.FlushToDisk);
         }
 
+        [TestMethod]
+        public void Buffered_ProcessExitingNormally_KeepsItsLastLines ()
+        {
+            this.AssertEveryLineSurvives(eCrashHostDeath.NormalExit, eLogFlushMode.Buffered);
+        }
+
         private void AssertEveryLineSurvives (eCrashHostDeath death, eLogFlushMode flushMode)
         {
             var startInfo = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, kCrashHostFileName))
@@ -1466,6 +1534,42 @@ namespace AJut.Core.UnitTests
             }
 
             return count;
+        }
+    }
+
+
+    /// <summary>
+    /// Logs one line on its own thread, and holds on to anything the log call throws instead of letting it take down the
+    /// test host.
+    /// </summary>
+    internal sealed class LoggingThread
+    {
+        private readonly Thread m_thread;
+        private readonly string m_message;
+        private readonly eLogVerbosity m_verbosity;
+
+        public LoggingThread (string message, eLogVerbosity verbosity = eLogVerbosity.Normal)
+        {
+            m_message = message;
+            m_verbosity = verbosity;
+            m_thread = new Thread(this.Run) { IsBackground = true };
+            m_thread.Start();
+        }
+
+        public Exception Failure { get; private set; }
+
+        public bool Join () => m_thread.Join(LoggerTestHelpers.kWaitTimeout);
+
+        private void Run ()
+        {
+            try
+            {
+                Logger.LogInfo(m_message, m_verbosity);
+            }
+            catch (Exception exc)
+            {
+                this.Failure = exc;
+            }
         }
     }
 }

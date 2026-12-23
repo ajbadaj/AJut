@@ -16,6 +16,9 @@ namespace AJut.Core.CrashHost
 
         /// <summary>A native thread jumping to an address that isn't there - a crash with no managed code in the way.</summary>
         AccessViolation,
+
+        /// <summary>No death at all: the program gets to the end and returns.</summary>
+        NormalExit,
     }
 
     /// <summary>
@@ -30,5 +33,10 @@ namespace AJut.Core.CrashHost
         public const string kErrorTag = "[ERROR-LINE]";
         public const string kTrailingTag = "[TRAIL]";
         public const string kLastTag = "[LAST-LINE]";
+
+        /// <summary>Passed to have the log file stall after the last line, with this many more logged behind it</summary>
+        public const string kStallArg = "stall";
+        public const int kStalledLineCount = 100;
+        public const string kStalledTag = "[STALLED]";
     }
 }

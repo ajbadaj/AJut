@@ -17,6 +17,8 @@
         private const long kDefaultLogFileSplitSizeBytes = 5L * 1024L * 1024L;
         private const string kSlowWriteReportFormat = "[WARNING] [Logger] Slow log write: {0:F1}ms on thread {1} '{2}' ({3:F1}ms waiting for the write lock, {4:F1}ms writing)";
 
+        private static readonly TimeSpan kDefaultWriteWaitLimit = TimeSpan.FromMilliseconds(20);
+
         // One instance for the life of the process - retargeting the file never replaces it, so settings made before a
         //  log file is started (verbosity, scenarios, formats, output switches) carry through
         private static readonly Logger g_LoggerInstance = new Logger();
@@ -154,6 +156,18 @@
         }
 
         /// <summary>
+        /// The longest a log call waits for its line to get as far as <see cref="FlushMode"/> says before returning without it.
+        /// <see cref="Timeout.InfiniteTimeSpan"/> waits for as long as it takes. Default is 20 milliseconds.
+        /// </summary>
+        public static TimeSpan WriteWaitLimit { get; set; } = kDefaultWriteWaitLimit;
+
+        /// <summary>
+        /// Opens the file at the path it is given for each log file started or split to, so that tests can hand the logger a
+        /// stream they control.
+        /// </summary>
+        internal static Func<string, FileStream> LogFileOpener { get; set; } = OpenLogFile;
+
+        /// <summary>
         /// The format used when adding in date time to log statements
         /// </summary>
         public static string DateTimeFormat
@@ -200,10 +214,12 @@
             }
             // else: m_currentSplitIndex == 0, m_logFilePath is already the original path
 
-            // Append, so reopening a file that already has lines in it carries on after them rather than writing over them
-            m_logFileStream = File.Open(m_logFilePath, FileMode.Append, FileAccess.Write, FileShare.Read);
+            m_logFileStream = LogFileOpener(m_logFilePath);
             m_logFileWriter = new StreamWriter(m_logFileStream);
         }
+
+        // Append, so reopening a file that already has lines in it carries on after them rather than writing over them
+        private static FileStream OpenLogFile (string path) => File.Open(path, FileMode.Append, FileAccess.Write, FileShare.Read);
 
         private void TearDownLogFileStream ()
         {
@@ -398,6 +414,8 @@
             g_singleOverrideLogTarget = null;
             LogFilenameFormat = kDefaultLogFilenameFormat;
             LogFileSplitSizeBytes = kDefaultLogFileSplitSizeBytes;
+            WriteWaitLimit = kDefaultWriteWaitLimit;
+            LogFileOpener = OpenLogFile;
 
             Logger logger = g_LoggerInstance;
             logger.m_shouldLogToConsole = false;
