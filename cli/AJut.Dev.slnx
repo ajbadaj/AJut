@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/install/">
+    <File Path="install-ajut-dev.ps1" />
+  </Folder>
+  <Project Path="AJut.Dev/AJut.Dev.csproj" />
+  <Project Path="AJut.Dev.Tests/AJut.Dev.Tests.csproj" />
+  <Folder Name="/libs/">
+    <Project Path="../libs/AJut.Core.SourceGenerators/AJut.Core.SourceGenerators.csproj" />
+    <Project Path="../libs/AJut.Core/AJut.Core.csproj" />
+  </Folder>
+</Solution>
