@@ -256,14 +256,19 @@ namespace AJut.Text.AJson
                 && wrapper.ValueFor(JsonDocument.kRuntimeTypeEvalValue) is JsonValue wrappedValue
                 && JsonHelper.TryGetTypeForTypeId(runtimeTypeId, out Type runtimeType))
             {
-                object built = JsonHelper.BuildObjectForJson(runtimeType, wrappedValue, settings, owner);
-                if (built != null)
+                if (!JsonHelper.TryBuildObjectForJson(runtimeType, wrappedValue, settings, owner, out object unwrapped))
                 {
-                    return built;
+                    return parameter.MissingValue;
+                }
+
+                if (unwrapped != null)
+                {
+                    return unwrapped;
                 }
             }
 
-            return JsonHelper.BuildObjectForJson(parameter.Type, value, settings, owner);
+            // A value that can't be read is the same as one that isn't there
+            return JsonHelper.TryBuildObjectForJson(parameter.Type, value, settings, owner, out object built) ? built : parameter.MissingValue;
         }
 
         /// <summary>

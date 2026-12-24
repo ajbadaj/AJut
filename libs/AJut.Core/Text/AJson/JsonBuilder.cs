@@ -222,7 +222,8 @@ namespace AJut.Text.AJson
                 //  puts one in. Only a scalar (or null) is added as a value.
                 if (arrayValue != null && !JsonHelper.IsValueData(arrayValue, this.BuilderSettings))
                 {
-                    JsonBuilder container = arrayValue is IEnumerable ? this : this.StartDocument();
+                    bool isArray = (arrayValue is IEnumerable) && !JsonHelper.IsWrittenAsOneOfItsProperties(arrayValue.GetType());
+                    JsonBuilder container = isArray ? this : this.StartDocument();
                     JsonHelper.FillOutJsonBuilderForObject(arrayValue, container);
                     return this;
                 }
@@ -293,6 +294,18 @@ namespace AJut.Text.AJson
         }
 
         // ===============================[ Helper Methods ]===========================
+        /// <summary>
+        /// Whether this is an array's item that was started as a document and has nothing written into it yet
+        /// </summary>
+        internal bool IsUnwrittenDocumentItem => this.IsArrayItem && this.IsDocument && (this.Children.Count == 0);
+
+        /// <summary>
+        /// Takes back the choice of a document for an array's item with nothing written into it yet (see
+        /// <see cref="IsUnwrittenDocumentItem"/>), so it can be a single value or an array instead. It keeps its place in the
+        /// array.
+        /// </summary>
+        internal void ReleaseUnwrittenDocumentItem () => this.IsDocument = false;
+
         /// <summary>
         /// Notes something the build could not write. It is kept on the root builder, and <see cref="Finalize"/> puts it on the
         /// <see cref="Json"/> it makes, so a value left out of the json is reported rather than missing quietly.

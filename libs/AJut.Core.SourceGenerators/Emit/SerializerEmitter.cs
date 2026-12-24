@@ -160,7 +160,9 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             cb.AppendLine($"// {prop.Name} -> \"{prop.JsonKey}\"");
             string accessor = $"obj.{prop.Name}";
             bool needsNullCheck = !prop.IsValueType || prop.IsNullable;
-            bool needsOmitGuard = prop.HasOmitIfDefault && (prop.HasExplicitOmitDefault || prop.IsValueType);
+
+            // A nullable's default is null, which the null check already leaves out. Its zero or false is a value somebody set.
+            bool needsOmitGuard = prop.HasOmitIfDefault && (prop.HasExplicitOmitDefault || (prop.IsValueType && !prop.IsNullable));
 
             cb.OpenBrace();
 
@@ -652,15 +654,10 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadDictionary<{prop.DictionaryTypeToBuildFullName}, {prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>(kvp.Value, settings, owner);{markFound}");
                     break;
 
+                // Set only when it could be read, so an unreadable value leaves its property as construction left it, the same as a
+                //  key that isn't there and the same as the reflection path
                 default:
-                    if (prop.IsNullable)
-                    {
-                        cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadValue<{readType}>(kvp.Value, settings, owner);{markFound}");
-                    }
-                    else
-                    {
-                        cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadValue<{readType}>(kvp.Value, settings, owner);{markFound}");
-                    }
+                    cb.AppendLine($"if (global::AJut.Text.AJson.AJsonGenerationSupport.TryReadValue<{readType}>(kvp.Value, settings, owner, out {readType} readValue)) {{ {assignTo} = readValue;{markFound} }}");
                     break;
             }
         }

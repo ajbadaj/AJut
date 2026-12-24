@@ -38,6 +38,14 @@ namespace AJut.Core.UnitTests.AJsonV2
             public IPEndPoint EndPoint { get; set; }
         }
 
+        public class AddressHolder
+        {
+            public IPAddress Address { get; set; }
+            public List<IPAddress> Addresses { get; set; }
+            public Dictionary<IPAddress, string> ByAddress { get; set; }
+            [JsonRuntimeTypeEval] public object Boxed { get; set; }
+        }
+
         public class BigNumberHolder
         {
             public Int128 Big { get; set; }
@@ -307,6 +315,41 @@ namespace AJut.Core.UnitTests.AJsonV2
             Assert.AreEqual("1.6.2.144", written.ValueFor(nameof(IdentityHolder.Version)).StringValue);
             Assert.AreEqual("https://example.com/a?b=c", written.ValueFor(nameof(IdentityHolder.Link)).StringValue);
             Assert.AreEqual("10.0.0.1", written.ValueFor(nameof(IdentityHolder.Address)).StringValue);
+        }
+
+        [TestMethod]
+        public void WellKnownIPAddress_UsesTheStringMakerRegisteredForIPAddress ()
+        {
+            JsonBuilderSettings settings = new JsonBuilderSettings();
+            settings.SetCustomJsonManager(typeof(IPAddress), address => $"ip:{address}");
+            JsonDocument written = (JsonDocument)JsonHelper.BuildJsonForObject(new AddressHolder { Address = IPAddress.Loopback }, settings).Data;
+            Assert.AreEqual("ip:127.0.0.1", written.ValueFor("Address").StringValue);
+        }
+
+        // .NET keeps these four in a private subclass of IPAddress
+        [TestMethod]
+        [DataRow("127.0.0.1", DisplayName = "Loopback")]
+        [DataRow("0.0.0.0", DisplayName = "Any")]
+        [DataRow("255.255.255.255", DisplayName = "Broadcast and None")]
+        public void WellKnownIPAddresses_RoundTrip (string text)
+        {
+            IPAddress address = new[] { IPAddress.Loopback, IPAddress.Any, IPAddress.Broadcast }.Single(a => a.ToString() == text);
+            AddressHolder round = RoundTrip(
+                new AddressHolder
+                {
+                    Address = address,
+                    Addresses = new List<IPAddress> { address },
+                    ByAddress = new Dictionary<IPAddress, string> { [address] = "named" },
+                    Boxed = address,
+                },
+                out string written
+            );
+
+            Assert.AreEqual(address, round.Address, written);
+            Assert.AreEqual(address, round.Addresses[0], written);
+            Assert.AreEqual("named", round.ByAddress[address], written);
+            Assert.AreEqual(address, round.Boxed, written);
+            Assert.IsFalse(written.Contains("ReadOnly"), $"the private type's name is not written: {written}");
         }
 
         // ===========================[ Big and Small Numbers ]===========================

@@ -39,12 +39,14 @@ namespace AJut.Text.AJson
         private const string kTupleRestKey = "Rest";
 
         private readonly Dictionary<Type, JsonToObjectConstructor> m_customConstructors = new Dictionary<Type, JsonToObjectConstructor>();
+        private readonly JsonToObjectConstructor m_keyValuePairConstructor;
 
         // ===========================[ Construction ]===============================
         public JsonInterpreterSettings (StringParser stringParser = null)
         {
             this.StringParser = stringParser ?? new StringParser();
-            m_customConstructors.Add(typeof(KeyValuePair<,>), _CreateKeyValuePairFor);
+            m_keyValuePairConstructor = _CreateKeyValuePairFor;
+            m_customConstructors.Add(typeof(KeyValuePair<,>), m_keyValuePairConstructor);
             m_customConstructors.Add(typeof(Vector2), _CreateVector2);
             foreach (Type tupleType in kTupleTypes)
             {
@@ -71,43 +73,7 @@ namespace AJut.Text.AJson
                     return kvpType.GetConstructor(genericTypes).Invoke(new object[] { _DefaultFor(genericTypes[0]), _DefaultFor(genericTypes[1]) });
                 }
 
-                JsonDocument doc = (JsonDocument)json;
-                Type keyType = null;
-                if (doc.TryGetValue(JsonDocument.kKVPKeyTypeIndicator, out string keyTypeId))
-                {
-                    JsonHelper.TryGetTypeForTypeId(keyTypeId, out keyType);
-                }
-
-                Type valueType = null;
-                if (doc.TryGetValue(JsonDocument.kKVPValueTypeIndicator, out string valueTypeId))
-                {
-                    JsonHelper.TryGetTypeForTypeId(valueTypeId, out valueType);
-                }
-
-                keyType = keyType ?? genericTypes[0];
-                valueType = valueType ?? genericTypes[1];
-
-                JsonValue keyJson = doc.ValueFor("Key");
-                JsonValue valueJson = doc.ValueFor("Value");
-
-                // V2 Phase C fold-in: missing-value contract is now errors-or-default rather than throw.
-                if (keyJson == null)
-                {
-                    owner?.AddError("KeyValuePair source missing 'Key' field");
-                }
-                if (valueJson == null)
-                {
-                    owner?.AddError("KeyValuePair source missing 'Value' field");
-                }
-
-                object keyObj = keyJson != null
-                    ? JsonHelper.BuildObjectForJson(keyType, keyJson, settings, owner)
-                    : _DefaultFor(keyType);
-
-                object valueObj = valueJson != null
-                    ? JsonHelper.BuildObjectForJson(valueType, valueJson, settings, owner)
-                    : _DefaultFor(valueType);
-
+                JsonHelper.TryReadKeyValuePair((JsonDocument)json, genericTypes[0], genericTypes[1], settings, owner, out object keyObj, out object valueObj);
                 return kvpType.GetConstructor(genericTypes).Invoke(new[] { keyObj, valueObj });
             }
 
@@ -293,6 +259,15 @@ namespace AJut.Text.AJson
         /// <see cref="Add"/> or as one of AJson's own (KeyValuePair, Tuple, Vector2's old text)
         /// </summary>
         internal bool HasCustomConstructorFor (Type type) => this.TryGetCustomConstructorFor(type) != null;
+
+        /// <summary>
+        /// Whether <paramref name="type"/> is a KeyValuePair read by AJson's own constructor for one, with no constructor or
+        /// converter registered to read it another way
+        /// </summary>
+        internal bool BuildsWithOwnKeyValuePairConstructor (Type type)
+        {
+            return (this.TryGetCustomConstructorFor(type) == m_keyValuePairConstructor) && !JsonHelper.TryGetConverterFor(type, out _);
+        }
 
         // ===========================[ Helper Methods ]===============================
         /// <summary>

@@ -1,7 +1,9 @@
 namespace AJut.Core.UnitTests.AJsonV2
 {
     using System;
+    using System.Collections;
     using System.Collections.Generic;
+    using System.Linq;
     using AJut.Text.AJson;
     using AJut.TypeManagement;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -84,6 +86,40 @@ namespace AJut.Core.UnitTests.AJsonV2
         public class HoldsComplexElevator
         {
             public ComplexElevator Payload { get; set; }
+        }
+
+        [JsonPropertyAsSelf("Inner")]
+        public class ListElevator { public List<int> Inner { get; set; } }
+
+        [OptimizeAJson]
+        [JsonPropertyAsSelf("Inner")]
+        public class StringElevatorGen { public string Inner { get; set; } }
+
+        [JsonPropertyAsSelf("Text")]
+        public class WordList : IEnumerable<string>
+        {
+            public string Text { get; set; } = String.Empty;
+            public IEnumerator<string> GetEnumerator () => ((IEnumerable<string>)this.Text.Split(' ')).GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator () => this.GetEnumerator();
+        }
+
+        public class ElevatorLists
+        {
+            public List<StringElevator> Texts { get; set; }
+            public IntElevator[] Numbers { get; set; }
+            public List<ComplexElevator> Complex { get; set; }
+            public List<ListElevator> Lists { get; set; }
+            public List<StringElevatorGen> Generated { get; set; }
+        }
+
+        [OptimizeAJson]
+        public class ElevatorListsGen
+        {
+            public List<StringElevator> Texts { get; set; }
+            public IntElevator[] Numbers { get; set; }
+            public List<ComplexElevator> Complex { get; set; }
+            public List<ListElevator> Lists { get; set; }
+            public List<StringElevatorGen> Generated { get; set; }
         }
 
         public class OmitCarrier
@@ -313,6 +349,67 @@ namespace AJut.Core.UnitTests.AJsonV2
             Assert.IsNotNull(round.Payload.Inner);
             Assert.AreEqual(11, round.Payload.Inner.A);
             Assert.AreEqual("eleven", round.Payload.Inner.B);
+        }
+
+        [TestMethod]
+        [DataRow(typeof(ElevatorLists), DisplayName = "by reflection")]
+        [DataRow(typeof(ElevatorListsGen), DisplayName = "generated")]
+        public void AsSelf_InsideListsAndArrays_RoundTrips (Type type)
+        {
+            object source = Activator.CreateInstance(type);
+            _Set("Texts", new List<StringElevator> { new StringElevator("a"), null, new StringElevator("b") });
+            _Set("Numbers", new[] { new IntElevator(3), new IntElevator(-4) });
+            _Set("Complex", new List<ComplexElevator> { new ComplexElevator { Inner = new ComplexInner { A = 5, B = "five" } } });
+            _Set("Lists", new List<ListElevator> { new ListElevator { Inner = new List<int> { 1, 2 } }, new ListElevator { Inner = new List<int>() } });
+            _Set("Generated", new List<StringElevatorGen> { new StringElevatorGen { Inner = "c" } });
+
+            Json json = JsonHelper.BuildJsonForObject(source);
+            Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+            JsonDocument written = (JsonDocument)json.Data;
+            Assert.IsTrue(((JsonArray)written.ValueFor("Texts"))[0].IsQuoted, "a string is still a string");
+            Assert.IsFalse(((JsonArray)written.ValueFor("Numbers"))[0].IsQuoted, "a number is still a number");
+
+            string text = json.ToString();
+            Json reparsed = JsonHelper.ParseText(text);
+            object round = JsonHelper.BuildObjectForJson(type, reparsed);
+            Assert.IsFalse(reparsed.HasErrors, reparsed.GetErrorReport());
+
+            List<StringElevator> texts = (List<StringElevator>)_Get("Texts");
+            Assert.AreEqual(3, texts.Count, text);
+            Assert.AreEqual("a", texts[0].Inner, text);
+            Assert.IsNull(texts[1], text);
+            Assert.AreEqual("b", texts[2].Inner, text);
+            CollectionAssert.AreEqual(new[] { 3, -4 }, ((IntElevator[])_Get("Numbers")).Select(n => n.Inner).ToArray(), text);
+            Assert.AreEqual("five", ((List<ComplexElevator>)_Get("Complex"))[0].Inner.B, text);
+            List<ListElevator> lists = (List<ListElevator>)_Get("Lists");
+            CollectionAssert.AreEqual(new[] { 1, 2 }, lists[0].Inner, text);
+            Assert.AreEqual(0, lists[1].Inner.Count, text);
+            Assert.AreEqual("c", ((List<StringElevatorGen>)_Get("Generated"))[0].Inner, text);
+
+            void _Set (string _name, object _value) => type.GetProperty(_name).SetValue(source, _value);
+            object _Get (string _name) => type.GetProperty(_name).GetValue(round);
+        }
+
+        [TestMethod]
+        public void AsSelf_OnACollectionWrittenAsItsText_InsideAList_RoundTrips ()
+        {
+            List<WordList> source = new List<WordList> { new WordList { Text = "one two" }, new WordList { Text = "three" } };
+            string text = JsonHelper.BuildJsonForObject(source).ToString();
+            List<WordList> round = JsonHelper.BuildObjectForJson<List<WordList>>(JsonHelper.ParseText(text));
+            CollectionAssert.AreEqual(new[] { "one two", "three" }, round.Select(w => w.Text).ToArray(), text);
+        }
+
+        [TestMethod]
+        public void AsSelf_AddedToABuilder_KeepsItsValue ()
+        {
+            JsonBuilder root = JsonHelper.MakeRootBuilder();
+            root.StartDocument();
+            root.AddProperty("Text", new StringElevator("a"));
+            root.StartProperty("Items").StartArray().AddArrayItem(new StringElevator("b"));
+
+            JsonDocument document = (JsonDocument)root.Finalize().Data;
+            Assert.AreEqual("a", document.ValueFor("Text").StringValue);
+            Assert.AreEqual("b", ((JsonArray)document.ValueFor("Items"))[0].StringValue);
         }
 
         [TestMethod]

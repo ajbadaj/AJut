@@ -4,6 +4,7 @@
     using System.Collections.Generic;
     using System.Globalization;
     using System.Net;
+    using System.Numerics;
 
     /// <summary>
     /// A class that registers parsers from string to objects of a certain type.
@@ -28,14 +29,19 @@
         {
             // Every simple type AJson writes needs a parser here. A type without one does not fail
             //  on read, it silently keeps the default its instance was constructed with.
-            this.Register(Byte.Parse);
-            this.Register(SByte.Parse);
-            this.Register(Int16.Parse);
-            this.Register(Int32.Parse);
-            this.Register(Int64.Parse);
-            this.Register(UInt16.Parse);
-            this.Register(UInt32.Parse);
-            this.Register(UInt64.Parse);
+            //
+            // Whole numbers are written culture-invariant, and a culture's negative sign is not always
+            //  a plain hyphen: Hebrew, Persian and Arabic put a direction mark in theirs, and their
+            //  int.Parse turns "-5" down. So these read invariant first, then with the current culture
+            //  for text it wrote.
+            this.Register(_ParseInteger<byte>);
+            this.Register(_ParseInteger<sbyte>);
+            this.Register(_ParseInteger<short>);
+            this.Register(_ParseInteger<int>);
+            this.Register(_ParseInteger<long>);
+            this.Register(_ParseInteger<ushort>);
+            this.Register(_ParseInteger<uint>);
+            this.Register(_ParseInteger<ulong>);
 
             // JSON numbers are culture-invariant text, so the floating point parsers read invariant
             //  first. Before AJson wrote numbers invariant, a comma-decimal culture wrote 0.5 as 0,5
@@ -56,6 +62,13 @@
             this.Register(IPEndPoint.Parse);
 
             this.Register(s => s.Replace("\\\"", "\"")); // string
+
+            static T _ParseInteger<T> (string s) where T : IBinaryInteger<T>
+            {
+                return T.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out T value)
+                    ? value
+                    : T.Parse(s, NumberStyles.Integer, CultureInfo.CurrentCulture);
+            }
 
             static double _ParseDouble (string s)
             {
@@ -114,10 +127,21 @@
         {
             if (outputType.IsEnum)
             {
-                return Enum.Parse(outputType, source);
+                return Enum.Parse(outputType, _WithPlainNegativeSign(source));
             }
 
             return m_parsers[outputType](source);
+
+            // An enum value with no name is written as its number, and AJson used to write that with the current culture's
+            //  negative sign, which Enum.Parse does not know. No name starts with one, so it can only be a number's.
+            static string _WithPlainNegativeSign (string _source)
+            {
+                string negativeSign = NumberFormatInfo.CurrentInfo.NegativeSign;
+                bool startsWithSign = !String.IsNullOrEmpty(_source)
+                    && !String.IsNullOrEmpty(negativeSign)
+                    && _source.StartsWith(negativeSign, StringComparison.Ordinal);
+                return startsWithSign ? $"-{_source.Substring(negativeSign.Length)}" : _source;
+            }
         }
 
         /// <summary>

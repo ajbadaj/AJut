@@ -8,6 +8,7 @@ namespace AJut.Text.AJson
     using System.Globalization;
     using System.IO;
     using System.Linq;
+    using System.Net;
     using System.Reflection;
     using AJut;
     using AJut.IO;
@@ -125,9 +126,24 @@ namespace AJut.Text.AJson
                 return true;
             }
 
+            if (IsPrivateIPAddressType(type))
+            {
+                return g_converters.TryGetValue(typeof(IPAddress), out converter);
+            }
+
             converter = g_parsableFallbacks.GetOrAdd(type, static t => JsonBuiltInConverters.TryMakeParsableConverter(t));
             return converter != null;
         }
+
+        /// <summary>
+        /// Whether <paramref name="type"/> is the private subclass .NET makes IPAddress.Loopback, Any, Broadcast and None from. It
+        /// is only there to make those four read-only, so AJson writes and reads one as the IPAddress it is.
+        /// </summary>
+        /// <remarks>
+        /// The converter for any base type is deliberately not used for its subclasses. A subclass can have members of its own,
+        /// which are written today and would be lost.
+        /// </remarks>
+        internal static bool IsPrivateIPAddressType (Type type) => !type.IsVisible && type.IsSubclassOf(typeof(IPAddress));
 
         /// <summary>
         /// Whether a converter is registered for <paramref name="type"/> or the generic type it is made from, AJson's own
@@ -271,65 +287,240 @@ namespace AJut.Text.AJson
         //  [OptimizeAJson]: the serializer generated for a type that holds the dictionary writes its pairs
         private const string kKeyValuePairRemedy = "A dictionary whose keys are not each a single value is written as Key and Value pairs, and there only a generated serializer writes those: make the dictionary a member of an [OptimizeAJson] type.";
 
+        // One value that can't be read (a renamed enum member, a fraction where a whole number goes) costs only itself: the rest
+        //  is loaded, and the caller is told. With a Json to report to, the value goes on its errors. Handed only a JsonValue
+        //  there is nowhere to report, so once everything readable is loaded, one FormatException names all of them.
+
+        /// <summary>
+        /// Builds a <typeparamref name="T"/> from <paramref name="sourceJson"/>. A value that can't be read is reported on
+        /// <paramref name="sourceJson"/>'s errors and everything else is loaded, so check <see cref="AJut.Storage.Result.HasErrors"/>
+        /// after, and before saving over the source.
+        /// </summary>
         public static T BuildObjectForJson<[DynamicallyAccessedMembers(kReflectionRequirements)] T> (Json sourceJson, JsonInterpreterSettings settings = null)
         {
-            return (T)BuildObjectForJson(typeof(T), sourceJson, settings);
+            object built = BuildObjectForJson(typeof(T), sourceJson, settings);
+            return built == null ? default : (T)built;
         }
 
+        /// <summary>
+        /// Builds a <typeparamref name="T"/> from <paramref name="sourceJsonValue"/>
+        /// </summary>
+        /// <exception cref="FormatException">
+        /// Values in the json can't be read, all of them named. Pass the <see cref="Json"/> instead to load the rest.
+        /// </exception>
         public static T BuildObjectForJson<[DynamicallyAccessedMembers(kReflectionRequirements)] T> (JsonValue sourceJsonValue, JsonInterpreterSettings settings = null)
         {
-            return (T)BuildObjectForJson(typeof(T), sourceJsonValue, settings);
+            Json report = new Json();
+            TryReadAs(sourceJsonValue, settings, report, out T built);
+            ThrowIfAnyUnreadable(report);
+            return built;
         }
 
+        /// <summary>
+        /// Builds a <typeparamref name="T"/> from each item in <paramref name="sourceJsonArray"/>
+        /// </summary>
+        /// <exception cref="FormatException">Values in the json can't be read, all of them named</exception>
         public static List<T> BuildObjectListForJson<[DynamicallyAccessedMembers(kReflectionRequirements)] T> (JsonArray sourceJsonArray, JsonInterpreterSettings settings = null)
         {
+            Json report = new Json();
             List<T> list = new List<T>(sourceJsonArray.Count);
             foreach (JsonValue value in sourceJsonArray)
             {
-                list.Add(BuildObjectForJson<T>(value, settings));
+                TryReadAs(value, settings, report, out T built);
+                list.Add(built);
             }
+
+            ThrowIfAnyUnreadable(report);
             return list;
         }
 
+        /// <summary>
+        /// Builds the type <paramref name="sourceJson"/>'s "__type" names, or gives null when it names none that is registered. A
+        /// value that can't be read is reported on <paramref name="sourceJson"/>'s errors and everything else is loaded.
+        /// </summary>
         public static object BuildObjectForTypedJson (Json sourceJson, JsonInterpreterSettings settings = null)
         {
-            return sourceJson.HasErrors ? null : BuildObjectForTypedJson(sourceJson.Data, settings);
+            return TryGetRegisteredTypeOf(sourceJson.Data, out Type objectType) ? BuildObjectForJson(objectType, sourceJson, settings) : null;
         }
 
+        /// <summary>
+        /// Builds the type <paramref name="sourceJson"/>'s "__type" names, or gives null when it names none that is registered
+        /// </summary>
+        /// <exception cref="FormatException">Values in the json can't be read, all of them named</exception>
         public static object BuildObjectForTypedJson (JsonValue sourceJson, JsonInterpreterSettings settings = null)
         {
-            if (sourceJson is JsonDocument doc
-                && doc.ValueFor(JsonDocument.kTypeIndicator) is JsonValue typeValue
-                && !String.IsNullOrEmpty(typeValue.StringValue)
-                && TypeIdRegistrar.TryGetType(typeValue.StringValue, out Type objectType))
-            {
-                return BuildObjectForJson(objectType, sourceJson, settings);
-            }
-
-            return null;
+            return TryGetRegisteredTypeOf(sourceJson, out Type objectType) ? BuildObjectForJson(objectType, sourceJson, settings) : null;
         }
 
+        /// <summary>
+        /// Builds a <paramref name="type"/> from <paramref name="sourceJson"/>. A value that can't be read is reported on
+        /// <paramref name="sourceJson"/>'s errors and everything else is loaded, so check <see cref="AJut.Storage.Result.HasErrors"/>
+        /// after, and before saving over the source.
+        /// </summary>
+        /// <returns>What was built, or null when the json did not parse</returns>
         public static object BuildObjectForJson ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, Json sourceJson, JsonInterpreterSettings settings = null)
         {
-            if (sourceJson.HasErrors)
+            if (!sourceJson.CanBuildObjects)
             {
                 return null;
             }
 
-            return BuildObjectForJson(type, sourceJson.Data, settings, sourceJson);
+            int errorCountBefore = sourceJson.Errors.Count;
+            object built = BuildObjectForJson(type, sourceJson.Data, settings, sourceJson);
+            sourceJson.NoteErrorsFromRead(errorCountBefore);
+            return built;
         }
 
+        /// <summary>
+        /// Builds a <paramref name="type"/> from <paramref name="sourceJsonValue"/>
+        /// </summary>
+        /// <exception cref="FormatException">
+        /// Values in the json can't be read, all of them named. Pass the <see cref="Json"/> instead to load the rest.
+        /// </exception>
         public static object BuildObjectForJson ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, JsonValue sourceJsonValue, JsonInterpreterSettings settings = null)
         {
-            return BuildObjectForJson(type, sourceJsonValue, settings, owner: null);
+            Json report = new Json();
+            object built = BuildObjectForJson(type, sourceJsonValue, settings, report);
+            ThrowIfAnyUnreadable(report);
+            return built;
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kNestedTypeJustification)]
+        private static bool TryGetRegisteredTypeOf (JsonValue sourceJson, [DynamicallyAccessedMembers(kReflectionRequirements)] out Type registeredType)
+        {
+            registeredType = null;
+            return sourceJson is JsonDocument doc
+                && doc.ValueFor(JsonDocument.kTypeIndicator) is JsonValue typeValue
+                && !String.IsNullOrEmpty(typeValue.StringValue)
+                && TypeIdRegistrar.TryGetType(typeValue.StringValue, out registeredType);
+        }
+
+        // ===============================[ Unreadable Values ]===========================
+        /// <summary>
+        /// Reads <paramref name="value"/> as a <typeparamref name="T"/>
+        /// </summary>
+        /// <returns>
+        /// False when it could not be read, which is reported to <paramref name="owner"/>. <paramref name="read"/> is then a
+        /// stand-in (T's default, or for a [JsonPropertyAsSelf] type an instance with nothing in it).
+        /// </returns>
+        internal static bool TryReadAs<[DynamicallyAccessedMembers(kReflectionRequirements)] T> (JsonValue value, JsonInterpreterSettings settings, Json owner, out T read)
+        {
+            bool wasRead = TryBuildObjectForJson(typeof(T), value, settings, owner, out object built);
+            if (!wasRead)
+            {
+                CountIfNoNullFits(typeof(T), value, owner);
+            }
+
+            read = built == null ? default : (T)built;
+            return wasRead;
+        }
+
+        /// <summary>
+        /// Reads one value's text with the settings' <see cref="StringParser"/>. A parser says it can't by throwing, one an app
+        /// registered included, and that is reported rather than let out: it would take everything around the value with it.
+        /// </summary>
+        private static bool TryReadText (JsonValue source, Type type, JsonInterpreterSettings settings, Json owner, out object value)
+        {
+            try
+            {
+                value = settings.StringParser.Convert(source.StringValue, type);
+                return true;
+            }
+            catch (Exception problem)
+            {
+                value = null;
+                ReportUnreadable($"Could not read '{source.StringValue}' as a {type.Name}, the value is left at its default", owner, problem);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reports a value that can't be read, or throws when there is no owner to report to, so it is never passed over quietly
+        /// </summary>
+        private static void ReportUnreadable (string error, Json owner, Exception problem = null)
+        {
+            if (owner == null)
+            {
+                throw new FormatException(error, problem);
+            }
+
+            owner.AddUnreadableValue(error);
+        }
+
+        /// <summary>
+        /// Counts json of the wrong shape (an array where a number goes) read into something null does not fit. Its error is
+        /// reported already, but not that there was no value to hand over, which a caller with no Json has to hear about.
+        /// </summary>
+        private static void CountIfNoNullFits (Type type, JsonValue source, Json owner)
+        {
+            // A single value was counted when its text could not be read
+            if (source == null || source.IsValue || IsNullable(type))
+            {
+                return;
+            }
+
+            if (owner == null)
+            {
+                throw new FormatException($"Could not read {(source.IsArray ? "an array" : "a document")} as a {type.Name}");
+            }
+
+            owner.CountUnreadableValue();
+        }
+
+        private static void ThrowIfAnyUnreadable (Json report)
+        {
+            if (report.UnreadableValueCount > 0)
+            {
+                throw new FormatException($"AJson could not read everything in the json:\n{report.GetErrorReport()}");
+            }
+        }
+
+        private static bool IsNullable (Type type) => !type.IsValueType || (Nullable.GetUnderlyingType(type) != null);
+
+        /// <summary>
+        /// What a place that has to hold something (a list item, a dictionary's value) holds when its json can't be read
+        /// </summary>
+        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kNestedTypeJustification)]
+        internal static object DefaultFor (Type type) => IsNullable(type) ? null : Activator.CreateInstance(type);
+
         // ===============================[ Object-from-Json Implementation ]===========================
+        /// <summary>
+        /// Builds a <paramref name="type"/>, or a stand-in for one that can't be read. Something with a better answer than the
+        /// stand-in calls <see cref="TryBuildObjectForJson"/>.
+        /// </summary>
+        internal static object BuildObjectForJson ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, JsonValue sourceJsonValue, JsonInterpreterSettings settings, Json owner)
+        {
+            TryBuildObjectForJson(type, sourceJsonValue, settings, owner, out object built);
+            return built;
+        }
+
+        /// <summary>
+        /// Builds a <paramref name="type"/> from json, saying whether the json could be read as one. Only the value itself is
+        /// answered for: an object built with one of its members unreadable was read, and the member is reported.
+        /// </summary>
+        /// <param name="built">What was built. When false is returned it is a stand-in: the type's default, null, or for a
+        /// [JsonPropertyAsSelf] type an instance with nothing in it.</param>
+        /// <returns>
+        /// False when the json could not be read, which is reported to <paramref name="owner"/>. A member is then best left the
+        /// way it was, a constructor argument at its missing-key value, and a place in a collection at its default.
+        /// </returns>
+        internal static bool TryBuildObjectForJson ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, JsonValue sourceJsonValue, JsonInterpreterSettings settings, Json owner, out object built)
+        {
+            built = BuildOrReport(type, sourceJsonValue, settings, owner, out bool isUnreadable);
+
+            // Json of the wrong shape (an array where a number goes) is reported where it is found and comes back as null, which
+            //  is no value of a type that can't be null
+            bool isWrongShape = (built == null) && (type != null) && (sourceJsonValue != null) && !IsNullable(type);
+            return !isUnreadable && !isWrongShape;
+        }
+
         [UnconditionalSuppressMessage("Trimming", "IL2062", Justification = kNestedTypeJustification)]
         [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = kNestedTypeJustification)]
         [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kNestedTypeJustification)]
-        internal static object BuildObjectForJson ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, JsonValue sourceJsonValue, JsonInterpreterSettings settings, Json owner)
+        private static object BuildOrReport ([DynamicallyAccessedMembers(kReflectionRequirements)] Type type, JsonValue sourceJsonValue, JsonInterpreterSettings settings, Json owner, out bool isUnreadable)
         {
+            isUnreadable = false;
+
             // No resolvable target type. Happens for a polymorphic (object-typed) value that carries
             //  no __type discriminator - a boxed array is the usual culprit. Degrade gracefully: log
             //  it on the owning Json and hand back null rather than dereferencing a null type below.
@@ -353,7 +544,8 @@ namespace AJut.Text.AJson
 
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>))
             {
-                return BuildObjectForJson(type.GenericTypeArguments[0], sourceJsonValue, settings, owner);
+                isUnreadable = !TryBuildObjectForJson(type.GenericTypeArguments[0], sourceJsonValue, settings, owner, out object underlying);
+                return isUnreadable ? null : underlying;
             }
 
             settings = settings ?? JsonInterpreterSettings.Default;
@@ -413,8 +605,12 @@ namespace AJut.Text.AJson
                     }
 
                     object outerInstance = AJutActivator.CreateInstanceOf(type);
-                    object innerValue = BuildObjectForJson(elevatedProp.PropertyType, elevatedSource, settings, owner);
-                    elevatedProp.SetValue(outerInstance, innerValue);
+                    isUnreadable = !TryBuildObjectForJson(elevatedProp.PropertyType, elevatedSource, settings, owner, out object innerValue);
+                    if (!isUnreadable)
+                    {
+                        elevatedProp.SetValue(outerInstance, innerValue);
+                    }
+
                     return outerInstance;
                 }
             }
@@ -444,6 +640,14 @@ namespace AJut.Text.AJson
             if (AJsonGeneratedDispatch.TryGet(concreteType, out AJsonGeneratedSerializer generated))
             {
                 return generated.Reader(sourceJsonValue, settings, owner);
+            }
+
+            // A single value its type reads from text: a number, a char, an enum, or anything the settings' StringParser has a
+            //  parser for. A string is text already.
+            if (sourceJsonValue.IsValue && (type != typeof(string)) && settings.StringParser.CanConvert(type))
+            {
+                isUnreadable = !TryReadText(sourceJsonValue, type, settings, owner, out object parsed);
+                return isUnreadable ? DefaultFor(type) : parsed;
             }
 
             // A document for anything but a dictionary is read into the type's members by reflection, which a platform
@@ -570,9 +774,37 @@ namespace AJut.Text.AJson
             return text;
         }
 
+        /// <summary>
+        /// Reads <paramref name="sourceJson"/> into <paramref name="targetItem"/>, an object that already exists. A member the json
+        /// has no key for is left as it was, and so is one whose value can't be read, which is reported on
+        /// <paramref name="sourceJson"/>'s errors. Check <see cref="AJut.Storage.Result.HasErrors"/> after, and before saving over
+        /// the source. Json that did not parse is not read at all.
+        /// </summary>
+        public static void FillOutObjectWithJson (ref object targetItem, [DynamicallyAccessedMembers(kReflectionRequirements)] Type targetType, Json sourceJson, JsonInterpreterSettings settings = null)
+        {
+            if (!sourceJson.CanBuildObjects || (sourceJson.Data == null))
+            {
+                return;
+            }
+
+            int errorCountBefore = sourceJson.Errors.Count;
+            FillOutObjectWithJson(ref targetItem, targetType, sourceJson.Data, settings, sourceJson);
+            sourceJson.NoteErrorsFromRead(errorCountBefore);
+        }
+
+        /// <summary>
+        /// Reads <paramref name="sourceJsonValue"/> into <paramref name="targetItem"/>, an object that already exists. A member the
+        /// json has no key for is left as it was.
+        /// </summary>
+        /// <exception cref="FormatException">
+        /// Values in the json can't be read, all of them named. Everything else has been read into <paramref name="targetItem"/> by
+        /// then, and the members those values were for are left as they were.
+        /// </exception>
         public static void FillOutObjectWithJson (ref object targetItem, [DynamicallyAccessedMembers(kReflectionRequirements)] Type targetType, JsonValue sourceJsonValue, JsonInterpreterSettings settings = null)
         {
-            FillOutObjectWithJson(ref targetItem, targetType, sourceJsonValue, settings, owner: null);
+            Json report = new Json();
+            FillOutObjectWithJson(ref targetItem, targetType, sourceJsonValue, settings, report);
+            ThrowIfAnyUnreadable(report);
         }
 
         [UnconditionalSuppressMessage("Trimming", "IL2062", Justification = kNestedTypeJustification)]
@@ -612,9 +844,10 @@ namespace AJut.Text.AJson
 
                 // A nullable with a value boxes as the value itself, so the parsed value is already what a Nullable<T>
                 //  member takes; no Nullable<T> needs making from its Type
-                if (settings.StringParser.CanConvert(effectiveType))
+                if (settings.StringParser.CanConvert(effectiveType)
+                    && TryReadText(sourceJsonValue, effectiveType, settings, owner, out object parsed))
                 {
-                    targetItem = settings.StringParser.Convert(sourceJsonValue.StringValue, effectiveType);
+                    targetItem = parsed;
                 }
 
                 return;
@@ -622,7 +855,7 @@ namespace AJut.Text.AJson
 
             if (sourceJsonValue.IsArray)
             {
-                bool isArray = false, isList = false;
+                bool isArray = false, isList = false, isSet = false;
                 Type elementType = null;
                 MethodInfo collectionAdd = null;
 
@@ -641,7 +874,14 @@ namespace AJut.Text.AJson
                 else if (targetType.FindBaseTypeOrInterface(typeof(ICollection<>)) is Type collectionType)
                 {
                     elementType = collectionType.GetGenericArguments()[0];
+                    if ((targetItem is IDictionary { IsReadOnly: false } dictionary) && settings.BuildsWithOwnKeyValuePairConstructor(elementType))
+                    {
+                        FillDictionaryFromPairs(dictionary, elementType, (JsonArray)sourceJsonValue, settings, owner);
+                        return;
+                    }
+
                     collectionAdd = collectionType.GetMethod(nameof(ICollection<object>.Add), new[] { elementType });
+                    isSet = targetType.FindBaseTypeOrInterface(typeof(ISet<>)) != null;
                 }
 
                 // No element type resolved - the target (usually a bare object) is not an array or a
@@ -660,7 +900,22 @@ namespace AJut.Text.AJson
                 for (int index = 0; index < sourceCasted.Count; ++index)
                 {
                     JsonValue element = sourceCasted[index];
-                    object built = BuildObjectForJson(elementType, element, settings, owner);
+                    if (!TryBuildObjectForJson(elementType, element, settings, owner, out object built))
+                    {
+                        // The place is held, so every item after it keeps its index. A set has no places, and a stand-in there
+                        //  would only be an item nobody saved.
+                        if (isSet)
+                        {
+                            continue;
+                        }
+
+                        if (isList)
+                        {
+                            CountIfNoNullFits(elementType, element, owner);
+                        }
+
+                        built = DefaultFor(elementType);
+                    }
 
                     if (isArray)
                     {
@@ -734,6 +989,7 @@ namespace AJut.Text.AJson
                         continue;
                     }
 
+                    // A value that can't be read leaves its member the way it was, the same as a key that isn't there
                     object newMemberValue = null;
 
                     // [JsonRuntimeTypeEval] read path: the value side is a small doc carrying the
@@ -747,13 +1003,17 @@ namespace AJut.Text.AJson
                             && runtimeDoc.ValueFor(JsonDocument.kRuntimeTypeEvalValue) is JsonValue wrappedValue
                             && TryGetTypeForTypeId(runtimeTypeId, out Type runtimeType))
                         {
-                            newMemberValue = BuildObjectForJson(runtimeType, wrappedValue, settings, owner);
+                            if (!TryBuildObjectForJson(runtimeType, wrappedValue, settings, owner, out newMemberValue))
+                            {
+                                continue;
+                            }
                         }
                     }
 
-                    if (newMemberValue == null)
+                    if (newMemberValue == null
+                        && !TryBuildObjectForJson(memberToSet.Type, kvp.Value, settings, owner, out newMemberValue))
                     {
-                        newMemberValue = BuildObjectForJson(memberToSet.Type, kvp.Value, settings, owner);
+                        continue;
                     }
 
                     memberToSet.SetValue(targetItem, newMemberValue);
@@ -833,14 +1093,19 @@ namespace AJut.Text.AJson
                     continue;
                 }
 
-                object key = BuildObjectForJson(keyAndValueTypes[0], new JsonValue(entry.Key, isQuoted: true), settings, owner);
-                if (key == null)
+                // A key read as its type's default could land on a good entry and replace it
+                if (!TryBuildObjectForJson(keyAndValueTypes[0], new JsonValue(entry.Key, isQuoted: true), settings, owner, out object key)
+                    || (key == null))
                 {
                     owner?.AddError($"Could not read dictionary key '{entry.Key}' as a {keyAndValueTypes[0].Name}. Skipping the entry.");
                     continue;
                 }
 
-                object value = BuildObjectForJson(keyAndValueTypes[1], entry.Value, settings, owner);
+                if (!TryBuildObjectForJson(keyAndValueTypes[1], entry.Value, settings, owner, out object value))
+                {
+                    value = DefaultFor(keyAndValueTypes[1]);
+                }
+
                 if (untyped != null)
                 {
                     untyped[key] = value;
@@ -849,6 +1114,80 @@ namespace AJut.Text.AJson
                 {
                     typedIndexer.SetValue(dictionary, value, new[] { key });
                 }
+            }
+        }
+
+        /// <summary>
+        /// Reads an array of Key and Value documents into <paramref name="dictionary"/>. An entry whose key can't be read is left
+        /// out, since a stand-in key could land on a good entry, and a key that is already there has its value replaced. Both
+        /// are reported.
+        /// </summary>
+        [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = kNestedTypeJustification)]
+        private static void FillDictionaryFromPairs (IDictionary dictionary, Type pairType, JsonArray source, JsonInterpreterSettings settings, Json owner)
+        {
+            Type keyType = pairType.GenericTypeArguments[0];
+            Type valueType = pairType.GenericTypeArguments[1];
+            foreach (JsonValue pairJson in source)
+            {
+                if (!(pairJson is JsonDocument pair))
+                {
+                    owner?.AddError($"KeyValuePair source must be a document - got {(pairJson.IsArray ? "array" : "value")}. Skipping the entry.");
+                    continue;
+                }
+
+                // No dictionary takes a null key, and none is ever written
+                if (!TryReadKeyValuePair(pair, keyType, valueType, settings, owner, out object key, out object value)
+                    || (key == null))
+                {
+                    ReportUnreadable($"Could not read a dictionary entry's Key as a {keyType.Name}. Skipping the entry.", owner);
+                    continue;
+                }
+
+                if (dictionary.Contains(key))
+                {
+                    ReportUnreadable($"The dictionary already has an entry for the key '{key}'. The one read last is kept.", owner);
+                }
+
+                dictionary[key] = value;
+            }
+        }
+
+        /// <summary>
+        /// Reads the Key and Value of the document a KeyValuePair is written as, each as the type its type id names when it was
+        /// written with one. Either one that is missing or can't be read is its type's default, and is reported.
+        /// </summary>
+        /// <returns>False when the key is missing or can't be read</returns>
+        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kNestedTypeJustification)]
+        [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = kNestedTypeJustification)]
+        internal static bool TryReadKeyValuePair (JsonDocument pair, Type keyType, Type valueType, JsonInterpreterSettings settings, Json owner, out object key, out object value)
+        {
+            bool isKeyReadable = _TryRead(JsonDocument.kKVPKeyTypeIndicator, nameof(KeyValuePair<object, object>.Key), keyType, out key);
+            _TryRead(JsonDocument.kKVPValueTypeIndicator, nameof(KeyValuePair<object, object>.Value), valueType, out value);
+            return isKeyReadable;
+
+            bool _TryRead (string _typeIdKey, string _name, Type _declaredType, out object _read)
+            {
+                Type readAs = null;
+                if (pair.TryGetValue(_typeIdKey, out string typeId))
+                {
+                    TryGetTypeForTypeId(typeId, out readAs);
+                }
+
+                JsonValue json = pair.ValueFor(_name);
+                if (json == null)
+                {
+                    owner?.AddError($"KeyValuePair source missing '{_name}' field");
+                    _read = DefaultFor(readAs ?? _declaredType);
+                    return false;
+                }
+
+                if (TryBuildObjectForJson(readAs ?? _declaredType, json, settings, owner, out _read))
+                {
+                    return true;
+                }
+
+                _read = DefaultFor(_declaredType);
+                return false;
             }
         }
 
@@ -942,13 +1281,16 @@ namespace AJut.Text.AJson
                         continue;
                     }
 
-                    if (!(BuildObjectForJson(typeof(TKey), new JsonValue(entry.Key, isQuoted: true), settings, owner) is TKey key))
+                    // A key read as its type's default could land on a good entry and replace it
+                    if (!TryBuildObjectForJson(typeof(TKey), new JsonValue(entry.Key, isQuoted: true), settings, owner, out object builtKey)
+                        || !(builtKey is TKey key))
                     {
                         owner?.AddError($"Could not read dictionary key '{entry.Key}' as a {typeof(TKey).Name}. Skipping the entry.");
                         continue;
                     }
 
-                    dictionary[key] = BuildObjectForJson(typeof(TValue), entry.Value, settings, owner) is TValue value ? value : default;
+                    bool isValueRead = TryBuildObjectForJson(typeof(TValue), entry.Value, settings, owner, out object builtValue);
+                    dictionary[key] = isValueRead && (builtValue is TValue value) ? value : default;
                 }
 
                 return;
@@ -986,7 +1328,8 @@ namespace AJut.Text.AJson
                     continue;
                 }
 
-                if (!(BuildObjectForJson(keyType, keyJson, settings, owner) is TKey pairKey))
+                if (!TryBuildObjectForJson(keyType, keyJson, settings, owner, out object builtPairKey)
+                    || !(builtPairKey is TKey pairKey))
                 {
                     owner?.AddError($"Could not read a dictionary entry's Key as a {typeof(TKey).Name}. Skipping the entry.");
                     continue;
@@ -998,7 +1341,9 @@ namespace AJut.Text.AJson
                     owner?.AddError("KeyValuePair source missing 'Value' field");
                 }
 
-                dictionary[pairKey] = ((valueJson != null) && (BuildObjectForJson(valueType, valueJson, settings, owner) is TValue pairValue)) ? pairValue : default;
+                object builtPairValue = null;
+                bool isPairValueRead = (valueJson != null) && TryBuildObjectForJson(valueType, valueJson, settings, owner, out builtPairValue);
+                dictionary[pairKey] = isPairValueRead && (builtPairValue is TValue pairValue) ? pairValue : default;
             }
         }
 
@@ -1016,6 +1361,13 @@ namespace AJut.Text.AJson
             if (source == null)
             {
                 return;
+            }
+
+            // An array's item is started as a document when its own type looks like one. A [JsonPropertyAsSelf] type then writes
+            //  another value in its place, which may be a single value or an array, and a document has nowhere to put either.
+            if (target.IsUnwrittenDocumentItem && !IsDocumentData(source, target.BuilderSettings))
+            {
+                target.ReleaseUnwrittenDocumentItem();
             }
 
             // Get-only members to write on top of this value's defaults, from a [JsonIncludeReadOnlyInWrite] on the member that
@@ -1064,7 +1416,7 @@ namespace AJut.Text.AJson
                     {
                         array.AddArrayItem(arrayItemObj);
                     }
-                    else if (IsArrayData(arrayItemObj, target.BuilderSettings))
+                    else if (IsArrayData(arrayItemObj, target.BuilderSettings) && !IsWrittenAsOneOfItsProperties(arrayItemObj.GetType()))
                     {
                         FillOutJsonBuilderForObject(arrayItemObj, array);
                     }
@@ -1792,15 +2144,22 @@ namespace AJut.Text.AJson
             return !isNumber && type != typeof(bool);
         }
 
+        /// <summary>
+        /// Whether <paramref name="type"/> is marked [JsonPropertyAsSelf], so that what it is written as is up to the property's
+        /// value and says nothing about the type itself, a collection included
+        /// </summary>
+        internal static bool IsWrittenAsOneOfItsProperties (Type type) => type.GetCustomAttribute<JsonPropertyAsSelfAttribute>(inherit: true) != null;
+
         // The value goes into the tree as it is. Escaping belongs to the text: JsonWriter escapes
         //  it on the way out and JsonReader unescapes it on the way in.
         internal static void ApplySimpleValue (JsonBuilder target, string rawValue, bool isUsuallyQuoted)
         {
             target.IsValueUsualQuoteTarget = isUsuallyQuoted;
 
-            // A lone scalar built at the root has no document or array around it, so the root itself is the value. Put in
-            //  DocumentKVPValue, it would hang off a builder that never builds one, and the json would come out empty.
-            if (target.IsValue || (target.Parent == null && target.IsUnset))
+            // Only a document's key and value pair holds its value in DocumentKVPValue. An unset builder that is not one is the
+            //  value itself: a lone scalar at the root, or what a [JsonPropertyAsSelf] type writes in its place as an array's item
+            //  or a pair's value. Put in DocumentKVPValue, it would hang off a builder that never builds one, and be lost.
+            if (target.IsValue || (target.IsUnset && (target.Parent == null || !target.IsDocumentKVP)))
             {
                 target.Value = rawValue;
             }
@@ -1819,6 +2178,12 @@ namespace AJut.Text.AJson
             {
                 foundTypeId = null;
                 return false;
+            }
+
+            // .NET's own private type name is nothing to put in a file another machine or version reads
+            if (IsPrivateIPAddressType(type))
+            {
+                type = typeof(IPAddress);
             }
 
             if (typeWriteSettings != eTypeIdInfo.None)

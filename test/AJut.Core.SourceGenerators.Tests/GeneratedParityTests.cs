@@ -345,6 +345,44 @@ namespace ParityDictionaryNs
             AssertSameValue(reflectionRead, generatedRead, "$");
         }
 
+        private const string kOmittedNullableFixture = @"
+using AJut.Text.AJson;
+namespace ParityNullableNs
+{
+    [OptimizeAJson]
+    public class Nullables
+    {
+        [JsonOmitIfDefault] public int? MaybeZero { get; set; }
+        [JsonOmitIfDefault] public bool? MaybeFalse { get; set; }
+        [JsonOmitIfDefault] public int? MaybeNull { get; set; }
+        [JsonOmitIfDefault(3)] public int? MaybeThree { get; set; }
+    }
+}";
+
+        [TestMethod]
+        public void Generated_OmittedNullables_WriteAndReadTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kOmittedNullableFixture, "Parity_Generated_Nullables");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kOmittedNullableFixture, "Parity_Reflection_Nullables");
+
+            object fromGenerated = _BuildNullables(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+
+            object readBack = AssertSameJsonAndReadBack(fromGenerated, _BuildNullables(reflection));
+            Assert.AreEqual(0, readBack.GetType().GetProperty("MaybeZero")!.GetValue(readBack), "zero is a value, not a missing one");
+            Assert.AreEqual(false, readBack.GetType().GetProperty("MaybeFalse")!.GetValue(readBack), "false is a value, not a missing one");
+
+            static object _BuildNullables (Assembly _fixture)
+            {
+                object nullables = Activator.CreateInstance(_fixture.GetType("ParityNullableNs.Nullables", throwOnError: true)!)!;
+                SetProperty(nullables, "MaybeZero", 0);
+                SetProperty(nullables, "MaybeFalse", false);
+                SetProperty(nullables, "MaybeNull", null);
+                SetProperty(nullables, "MaybeThree", 3);
+                return nullables;
+            }
+        }
+
         // ===========================[ Helpers ]===========================
 
         /// <summary>

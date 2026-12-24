@@ -3,6 +3,7 @@ namespace AJut.Text.AJson
     using System;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Net;
     using AJut;
 
     public enum ePropertyValueQuoting
@@ -180,9 +181,29 @@ namespace AJut.Text.AJson
             // JSON numbers are culture-invariant. The current culture's ToString writes 0.5 as 0,5
             //  under a comma-decimal culture, which the reader splits at the comma, and which no
             //  machine with a different culture could read anyway.
-            string _SimpleTypeStringMaker (object _instance) => _instance is IFormattable formattable
-                ? formattable.ToString(null, CultureInfo.InvariantCulture)
-                : _instance?.ToString();
+            string _SimpleTypeStringMaker (object _instance)
+            {
+                if (_instance is Enum enumValue)
+                {
+                    return _EnumText(enumValue);
+                }
+
+                return _instance is IFormattable formattable
+                    ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                    : _instance?.ToString();
+            }
+
+            // An enum value with no name is written as its number, and Enum.ToString ignores the culture it is handed: a
+            //  negative one gets the current culture's sign, which only that culture could read back
+            static string _EnumText (Enum _value)
+            {
+                string text = _value.ToString();
+                string negativeSign = NumberFormatInfo.CurrentInfo.NegativeSign;
+                bool isNegativeNumber = !String.IsNullOrEmpty(negativeSign) && text.StartsWith(negativeSign, StringComparison.Ordinal);
+                return isNegativeNumber
+                    ? Convert.ToInt64(_value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
+                    : text;
+            }
         }
 
         /// <summary>
@@ -205,6 +226,12 @@ namespace AJut.Text.AJson
                 && m_customJsonConstructor.TryGetValue(instanceType.GetGenericTypeDefinition(), out JsonStringMaker byDefinition))
             {
                 return byDefinition;
+            }
+
+            if (JsonHelper.IsPrivateIPAddressType(instanceType)
+                && m_customJsonConstructor.TryGetValue(typeof(IPAddress), out JsonStringMaker forAddress))
+            {
+                return forAddress;
             }
 
             return null;

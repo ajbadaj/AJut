@@ -14,6 +14,9 @@ namespace AJut.Text.AJson
     {
         private JsonValue m_data;
 
+        // How many of the errors came from building objects from this json, rather than from parsing its text
+        private int m_errorsFromReads;
+
         // ===============================[ Construction ]===========================
         public Json ()
         {
@@ -56,6 +59,18 @@ namespace AJut.Text.AJson
         /// </summary>
         internal JsonBuilderSettings BuiltWith { get; set; }
 
+        /// <summary>
+        /// How many values a read of this json could not make sense of and had to go on without (see
+        /// <see cref="AddUnreadableValue"/>). A read whose caller gave no <see cref="Json"/> to report to throws when there are any.
+        /// </summary>
+        internal int UnreadableValueCount { get; private set; }
+
+        /// <summary>
+        /// Whether objects can be built from this json: it has no errors but the ones earlier builds reported. A value one build
+        /// could not read is no reason for the next to come back with nothing.
+        /// </summary>
+        internal bool CanBuildObjects => !this.HasErrors || (m_errorsFromReads > 0 && m_errorsFromReads >= this.Errors.Count);
+
         // ===============================[ Public Interface Methods ]===========================
         public static Json Failure (string error = null)
         {
@@ -88,6 +103,25 @@ namespace AJut.Text.AJson
             int versionToWrite = writeVersion && this.Data.IsDocument ? JsonHelper.kCurrentAJsonVersion : 0;
             return JsonWriter.Write(this.Data, writeWith, versionToWrite);
         }
+
+        /// <summary>
+        /// Reports a value a read could not make sense of, and counts it
+        /// </summary>
+        internal void AddUnreadableValue (string error)
+        {
+            this.AddError(error);
+            this.CountUnreadableValue();
+        }
+
+        /// <summary>
+        /// Counts a value a read could not make sense of, when its error is already reported
+        /// </summary>
+        internal void CountUnreadableValue () => ++this.UnreadableValueCount;
+
+        /// <summary>
+        /// Notes that every error past the first <paramref name="errorCountBefore"/> came from building an object
+        /// </summary>
+        internal void NoteErrorsFromRead (int errorCountBefore) => m_errorsFromReads += this.Errors.Count - errorCountBefore;
 
         public void FormatAllKeys (Formatter keyStringFormatter)
         {

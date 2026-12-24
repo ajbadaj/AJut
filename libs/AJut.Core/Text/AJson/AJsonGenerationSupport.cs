@@ -95,7 +95,21 @@ namespace AJut.Text.AJson
         /// </summary>
         public static T ReadValue<[DynamicallyAccessedMembers(kReadRequirements)] T> (JsonValue value, JsonInterpreterSettings settings, Json owner)
         {
-            return (T)JsonHelper.BuildObjectForJson(typeof(T), value, settings, owner);
+            JsonHelper.TryReadAs(value, settings, owner, out T read);
+            return read;
+        }
+
+        /// <summary>
+        /// Generated readers call this to read a property's value, and set the property only when it returns true. It reads the way
+        /// <see cref="ReadValue{T}"/> does. A value that can't be read (a renamed enum member, a fraction where a whole number goes)
+        /// is reported to <paramref name="owner"/>, and its property is left as construction left it, the same as on the reflection
+        /// path.
+        /// </summary>
+        /// <returns>True if the value was read, false if it could not be</returns>
+        /// <exception cref="FormatException">The value can't be read, and there is no <paramref name="owner"/> to report it to</exception>
+        public static bool TryReadValue<[DynamicallyAccessedMembers(kReadRequirements)] T> (JsonValue value, JsonInterpreterSettings settings, Json owner, out T read)
+        {
+            return JsonHelper.TryReadAs(value, settings, owner, out read);
         }
 
         /// <summary>
@@ -215,8 +229,9 @@ namespace AJut.Text.AJson
         /// <summary>
         /// Generated readers call this for properties carrying [JsonRuntimeTypeEval]. Unwraps the
         /// wrapper document and constructs an instance of the runtime-resolved type. Returns the
-        /// constructed object, or null if the value is not a wrapper document or its type id is
-        /// missing or cannot be resolved.
+        /// constructed object, or null if the value is not a wrapper document, its type id is
+        /// missing or cannot be resolved, or its payload can't be read. Errors, any inside the payload
+        /// included, go to <paramref name="owner"/>.
         /// </summary>
         public static object ReadRuntimeTypeEvalProperty (JsonValue propertyValue, JsonInterpreterSettings settings, Json owner)
         {
@@ -241,7 +256,7 @@ namespace AJut.Text.AJson
             //  settings wrote no type id inside the payload. The wrapper's type id is then the whole
             //  value, so build from the wrapper itself, the same fallback the reflection reader uses.
             JsonValue payload = wrapper.ValueFor(JsonDocument.kRuntimeTypeEvalValue) ?? wrapper;
-            return JsonHelper.BuildObjectForJson(runtimeType, payload, settings);
+            return JsonHelper.TryBuildObjectForJson(runtimeType, payload, settings, owner, out object built) ? built : null;
         }
     }
 }

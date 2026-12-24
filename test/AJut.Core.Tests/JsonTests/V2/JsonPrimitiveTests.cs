@@ -61,6 +61,19 @@ namespace AJut.Core.UnitTests.AJsonV2
             public decimal Price { get; set; }
         }
 
+        public class NegativeHolder
+        {
+            public sbyte Tiny { get; set; }
+            public short Short { get; set; }
+            public int Int { get; set; }
+            public long Long { get; set; }
+            public int? Maybe { get; set; }
+            public List<int> Numbers { get; set; }
+            public Dictionary<int, string> ByNumber { get; set; }
+        }
+
+        public class DayHolder { public DayOfWeek Day { get; set; } }
+
         public class VectorHolder
         {
             public Vector2 Position { get; set; }
@@ -244,6 +257,52 @@ namespace AJut.Core.UnitTests.AJsonV2
             VectorHolder read = JsonHelper.BuildObjectForJson<VectorHolder>(json);
             Assert.AreEqual(Vector2.Zero, read.Position);
             Assert.IsTrue(json.HasErrors, "An unreadable Vector2 must be reported, not silently zeroed");
+        }
+
+        [TestMethod]
+        [DataRow("he-IL")]
+        [DataRow("fa-IR")]
+        [DataRow("ar-SA")]
+        [DataRow("sv-SE")]
+        public void NegativeIntegers_RoundTrip_UnderACultureWithItsOwnNegativeSign (string cultureName)
+        {
+            RunUnderCulture(cultureName, () =>
+            {
+                NegativeHolder round = RoundTrip(new NegativeHolder
+                {
+                    Tiny = -1,
+                    Short = -2,
+                    Int = -3,
+                    Long = -4,
+                    Maybe = -5,
+                    Numbers = new List<int> { -6 },
+                    ByNumber = new Dictionary<int, string> { [-7] = "seven" },
+                });
+
+                Assert.AreEqual((sbyte)-1, round.Tiny);
+                Assert.AreEqual((short)-2, round.Short);
+                Assert.AreEqual(-3, round.Int);
+                Assert.AreEqual(-4L, round.Long);
+                Assert.AreEqual(-5, round.Maybe);
+                Assert.AreEqual(-6, round.Numbers[0]);
+                Assert.AreEqual("seven", round.ByNumber[-7]);
+            });
+        }
+
+        [TestMethod]
+        [DataRow("he-IL")]
+        [DataRow("fa-IR")]
+        [DataRow("ar-SA")]
+        [DataRow("sv-SE")]
+        public void UndefinedNegativeEnum_WrittenUnderOneCulture_ReadsUnderAnother (string cultureName)
+        {
+            // An enum value with no name is written as its number
+            string written = null;
+            RunUnderCulture(cultureName, () => written = JsonHelper.BuildJsonForObject(new DayHolder { Day = (DayOfWeek)(-1) }).ToString());
+            RunUnderCulture(kPeriodDecimalCulture, () =>
+            {
+                Assert.AreEqual((DayOfWeek)(-1), JsonHelper.BuildObjectForJson<DayHolder>(JsonHelper.ParseText(written)).Day, written);
+            });
         }
 
         // ===========================[ Helpers ]===================================
