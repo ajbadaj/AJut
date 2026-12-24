@@ -8,13 +8,16 @@ namespace AJut.UX.Controls
     // The hour and the minute of a DateTimeEditIngressControl's pickers, since GTK has a calendar and
     // no time picker: a spin button for each, and on a twelve hour clock a button for which half of
     // the day it is. What a step or a typed hour comes to is TimeOfDayRules, which WPF's time editor
-    // goes by too: stepping past 11 goes on into the other half of the day, as a clock does, and an
-    // hour typed stays in the half it is in.
+    // goes by too: stepping past 11 goes on into the other half of the day, as a clock does, an hour
+    // typed stays in the half it is in, and text that is no hour or minute changes nothing.
+    //
+    // A spin button caps what is typed to its range before it says anything, so the range of the hour
+    // is the whole day's on either clock, and what was typed is read from the text itself.
     [GObject.Subclass<CustomWidget>]
     internal partial class TimeOfDayEditor : CustomWidget
     {
         private const int kHoursPerDay = 24;
-        private const int kHoursPerHalfDay = 12;
+        private const int kHoursPerPage = 3;
         private const int kMinutesPerHour = 60;
 
         private readonly Gtk.SpinButton m_hour = Gtk.SpinButton.NewWithRange(0, kHoursPerDay - 1, 1);
@@ -24,7 +27,8 @@ namespace AJut.UX.Controls
         private TimeSpan m_time;
         private bool m_usesTwelveHourClock;
         private bool m_isShowing;
-        private bool m_wasHourTyped;
+        private string m_typedHour;
+        private string m_typedMinute;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public static TimeOfDayEditor New () => NewWithProperties(Array.Empty<GObject.ConstructArgument>());
@@ -32,7 +36,6 @@ namespace AJut.UX.Controls
         partial void Initialize ()
         {
             const int kSpacing = 4;
-            const int kHoursPerPage = 3;
             const int kMinutesPerPage = 15;
 
             // 1. Side by side, whichever way text runs, as a time is written
@@ -70,13 +73,14 @@ namespace AJut.UX.Controls
         /// <summary>Raised when a person picks another time, with a step, by typing, or by the half of the day. <see cref="Show"/> doesn't raise it.</summary>
         public event EventHandler<EventArgs> TimePicked;
 
-        // GTK asks for a new value's text while the old text is still there, and that is what tells a typed hour from a step. These two hold
-        //  nothing of the editor's, so they are plain handlers.
+        // GTK asks for a new value's text while the old text is still there: the text this last showed for a step, and anything else for a
+        //  number typed. These two hold nothing of the editor's, so they are plain handlers.
         private static bool OnHourOutput (Gtk.SpinButton hour, EventArgs e)
         {
             if (hour.GetParent() is TimeOfDayEditor editor)
             {
-                editor.m_wasHourTyped = Int32.TryParse(hour.GetText(), out int typed) && (typed == hour.GetValueAsInt());
+                string text = hour.GetText();
+                editor.m_typedHour = (text == editor.HourText) ? null : text;
             }
 
             return false;
@@ -84,12 +88,13 @@ namespace AJut.UX.Controls
 
         private static bool OnMinuteOutput (Gtk.SpinButton minute, EventArgs e)
         {
-            string text = minute.GetValueAsInt().ToString("00", CultureInfo.InvariantCulture);
-            if (minute.GetText() != text)
+            if (minute.GetParent() is TimeOfDayEditor editor)
             {
-                minute.SetText(text);
+                string shown = minute.GetText();
+                editor.m_typedMinute = (shown == editor.MinuteText) ? null : shown;
             }
 
+            ShowText(minute, FormatMinute(minute.GetValueAsInt()));
             return true;
         }
 
@@ -100,27 +105,43 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            int hour = self.m_hour.GetValueAsInt();
-            if (self.m_wasHourTyped || !self.m_usesTwelveHourClock)
+            if (self.m_typedHour != null)
             {
-                TimeOfDayRules.TryReadHour(hour.ToString(CultureInfo.InvariantCulture), self.m_time, self.m_usesTwelveHourClock, out TimeSpan typed);
-                self.Pick(typed);
+                TimeOfDayRules.TryReadHour(self.m_typedHour, self.m_time, self.m_usesTwelveHourClock, out TimeSpan typed);
+                self.PickTyped(typed);
                 return;
             }
 
-            // The shorter way around the clock from the hour it showed is the way it was stepped
-            int steps = hour - TimeOfDayRules.GetClockHour(self.m_time, usesTwelveHourClock: true);
-            if (Math.Abs(steps) > kHoursPerHalfDay / 2)
+            // On a twelve hour clock a step past 12 or below 1 is still in the button's range, and its size says where it goes
+            int hour = self.m_hour.GetValueAsInt();
+            int steps = hour - TimeOfDayRules.GetClockHour(self.m_time, self.m_usesTwelveHourClock);
+            bool isAnEndOfTheRange = (hour == 0) || (hour == kHoursPerDay - 1);
+            if (isAnEndOfTheRange && (Math.Abs(steps) > kHoursPerPage))
             {
-                steps -= Math.Sign(steps) * kHoursPerHalfDay;
+                // Further than any step: Ctrl with Home or End, or around from the last hour to the first
+                self.Pick(new TimeSpan(hour, self.m_time.Minutes, self.m_time.Seconds));
             }
-
-            self.Pick(TimeOfDayRules.StepHour(self.m_time, steps));
+            else if (steps != 0)
+            {
+                self.Pick(TimeOfDayRules.StepHour(self.m_time, steps));
+            }
         }
 
         private static void OnMinuteChanged (TimeOfDayEditor self, Gtk.SpinButton sender)
         {
-            if (!self.m_isShowing)
+            if (self.m_isShowing)
+            {
+                return;
+            }
+
+            if (self.m_typedMinute != null)
+            {
+                TimeOfDayRules.TryReadMinute(self.m_typedMinute, self.m_time, out TimeSpan typed);
+                self.PickTyped(typed);
+                return;
+            }
+
+            if (self.m_minute.GetValueAsInt() != self.m_time.Minutes)
             {
                 self.Pick(new TimeSpan(self.m_time.Hours, self.m_minute.GetValueAsInt(), 0));
             }
@@ -131,6 +152,10 @@ namespace AJut.UX.Controls
         // ===========[ Properties ]============================================
         /// <summary>The time of day it shows</summary>
         public TimeSpan Time => m_time;
+
+        // What each box shows for the time, untouched
+        private string HourText => TimeOfDayRules.GetClockHour(m_time, m_usesTwelveHourClock).ToString(CultureInfo.InvariantCulture);
+        private string MinuteText => FormatMinute(m_time.Minutes);
 
         internal Gtk.SpinButton Hour => m_hour;
         internal Gtk.SpinButton Minute => m_minute;
@@ -161,6 +186,29 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        private static string FormatMinute (int minute) => minute.ToString("00", CultureInfo.InvariantCulture);
+
+        private static void ShowText (Gtk.SpinButton box, string text)
+        {
+            if (box.GetText() != text)
+            {
+                box.SetText(text);
+            }
+        }
+
+        // Text that is no hour or minute reads as the time held, and only goes back to it
+        private void PickTyped (TimeSpan time)
+        {
+            if (time == m_time)
+            {
+                this.ShowTime();
+            }
+            else
+            {
+                this.Pick(time);
+            }
+        }
+
         private void Pick (TimeSpan time)
         {
             m_time = time;
@@ -171,9 +219,15 @@ namespace AJut.UX.Controls
         private void ShowTime ()
         {
             m_isShowing = true;
-            m_hour.SetRange(m_usesTwelveHourClock ? 1 : 0, m_usesTwelveHourClock ? kHoursPerHalfDay : kHoursPerDay - 1);
             m_hour.SetValue(TimeOfDayRules.GetClockHour(m_time, m_usesTwelveHourClock));
             m_minute.SetValue(m_time.Minutes);
+
+            // Setting a spin button's value while it says that it changed has GTK say so all over again once this is done, since an
+            //  adjustment's value-changed doesn't nest (G_SIGNAL_NO_RECURSE). The box would then still hold what it held before, and that would
+            //  be taken for something typed. With the text put right here, the second time finds nothing new.
+            // https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkadjustment.c
+            ShowText(m_hour, this.HourText);
+            ShowText(m_minute, this.MinuteText);
             m_isShowing = false;
 
             // A culture that writes its time on a twenty four hour clock can have no words for these
