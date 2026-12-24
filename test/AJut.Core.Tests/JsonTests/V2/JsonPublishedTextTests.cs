@@ -42,6 +42,7 @@ namespace AJut.Core.UnitTests.AJsonV2
         private const string kNumberThenTextDerivedFirst = @"{""__ajson"":2,""Id"":3,""Id"":""x""}";
         private const string kGeneratedTextTwice = @"{""__ajson"":2,""Id"":""x"",""Id"":""x""}";
         private const string kGeneratedNumberTwice = @"{""__ajson"":2,""Id"":3,""Id"":3}";
+        private const string kOnlyTheBasesNumber = @"{""__ajson"":2,""Id"":5}";
         private const string kDerivedPet = @"{""__ajson"":2,""Pet"":{""Name"":""rex"",""Tricks"":2},""Pet"":{""Name"":""rex"",""Tricks"":2}}";
 
         // A member holding json was written as the members of the JsonValue, and an int[2, 2] as one flat array
@@ -275,6 +276,35 @@ namespace AJut.Core.UnitTests.AJsonV2
             Assert.AreEqual(3, Load<JsonMemberStandInTests.NumberedGen>(kGeneratedNumberTwice).Id);
             Assert.AreEqual(2, Load<JsonMemberStandInTests.DogPen>(kDerivedPet).Pet.Tricks);
             Assert.AreEqual(2, Load<JsonMemberStandInTests.DogPenGen>(kDerivedPet).Pet.Tricks);
+        }
+
+        [TestMethod]
+        [DataRow(eMemberInheritanceOrdering.BaseFirst)]
+        [DataRow(eMemberInheritanceOrdering.DerivedFirst)]
+        public void APropertyDeclaredAgain_SavedByAGeneratedSerializer_LoadsByReflection (eMemberInheritanceOrdering ordering)
+        {
+            // A type that was marked [OptimizeAJson] when it was saved, and no longer is. "x" is no number for the base's Id.
+            eMemberInheritanceOrdering previous = TypeMetadataExtensionRegistrar.DefaultMemberOrdering;
+            try
+            {
+                TypeMetadataExtensionRegistrar.DefaultMemberOrdering = ordering;
+                Assert.AreEqual("x", Load<JsonMemberStandInTests.Named>(kGeneratedTextTwice).Id);
+                Assert.AreEqual(3, Load<JsonMemberStandInTests.Numbered>(kGeneratedNumberTwice).Id);
+                Assert.AreEqual(2, Load<JsonMemberStandInTests.DogPen>(kDerivedPet).Pet.Tricks);
+            }
+            finally
+            {
+                TypeMetadataExtensionRegistrar.DefaultMemberOrdering = previous;
+            }
+        }
+
+        [TestMethod]
+        public void APropertyDeclaredAgain_SavedWhileItWasNull_LoadsTheBasesValueIntoIt ()
+        {
+            // The one value left could be either's, and what is written now is the derived one's
+            JsonMemberStandInTests.Named read = Load<JsonMemberStandInTests.Named>(kOnlyTheBasesNumber);
+            Assert.AreEqual("5", read.Id);
+            Assert.AreEqual(0, ((JsonMemberStandInTests.NumberedBase)read).Id);
         }
 
         [TestMethod]

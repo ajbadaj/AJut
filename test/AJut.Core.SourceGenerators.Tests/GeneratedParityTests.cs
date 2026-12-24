@@ -663,6 +663,101 @@ namespace ParityDeclaredAgainNs
             }
         }
 
+        private const string kDeclaredAgainShapesFixture = @"
+using AJut.Text.AJson;
+namespace ParityDeclaredAgainShapesNs
+{
+    public class Number { public int Id { get; set; } }
+    public class AliasedNumber { [JsonPropertyAlias(""number"")] public int Id { get; set; } }
+
+    // The constructor takes the derived one, and the base's own key is read into the base's
+    [OptimizeAJson]
+    public class TakenByConstructor : AliasedNumber
+    {
+        [AJsonConstructor] public TakenByConstructor (string id) { this.Id = id; }
+        public new string Id { get; }
+        public string Other { get; set; }
+        public static object Make () { TakenByConstructor made = new TakenByConstructor(""x"") { Other = ""o"" }; ((AliasedNumber)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id} {this.Other} {((AliasedNumber)this).Id}"";
+    }
+
+    // The derived one is the constructor's and has no setter, and it still takes the base's place. Length is worked out from it,
+    //  and is not written only because the reader could have set the base's.
+    [OptimizeAJson]
+    public class TakenInTheBasesPlace : Number
+    {
+        [AJsonConstructor] public TakenInTheBasesPlace (string id) { this.Id = id; }
+        public new string Id { get; }
+        public int Length => this.Id.Length;
+        public static object Make () { TakenInTheBasesPlace made = new TakenInTheBasesPlace(""x""); ((Number)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+
+    // The derived one is ignored, so the parameter of its name is the base's
+    [OptimizeAJson]
+    public class IgnoredInFront : Number
+    {
+        [AJsonConstructor] public IgnoredInFront (int id) { ((Number)this).Id = id; }
+        [JsonIgnore] public new string Id { get; set; }
+        public static object Make () => new IgnoredInFront(5) { Id = ""x"" };
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+
+    // Worked out from the base's, so it doesn't come back, and the base's is what is saved
+    [OptimizeAJson]
+    public class GetOnlyInFront : Number
+    {
+        public new string Id => ""#"" + base.Id;
+        public static object Make () { GetOnlyInFront made = new GetOnlyInFront(); ((Number)made).Id = 5; return made; }
+        public string Describe () => this.Id;
+    }
+
+    public class Text : Number { public new string Id { get; set; } }
+
+    [OptimizeAJson]
+    public class ThreeClasses : Text
+    {
+        public new double Id { get; set; }
+        public static object Make () { ThreeClasses made = new ThreeClasses { Id = 0.5 }; ((Text)made).Id = ""x""; ((Number)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id == 0.5} {((Text)this).Id} {((Number)this).Id}"";
+    }
+
+    [OptimizeAJson]
+    public class SameType : Number
+    {
+        public new int Id { get; set; }
+        public static object Make () { SameType made = new SameType { Id = 3 }; ((Number)made).Id = 9; return made; }
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+}";
+
+        [TestMethod]
+        [DataRow("TakenByConstructor", "Id,Other,number", "x o 5")]
+        [DataRow("TakenInTheBasesPlace", "Id", "x 0")]
+        [DataRow("IgnoredInFront", "Id", " 5")]
+        [DataRow("GetOnlyInFront", "Id", "#5")]
+        [DataRow("ThreeClasses", "Id", "True  0")]
+        [DataRow("SameType", "Id", "3 0")]
+        public void Generated_MembersDeclaredAgain_InEveryShape_AreSavedOnceLikeReflection (string typeName, string expectedKeys, string expectedRead)
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kDeclaredAgainShapesFixture, $"Parity_Generated_DeclaredAgain_{typeName}");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kDeclaredAgainShapesFixture, $"Parity_Reflection_DeclaredAgain_{typeName}");
+            _AssertRoundTrip(reflection, "reflection");
+            _AssertRoundTrip(generated, "generated");
+
+            void _AssertRoundTrip (Assembly _fixture, string _path)
+            {
+                Type _type = _fixture.GetType($"ParityDeclaredAgainShapesNs.{typeName}", throwOnError: true)!;
+                Json _json = JsonHelper.ParseText(JsonHelper.BuildJsonForObject(_type.GetMethod("Make")!.Invoke(null, null)!).ToString());
+                string _keys = string.Join(",", ((JsonDocument)_json.Data).AllKeys().OrderBy(k => k, StringComparer.Ordinal));
+                Assert.AreEqual(expectedKeys, _keys, _path);
+
+                object _read = JsonHelper.BuildObjectForJson(_type, _json);
+                Assert.IsFalse(_json.HasErrors, $"{_path}: {_json.GetErrorReport()}");
+                Assert.AreEqual(expectedRead, _type.GetMethod("Describe")!.Invoke(_read, null), _path);
+            }
+        }
+
         // ===========================[ Helpers ]===========================
 
         /// <summary>

@@ -14,6 +14,21 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public string Name { get; init; } = string.Empty;
 
         /// <summary>
+        /// Fully qualified name of the base class that declares the member, when a more derived one has another member of its name in front of it. The instance has to be cast to it to reach this one. Empty when the name alone reaches it.
+        /// </summary>
+        public string ReachedThroughTypeFullName { get; init; } = string.Empty;
+
+        /// <summary>
+        /// True when the more derived member in front of it is one of the type's members too, so anything that finds a member by its name (a constructor parameter, say) means that one.
+        /// </summary>
+        public bool IsBehindAnotherMember { get; init; }
+
+        /// <summary>
+        /// True when a more derived member of the same name and json key is saved in its place. It is never written or read, and is kept in the model only because the reader could have set it, which counts toward which get-only members are written.
+        /// </summary>
+        public bool IsReplacedByOneDeclaredAgain { get; init; }
+
+        /// <summary>
         /// JSON key the property serializes / deserializes under. Equals Name unless [JsonPropertyAlias] is present.
         /// </summary>
         public string JsonKey { get; init; } = string.Empty;

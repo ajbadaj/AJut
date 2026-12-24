@@ -137,6 +137,13 @@ namespace AJut.Core.UnitTests.AJsonV2
         public class AliasedBase { [JsonPropertyAlias("number")] public int Id { get; set; } }
         public class AliasedAgain : AliasedBase { public new string Id { get; set; } }
 
+        public class FasterSpeedy : Speedy { public new string _speed; public new string Speed => _speed; }
+        [OptimizeAJson] public class FasterSpeedyGen : Speedy { public new string _speed; public new string Speed => _speed; }
+
+        public class ViewBase { public string Name { get; set; } public int Total => 5; }
+        public class View : ViewBase { public new string Total => "derived"; }
+        public class ViewHolder { [JsonIncludeReadOnlyInWrite("Total")] public View View { get; set; } }
+
         // ===========================[ Setup/Construction/Teardown ]===========================
         private eMemberInheritanceOrdering m_previousOrdering;
 
@@ -244,6 +251,23 @@ namespace AJut.Core.UnitTests.AJsonV2
             AliasedAgain read = RoundTrip(aliased, "number", "Id");
             Assert.AreEqual("x", read.Id);
             Assert.AreEqual(5, ((AliasedBase)read).Id);
+        }
+
+        [TestMethod]
+        public void AFieldDeclaredAgain_BehindAPropertyDeclaredAgain_IsWrittenOnce ()
+        {
+            FasterSpeedy source = new FasterSpeedy { _speed = "fast", Name = "n" };
+            ((Speedy)source)._speed = 3;
+            Assert.AreEqual("fast", RoundTrip(source, "Name", "_speed")._speed);
+            Assert.AreEqual("fast", RoundTrip(new FasterSpeedyGen { _speed = "fast", Name = "n" }, "_speed", "Name")._speed);
+        }
+
+        [TestMethod]
+        public void AReadOnlyInclude_NamingAPropertyDeclaredAgain_WritesTheDerivedOne ()
+        {
+            ViewHolder holder = new ViewHolder { View = new View() };
+            JsonDocument written = (JsonDocument)JsonHelper.BuildJsonForObject(holder).Data;
+            Assert.AreEqual("derived", ((JsonDocument)written.ValueFor("View")).ValueFor("Total").StringValue);
         }
 
         // ===========================[ Helper Methods ]===========================

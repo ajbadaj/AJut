@@ -170,6 +170,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 }
             }
 
+            // Asked before any field behind a property is added, since those don't count, the same as in the emitter
+            bool readerSetsAnything = propertyModels.Any(p => p.HasSetter || p.IsGetOnlyCollection);
             IReadOnlyList<ConstructorParameterModel> constructorParameters = routeConstructor == null
                 ? Array.Empty<ConstructorParameterModel>()
                 : AnalyzeConstructorParameters(typeSymbol, routeConstructor, propertyModels, memberSymbols, diagnostics);
@@ -196,6 +198,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 && (constructorToCall == null || !HasAttribute(constructorToCall, AttributeNames.kSetsRequiredMembers));
             bool constructsThroughAccessor = (constructorToCall != null)
                 && (leavesRequiredMembersUnset || (routeConstructor != null && routeConstructor.DeclaredAccessibility != Accessibility.Public));
+            MarkMembersDeclaredAgain(propertyModels, constructorParameters, readerSetsAnything);
+
             SerializableTypeModel model = new SerializableTypeModel
             {
                 FullyQualifiedTypeName = fullyQualified,
@@ -754,6 +758,7 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
             return new PropertyModel
             {
                 Name = memberSymbol.Name,
+                ReachedThroughTypeFullName = IsBehindOneDeclaredAgain(owningType, memberSymbol) ? ToFullyQualified(memberSymbol.ContainingType) : string.Empty,
                 JsonKey = jsonKey,
                 TypeFullName = typeFqn,
                 UnderlyingTypeFullName = underlyingFqn,
@@ -1241,6 +1246,67 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                         yield return prop;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Whether a class more derived than the one declaring <paramref name="memberSymbol"/> has another member of its name,
+        /// declared with new, so that the name on an <paramref name="owningType"/> means that one
+        /// </summary>
+        private static bool IsBehindOneDeclaredAgain (INamedTypeSymbol owningType, ISymbol memberSymbol)
+        {
+            for (INamedTypeSymbol tier = owningType; tier != null && !SymbolEqualityComparer.Default.Equals(tier, memberSymbol.ContainingType); tier = tier.BaseType)
+            {
+                if (tier.GetMembers(memberSymbol.Name).Any(m => !m.IsOverride && !_IsIgnoredOneOfTheSameType(m)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            // Reflection lists only the derived one when both have the one type, so an ignored one leaves nothing to save there,
+            //  while a generated serializer writes its value under the base's. That is left as it has always been.
+            bool _IsIgnoredOneOfTheSameType (ISymbol _member)
+            {
+                return _member is IPropertySymbol _derived
+                    && memberSymbol is IPropertySymbol _base
+                    && HasAttribute(_derived, AttributeNames.kIgnore)
+                    && SymbolEqualityComparer.Default.Equals(_derived.Type, _base.Type);
+            }
+        }
+
+        /// <summary>
+        /// Marks each member that has another in front of it, declared again with new by a more derived class, and whether that
+        /// one is saved in its place. The rule is the reflection path's (JsonHelper.MemberSet): it has the same name and json key,
+        /// and comes back.
+        /// </summary>
+        /// <param name="propertyModels">Every member, in member order, which puts the most derived class first</param>
+        /// <param name="constructorParameters">What the type's constructor route takes</param>
+        /// <param name="readerSetsAnything">Whether the reader can set or fill any member, or only a constructor can</param>
+        private static void MarkMembersDeclaredAgain (List<PropertyModel> propertyModels, IReadOnlyList<ConstructorParameterModel> constructorParameters, bool readerSetsAnything)
+        {
+            for (int index = 1; index < propertyModels.Count; ++index)
+            {
+                PropertyModel model = propertyModels[index];
+                PropertyModel[] inFront = propertyModels.Take(index).Where(p => p.Name == model.Name).ToArray();
+                if (model.ReachedThroughTypeFullName.Length > 0 && inFront.Length > 0)
+                {
+                    propertyModels[index] = model with
+                    {
+                        IsBehindAnotherMember = true,
+                        IsReplacedByOneDeclaredAgain = inFront.Any(p => p.JsonKey == model.JsonKey && _IsSaved(p)),
+                    };
+                }
+            }
+
+            bool _IsSaved (PropertyModel _property)
+            {
+                return _property.HasGetter
+                    && (_property.HasSetter
+                        || _property.IsGetOnlyCollection
+                        || !readerSetsAnything
+                        || (!_property.IsBehindAnotherMember && constructorParameters.Any(p => p.PropertyName == _property.Name)));
             }
         }
 

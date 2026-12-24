@@ -1105,7 +1105,7 @@ namespace AJut.Text.AJson
                     owner?.AddError($"'{targetType.FullName}' has nothing AJson can read json into: no settable member, no constructor AJson can call, and no JsonValueConverter. It is left at its default. Register a JsonValueConverter for it, or mark a constructor with [AJsonConstructor].");
                 }
 
-                foreach (KeyValuePair<string, JsonValue> kvp in sourceCasted)
+                foreach (KeyValuePair<string, JsonValue> kvp in EntriesToRead(targetType, sourceCasted, settings, out ValuesByDeclaration byDeclaration))
                 {
                     if (kvp.Key == JsonDocument.kTypeIndicator)
                     {
@@ -1119,7 +1119,7 @@ namespace AJut.Text.AJson
                         continue;
                     }
 
-                    DataMember memberToSet = FindMemberForKey(membersToReadInto, kvp.Key);
+                    DataMember memberToSet = FindMemberFor(membersToReadInto, kvp.Key, kvp.Value, byDeclaration);
                     if (memberToSet == null)
                     {
                         continue;
@@ -1162,6 +1162,78 @@ namespace AJut.Text.AJson
                     memberToSet.SetValue(targetItem, newMemberValue);
                 }
             }
+        }
+
+        /// <summary>
+        /// The document's entries in the order to read them, which is their own order for all but a type with a member declared
+        /// again (see <see cref="FindValuesByDeclaration"/>). It is never inlined, for the reason <see cref="ReportUnreadableAs"/>
+        /// gives.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IEnumerable<KeyValuePair<string, JsonValue>> EntriesToRead (Type type, JsonDocument source, JsonInterpreterSettings settings, out ValuesByDeclaration byDeclaration)
+        {
+            byDeclaration = FindValuesByDeclaration(type, source, settings);
+            return byDeclaration == null ? source : byDeclaration.Entries;
+        }
+
+        /// <summary>
+        /// The member a document's value is read into, or null when it has none
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static DataMember FindMemberFor (DataMember[] members, string key, JsonValue value, ValuesByDeclaration byDeclaration)
+        {
+            return byDeclaration?.BaseMemberFor(value) ?? FindMemberForKey(members, key);
+        }
+
+        /// <summary>
+        /// Works out which class's member each value goes to, for json holding a value for every declaration of a member that a
+        /// derived class declares again (see <see cref="MemberDeclaredAgain"/>). Only the most derived one is written now, but
+        /// each class that declares it used to write its own, all under the one key.
+        /// </summary>
+        /// <returns>Null when there is nothing to work out, and each value goes to the member its key names</returns>
+        [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = kNestedTypeJustification)]
+        private static ValuesByDeclaration FindValuesByDeclaration (Type type, JsonDocument source, JsonInterpreterSettings settings)
+        {
+            MemberDeclaredAgain[] declaredAgain = GetMemberSet(type).DeclaredAgain;
+            if (declaredAgain.Length == 0)
+            {
+                return null;
+            }
+
+            ValuesByDeclaration output = null;
+            foreach (MemberDeclaredAgain member in declaredAgain)
+            {
+                // They were written in member order, and a null was left out. With one missing there is no telling whose the others
+                //  are, so they all go to the most derived one, which is also whose a single value written now is.
+                JsonValue[] values = source.AllValuesForKey(member.Kept.JsonKey);
+                if (values.Length != member.InMemberOrder.Length)
+                {
+                    continue;
+                }
+
+                output = output ?? new ValuesByDeclaration(source);
+                JsonValue keptValue = values[Array.IndexOf(member.InMemberOrder, member.Kept)];
+                for (int index = 0; index < values.Length; ++index)
+                {
+                    DataMember declaration = member.InMemberOrder[index];
+                    if (declaration == member.Kept)
+                    {
+                        continue;
+                    }
+
+                    // A generated serializer wrote the most derived one's value for each of them, which the base's may have no
+                    //  way to read. That is not an unreadable value to report, since it went where it came from.
+                    bool isCopyOfKept = values[index].IsValue
+                        && keptValue.IsValue
+                        && values[index].StringValue == keptValue.StringValue
+                        && values[index].IsQuoted == keptValue.IsQuoted;
+                    bool isForNobody = (!declaration.CanSet && !declaration.IsGetOnlyCollection)
+                        || (isCopyOfKept && !TryBuildObjectForJson(declaration.Type, values[index], settings, new Json(), out _));
+                    output.Give(values[index], isForNobody ? null : declaration);
+                }
+            }
+
+            return output;
         }
 
         /// <summary>
@@ -2279,17 +2351,22 @@ namespace AJut.Text.AJson
             }
         }
 
+        /// <summary>
+        /// The member of that name, the most derived one when a derived class declares it again, or null when there is none
+        /// </summary>
         private static DataMember FindMemberByName (DataMember[] members, string name)
         {
+            DataMember found = null;
             for (int i = 0; i < members.Length; ++i)
             {
-                if (members[i].Info.Name == name)
+                if (members[i].Info.Name == name
+                    && (found == null || members[i].Info.DeclaringType.IsSubclassOf(found.Info.DeclaringType)))
                 {
-                    return members[i];
+                    found = members[i];
                 }
             }
 
-            return null;
+            return found;
         }
 
         private static void LogUnmatchedReadOnlyInclude (Type type, string path, string name)
@@ -2792,6 +2869,16 @@ namespace AJut.Text.AJson
                 }
             }
 
+            /// <summary>
+            /// Whether this is <paramref name="other"/> declared again, with new, by a more derived class, and under the same key
+            /// </summary>
+            public bool IsDeclaredAgainFrom (DataMember other)
+            {
+                return this.Info.Name == other.Info.Name
+                    && this.JsonKey == other.JsonKey
+                    && this.Info.DeclaringType.IsSubclassOf(other.Info.DeclaringType);
+            }
+
             private void ReadIncludeAttribute (MemberInfo member)
             {
                 JsonIncludeReadOnlyInWriteAttribute include = member.GetCustomAttribute<JsonIncludeReadOnlyInWriteAttribute>(inherit: true);
@@ -2807,6 +2894,64 @@ namespace AJut.Text.AJson
 
             [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kInterfaceCheckJustification)]
             private static bool IsCollectionWithAdd (Type type) => !type.IsArray && type.FindBaseTypeOrInterface(typeof(ICollection<>)) != null;
+        }
+
+        /// <summary>
+        /// A property or field that a derived class declares again, with new, under the same json key
+        /// </summary>
+        private sealed class MemberDeclaredAgain
+        {
+            public MemberDeclaredAgain (DataMember kept, DataMember[] inMemberOrder)
+            {
+                this.Kept = kept;
+                this.InMemberOrder = inMemberOrder;
+            }
+
+            /// <summary>
+            /// The most derived one, which is the one that is saved
+            /// </summary>
+            public DataMember Kept { get; }
+
+            /// <summary>
+            /// Each declaration of it with a getter, <see cref="Kept"/> included, in the order their values used to be written
+            /// </summary>
+            public DataMember[] InMemberOrder { get; }
+        }
+
+        /// <summary>
+        /// A document's values, with each one that a base's declaration of a member wrote matched to that declaration
+        /// </summary>
+        private sealed class ValuesByDeclaration
+        {
+            private readonly JsonDocument m_source;
+            private readonly Dictionary<JsonValue, DataMember> m_baseMembers = new Dictionary<JsonValue, DataMember>(ReferenceEqualityComparer.Instance);
+
+            public ValuesByDeclaration (JsonDocument source)
+            {
+                m_source = source;
+            }
+
+            /// <summary>
+            /// The document's entries in the order to read them, without any that are for nobody. The bases' go first, since a
+            /// property declared again is often a view of the base's, and setting the base's last would replace what it was given.
+            /// </summary>
+            public IEnumerable<KeyValuePair<string, JsonValue>> Entries
+            {
+                get
+                {
+                    return m_source.Where(e => this.BaseMemberFor(e.Value) != null)
+                        .Concat(m_source.Where(e => !m_baseMembers.ContainsKey(e.Value)));
+                }
+            }
+
+            /// <summary>
+            /// The base's member <paramref name="value"/> goes to, or null when it goes to the one its key names
+            /// </summary>
+            public DataMember BaseMemberFor (JsonValue value) => m_baseMembers.TryGetValue(value, out DataMember member) ? member : null;
+
+            /// <param name="value">The value</param>
+            /// <param name="member">The base's member it goes to, or null when it is for nobody</param>
+            public void Give (JsonValue value, DataMember member) => m_baseMembers[value] = member;
         }
 
         /// <summary>
@@ -2844,6 +2989,27 @@ namespace AJut.Text.AJson
                             || !readerSetsAnything
                             || constructorKeys.Contains(m.JsonKey)))
                     .ToArray();
+
+                // A property a derived class declares again as another type is a member of its own to reflection, and so is any
+                //  field declared again. Both have the one key, and json holds one value for a key, so the most derived one is
+                //  saved, the one the type itself shows. A base's stays when the derived one is ignored, has an alias of its
+                //  own, or doesn't come back.
+                DataMember[] kept = members.Where(m => _IsSaved(m) && !members.Any(other => _IsSaved(other) && other.IsDeclaredAgainFrom(m))).ToArray();
+                this.DeclaredAgain = kept
+                    .Select(k => new MemberDeclaredAgain(k, members.Where(m => m == k || (m.CanGet && k.IsDeclaredAgainFrom(m))).ToArray()))
+                    .Where(d => d.InMemberOrder.Length > 1)
+                    .ToArray();
+                this.ReadInto = _WithoutReplacedBases(this.ReadInto);
+                this.WithGetter = _WithoutReplacedBases(this.WithGetter);
+                this.WrittenByDefault = _WithoutReplacedBases(this.WrittenByDefault);
+
+                DataMember[] _WithoutReplacedBases (DataMember[] _members) => _members.Where(m => !kept.Any(k => k.IsDeclaredAgainFrom(m))).ToArray();
+
+                bool _IsSaved (DataMember _member)
+                {
+                    return _member.CanGet
+                        && (_member.CanSet || _member.IsGetOnlyCollection || !readerSetsAnything || constructorKeys.Contains(_member.JsonKey));
+                }
             }
 
             /// <summary>
@@ -2867,6 +3033,12 @@ namespace AJut.Text.AJson
             /// What is written with <see cref="JsonBuilderSettings.UseReadonlyObjectProperties"/> off: what the reader can get back
             /// </summary>
             public DataMember[] WrittenByDefault { get; }
+
+            /// <summary>
+            /// The members a derived class declares again under the same key. What is read into and written holds only the most
+            /// derived one of each.
+            /// </summary>
+            public MemberDeclaredAgain[] DeclaredAgain { get; }
         }
     }
 }

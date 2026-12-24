@@ -108,7 +108,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             for (int index = 0; index < model.Properties.Count; ++index)
             {
                 PropertyModel prop = model.Properties[index];
-                if (!prop.HasGetter)
+                if (!prop.HasGetter || prop.IsReplacedByOneDeclaredAgain)
                 {
                     continue;
                 }
@@ -118,7 +118,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     || prop.IsGetOnlyCollection
                     || prop.HasIncludeReadOnlyInWrite
                     || !readerSetsAnything
-                    || model.ConstructorParameters.Any(p => p.PropertyName == prop.Name);
+                    || FindConsumer(model, prop) != null;
                 if (isWrittenByDefault)
                 {
                     EmitPropertyWrite(cb, prop, includesField);
@@ -169,7 +169,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         private static void EmitPropertyWrite (CodeBuilder cb, PropertyModel prop, string includesField)
         {
             cb.AppendLine($"// {prop.Name} -> \"{prop.JsonKey}\"");
-            string accessor = $"obj.{prop.Name}";
+            string accessor = MemberAccess("obj", prop);
             bool needsNullCheck = !prop.IsValueType || prop.IsNullable;
 
             // A nullable's default is null, which the null check already leaves out. Its zero or false is a value somebody set.
@@ -387,7 +387,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 }
                 else
                 {
-                    EmitPropertyRead(cb, prop, prop.TypeFullName, $"result.{prop.Name}", null);
+                    EmitPropertyRead(cb, prop, prop.TypeFullName, MemberAccess("result", prop), null);
                 }
                 cb.AppendLine("break;");
                 cb.CloseBrace();
@@ -432,7 +432,12 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             List<ReadSlot> output = new List<ReadSlot>();
             foreach (PropertyModel prop in model.Properties)
             {
-                ConstructorParameterModel consumer = model.ConstructorParameters.FirstOrDefault(p => p.PropertyName == prop.Name);
+                if (prop.IsReplacedByOneDeclaredAgain)
+                {
+                    continue;
+                }
+
+                ConstructorParameterModel consumer = FindConsumer(model, prop);
                 bool isFill = (consumer == null) && prop.IsGetOnlyCollection;
                 if (consumer == null && !prop.HasSetter && !isFill)
                 {
@@ -573,7 +578,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             }
             else
             {
-                cb.AppendLine($"if ({DeferredFound(index)}) {{ result.{slot.Property.Name} = {DeferredValue(index)}; }}");
+                cb.AppendLine($"if ({DeferredFound(index)}) {{ {MemberAccess("result", slot.Property)} = {DeferredValue(index)}; }}");
             }
         }
 
@@ -693,11 +698,11 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             // A dictionary is filled in typed code, the way EmitWriteDictionary writes one
             if (prop.Kind == ePropertyKind.Dictionary)
             {
-                cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyDictionary<{prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>(result.{prop.Name}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
+                cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyDictionary<{prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>({MemberAccess("result", prop)}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
                 return;
             }
 
-            cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyCollection(result.{prop.Name}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
+            cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyCollection({MemberAccess("result", prop)}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
         }
 
         private static string DeferredValue (int index) => $"deferredValue{index}";
@@ -712,6 +717,26 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             return prop.GenericSetter == null
                 ? SetterAccessor(index)
                 : $"{SetterAccessor(index)}<{prop.GenericSetter.TypeArguments}>.{kGenericSetterMethod}";
+        }
+
+        /// <summary>
+        /// The member on <paramref name="instance"/>, cast to the base class that declares it when a more derived one has another
+        /// member of its name in front of it
+        /// </summary>
+        private static string MemberAccess (string instance, PropertyModel prop)
+        {
+            return prop.ReachedThroughTypeFullName.Length == 0
+                ? $"{instance}.{prop.Name}"
+                : $"(({prop.ReachedThroughTypeFullName}){instance}).{prop.Name}";
+        }
+
+        /// <summary>
+        /// The constructor parameter that takes the member's value, or null when none does. A parameter is matched by name, so it
+        /// never takes the value of a member with another of its name in front of it.
+        /// </summary>
+        private static ConstructorParameterModel FindConsumer (SerializableTypeModel model, PropertyModel prop)
+        {
+            return prop.IsBehindAnotherMember ? null : model.ConstructorParameters.FirstOrDefault(p => p.PropertyName == prop.Name);
         }
 
         private static PropertyModel FindProperty (SerializableTypeModel model, string name)
