@@ -12,7 +12,8 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Xaml.Input;
     using System;
     using System.Collections.Generic;
-    using Windows.Storage.Pickers;
+    using System.Linq;
+    using Microsoft.Windows.Storage.Pickers;
     using DPUtils = AJut.UX.DPUtils<PathSelectionControl>;
 
     // ===========[ PathSelectionControl ]==============================================
@@ -36,6 +37,9 @@ namespace AJut.UX.Controls
     [TemplatePart(Name = nameof(PART_ShowInExplorerButton), Type = typeof(ButtonBase))]
     public class PathSelectionControl : Control
     {
+        // ===========[ Const/Static ]=============================================
+        private const string kAllFilesName = "All files";
+
         // ===========[ Instance fields ]==========================================
         private Border PART_Root;
         private TextBox PART_PathTextBox;
@@ -341,8 +345,7 @@ namespace AJut.UX.Controls
 
             // The guard above is what stops OnSelectedPathChanged from writing the text back out
             // from under the caret, but it also makes it bail before it evaluates - so a typed path
-            // has to be evaluated from here or it never gets validated at all. Browsing always
-            // hands back a path that exists, so without this the invalid-path border is unreachable.
+            // has to be evaluated from here or it never gets validated at all.
             this.EvaluatePath(text);
         }
 
@@ -393,17 +396,17 @@ namespace AJut.UX.Controls
             }
 
             string userSelectedPath = null;
-            var hwnd = this.GetWindowHandle();
+            Microsoft.UI.WindowId owner = this.GetWindowId();
 
             try
             {
                 if (this.PathType == ePathType.File)
                 {
-                    userSelectedPath = await this.PickFileAsync(hwnd);
+                    userSelectedPath = await this.PickFileAsync(owner);
                 }
                 else
                 {
-                    userSelectedPath = await this.PickFolderAsync(hwnd);
+                    userSelectedPath = await this.PickFolderAsync(owner);
                 }
             }
             catch (Exception ex)
@@ -499,48 +502,67 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ OS picker helpers ]=========================================
-        private async System.Threading.Tasks.Task<string> PickFileAsync(IntPtr hwnd)
+        // The Windows App SDK's own pickers, rather than the ones of the same names in Windows.Storage.Pickers: those take a
+        //  start location only as one of a few known places, so they can't open where the path points. SuggestedFolder is the
+        //  one of their folder properties that holds every time. SuggestedStartFolder and SuggestedStartLocation only count
+        //  until something was picked, and the dialog opens in that folder from then on.
+        private async System.Threading.Tasks.Task<string> PickFileAsync(Microsoft.UI.WindowId owner)
         {
             if (this.FileDialogType == eFileDialogType.OpenFile)
             {
-                var picker = new FileOpenPicker();
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-                picker.SuggestedStartLocation = PickerLocationId.Desktop;
-                ApplyFileTypeFilterToList(picker.FileTypeFilter, this.FileFilter);
-                var file = await picker.PickSingleFileAsync();
+                var picker = new FileOpenPicker(owner);
+                this.StartInBrowseFolder(_folder => picker.SuggestedFolder = _folder);
+                List<FileTypeChoice> choices = ReadOpenFileTypeChoices(this.FileFilter, out int initialIndex);
+                foreach (FileTypeChoice choice in choices)
+                {
+                    picker.FileTypeChoices.Add(choice.Name, choice.Extensions);
+                }
+
+                picker.InitialFileTypeIndex = initialIndex;
+                PickFileResult file = await picker.PickSingleFileAsync();
                 return file?.Path;
             }
             else
             {
-                var picker = new FileSavePicker();
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-                picker.SuggestedStartLocation = PickerLocationId.Desktop;
-                ApplyFileTypeFilterToDictionary(picker.FileTypeChoices, this.FileFilter);
-                var file = await picker.PickSaveFileAsync();
+                var picker = new FileSavePicker(owner);
+                this.StartInBrowseFolder(_folder => picker.SuggestedFolder = _folder);
+                foreach (FileTypeChoice choice in ReadFileTypeChoices(this.FileFilter))
+                {
+                    picker.FileTypeChoices.Add(choice.Name, choice.Extensions);
+                }
+
+                PickFileResult file = await picker.PickSaveFileAsync();
                 return file?.Path;
             }
         }
 
-        private async System.Threading.Tasks.Task<string> PickFolderAsync(IntPtr hwnd)
+        private async System.Threading.Tasks.Task<string> PickFolderAsync(Microsoft.UI.WindowId owner)
         {
-            var picker = new FolderPicker();
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-            picker.SuggestedStartLocation = PickerLocationId.Desktop;
-            picker.FileTypeFilter.Add("*");
-            var folder = await picker.PickSingleFolderAsync();
+            var picker = new FolderPicker(owner);
+            this.StartInBrowseFolder(_folder => picker.SuggestedFolder = _folder);
+            PickFolderResult folder = await picker.PickSingleFolderAsync();
             return folder?.Path;
         }
 
-        private nint GetWindowHandle()
+        // The start folder follows the same rule on every stack. With nothing to go by, it's the desktop.
+        private void StartInBrowseFolder(Action<string> setStartFolder)
         {
-            var env = this.XamlRoot?.ContentIslandEnvironment;
-            if (env == null)
-            {
-                return 0;
-            }
+            string folder = PathSelectionRules.FindBrowseStartFolder(this.SelectedPath, this.PathType, this.InitialBrowseRoot, this.FixedRootPath)
+                ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
-            return Microsoft.UI.Win32Interop.GetWindowFromWindowId(env.AppWindowId);
+            try
+            {
+                setStartFolder(folder);
+            }
+            catch (Exception e)
+            {
+                // The pickers refuse some folders that are there, ones past the shell's length limit for one. A dialog that
+                //  opens somewhere else is still of use.
+                Logger.LogError($"PathSelectionControl: the file picker can't start in '{folder}'", e);
+            }
         }
+
+        private Microsoft.UI.WindowId GetWindowId() => this.XamlRoot?.ContentIslandEnvironment?.AppWindowId ?? default;
 
         // ===========[ Path helpers ]=============================================
         private bool TryToApplyPathShorteningIfAny(ref string target)
@@ -554,79 +576,90 @@ namespace AJut.UX.Controls
             return false;
         }
 
-        private static void ApplyFileTypeFilterToList(
-            IList<string> target,
-            string filter)
+        /// <summary>
+        /// The filter's groups, as the pickers take them: each one's description and its extensions, "*" for any. None at all
+        /// for a filter that takes any file, which the pickers read the same way. The pickers list a name once, so groups that
+        /// share one share a choice.
+        /// </summary>
+        internal static List<FileTypeChoice> ReadFileTypeChoices(string filter)
         {
+            var choices = new List<FileTypeChoice>();
             if (string.IsNullOrEmpty(filter) || filter == "*.*" || filter == "*")
             {
-                target.Add("*");
-                return;
-            }
-
-            string[] parts = filter.Split('|');
-            for (int i = 1; i < parts.Length; i += 2)
-            {
-                foreach (string pattern in parts[i].Split(';'))
-                {
-                    string ext = pattern.Trim();
-                    if (ext == "*.*" || ext == "*")
-                    {
-                        target.Add("*");
-                    }
-                    else if (ext.StartsWith("*."))
-                    {
-                        target.Add(ext.Substring(1));
-                    }
-                }
-            }
-
-            if (target.Count == 0)
-            {
-                target.Add("*");
-            }
-        }
-
-        private static void ApplyFileTypeFilterToDictionary(
-            IDictionary<string, IList<string>> target,
-            string filter)
-        {
-            // FileSavePicker.FileTypeChoices does not support "*" (unlike FileOpenPicker).
-            // When no filter is set, leave the dictionary empty - WinRT will throw a clear
-            // error that gets logged, telling the caller to set a FileFilter for SaveFile mode.
-            if (string.IsNullOrEmpty(filter) || filter == "*.*" || filter == "*")
-            {
-                return;
+                return choices;
             }
 
             string[] parts = filter.Split('|');
             for (int i = 0; i + 1 < parts.Length; i += 2)
             {
-                string desc = parts[i].Trim();
-                var exts = new List<string>();
+                string name = parts[i].Trim();
+                var extensions = new List<string>();
                 foreach (string pattern in parts[i + 1].Split(';'))
                 {
                     string ext = pattern.Trim();
                     if (ext == "*.*" || ext == "*")
                     {
-                        exts.Add("*");
+                        extensions.Add("*");
                     }
                     else if (ext.StartsWith("*."))
                     {
-                        exts.Add(ext.Substring(1));
+                        extensions.Add(ext.Substring(1));
                     }
                 }
 
-                if (exts.Count > 0)
-                {
-                    target[desc] = exts;
-                }
+                AddFileTypes(choices, name, extensions);
             }
 
-            if (target.Count == 0)
+            if (choices.Count == 0)
             {
-                target["All files"] = new List<string> { "*" };
+                AddFileTypes(choices, kAllFilesName, ["*"]);
             }
+
+            return choices;
         }
+
+        /// <summary>
+        /// The choices the open dialog lists, and the one it starts on (-1 when there are none). It starts on everything the
+        /// filter takes, so no file that could be picked looks as if it isn't there: on a choice for any file when there is one,
+        /// else on one added last with the types of all the others.
+        /// </summary>
+        internal static List<FileTypeChoice> ReadOpenFileTypeChoices(string filter, out int initialIndex)
+        {
+            List<FileTypeChoice> choices = ReadFileTypeChoices(filter);
+            initialIndex = choices.FindIndex(_choice => _choice.Extensions.Contains("*"));
+            if (initialIndex == -1 && choices.Count > 0)
+            {
+                if (choices.Count > 1)
+                {
+                    AddFileTypes(choices, kAllFilesName, choices.SelectMany(_choice => _choice.Extensions).ToArray());
+                }
+
+                initialIndex = choices.FindIndex(_choice => _choice.Name == kAllFilesName);
+                initialIndex = (initialIndex == -1) ? 0 : initialIndex;
+            }
+
+            return choices;
+        }
+
+        private static void AddFileTypes(List<FileTypeChoice> choices, string name, IReadOnlyList<string> extensions)
+        {
+            if (extensions.Count == 0)
+            {
+                return;
+            }
+
+            int index = choices.FindIndex(_choice => _choice.Name == name);
+            if (index == -1)
+            {
+                index = choices.Count;
+                choices.Add(new FileTypeChoice(name, new List<string>()));
+            }
+
+            choices[index].Extensions.AddRange(extensions.Except(choices[index].Extensions).ToArray());
+        }
+
+        // ===========[ Subclasses/structs ]=======================================
+        /// <summary>One line of a dialog's file types: what it says, and the extensions it shows (".txt", or "*" for any)</summary>
+        internal readonly record struct FileTypeChoice(string Name, List<string> Extensions);
     }
 }

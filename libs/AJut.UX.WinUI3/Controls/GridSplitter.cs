@@ -6,6 +6,8 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Input;
     using System;
+    using System.Linq;
+    using Windows.Foundation;
     using DPUtils = AJut.UX.DPUtils<GridSplitter>;
 
     public enum eGridSplitterOrientation
@@ -32,6 +34,17 @@ namespace AJut.UX.Controls
     // Programmatic usage (e.g. DockZone): add to the grid first, then call
     // DetectAndApply(eGridSplitterOrientation.Columns/Rows).
     //
+    // What a drag does depends on how the rows or columns on either side are sized:
+    //  - Both star: they stay stars, and trade their share between them.
+    //  - One star: the other one is resized in pixels, and the star takes up the difference.
+    //  - Neither star: they trade pixels.
+    // Whichever it is, the rest of the grid stays where it is, with two exceptions. A star at its maximum can't
+    // take up any more, so the grid's other stars do, or the space goes unused. And a star squeezed almost to
+    // nothing by the limits of the others keeps its value, so it gets some of its share back.
+    // A pixel size stays a pixel size, and an Auto one becomes a pixel size once a drag resizes it. Neither
+    // side is taken under MinPanelSize, or outside its own definition's minimum and maximum. With no row or
+    // column on one side (the splitter is in the first or last), there is nothing to resize.
+    //
     // Template: transparent hit-testable background with a toggling 1px stripe.
     // VSM group OrientationStates: ColumnResize (vertical stripe) / RowResize (horizontal stripe).
 
@@ -48,10 +61,15 @@ namespace AJut.UX.Controls
         private int m_posteriorDefinitionIndex = -1;
         private bool m_resizesColumns;
         private bool m_isDragging;
+        private bool m_hasDragResized;
         private double m_dragStart;
-        private double m_beforePixels;
-        private double m_afterPixels;
-        private double m_totalStar;
+        private DefinitionSize m_beforeAtStart;
+        private DefinitionSize m_afterAtStart;
+        private DefinitionSize[] m_sizesAtStart;
+        private double m_starsPerPixel;
+        private bool m_areStarsOnTheirShares;
+        private bool m_hasSetOtherStars;
+        private double m_unusedAtStart;
 
         // ===========[ Construction ]=========================================
         public GridSplitter()
@@ -82,6 +100,10 @@ namespace AJut.UX.Controls
             set => this.SetValue(ThicknessProperty, value);
         }
 
+        // ===========[ Properties ]===========================================
+        private bool IsBetweenStars => m_beforeAtStart.Length.IsStar && m_afterAtStart.Length.IsStar;
+        private int DefinitionCount => m_resizesColumns ? m_parentGrid.ColumnDefinitions.Count : m_parentGrid.RowDefinitions.Count;
+
         // ===========[ Events ]===============================================
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
@@ -104,67 +126,24 @@ namespace AJut.UX.Controls
         protected override void OnPointerPressed(PointerRoutedEventArgs e)
         {
             base.OnPointerPressed(e);
-            if (m_parentGrid == null || m_anteriorDefinitionIndex < 0)
+            if (!this.TryBeginResize(e.GetCurrentPoint(m_parentGrid).Position))
             {
                 return;
             }
 
-            var pt = e.GetCurrentPoint(m_parentGrid);
-            m_isDragging = true;
             this.CapturePointer(e.Pointer);
-
-            if (m_resizesColumns)
-            {
-                m_dragStart = pt.Position.X;
-                m_beforePixels = m_parentGrid.ColumnDefinitions[m_anteriorDefinitionIndex].ActualWidth;
-                m_afterPixels = m_parentGrid.ColumnDefinitions[m_posteriorDefinitionIndex].ActualWidth;
-                m_totalStar = m_parentGrid.ColumnDefinitions[m_anteriorDefinitionIndex].Width.Value
-                            + m_parentGrid.ColumnDefinitions[m_posteriorDefinitionIndex].Width.Value;
-            }
-            else
-            {
-                m_dragStart = pt.Position.Y;
-                m_beforePixels = m_parentGrid.RowDefinitions[m_anteriorDefinitionIndex].ActualHeight;
-                m_afterPixels = m_parentGrid.RowDefinitions[m_posteriorDefinitionIndex].ActualHeight;
-                m_totalStar = m_parentGrid.RowDefinitions[m_anteriorDefinitionIndex].Height.Value
-                            + m_parentGrid.RowDefinitions[m_posteriorDefinitionIndex].Height.Value;
-            }
-
             e.Handled = true;
         }
 
         protected override void OnPointerMoved(PointerRoutedEventArgs e)
         {
             base.OnPointerMoved(e);
-            if (!m_isDragging || m_parentGrid == null)
+            if (!m_isDragging)
             {
                 return;
             }
 
-            var pt = e.GetCurrentPoint(m_parentGrid);
-            double minSize = this.MinPanelSize;
-
-            if (m_resizesColumns)
-            {
-                double delta = pt.Position.X - m_dragStart;
-                double desiredBefore = Math.Max(minSize, m_beforePixels + delta);
-                double desiredAfter = Math.Max(minSize, m_afterPixels - delta);
-                double desiredTotal = desiredBefore + desiredAfter;
-                double ratio = desiredBefore / desiredTotal;
-                m_parentGrid.ColumnDefinitions[m_anteriorDefinitionIndex].Width = new GridLength(m_totalStar * ratio, GridUnitType.Star);
-                m_parentGrid.ColumnDefinitions[m_posteriorDefinitionIndex].Width = new GridLength(m_totalStar * (1.0 - ratio), GridUnitType.Star);
-            }
-            else
-            {
-                double delta = pt.Position.Y - m_dragStart;
-                double desiredBefore = Math.Max(minSize, m_beforePixels + delta);
-                double desiredAfter = Math.Max(minSize, m_afterPixels - delta);
-                double desiredTotal = desiredBefore + desiredAfter;
-                double ratio = desiredBefore / desiredTotal;
-                m_parentGrid.RowDefinitions[m_anteriorDefinitionIndex].Height = new GridLength(m_totalStar * ratio, GridUnitType.Star);
-                m_parentGrid.RowDefinitions[m_posteriorDefinitionIndex].Height = new GridLength(m_totalStar * (1.0 - ratio), GridUnitType.Star);
-            }
-
+            this.ContinueResize(e.GetCurrentPoint(m_parentGrid).Position);
             e.Handled = true;
         }
 
@@ -203,6 +182,12 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            this.DetectAndApply(parentGrid, orientation);
+        }
+
+        /// <summary><see cref="DetectAndApply(eGridSplitterOrientation?)"/>, for the grid this is known to be in</summary>
+        internal void DetectAndApply(Grid parentGrid, eGridSplitterOrientation? orientation)
+        {
             m_parentGrid = parentGrid;
 
             // 1. Resolve orientation - explicit arg wins, then DP, then auto-detect
@@ -225,9 +210,9 @@ namespace AJut.UX.Controls
 
             // 2. Resolve anterior/posterior definition indices from grid position + alignment.
             //    Alignment indicates which edge of the cell the splitter sits at:
-            //      Left/Top   → near edge → resizes the cell before this one and this cell
-            //      Right/Bottom → far edge → resizes this cell and the cell after it
-            //      Stretch/Center → dedicated splitter cell → resizes the cells on either side
+            //      Left/Top   -> near edge -> resizes the cell before this one and this cell
+            //      Right/Bottom -> far edge -> resizes this cell and the cell after it
+            //      Stretch/Center -> dedicated splitter cell -> resizes the cells on either side
             if (m_resizesColumns)
             {
                 int col = Grid.GetColumn(this);
@@ -269,6 +254,56 @@ namespace AJut.UX.Controls
 
             this.UpdateCursor();
             this.ApplyOrientationState();
+        }
+
+        /// <summary>
+        /// Starts a drag at <paramref name="position"/>, in the parent grid's coordinates. False when there is nothing
+        /// to resize.
+        /// </summary>
+        internal bool TryBeginResize(Point position)
+        {
+            if (!this.HasDefinitionsToResize())
+            {
+                return false;
+            }
+
+            m_isDragging = true;
+            m_hasDragResized = false;
+            m_dragStart = m_resizesColumns ? position.X : position.Y;
+            m_sizesAtStart = Enumerable.Range(0, this.DefinitionCount).Select(this.ReadDefinitionSize).ToArray();
+            m_beforeAtStart = m_sizesAtStart[m_anteriorDefinitionIndex];
+            m_afterAtStart = m_sizesAtStart[m_posteriorDefinitionIndex];
+            m_unusedAtStart = this.FindUnusedLength();
+            this.ReadStarShares();
+            return true;
+        }
+
+        /// <summary>Resizes the definitions on either side for a drag that has reached <paramref name="position"/>, in the parent grid's coordinates</summary>
+        internal void ContinueResize(Point position)
+        {
+            // The grid's definitions can change under a drag
+            if (!this.HasDefinitionsToResize())
+            {
+                return;
+            }
+
+            // 1. Find how far the splitter can go each way
+            double roomBefore = Math.Min(this.FindRoomToShrink(m_beforeAtStart), this.FindRoomToGrow(m_afterAtStart));
+            double roomAfter = Math.Min(this.FindRoomToShrink(m_afterAtStart), this.FindRoomToGrow(m_beforeAtStart));
+            double delta = (m_resizesColumns ? position.X : position.Y) - m_dragStart;
+            delta = Math.Clamp(delta, -Math.Max(0.0, roomBefore), Math.Max(0.0, roomAfter));
+
+            // 2. A press that hasn't moved anything yet leaves the sizes as they are, or it would turn an Auto into pixels
+            if (delta == 0.0 && !m_hasDragResized)
+            {
+                return;
+            }
+
+            // 3. Resize
+            m_hasDragResized = true;
+            this.ResizeNonStar(m_anteriorDefinitionIndex, m_beforeAtStart, delta);
+            this.ResizeNonStar(m_posteriorDefinitionIndex, m_afterAtStart, -delta);
+            this.ResizeStars(delta);
         }
 
         // ===========[ Private helpers ]=======================================
@@ -324,6 +359,202 @@ namespace AJut.UX.Controls
             return false;
         }
 
+        private bool HasDefinitionsToResize()
+        {
+            if (m_parentGrid == null)
+            {
+                return false;
+            }
+
+            return m_anteriorDefinitionIndex >= 0 && m_posteriorDefinitionIndex < this.DefinitionCount;
+        }
+
+        private DefinitionSize ReadDefinitionSize(int index)
+        {
+            if (m_resizesColumns)
+            {
+                ColumnDefinition column = m_parentGrid.ColumnDefinitions[index];
+                return new DefinitionSize(column.Width, column.ActualWidth, column.MinWidth, column.MaxWidth);
+            }
+
+            RowDefinition row = m_parentGrid.RowDefinitions[index];
+            return new DefinitionSize(row.Height, row.ActualHeight, row.MinHeight, row.MaxHeight);
+        }
+
+        // Stars share out what the pixel and Auto sizes leave, each by its value. As long as they all have their share, a length
+        //  turns into a value by what one star comes to, and only the two neighbors need setting.
+        //
+        // A star held at its own minimum or maximum doesn't have its share, and what the others then get isn't in step with
+        //  their values either (three of 1* min 400, 1* and 3* in 1000 come out as 400, 0 and 600). No value for the neighbors
+        //  alone gives the lengths wanted then. Setting every star to the length it has does: they are all on their shares
+        //  again, inside their limits, with nothing for the grid to even out. WPF's GridSplitter sets them all every time:
+        //  https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/GridSplitter.cs
+        //
+        // Values are scaled so that their sum stays what it was. An app that saves one of a grid's two stars as its part of that
+        //  sum counts on it, and so does the share of a star that isn't counted in, below.
+        private void ReadStarShares()
+        {
+            m_hasSetOtherStars = false;
+
+            // 1. The usual case: every star that shows has its share
+            DefinitionSize[] shown = m_sizesAtStart.Where(_size => _size.Length.IsStar && _size.Pixels > 0.0).ToArray();
+            m_starsPerPixel = FindStarsPerPixel(shown);
+            m_areStarsOnTheirShares = (shown.Length > 1) && AreOnTheirShares(shown, m_starsPerPixel);
+            if (m_areStarsOnTheirShares)
+            {
+                return;
+            }
+
+            // 2. Otherwise by the stars that a drag sets
+            DefinitionSize[] set = Enumerable.Range(0, m_sizesAtStart.Length).Where(this.IsStarSetByDrags).Select(_index => m_sizesAtStart[_index]).ToArray();
+            m_starsPerPixel = FindStarsPerPixel(set);
+            m_areStarsOnTheirShares = AreOnTheirShares(set, m_starsPerPixel);
+        }
+
+        // Zero for a star on its own: it takes what is left whatever its value, so it's left alone
+        private static double FindStarsPerPixel(DefinitionSize[] stars)
+        {
+            double pixels = stars.Sum(_star => _star.Pixels);
+            return (stars.Length > 1 && pixels > 0.0) ? stars.Sum(_star => _star.Length.Value) / pixels : 0.0;
+        }
+
+        private static bool AreOnTheirShares(DefinitionSize[] stars, double starsPerPixel)
+        {
+            // Layout rounds each length to whole device pixels
+            const double kRoundingLength = 1.0;
+            return stars.All(_star => Math.Abs(_star.Length.Value - (_star.Pixels * starsPerPixel)) <= kRoundingLength * starsPerPixel);
+        }
+
+        // The two neighbors, and every other star that has a length to be set to. One hidden or squeezed down to nothing, or
+        //  close to it, keeps its value. Its length says nothing about the share it's meant to have, and with no splitter
+        //  beside it, it could never get that back.
+        private bool IsStarSetByDrags(int index)
+        {
+            DefinitionSize size = m_sizesAtStart[index];
+            if (!size.Length.IsStar)
+            {
+                return false;
+            }
+
+            return this.IsNeighbor(index)
+                || (size.Pixels >= kDefaultMinPanelSize)
+                || (size.Pixels > 0.0 && (size.IsAtMaximum || size.IsHeldAtMinimum));
+        }
+
+        private bool IsNeighbor(int index) => (index == m_anteriorDefinitionIndex) || (index == m_posteriorDefinitionIndex);
+
+        /// <summary>The length no row or column takes up, which there is when every star is at its maximum</summary>
+        private double FindUnusedLength()
+        {
+            double unused = m_resizesColumns
+                ? m_parentGrid.ActualWidth - m_parentGrid.Padding.Left - m_parentGrid.Padding.Right - m_parentGrid.BorderThickness.Left - m_parentGrid.BorderThickness.Right
+                : m_parentGrid.ActualHeight - m_parentGrid.Padding.Top - m_parentGrid.Padding.Bottom - m_parentGrid.BorderThickness.Top - m_parentGrid.BorderThickness.Bottom;
+
+            int count = this.DefinitionCount;
+            unused -= (count - 1) * (m_resizesColumns ? m_parentGrid.ColumnSpacing : m_parentGrid.RowSpacing);
+            for (int index = 0; index < count; ++index)
+            {
+                unused -= m_sizesAtStart[index].Pixels;
+            }
+
+            return Math.Max(0.0, unused);
+        }
+
+        private double FindRoomToShrink(DefinitionSize size)
+        {
+            return this.FindAvailableLength(size) - Math.Max(this.MinPanelSize, size.Minimum);
+        }
+
+        // Beside a pixel size, what a star at its maximum leaves unused goes before the star itself starts to shrink
+        private double FindAvailableLength(DefinitionSize size)
+        {
+            return (size.Length.IsStar && size.IsAtMaximum && !this.IsBetweenStars) ? size.Pixels + m_unusedAtStart : size.Pixels;
+        }
+
+        private double FindRoomToGrow(DefinitionSize size)
+        {
+            // A star only follows a pixel size, so its own maximum doesn't stop that one getting smaller
+            return (size.Length.IsStar && !this.IsBetweenStars) ? double.PositiveInfinity : size.Maximum - size.Pixels;
+        }
+
+        private void ResizeNonStar(int index, DefinitionSize sizeAtStart, double change)
+        {
+            if (!sizeAtStart.Length.IsStar)
+            {
+                this.SetDefinitionLength(index, new GridLength(sizeAtStart.Pixels + change));
+            }
+        }
+
+        private void ResizeStars(double delta)
+        {
+            if (m_starsPerPixel <= 0.0)
+            {
+                this.OpenStarWithNoValue(m_anteriorDefinitionIndex, m_beforeAtStart, delta);
+                this.OpenStarWithNoValue(m_posteriorDefinitionIndex, m_afterAtStart, -delta);
+                return;
+            }
+
+            // Back where the drag started, or with only the unused length beside a star at its maximum changed so far, every star
+            //  has the value it came with
+            bool keepsValues = (delta == 0.0) || this.StaysAtMaximum(m_beforeAtStart, delta) || this.StaysAtMaximum(m_afterAtStart, -delta);
+            this.ResizeStar(m_anteriorDefinitionIndex, m_beforeAtStart, delta, keepsValues);
+            this.ResizeStar(m_posteriorDefinitionIndex, m_afterAtStart, -delta, keepsValues);
+            if (m_areStarsOnTheirShares || (keepsValues && !m_hasSetOtherStars))
+            {
+                return;
+            }
+
+            // The grid's other stars are set to the lengths they have, or put back
+            m_hasSetOtherStars = true;
+            for (int index = 0; index < m_sizesAtStart.Length && index < this.DefinitionCount; ++index)
+            {
+                if (!this.IsNeighbor(index) && this.IsStarSetByDrags(index))
+                {
+                    this.ResizeStar(index, m_sizesAtStart[index], 0.0, keepsValues);
+                }
+            }
+        }
+
+        // A star left alone still needs a value to get any of the length a drag makes room for. It gets the most any star has.
+        private void OpenStarWithNoValue(int index, DefinitionSize sizeAtStart, double change)
+        {
+            if (sizeAtStart.Length.IsStar && sizeAtStart.Length.Value == 0.0)
+            {
+                double most = m_sizesAtStart.Where(_size => _size.Length.IsStar).Max(_size => _size.Length.Value);
+                double value = (change <= 0.0) ? 0.0 : (most > 0.0) ? most : 1.0;
+                this.SetDefinitionLength(index, new GridLength(value, GridUnitType.Star));
+            }
+        }
+
+        private void ResizeStar(int index, DefinitionSize sizeAtStart, double change, bool keepsValue)
+        {
+            if (sizeAtStart.Length.IsStar)
+            {
+                double pixels = (change == 0.0) ? sizeAtStart.Pixels : this.FindAvailableLength(sizeAtStart) + change;
+                this.SetDefinitionLength(index, keepsValue ? sizeAtStart.Length : new GridLength(pixels * m_starsPerPixel, GridUnitType.Star));
+            }
+        }
+
+        private bool StaysAtMaximum(DefinitionSize sizeAtStart, double change)
+        {
+            return sizeAtStart.Length.IsStar
+                && !this.IsBetweenStars
+                && sizeAtStart.IsAtMaximum
+                && (this.FindAvailableLength(sizeAtStart) + change >= sizeAtStart.Pixels);
+        }
+
+        private void SetDefinitionLength(int index, GridLength length)
+        {
+            if (m_resizesColumns)
+            {
+                m_parentGrid.ColumnDefinitions[index].Width = length;
+            }
+            else
+            {
+                m_parentGrid.RowDefinitions[index].Height = length;
+            }
+        }
+
         private void UpdateCursor()
         {
             this.ProtectedCursor = m_resizesColumns
@@ -334,6 +565,17 @@ namespace AJut.UX.Controls
         private void ApplyOrientationState()
         {
             VisualStateManager.GoToState(this, m_resizesColumns ? kState_ColumnResize : kState_RowResize, false);
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        /// <summary>A row's height or a column's width: what it is set to, what that came to, and its limits</summary>
+        private readonly record struct DefinitionSize(GridLength Length, double Pixels, double Minimum, double Maximum)
+        {
+            // Layout rounds lengths to whole device pixels, so one held at a limit can be this far from it
+            private const double kRoundingLength = 1.0;
+
+            public bool IsHeldAtMinimum => this.Minimum > 0.0 && this.Pixels < this.Minimum + kRoundingLength;
+            public bool IsAtMaximum => this.Pixels > this.Maximum - kRoundingLength;
         }
     }
 }
