@@ -8,10 +8,12 @@ namespace AJut.UX.WinUI3.Tests
     using AJut.UX.Controls;
     using Microsoft.UI.Dispatching;
     using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Automation;
     using Microsoft.UI.Xaml.Automation.Peers;
     using Microsoft.UI.Xaml.Automation.Provider;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Controls.Primitives;
+    using Microsoft.UI.Xaml.Data;
     using Microsoft.UI.Xaml.Hosting;
     using Microsoft.UI.Xaml.Media;
     using Microsoft.UI.Xaml.Media.Imaging;
@@ -180,6 +182,27 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void UpdateLabelStandIns_BoundToolTipAndNameStillNull_KeepsTheirBindings ()
+        {
+            bool[] isBound = RunOnXamlThread(() =>
+            {
+                // There is nothing to undo yet, so both are null as the bar runs out of room
+                var undo = new AJutToolbarButton();
+                undo.SetBinding(ToolTipService.ToolTipProperty, new Binding { Source = null });
+                undo.SetBinding(AutomationProperties.NameProperty, new Binding { Source = null });
+                ((IAJutToolbarItem)undo).ToolbarItemCore.UpdateLabelStandIns(true, "Undo");
+                return new[]
+                {
+                    undo.GetBindingExpression(ToolTipService.ToolTipProperty) != null,
+                    undo.GetBindingExpression(AutomationProperties.NameProperty) != null,
+                };
+            });
+
+            Assert.IsTrue(isBound[0], "The tooltip still follows its binding");
+            Assert.IsTrue(isBound[1], "The automation name still follows its binding");
+        }
+
+        [TestMethod]
         public void ApplyItemSettings_HandsEachItemTheBarsShrinkSettings_AndAVerticalBarItsWidth ()
         {
             SettingsOutcome outcome = RunOnXamlThread(() =>
@@ -304,6 +327,27 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void BuildOverflowMenu_HiddenDropDownsCollapsedItems_AreLeftOut ()
+        {
+            MenuOutcome outcome = RunOnXamlThread(() =>
+            {
+                var more = new MenuFlyoutSubItem { Text = "More" };
+                more.Items.Add(new MenuFlyoutItem { Text = "Shown" });
+                more.Items.Add(new MenuFlyoutItem { Text = "Collapsed", Visibility = Visibility.Collapsed });
+                var dropDown = new AJutToolbarDropDownButton { Label = "File" };
+                dropDown.MenuItems.Add(more);
+                dropDown.MenuItems.Add(new MenuFlyoutSeparator { Visibility = Visibility.Collapsed });
+                dropDown.MenuItems.Add(new ToggleMenuFlyoutItem { Text = "Admin", Visibility = Visibility.Collapsed });
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                return DescribeMenu(toolbar.BuildOverflowMenu().OfType<MenuFlyoutSubItem>().Single().Items.ToList());
+            });
+
+            CollectionAssert.AreEqual(new[] { "submenu More [Shown]" }, outcome.Entries);
+        }
+
+        [TestMethod]
         public void PickCopiedMenuItem_Item_ClicksTheOriginalAndRunsItsCommand ()
         {
             PickOutcome outcome = RunOnXamlThread(() =>
@@ -324,6 +368,38 @@ namespace AJut.UX.WinUI3.Tests
 
             Assert.AreEqual(1, outcome.Clicks);
             Assert.AreEqual(1, outcome.CommandRuns);
+        }
+
+        [TestMethod]
+        public void PickCopiedMenuItem_CommandBoundThroughTheDropDownsDataContext_RunsTheCurrentOne ()
+        {
+            int[] runs = RunOnXamlThread(() =>
+            {
+                // The drop down's own menu has never opened, which is all that hands its items a DataContext otherwise
+                var row = new MenuFlyoutItem { Text = "Row" };
+                row.SetBinding(MenuFlyoutItem.CommandProperty, new Binding());
+                var table = new MenuFlyoutSubItem { Text = "Table" };
+                table.Items.Add(row);
+                var first = new CountingCommand(canExecute: true);
+                var second = new CountingCommand(canExecute: true);
+                var dropDown = new AJutToolbarDropDownButton { Label = "Insert", DataContext = first };
+                dropDown.MenuItems.Add(table);
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                PickRow(toolbar);
+                dropDown.DataContext = second;
+                PickRow(toolbar);
+                return new[] { first.Executed, second.Executed };
+            });
+
+            CollectionAssert.AreEqual(new[] { 1, 1 }, runs);
+
+            static void PickRow (AJutToolbar toolbar)
+            {
+                var tableCopy = (MenuFlyoutSubItem)toolbar.BuildOverflowMenu().OfType<MenuFlyoutSubItem>().Single().Items.Single();
+                ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(tableCopy.Items.Single())).Invoke();
+            }
         }
 
         [TestMethod]

@@ -1,5 +1,7 @@
 namespace AJut.UX.Controls
 {
+    using System.Collections.Generic;
+    using System.Collections.Specialized;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using DPUtils = AJut.UX.DPUtils<AJutToolbarDropDownButton>;
@@ -14,15 +16,25 @@ namespace AJut.UX.Controls
     {
         private readonly AJutToolbarItemCore m_toolbarCore;
 
+        // The menu items given this drop down's DataContext, and the one they were last given (see ShareDataContextWithMenuItems)
+        private List<MenuFlyoutItemBase> m_itemsSharingDataContext = new List<MenuFlyoutItemBase>();
+        private object m_sharedDataContext;
+
         // ===========[ Setup/Construction/Teardown ]===================================
         public AJutToolbarDropDownButton ()
         {
             this.DefaultStyleKey = typeof(AJutToolbarDropDownButton);
             m_toolbarCore = new AJutToolbarItemCore(this);
 
-            // Its own property, so the callback lives exactly as long as the drop down and needs no unregister
+            // Its own properties and collection, so these live exactly as long as the drop down and need no unregister
             this.RegisterPropertyChangedCallback(VisibilityProperty, this.OnVisibilityChanged);
+            this.DataContextChanged += this.OnDataContextChanged;
+            this.MenuItems.CollectionChanged += this.OnMenuItemsChanged;
         }
+
+        private void OnDataContextChanged (FrameworkElement sender, DataContextChangedEventArgs e) => this.KeepSharingDataContext();
+
+        private void OnMenuItemsChanged (object sender, NotifyCollectionChangedEventArgs e) => this.KeepSharingDataContext();
 
         private void OnVisibilityChanged (DependencyObject sender, DependencyProperty property) => m_toolbarCore.NotifyLayoutChanged();
 
@@ -112,7 +124,62 @@ namespace AJut.UX.Controls
 
         void IAJutToolbarItem.MeasureShrunkLabel () => m_toolbarCore.MeasureShrunkLabel(this.Icon, this.Label);
 
+        /// <summary>
+        /// Gives each of the drop down's menu items its DataContext, submenus included, so what they bind through it (a
+        /// Command, a Text, a Visibility) is there for the bar's overflow menu to copy and pick
+        /// </summary>
+        /// <remarks>
+        /// A menu item sits in no tree until its menu first opens, and only then inherits the DataContext of the button that
+        /// opened it. While the drop down is hidden its own menu cannot open, so its items' bindings would have nothing to
+        /// find. Each is given the value it would inherit, and from then on the drop down passes on every change to it. That
+        /// is by hand because WinUI3 does not tell a binding to another element's DataContext when an inherited one changes,
+        /// only the DataContextChanged event. An item the app gave a DataContext of its own keeps it.
+        /// </remarks>
+        internal void ShareDataContextWithMenuItems ()
+        {
+            object previous = m_sharedDataContext;
+            List<MenuFlyoutItemBase> previousItems = m_itemsSharingDataContext;
+            m_sharedDataContext = this.DataContext;
+            m_itemsSharingDataContext = new List<MenuFlyoutItemBase>();
+            this.ShareDataContextWith(this.MenuItems, previousItems, previous);
+
+            // An item that has left the drop down goes back to inheriting
+            foreach (MenuFlyoutItemBase item in previousItems)
+            {
+                if (!m_itemsSharingDataContext.Contains(item) && Equals(item.ReadLocalValue(DataContextProperty), previous))
+                {
+                    item.ClearValue(DataContextProperty);
+                }
+            }
+        }
+
         // ===========[ Helper Methods ]===================================
+        private void ShareDataContextWith (IEnumerable<MenuFlyoutItemBase> items, List<MenuFlyoutItemBase> previousItems, object previous)
+        {
+            foreach (MenuFlyoutItemBase item in items)
+            {
+                object current = item.ReadLocalValue(DataContextProperty);
+                if (current == DependencyProperty.UnsetValue || (previousItems.Contains(item) && Equals(current, previous)))
+                {
+                    item.DataContext = m_sharedDataContext;
+                    m_itemsSharingDataContext.Add(item);
+                }
+
+                if (item is MenuFlyoutSubItem submenu)
+                {
+                    this.ShareDataContextWith(submenu.Items, previousItems, previous);
+                }
+            }
+        }
+
+        private void KeepSharingDataContext ()
+        {
+            if (m_itemsSharingDataContext.Count > 0)
+            {
+                this.ShareDataContextWithMenuItems();
+            }
+        }
+
         private void OnLabelOrIconChanged ()
         {
             this.ShowCurrentLook();

@@ -80,6 +80,9 @@ namespace AJut.UX.Controls
         private readonly Dictionary<MenuFlyoutItem, MenuFlyoutItem> m_copiedMenuItems = new Dictionary<MenuFlyoutItem, MenuFlyoutItem>();
         private Size m_overflowButtonSize;
 
+        // Where hidden items sit: a collapsed panel at the end of PART_ItemsPanel (SyncItemsPanel says why)
+        private readonly StackPanel m_hiddenItemsPanel = new StackPanel { Visibility = Visibility.Collapsed };
+
         // ===========[ Setup/Construction/Teardown ]===================================
         public AJutToolbar ()
         {
@@ -232,6 +235,7 @@ namespace AJut.UX.Controls
             }
 
             this.PART_ItemsPanel?.Children.Clear();
+            m_hiddenItemsPanel.Children.Clear();
 
             base.OnApplyTemplate();
             this.PART_ItemsPanel = this.GetTemplateChild(nameof(PART_ItemsPanel)) as StackPanel;
@@ -250,6 +254,8 @@ namespace AJut.UX.Controls
                 {
                     this.PART_ItemsPanel.Children.Add(item);
                 }
+
+                this.PART_ItemsPanel.Children.Add(m_hiddenItemsPanel);
             }
 
             VisualStateManager.GoToState(this, this.Orientation == Orientation.Horizontal ? kHorizontalState : kVerticalState, false);
@@ -455,6 +461,7 @@ namespace AJut.UX.Controls
                             dropDown.Icon,
                             dropDown.IconTemplate
                         );
+                        dropDown.ShareDataContextWithMenuItems();
                         this.AddMenuItemCopies(submenu.Items, dropDown.MenuItems);
                         entries.Add(submenu);
                         break;
@@ -496,6 +503,7 @@ namespace AJut.UX.Controls
             {
                 ((IAJutToolbarItem)item).ToolbarItemCore.Toolbar = null;
                 this.PART_ItemsPanel?.Children.Remove(item);
+                m_hiddenItemsPanel.Children.Remove(item);
             }
 
             m_attachedItems.Clear();
@@ -515,7 +523,7 @@ namespace AJut.UX.Controls
                 m_attachedItems.Add(item);
                 toolbarItem.ToolbarItemCore.Toolbar = this;
                 (item as AJutToolbarSeparator)?.SetBarOrientation(this.Orientation);
-                if (this.PART_ItemsPanel != null && !this.PART_ItemsPanel.Children.Contains(item))
+                if (this.PART_ItemsPanel != null && !this.PART_ItemsPanel.Children.Contains(item) && !m_hiddenItemsPanel.Children.Contains(item))
                 {
                     this.PART_ItemsPanel.Children.Add(item);
                 }
@@ -541,8 +549,8 @@ namespace AJut.UX.Controls
 
         // An item is measured with nothing limiting it at each size, by showing that size's look for the measure and then
         //  its own again. Changing the look under a measure is safe here because each item ends the pass measured clean,
-        //  the way a virtualizing panel changes its children while it measures. A hidden item is off the tree, and was
-        //  templated while it was on the bar; if its measure comes back empty, its last lengths stand.
+        //  the way a virtualizing panel changes its children while it measures. A hidden item was templated while it was
+        //  on the bar, and sits in a collapsed panel; if its measure comes back empty, its last lengths stand.
         private AJutToolbarItemMeasure MeasureItem (FrameworkElement item)
         {
             var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
@@ -638,15 +646,33 @@ namespace AJut.UX.Controls
         }
 
         // Takes what left the bar off the panel and puts what returns back in bar order, touching only the items whose
-        //  place changed: each removal unloads an item, and an AJut button leaves its high contrast watch while unloaded
+        //  place changed, since each move unloads an item and loads it again.
+        //
+        // A hidden item moves to a collapsed panel inside this one rather than out of the tree, because its bindings are
+        //  still used: the overflow menu shows its label and picks it. WinUI3 leaves the bindings of an element taken out of
+        //  the tree at what they last found. So once a page's DataContext changed, a hidden Save went on saving the item
+        //  before, and an ElementName binding on an item hidden from the start never found its element. In a collapsed
+        //  panel an item takes no room and is not seen, and still inherits its DataContext and finds names. WinUI3 has no
+        //  logical tree to leave a hidden item in, which is how the WPF bar does this.
         private void SyncItemsPanel (HashSet<FrameworkElement> offBar)
         {
             UIElementCollection children = this.PART_ItemsPanel.Children;
             for (int index = children.Count - 1; index >= 0; --index)
             {
-                if (children[index] is FrameworkElement child && (offBar.Contains(child) || !m_attachedItems.Contains(child)))
+                if (children[index] is not FrameworkElement child || ReferenceEquals(child, m_hiddenItemsPanel))
+                {
+                    continue;
+                }
+
+                bool isHiding = offBar.Contains(child);
+                if (isHiding || !m_attachedItems.Contains(child))
                 {
                     children.RemoveAt(index);
+                }
+
+                if (isHiding)
+                {
+                    m_hiddenItemsPanel.Children.Add(child);
                 }
             }
 
@@ -670,6 +696,7 @@ namespace AJut.UX.Controls
                     children.RemoveAt(existing);
                 }
 
+                m_hiddenItemsPanel.Children.Remove(item);
                 children.Insert(position, item);
                 ++position;
             }
@@ -842,11 +869,17 @@ namespace AJut.UX.Controls
         //  at a time, and once a submenu has shown an item, WinUI3 keeps it parented there for a while after the menu
         //  closes: handing the items back to the drop down on close threw "No installed components were detected"
         //  (0x800F1000), and left the drop down's own menu half built. Copies are made fresh each time the menu opens, and
-        //  picking one picks the item it copies, so the drop down's items never leave its own menu.
+        //  picking one picks the item it copies, so the drop down's items never leave its own menu. An item the app does
+        //  not show there (Visibility) is left out here too.
         private void AddMenuItemCopies (IList<MenuFlyoutItemBase> target, IEnumerable<MenuFlyoutItemBase> originals)
         {
             foreach (MenuFlyoutItemBase original in originals)
             {
+                if (original.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+
                 switch (original)
                 {
                     case MenuFlyoutSeparator:

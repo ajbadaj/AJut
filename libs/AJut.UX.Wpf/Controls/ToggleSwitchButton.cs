@@ -24,7 +24,8 @@
 
             void _OnClick (object sender, RoutedEventArgs e)
             {
-                this.IsChecked = !this.IsChecked;
+                // SetCurrentValue rather than a local value, so a binding on IsChecked survives the click
+                this.SetCurrentValue(IsCheckedProperty, !this.IsChecked);
             }
         }
 
@@ -51,7 +52,8 @@
 
         // ===========================[ Main Properties ]==================================
 
-        public static readonly DependencyProperty IsCheckedProperty = DPUtils.Register(_ => _.IsChecked, (d, e) => d.ResetCalculations());
+        public static readonly DependencyProperty IsCheckedProperty = DPUtils.RegisterFP(_ => _.IsChecked, (d, e) => d.ResetCalculations(), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault);
+        /// <summary>Whether the switch is on. A binding on it is two way unless it says otherwise, so a click reaches its source.</summary>
         public bool IsChecked
         {
             get => (bool)this.GetValue(IsCheckedProperty);

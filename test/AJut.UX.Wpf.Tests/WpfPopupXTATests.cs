@@ -1,5 +1,6 @@
 namespace AJut.UX.Tests
 {
+    using System;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
@@ -54,6 +55,22 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        public void StaysOpenUnlessClickAway_OpenedWithNoWindow_OpensAndCloses ()
+        {
+            StaTestThread.Run(() =>
+            {
+                // WPF hosted in another toolkit (a WinForms ElementHost, an add-in) has a root element and no Window
+                var popup = new RaisablePopup { Child = new Border() };
+                var root = new Grid();
+                root.Children.Add(popup);
+                PopupXTA.SetStaysOpenUnlessClickAway(popup, true);
+
+                popup.RaiseOpened();
+                popup.RaiseClosed();
+            });
+        }
+
         // A popup whose child is laid out at a known size, so a point can be inside or outside it
         private static Popup BuildPopup (out Border child)
         {
@@ -62,6 +79,14 @@ namespace AJut.UX.Tests
             child.Measure(new Size(kPopupSize, kPopupSize));
             child.Arrange(new Rect(0, 0, kPopupSize, kPopupSize));
             return popup;
+        }
+
+        // ===========[ Subclasses/structs ]===================================
+        // Raises what a popup raises as it opens and closes, with nothing shown
+        private sealed class RaisablePopup : Popup
+        {
+            public void RaiseOpened () => this.OnOpened(EventArgs.Empty);
+            public void RaiseClosed () => this.OnClosed(EventArgs.Empty);
         }
     }
 }
