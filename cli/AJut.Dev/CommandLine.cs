@@ -22,6 +22,7 @@ namespace AJut.Dev
                 new ApplyAJutVersionCommand(terminal, folder, AJutPackageVersions.ReadBuiltIn(), nuget),
                 new PublishToNuGetCommand(terminal, folder, nuget),
                 new TagCommand(terminal, folder, nuget),
+                new ThemeCommand(terminal, folder),
             ];
         }
 

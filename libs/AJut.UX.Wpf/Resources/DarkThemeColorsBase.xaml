@@ -15,8 +15,8 @@
     <Color x:Key="AJut_Color_SecondaryHighlightDark">#631F00</Color>
     <Color x:Key="AJut_Color_SecondaryHighlightBright">#EA4A00</Color>
     <Color x:Key="AJut_Color_SecondaryHighlightDesat">#B76138</Color>
-    <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlight"  Color="{DynamicResource AJut_Color_SecondaryHighlight}"/>
-    <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlightDark"  Color="{DynamicResource AJut_Color_SecondaryHighlightDark}"/>
+    <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlight" Color="{DynamicResource AJut_Color_SecondaryHighlight}"/>
+    <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlightDark" Color="{DynamicResource AJut_Color_SecondaryHighlightDark}"/>
     <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlightBright" Color="{DynamicResource AJut_Color_SecondaryHighlightBright}"/>
     <SolidColorBrush x:Key="AJut_Brush_SecondaryHighlightDesat" Color="{DynamicResource AJut_Color_SecondaryHighlightDesat}"/>
 
@@ -30,28 +30,28 @@
     <Color x:Key="AJut_Color_MouseInteractionHighlight">#DD3C6A89</Color>
     <SolidColorBrush x:Key="AJut_Brush_MouseInteractionHighlight" Color="{DynamicResource AJut_Color_MouseInteractionHighlight}"/>
 
-    <SolidColorBrush x:Key="AJut_Brush_ImportantText" Color="#FFF" />
-    <SolidColorBrush x:Key="AJut_Brush_NormalText" Color="#BBB" />
-    <SolidColorBrush x:Key="AJut_Brush_HighlightText" Color="#CCC" />
+    <SolidColorBrush x:Key="AJut_Brush_ImportantText" Color="#FFF"/>
+    <SolidColorBrush x:Key="AJut_Brush_NormalText" Color="#BBB"/>
+    <SolidColorBrush x:Key="AJut_Brush_HighlightText" Color="#CCC"/>
     <Color x:Key="AJut_Color_UnderstatedText">#999</Color>
-    <SolidColorBrush x:Key="AJut_Brush_UnderstatedText" Color="{DynamicResource AJut_Color_UnderstatedText}" />
-    <SolidColorBrush x:Key="AJut_Brush_InteractiveText" Color="#FFF" />
-    <SolidColorBrush x:Key="AJut_Brush_InteractiveTextUnfocused" Color="#BBB" />
-    <SolidColorBrush x:Key="AJut_Brush_HighContrastText" Color="#CCC" />
+    <SolidColorBrush x:Key="AJut_Brush_UnderstatedText" Color="{DynamicResource AJut_Color_UnderstatedText}"/>
+    <SolidColorBrush x:Key="AJut_Brush_InteractiveText" Color="#FFF"/>
+    <SolidColorBrush x:Key="AJut_Brush_InteractiveTextUnfocused" Color="#BBB"/>
+    <SolidColorBrush x:Key="AJut_Brush_HighContrastText" Color="#CCC"/>
 
-    <SolidColorBrush x:Key="AJut_Brush_SymbolForeground" Color="#CCC" />
-    <SolidColorBrush x:Key="AJut_Brush_SymbolForegroundPressed" Color="#DDD" />
-    <SolidColorBrush x:Key="AJut_Brush_SymbolForegroundHighlight" Color="#FFF" />
+    <SolidColorBrush x:Key="AJut_Brush_SymbolForeground" Color="#CCC"/>
+    <SolidColorBrush x:Key="AJut_Brush_SymbolForegroundPressed" Color="#DDD"/>
+    <SolidColorBrush x:Key="AJut_Brush_SymbolForegroundHighlight" Color="#FFF"/>
 
     <SolidColorBrush x:Key="AJut_Brush_HyperLinkNormal" Color="{DynamicResource AJut_Color_PrimaryHighlight}"/>
     <SolidColorBrush x:Key="AJut_Brush_HyperLinkHover" Color="{DynamicResource AJut_Color_SecondaryHighlight}"/>
 
-    <SolidColorBrush x:Key="AJut_Brush_ListBackground" Color="#363739" />
-    <SolidColorBrush x:Key="AJut_Brush_ListBorder" Color="#000" />
-    <SolidColorBrush x:Key="AJut_Brush_ListSelection" Color="#0864A5" />
-    <SolidColorBrush x:Key="AJut_Brush_ListSelectionBackground" Color="#19119CFF" />
-    <SolidColorBrush x:Key="AJut_Brush_TreeSelection" Color="#0864A5" />
-    <SolidColorBrush x:Key="AJut_Brush_ListItemHover" Color="{DynamicResource AJut_Color_PrimaryHighlight}" />
+    <SolidColorBrush x:Key="AJut_Brush_ListBackground" Color="#363739"/>
+    <SolidColorBrush x:Key="AJut_Brush_ListBorder" Color="#000"/>
+    <SolidColorBrush x:Key="AJut_Brush_ListSelection" Color="#0864A5"/>
+    <SolidColorBrush x:Key="AJut_Brush_ListSelectionBackground" Color="#19119CFF"/>
+    <SolidColorBrush x:Key="AJut_Brush_TreeSelection" Color="#0864A5"/>
+    <SolidColorBrush x:Key="AJut_Brush_ListItemHover" Color="{DynamicResource AJut_Color_PrimaryHighlight}"/>
 
     <Color x:Key="AJut_Color_BorderCommon">#383838</Color>
     <Color x:Key="AJut_Color_BorderCommonTransparent">#00383838</Color>
@@ -80,11 +80,11 @@
     <SolidColorBrush x:Key="AJut_Brush_PopupBackground" Color="#55555B"/>
 
     <SolidColorBrush x:Key="AJut_Brush_ControlBackground" Color="#111117"/>
-    <LinearGradientBrush x:Key="AJut_Brush_PopOutControlBackground"  StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Offset="0.00" Color="#606072" />
-        <GradientStop Offset="0.05" Color="#353540" />
-        <GradientStop Offset="0.90" Color="#222228" />
-        <GradientStop Offset="1.00" Color="#000008" />
+    <LinearGradientBrush x:Key="AJut_Brush_PopOutControlBackground" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0.00" Color="#606072"/>
+        <GradientStop Offset="0.05" Color="#353540"/>
+        <GradientStop Offset="0.90" Color="#222228"/>
+        <GradientStop Offset="1.00" Color="#000008"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="AJut_Brush_ControlBackgroundHover" Color="#222225"/>
     <SolidColorBrush x:Key="AJut_Brush_ButtonBackgroundPressed" Color="#050510"/>
@@ -92,8 +92,8 @@
          than a live one. The touch overlays lift the rest surface so a button reads as one from its fill, and keep this
          one as it is, since a disabled button should not. -->
     <SolidColorBrush x:Key="AJut_Brush_ControlBackgroundDisabled" Color="#2B2B2E"/>
-    <SolidColorBrush x:Key="AJut_Brush_TextBoxBackground" Color="#444"/>
-    <SolidColorBrush x:Key="AJut_Brush_TextBoxBorder" Color="#222"/>
+    <SolidColorBrush x:Key="AJut_Brush_TextBoxBackground" Color="#444444"/>
+    <SolidColorBrush x:Key="AJut_Brush_TextBoxBorder" Color="#222222"/>
 
     <SolidColorBrush x:Key="AJut_Brush_SimpleHighContrastRootBackground" Color="#131317"/>
 
@@ -103,9 +103,9 @@
     <!-- ===================[ Specialty Brushes ]========================= -->
     <!-- A title bar button under the pointer or pressed is on the primary highlight, with white glyphs, as in light -->
     <SolidColorBrush x:Key="AJut_Brush_ChromeButtonHoverBackground" Color="{DynamicResource AJut_Color_PrimaryHighlightDark}"/>
-    <SolidColorBrush x:Key="AJut_Brush_ChromeButtonHoverForeground" Color="#FFF" />
+    <SolidColorBrush x:Key="AJut_Brush_ChromeButtonHoverForeground" Color="#FFF"/>
     <SolidColorBrush x:Key="AJut_Brush_ChromeButtonPressedBackground" Color="{DynamicResource AJut_Color_PrimaryHighlight}"/>
-    <SolidColorBrush x:Key="AJut_Brush_ChromeButtonPressedForeground" Color="#FFF" />
+    <SolidColorBrush x:Key="AJut_Brush_ChromeButtonPressedForeground" Color="#FFF"/>
     <SolidColorBrush x:Key="AJut_Brush_ChromeCloseButtonHighlight" Color="#E81123"/>
     <Color x:Key="AJut_Color_ChromeCloseButtonComplement">#892630</Color>
     <SolidColorBrush x:Key="AJut_Brush_ChromeCloseButtonComplement" Color="{DynamicResource AJut_Color_ChromeCloseButtonComplement}"/>
@@ -117,13 +117,13 @@
     
     <SolidColorBrush x:Key="AJut_Brush_TitleBarBackground" Color="#191919"/>
     <SolidColorBrush x:Key="AJut_Brush_TitleBarBackgroundInactive" Color="#2C2C2C"/>
-    <SolidColorBrush x:Key="AJut_Brush_TitleBarForeground" Color="#CCC" />
-    <SolidColorBrush x:Key="AJut_Brush_TitleBarForegroundImportant" Color="#FFF" />
-    <SolidColorBrush x:Key="AJut_Brush_TitleBarGlyphHighlight" Color="#CCC" />
+    <SolidColorBrush x:Key="AJut_Brush_TitleBarForeground" Color="#CCCCCC"/>
+    <SolidColorBrush x:Key="AJut_Brush_TitleBarForegroundImportant" Color="#FFF"/>
+    <SolidColorBrush x:Key="AJut_Brush_TitleBarGlyphHighlight" Color="#CCC"/>
 
     <SolidColorBrush x:Key="AJut_Brush_DrawerBackground" Color="#0B0B0C"/>
-    <SolidColorBrush x:Key="AJut_Brush_DrawerForeground" Color="#CCC" />
-    <SolidColorBrush x:Key="AJut_Brush_DrawerForegroundImportant" Color="#000" />
+    <SolidColorBrush x:Key="AJut_Brush_DrawerForeground" Color="#CCC"/>
+    <SolidColorBrush x:Key="AJut_Brush_DrawerForegroundImportant" Color="#000"/>
 
     <SolidColorBrush x:Key="AJut_Brush_BadStuff" Color="#A31B22"/>
     <!-- The glow around something in error: brighter than the error color, which is too dark to glow against these
