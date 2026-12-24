@@ -10,6 +10,7 @@ namespace AJut.UX.Controls
     using Android.Content.Res;
     using Android.Graphics;
     using Android.Graphics.Drawables;
+    using Android.OS;
     using Android.Runtime;
     using Android.Util;
     using Android.Views;
@@ -63,6 +64,12 @@ namespace AJut.UX.Controls
     // which runs only while a dot is easing and is let go of the same ways. Each callback holds the stack weakly, since
     // the Choreographer holds the callback while it is posted. The stack's handler on its own Children collection, and
     // each button's and dot's handler on its own Click, are self-subscriptions.
+    //
+    // The page is kept over a rotation the way Android's own views keep their state: SelectedIndex goes in the stack's
+    // instance state, and comes back when Android restores the view tree after OnCreate. It is saved as it was given, not
+    // as the page it showed, so pages added later than the restore still land on it. A restore jumps, since the person
+    // was already on that page, and raises SelectedIndexChanged when it moves the stack, so whatever follows the page is
+    // told, as a restored CheckBox tells its listener.
     /// <summary>
     /// Shows one of its children at a time as a page, with a page button at each end and an optional dot strip, and runs an
     /// animated transition to whichever page is picked or swiped to. The neighbor pages peek in, faded, past the page
@@ -77,6 +84,12 @@ namespace AJut.UX.Controls
     /// ajutProgressionButtonPropagatedAccentColor, ajutBackButtonContent and ajutForwardButtonContent (drawables) set the
     /// matching properties, and android:enabled disables the stack. Lengths are in pixels, as every Android view's are;
     /// the defaults are given in dp.
+    /// <para>
+    /// The stack keeps its page when Android tears its activity down and makes it again, as on a rotation. That needs an
+    /// android:id, one no other view in the activity has: Android saves nothing for a view without one. The restore comes
+    /// after OnCreate, so it takes over a page set there. An app that keeps the page itself sets SaveEnabled to false, as
+    /// a two-way BindView does.
+    /// </para>
     /// </remarks>
     [Register("ajut.ux.controls.PageStack")]
     public class PageStack : ViewGroup
@@ -92,6 +105,8 @@ namespace AJut.UX.Controls
         private const double kDefaultInactivePageOpacity = 0.25;
         private const int kDefaultTransitionMilliseconds = 600;
         private const int kVelocityUnitsPerSecond = 1000;
+        private const string kSavedBaseStateKey = "ajut_page_stack_base_state";
+        private const string kSavedSelectedIndexKey = "ajut_page_stack_selected_index";
 
         // The unthemed look of the dots and the page count is WinUI3's unthemed PageStack's: the secondary text for the
         //  dots and the count, and the primary text for the current dot. The progression buttons are AJutButtons, which
@@ -328,8 +343,8 @@ namespace AJut.UX.Controls
 
         // ===========[ Events ]================================================
         /// <summary>
-        /// Raised when <see cref="SelectedIndex"/> changes, whether set from code, a tap, a swipe, a key, or a page added or
-        /// removed
+        /// Raised when <see cref="SelectedIndex"/> changes, whether set from code, a tap, a swipe, a key, a page added or
+        /// removed, or the page coming back after a rotation
         /// </summary>
         public event EventHandler<EventArgs>? SelectedIndexChanged;
 
@@ -528,16 +543,7 @@ namespace AJut.UX.Controls
             get => m_selectedIndex;
             set
             {
-                if (m_selectedIndex != value)
-                {
-                    // A set mid swipe wins, so the finger's next move or lift doesn't fight it
-                    this.EndSwipeTracking();
-                    m_selectedIndex = value;
-                    this.BeginTransitionTo(this.EffectiveSelectedIndex);
-                    this.RefreshDots(slideDots: m_isTransitioning);
-                    this.RefreshPageCount();
-                    this.SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
-                }
+                this.ChangeSelectedIndex(value, isAnimated: true);
             }
         }
 
@@ -1014,6 +1020,65 @@ namespace AJut.UX.Controls
             this.LayoutDotStrip(width, height, dotStrip);
             this.PlacePages();
             this.PlaceDots();
+        }
+
+        // The index goes in a Bundle beside the base view's own state, which has to be handed back to it. A state class of
+        //  the stack's own would need a Java CREATOR field to be read back once the process was killed; a Bundle has one.
+        protected override IParcelable? OnSaveInstanceState ()
+        {
+            IParcelable? baseState = base.OnSaveInstanceState();
+            if (m_backButton == null)
+            {
+                return baseState;
+            }
+
+            var saved = new Bundle();
+            saved.PutParcelable(kSavedBaseStateKey, baseState);
+            saved.PutInt(kSavedSelectedIndexKey, m_selectedIndex);
+            return saved;
+        }
+
+        protected override void OnRestoreInstanceState (IParcelable? state)
+        {
+            // Anything else was saved by another view with the same id, which is the base view's to accept or refuse
+            if ((state is not Bundle saved) || !saved.ContainsKey(kSavedSelectedIndexKey))
+            {
+                base.OnRestoreInstanceState(state);
+                return;
+            }
+
+#pragma warning disable CA1422 // The replacement needs Android 13, and this one still works there
+            base.OnRestoreInstanceState(saved.GetParcelable(kSavedBaseStateKey) as IParcelable);
+#pragma warning restore CA1422
+            if (m_backButton != null)
+            {
+                this.ChangeSelectedIndex(saved.GetInt(kSavedSelectedIndexKey), isAnimated: false);
+            }
+        }
+
+        // Goes to the page at an index, by a transition or at once
+        private void ChangeSelectedIndex (int selectedIndex, bool isAnimated)
+        {
+            if (m_selectedIndex == selectedIndex)
+            {
+                return;
+            }
+
+            // A change mid swipe wins, so the finger's next move or lift doesn't fight it
+            this.EndSwipeTracking();
+            m_selectedIndex = selectedIndex;
+            if (isAnimated)
+            {
+                this.BeginTransitionTo(this.EffectiveSelectedIndex);
+            }
+            else
+            {
+                this.JumpTo(this.EffectiveSelectedIndex);
+            }
+
+            this.RefreshDots(slideDots: m_isTransitioning);
+            this.RefreshPageCount();
+            this.SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
         }
 
         // Picks a page as a person does, through a page button, a dot or a key: false when there is no such page, or the

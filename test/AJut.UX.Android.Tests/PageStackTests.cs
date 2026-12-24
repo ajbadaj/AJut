@@ -6,13 +6,18 @@ namespace AJut.UX.Tests
     using AJut.UX.Controls;
     using AJut.UX.Theming;
     using Android.OS;
+    using Android.Util;
     using Android.Views;
+    using Android.Widget;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     [TestClass]
     public class PageStackTests
     {
         private const int kStackHeightDp = 200;
+
+        // Android saves a view's state under its id, and saves nothing for a view without one
+        private const int kStackId = 1001;
 
         // ===========[ Selection ]=============================================
         [TestMethod]
@@ -188,16 +193,141 @@ namespace AJut.UX.Tests
             Assert.AreEqual(0f, ((View)stack.Children[0].Parent!).TranslationX, 0.5f, "The pages never moved");
         }
 
-        // A stack of plain pages that jumps straight to a page, so a test sees where it lands without waiting on a transition
-        private static PageStack _Stack (int pageCount)
+        // ===========[ Saved state ]===========================================
+        // Android tears an activity down and makes it again on a rotation, a dark mode switch, or a return after its process
+        //  was killed. It saves the view tree by id, makes the views anew, and hands each its state back after OnCreate.
+        [TestMethod]
+        public void ARestoredStack_ShowsThePageItWasOn_WithNoTransition ()
         {
-            var stack = new PageStack(TestHost.RequiredContext) { TransitionDuration = TimeSpan.Zero };
+            PageStack before = _Stack(4, kStackId);
+            before.SelectedIndex = 2;
+
+            // In a window with a transition time, so a page picked here would still be on its way when this looks
+            PageStack after = _Stack(4, kStackId);
+            after.TransitionDuration = TimeSpan.FromSeconds(30);
+            using IDisposable attached = TestHost.Attach(after);
+            _RestoreFrom(before, after);
+
+            Assert.AreEqual(2, after.SelectedIndex);
+            Assert.IsTrue(_IsShown(after.Children[2]));
+            Assert.IsFalse(_IsShown(after.Children[0]));
+        }
+
+        [TestMethod]
+        public void PagesAddedAfterARestore_LandOnTheRestoredPage ()
+        {
+            PageStack before = _Stack(4, kStackId);
+            before.SelectedIndex = 2;
+
+            PageStack after = _Stack(0, kStackId);
+            _RestoreFrom(before, after);
+            _AddPages(after, 4);
+
+            Assert.AreEqual(2, after.SelectedIndex);
+            Assert.IsTrue(_IsShown(after.Children[2]));
+        }
+
+        [TestMethod]
+        public void ARestoreWithFewerPages_ShowsTheLastPage_AndKeepsTheIndexSaved ()
+        {
+            PageStack before = _Stack(6, kStackId);
+            before.SelectedIndex = 5;
+
+            PageStack after = _Stack(3, kStackId);
+            _RestoreFrom(before, after);
+
+            Assert.AreEqual(5, after.SelectedIndex, "Kept as given, so it still lands if the rest of the pages are added");
+            Assert.IsTrue(_IsShown(after.Children[2]));
+        }
+
+        [TestMethod]
+        public void TwoStacksInOneLayout_EachRestoreTheirOwnPage ()
+        {
+            const int kSecondStackId = 1002;
+            PageStack firstBefore = _Stack(4, kStackId);
+            PageStack secondBefore = _Stack(4, kSecondStackId);
+            firstBefore.SelectedIndex = 3;
+            secondBefore.SelectedIndex = 1;
+
+            PageStack firstAfter = _Stack(4, kStackId);
+            PageStack secondAfter = _Stack(4, kSecondStackId);
+            _RestoreFrom(_Layout(firstBefore, secondBefore), _Layout(firstAfter, secondAfter));
+
+            Assert.AreEqual(3, firstAfter.SelectedIndex);
+            Assert.AreEqual(1, secondAfter.SelectedIndex);
+
+            static FrameLayout _Layout (PageStack first, PageStack second)
+            {
+                var layout = new FrameLayout(TestHost.RequiredContext);
+                layout.AddView(first);
+                layout.AddView(second);
+                return layout;
+            }
+        }
+
+        [TestMethod]
+        public void ARestore_TakesOverThePageSetBeforeIt_AndRaisesTheChangeOnce ()
+        {
+            PageStack before = _Stack(4, kStackId);
+            before.SelectedIndex = 2;
+
+            // The page an app opens on in OnCreate, which runs before Android restores the views
+            PageStack after = _Stack(4, kStackId);
+            after.SelectedIndex = 1;
+            int changes = 0;
+            after.SelectedIndexChanged += _Count;
+
+            _RestoreFrom(before, after);
+            Assert.AreEqual(2, after.SelectedIndex);
+            Assert.AreEqual(1, changes, "Whatever follows the stack's page hears where the restore put it");
+
+            _RestoreFrom(before, after);
+            Assert.AreEqual(1, changes, "Already on that page, so nothing changed");
+            after.SelectedIndexChanged -= _Count;
+
+            void _Count (object? sender, EventArgs e) => ++changes;
+        }
+
+        // Saves one view tree and restores the other from it, by way of a parcel as after the process was killed, so the
+        //  state has to survive being written out as well as being handed over
+        private static void _RestoreFrom (View before, View after)
+        {
+            const string kViews = "views";
+            var views = new SparseArray();
+            before.SaveHierarchyState(views);
+            using var saved = new Bundle();
+            saved.PutSparseParcelableArray(kViews, views);
+
+            Parcel parcel = Parcel.Obtain();
+            try
+            {
+                parcel.WriteBundle(saved);
+                parcel.SetDataPosition(0);
+                using Bundle restored = parcel.ReadBundle(TestHost.RequiredContext.ClassLoader)!;
+#pragma warning disable CA1422 // The replacement needs Android 13, and these tests run from Android 8 on
+                after.RestoreHierarchyState(restored.GetSparseParcelableArray(kViews));
+#pragma warning restore CA1422
+            }
+            finally
+            {
+                parcel.Recycle();
+            }
+        }
+
+        // A stack of plain pages that jumps straight to a page, so a test sees where it lands without waiting on a transition
+        private static PageStack _Stack (int pageCount, int id = View.NoId)
+        {
+            var stack = new PageStack(TestHost.RequiredContext) { Id = id, TransitionDuration = TimeSpan.Zero };
+            _AddPages(stack, pageCount);
+            return stack;
+        }
+
+        private static void _AddPages (PageStack stack, int pageCount)
+        {
             for (int index = 0; index < pageCount; ++index)
             {
                 stack.Children.Add(new View(TestHost.RequiredContext));
             }
-
-            return stack;
         }
 
         // The page shown draws fully opaque; every other page fades
