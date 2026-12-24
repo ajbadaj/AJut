@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- Tests that need real GTK 4 widgets. GirCore is plain managed code, so this builds anywhere, but GTK itself is only expected
+	     on Linux: every test class here carries [OSCondition(OperatingSystems.Linux)], and is skipped elsewhere. Running them takes
+	     libgtk-4-1, xvfb, xauth and xdotool installed. Nothing shows on the desktop: see HiddenDisplay.cs. -->
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<IsPackable>false</IsPackable>
+		<!-- Not AJut.UX.Gtk.Tests: inside a namespace called AJut.UX.Gtk, "Gtk.Button" stops meaning GTK's own -->
+		<RootNamespace>AJut.UX.Tests</RootNamespace>
+		<!-- GirCore writes unsafe code for a widget class declared in the tests -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MSTest" Version="4.5.2" />
+		<PackageReference Include="MSTest.TestAdapter" Version="4.5.2" />
+		<PackageReference Include="MSTest.TestFramework" Version="4.5.2" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+	</ItemGroup>
+	<!-- What the WinUI3 showroom saved, which AJut.UX.Tests holds the shared layout reader to as well -->
+	<ItemGroup>
+		<None Include="..\AJut.UX.Tests\_TestData\winui3-*.layout" LinkBase="_TestData" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\libs\AJut.UX\AJut.UX.csproj" />
+		<ProjectReference Include="..\..\libs\AJut.UX.Gtk\AJut.UX.Gtk.csproj" />
+		<!-- The showroom, which the tests open and visit every page of -->
+		<ProjectReference Include="..\..\sandbox\gtk\AJutShowRoomGtk.csproj" />
+	</ItemGroup>
+
+</Project>
