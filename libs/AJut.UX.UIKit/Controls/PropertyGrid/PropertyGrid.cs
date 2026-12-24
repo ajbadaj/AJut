@@ -383,6 +383,44 @@ namespace AJut.UX.Controls
             return (match != null) && m_tree.TrySelectItemForSource(match, scrollIntoView: true);
         }
 
+        /// <summary>
+        /// Writes text still being typed in a row, the way it is written when the keyboard leaves the row's editor: read, coerced,
+        /// and set on every item the grid shows. Text that can't be read stays as typed, and writes nothing. The keyboard, the
+        /// cursor, and the selection stay where they are, and with nothing typed, nothing is written or raised.
+        /// </summary>
+        /// <remarks>
+        /// Call it before saving wherever nothing moves the keyboard first: in a save shortcut's handler, before the grid's page is
+        /// taken out, or before the app quits. The grid never calls it itself, so a dialog that is canceled writes nothing.
+        /// </remarks>
+        public void CommitPendingEdit ()
+        {
+            if (FindFieldBeingEdited(this) is not UITextField field)
+            {
+                return;
+            }
+
+            // The field is told its edit ended, and then that one began, with the keyboard left on it. Taking the keyboard away for real
+            //  would start the on-screen one sliding out. A text put in the field moves the cursor to the end.
+            string textBefore = field.Text;
+            UITextRange selection = field.SelectedTextRange;
+            nint start = (selection == null) ? 0 : field.GetOffsetFromPosition(field.BeginningOfDocument, selection.Start);
+            nint end = (selection == null) ? 0 : field.GetOffsetFromPosition(field.BeginningOfDocument, selection.End);
+            field.SendActionForControlEvents(UIControlEvent.EditingDidEnd);
+            if (!field.IsFirstResponder)
+            {
+                return;
+            }
+
+            field.SendActionForControlEvents(UIControlEvent.EditingDidBegin);
+            if ((selection != null) && (field.Text != textBefore))
+            {
+                nint length = field.GetOffsetFromPosition(field.BeginningOfDocument, field.EndOfDocument);
+                UITextPosition from = field.GetPosition(field.BeginningOfDocument, Math.Min(start, length));
+                UITextPosition to = field.GetPosition(field.BeginningOfDocument, Math.Min(end, length));
+                field.SelectedTextRange = field.GetTextRange(from, to);
+            }
+        }
+
         // ===========[ IPropertyGridHost Implementations ]=====================
         // Out of a window the tree is given nothing (see the class comment); coming back gives it the controller's rows
         void IPropertyGridHost.ShowRootItems (IReadOnlyList<IObservableTreeNode> rootItems)
@@ -394,6 +432,30 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        private static UITextField FindFieldBeingEdited (UIView view)
+        {
+            // An EditableTextBlock writes each key as it is typed, and closes its edit when it is told the edit ended
+            if (view is EditableTextBlock)
+            {
+                return null;
+            }
+
+            if ((view is UITextField field) && field.IsFirstResponder)
+            {
+                return field;
+            }
+
+            foreach (UIView child in view.Subviews)
+            {
+                if (FindFieldBeingEdited(child) is UITextField found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
         // A row takes no edits, runs no button, and offers no add, remove, or reset while the grid is read-only or disabled
         private bool IsLocked => this.IsReadOnly || !this.Enabled;
 

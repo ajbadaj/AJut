@@ -4,8 +4,10 @@ namespace AJut.UX.Controls
     using System.Collections;
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
+    using System.Linq;
     using System.Windows;
     using System.Windows.Controls;
+    using System.Windows.Data;
     using System.Windows.Input;
     using System.Windows.Media;
     using AJut;
@@ -476,6 +478,83 @@ namespace AJut.UX.Controls
             }
 
             return this.PART_TreeList.TrySelectItemForSource(match, scrollIntoView: true);
+        }
+
+        /// <summary>
+        /// Writes text still being typed in a row, the way it is written when the keyboard leaves the row's editor: read, coerced,
+        /// and set on every item the grid shows. Text that can't be read stays as typed, and writes nothing. The keyboard, the
+        /// cursor, and the selection stay where they are, and with nothing typed, nothing is written or raised.
+        /// </summary>
+        /// <remarks>
+        /// Call it before saving wherever nothing moves the keyboard first: in a save shortcut's handler, before the grid's page is
+        /// taken out, or before the app quits. The grid never calls it itself, so a dialog that is canceled writes nothing.
+        /// It reaches the text bindings in a row and AJut's own editors. An editor that takes its text some other way, in a lost
+        /// focus handler of its own, isn't reached.
+        /// </remarks>
+        public void CommitPendingEdit ()
+        {
+            DependencyObject focused = this.FindFocusedInside();
+            var textBox = focused as TextBox;
+            string textBefore = textBox?.Text;
+            int selectionStart = textBox?.SelectionStart ?? 0;
+            int selectionLength = textBox?.SelectionLength ?? 0;
+
+            // 1. AJut's own editors hold typed text themselves, so the one with the focus is told to take it
+            if (focused != null)
+            {
+                foreach (DependencyObject element in focused.SearchParentsOf<DependencyObject>(includeSelf: true).TakeWhile(element => element != this).ToArray())
+                {
+                    switch (element)
+                    {
+                        case NumericEditor number: number.PerformTextUpdate(); break;
+                        case DateTimeEditIngressControl date: date.CommitText(); break;
+                        case PathSelectionControl path: path.CommitText(); break;
+                    }
+                }
+            }
+
+            // 2. Everything else is a binding that waits for the focus to leave. WPF keeps a list of the ones with something to
+            //  write. It also keeps those whose last write was refused, which have nothing new, and so aren't dirty.
+            foreach (BindingExpressionBase binding in BindingOperations.GetSourceUpdatingBindings(this))
+            {
+                if (binding.IsDirty && !IsWrittenByTheAppAlone(binding))
+                {
+                    binding.UpdateSource();
+                }
+            }
+
+            // 3. A text box given new text (a coerced value, a date written out) puts its cursor at the start
+            if ((textBox != null) && (textBox.Text != textBefore))
+            {
+                int start = Math.Min(selectionStart, textBox.Text.Length);
+                textBox.Select(start, Math.Min(selectionLength, textBox.Text.Length - start));
+            }
+        }
+
+        // An open menu has the keyboard, while the text box it was opened from is still the one its focus scope has focused. Text boxes
+        //  write when that focus leaves, so both are asked.
+        private DependencyObject FindFocusedInside ()
+        {
+            if (_IsInside(Keyboard.FocusedElement))
+            {
+                return (DependencyObject)Keyboard.FocusedElement;
+            }
+
+            IInputElement focusedInScope = FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this));
+            return _IsInside(focusedInScope) ? (DependencyObject)focusedInScope : null;
+
+            bool _IsInside (IInputElement element) => (element is Visual visual) && this.IsAncestorOf(visual);
+        }
+
+        // An Explicit binding is never written by the focus leaving, so it isn't written here either
+        private static bool IsWrittenByTheAppAlone (BindingExpressionBase binding)
+        {
+            return binding switch
+            {
+                BindingExpression single => single.ParentBinding.UpdateSourceTrigger == UpdateSourceTrigger.Explicit,
+                MultiBindingExpression multi => multi.ParentMultiBinding.UpdateSourceTrigger == UpdateSourceTrigger.Explicit,
+                _ => false,
+            };
         }
 
         // ===========[ Selection handling ]=======================================

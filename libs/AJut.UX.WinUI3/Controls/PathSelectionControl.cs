@@ -371,7 +371,10 @@ namespace AJut.UX.Controls
             }
         }
 
-        private void PathTextBox_OnLostFocus(object sender, RoutedEventArgs e)
+        private void PathTextBox_OnLostFocus(object sender, RoutedEventArgs e) => this.CommitText();
+
+        /// <summary>Ends an edit, as focus leaving the text box does: the path was written as it was typed, and is shortened now if it is to be</summary>
+        internal void CommitText ()
         {
             string path = this.SelectedPath;
             if (this.TryToApplyPathShorteningIfAny(ref path))

@@ -345,8 +345,8 @@ namespace AJut.UX.Controls
             this.CommitText();
         }
 
-        // Makes typed text the value, when it reads as one. Text that doesn't stays as typed, shown invalid, to be fixed.
-        private void CommitText ()
+        /// <summary>Makes typed text the value, when it reads as one. Text that doesn't stays as typed, shown invalid, to be fixed.</summary>
+        internal void CommitText ()
         {
             if (!m_hasUncommittedText || this.IsReadOnly || (this.PART_TextBox == null))
             {

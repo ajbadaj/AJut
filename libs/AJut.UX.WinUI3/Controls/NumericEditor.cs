@@ -336,7 +336,7 @@ namespace AJut.UX.Controls
         {
             m_hasFocus = false;
             this.UpdateBorderState(true);
-            this.CommitEditedText();
+            this.CommitText();
         }
 
         private void OnIsEnabledChanged (object sender, DependencyPropertyChangedEventArgs e)
@@ -377,7 +377,7 @@ namespace AJut.UX.Controls
             {
                 // Commit the edit - reconcile the displayed text with the capped value, then
                 // mark handled so the Enter does not bubble further.
-                this.CommitEditedText();
+                this.CommitText();
                 e.Handled = true;
             }
         }
@@ -417,7 +417,8 @@ namespace AJut.UX.Controls
             VisualStateManager.GoToState(this, state, useTransitions);
         }
 
-        private void CommitEditedText ()
+        /// <summary>Ends an edit, as Enter and focus leaving the text box do</summary>
+        internal void CommitText ()
         {
             if (this.PART_TextBox != null)
             {

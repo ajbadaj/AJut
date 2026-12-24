@@ -137,13 +137,21 @@ namespace AJut.UX.Controls
             // the source on every keystroke
             bindings.BindControl(
                 field, UIControlEvent.EditingDidEnd | UIControlEvent.EditingDidEndOnExit,
-                ReadFieldText, WriteFieldText,
+                ReadFieldText, BindingSetXT.WriteTextKeepingCaret,
                 target, nameof(PropertyEditTarget.EditValue), _Read, _Write
             );
             return field;
 
             string _Read () => target.EditValue as string ?? string.Empty;
-            void _Write (string value) => target.EditValue = value;
+
+            // A field that shows a null as empty text hands that back when it is left, though nothing was typed
+            void _Write (string value)
+            {
+                if (value != _Read())
+                {
+                    target.EditValue = value;
+                }
+            }
         }
 
         private static UIView CreateBooleanEditor (PropertyEditTarget target, BindingSet bindings, bool isReadOnly)
@@ -240,7 +248,6 @@ namespace AJut.UX.Controls
         }
 
         private static string ReadFieldText (UITextField field) => field.Text ?? string.Empty;
-        private static void WriteFieldText (UITextField field, string value) => field.Text = value;
         private static object ReadSelectedItem (EnumComboBox comboBox) => comboBox.SelectedItem;
         private static void WriteSelectedItem (EnumComboBox comboBox, object value) => comboBox.SelectedItem = value;
 

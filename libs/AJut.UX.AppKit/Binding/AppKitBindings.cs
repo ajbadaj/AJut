@@ -7,6 +7,7 @@ namespace AJut.UX.CodeBinding
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
     using AppKit;
+    using Foundation;
 
     // ===========[ AppKitBindings ]=============================================
     // The AppKit half of BindingSet: which property each AppKit control shows a value through,
@@ -296,7 +297,19 @@ namespace AJut.UX.CodeBinding
         // Target reads and writes as named methods, so each binding above hands BindingSet a method
         // group rather than a lambda. BindingSet only stores and invokes these, never subscribes them.
         private static string ReadText (this NSTextField field) => field.StringValue ?? String.Empty;
-        private static void WriteText (this NSTextField field, string value) => field.StringValue = value ?? String.Empty;
+
+        // While the field is being edited its cursor goes back where it was
+        private static void WriteText (this NSTextField field, string value)
+        {
+            string text = value ?? String.Empty;
+            nint? cursor = field.CurrentEditor?.SelectedRange.Location;
+            field.StringValue = text;
+            if ((cursor != null) && (field.CurrentEditor is NSText editor))
+            {
+                editor.SelectedRange = new NSRange(Math.Min(cursor.Value, text.Length), 0);
+            }
+        }
+
         private static string ReadEditableText (this EditableTextBlock textBlock) => textBlock.Text;
         private static void WriteEditableText (this EditableTextBlock textBlock, string value) => textBlock.Text = value;
         private static bool ReadIsOn (this NSButton button) => button.State == NSCellStateValue.On;

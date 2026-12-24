@@ -73,6 +73,69 @@ namespace AJut.UX.Tests
             }
         }
 
+        // What a Save tap meets: a button takes no focus in touch mode, so the field still has it, and a rotation or Back takes
+        // the window apart with the focus never moving
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_WritesTheTextBeingTyped_AndTypingGoesOn ()
+        {
+            var settings = new Settings();
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                EditText field = NameField(grid);
+                Assert.IsTrue(field.RequestFocus(), "The field takes focus");
+                field.Text = "Typed";
+                field.SetSelection(1, 3);
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual("Typed", settings.Name);
+                Assert.IsTrue(field.HasFocus, "The field kept its focus");
+                Assert.AreEqual(1, field.SelectionStart);
+                Assert.AreEqual(3, field.SelectionEnd);
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_SeveralItems_WritesThemAll ()
+        {
+            var items = new[] { new Settings(), new Settings { Name = "Other" } };
+            var grid = new PropertyGrid(TestHost.RequiredContext);
+            grid.Editors.RegisterStandardEditors();
+            grid.SetItemsSource(items);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                EditText field = NameField(grid);
+                Assert.IsTrue(field.RequestFocus(), "The field takes focus");
+                field.Text = "Typed";
+
+                grid.CommitPendingEdit();
+
+                CollectionAssert.AreEqual(new[] { "Typed", "Typed" }, items.Select(item => item.Name).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_NothingTyped_WritesAndRaisesNothing ()
+        {
+            var settings = new Settings { Name = null! };
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                Assert.IsTrue(NameField(grid).RequestFocus(), "The field takes focus");
+                int edits = 0;
+                grid.PropertyTreeChanged += (_, _) => ++edits;
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual(0, edits);
+                Assert.IsNull(settings.Name, "Text with no value yet is still that, not empty text");
+            }
+        }
+
         // What the keyboard opening does to a window that resizes for it: the grid is laid out again, shorter. The focused
         // field's row is the same view after, and the field keeps its focus, which is what lets the keyboard stay up.
         [TestMethod]

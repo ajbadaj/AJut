@@ -113,14 +113,7 @@ namespace AJut.UX.Controls
             }
         }
 
-        private void PathTextBox_OnLostFocus (object sender, RoutedEventArgs e)
-        {
-            string path = this.SelectedPath;
-            if (this.TryToApplyPathShorteningIfAny(ref path))
-            {
-                this.SelectedPath = path;
-            }
-        }
+        private void PathTextBox_OnLostFocus (object sender, RoutedEventArgs e) => this.CommitText();
 
         public static RoutedCommand PromptUserForNewPathCommand = new RoutedCommand(nameof(PromptUserForNewPathCommand), typeof(PathSelectionControl));
         public static RoutedCommand ShowPathInExplorerCommand = new RoutedCommand(nameof(ShowPathInExplorerCommand), typeof(PathSelectionControl));
@@ -363,6 +356,16 @@ namespace AJut.UX.Controls
         {
             get => (bool)this.GetValue(ShortenPathToFixedRootProperty);
             set => this.SetValue(ShortenPathToFixedRootProperty, value);
+        }
+
+        /// <summary>Ends an edit, as focus leaving the text box does: the path was written as it was typed, and is shortened now if it is to be</summary>
+        internal void CommitText ()
+        {
+            string path = this.SelectedPath;
+            if (this.TryToApplyPathShorteningIfAny(ref path))
+            {
+                this.SelectedPath = path;
+            }
         }
 
         private bool TryToApplyPathShorteningIfAny (ref string target)
