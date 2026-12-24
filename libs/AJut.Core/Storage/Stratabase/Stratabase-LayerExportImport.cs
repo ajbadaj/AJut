@@ -195,6 +195,7 @@ namespace AJut.Storage
                     && propertyBag.TryGetValue(entry.PropertyName, out object storedValue)
                     && this.AreEqualForImport(storedValue, entry.Value))
                 {
+                    propertyBag.NoteElementSet(entry.PropertyName);
                     continue;
                 }
 

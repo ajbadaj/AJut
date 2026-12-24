@@ -4,6 +4,7 @@
     using System.Collections;
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using System.Linq;
     using System.Reflection;
     using AJut.TypeManagement;
@@ -41,6 +42,36 @@
                 IList storage = StrataListElementType.For(elementType).CreateBaselineStorage(listProp.Value.Elements);
                 this.SetBaselinePropertyValue(objectEvaluation.Id, listProp.Key, storage);
             }
+
+            // An indexed list stored again shorter leaves the elements past its new end from the last time. They stay, since the
+            //  store may hold the only copy of them and the object may only have been partly filled in, but they are not in the
+            //  list any more.
+            if (this.TryGetStoredBag(kActiveLayerBaseline, objectEvaluation.Id, out PseudoPropertyBag baselineBag))
+            {
+                foreach (KeyValuePair<string, int> indexedList in objectEvaluation.IndexedListCounts)
+                {
+                    baselineBag.NoteIndexedListLength(indexedList.Key, indexedList.Value);
+                }
+            }
+        }
+
+        /// <summary>The name an element of a list marked <see cref="eStrataListConfig.GenerateIndexedSubProperties"/> is stored under</summary>
+        private static string MakeElementName (string listPropertyName, int index) => $"{listPropertyName}[{index}]";
+
+        /// <summary>Takes a name made by <see cref="MakeElementName"/> apart again, returning false for any other name</summary>
+        private static bool TryParseElementName (string name, out string listPropertyName, out int index)
+        {
+            int bracketIndex = name.EndsWith(']') ? name.LastIndexOf('[') : -1;
+            if (bracketIndex > 0
+                && int.TryParse(name.AsSpan(bracketIndex + 1, name.Length - bracketIndex - 2), NumberStyles.None, CultureInfo.InvariantCulture, out index))
+            {
+                listPropertyName = name.Substring(0, bracketIndex);
+                return true;
+            }
+
+            listPropertyName = null;
+            index = -1;
+            return false;
         }
 
         // ===========================[ Utility Classes ]======================================
@@ -48,12 +79,13 @@
         [RequiresUnreferencedCode(kObjectReflectionMessage)]
         internal class ObjectEvaluation
         {
-            private ObjectEvaluation (Guid id, Dictionary<string, object> simpleProps, Dictionary<string, ObjectEvaluation> validSubObjects, Dictionary<string, ListInfo> insertGenerationLists, List<ObjectEvaluation> ancillaryElements)
+            private ObjectEvaluation (Guid id, Dictionary<string, object> simpleProps, Dictionary<string, ObjectEvaluation> validSubObjects, Dictionary<string, ListInfo> insertGenerationLists, Dictionary<string, int> indexedListCounts, List<ObjectEvaluation> ancillaryElements)
             {
                 this.Id = id;
                 this.ValueStorage = simpleProps;
                 this.ChildObjectStorage = validSubObjects;
                 this.InsertGenerationLists = insertGenerationLists;
+                this.IndexedListCounts = indexedListCounts;
                 this.AncillaryElements = ancillaryElements;
             }
 
@@ -61,6 +93,9 @@
             public Dictionary<string, object> ValueStorage { get; }
             public Dictionary<string, ObjectEvaluation> ChildObjectStorage { get; }
             public Dictionary<string, ListInfo> InsertGenerationLists { get; }
+
+            /// <summary>How many elements each list stored one element to a property has</summary>
+            public Dictionary<string, int> IndexedListCounts { get; }
             public List<ObjectEvaluation> AncillaryElements { get; }
 
             public static ObjectEvaluation Generate (Guid? foundId, string idPropertyName, object source, string parentPropertyChain = null)
@@ -82,6 +117,7 @@
                 Dictionary<string, object> simpleProperties = new Dictionary<string, object>();
                 Dictionary<string, ObjectEvaluation> subObjects = new Dictionary<string, ObjectEvaluation>();
                 Dictionary<string, ListInfo> insertGenerationLists = new Dictionary<string, ListInfo>();
+                Dictionary<string, int> indexedListCounts = new Dictionary<string, int>();
                 List<ObjectEvaluation> ancillaryElements = new List<ObjectEvaluation>();
 
                 string propertyNamePrefix = parentPropertyChain == null ? String.Empty : $"{parentPropertyChain}.";
@@ -123,6 +159,7 @@
                                 {
                                     simpleProperties.AddEach(dotEvalResult.ValueStorage);
                                     subObjects.AddEach(dotEvalResult.ChildObjectStorage);
+                                    indexedListCounts.AddEach(dotEvalResult.IndexedListCounts);
                                 }
 
                                 continue;
@@ -141,6 +178,11 @@
                             if (elementValues == null)
                             {
                                 continue;
+                            }
+
+                            if (listConfigAttr.Config == eStrataListConfig.GenerateIndexedSubProperties)
+                            {
+                                indexedListCounts.Add(subObjectName, elementValues.Count);
                             }
 
                             // ========= Reference lists =======================
@@ -168,7 +210,7 @@
                                     }
                                     else if (listConfigAttr.Config == eStrataListConfig.GenerateIndexedSubProperties)
                                     {
-                                        string name = $"{subObjectName}[{index++}]";
+                                        string name = MakeElementName(subObjectName, index++);
                                         if (elementEval != null)
                                         {
                                             subObjects.Add(name, elementEval);
@@ -209,7 +251,7 @@
                                     int index = 0;
                                     foreach (object item in elementValues)
                                     {
-                                        string name = $"{subObjectName}[{index++}]";
+                                        string name = MakeElementName(subObjectName, index++);
                                         var result = ObjectEvaluation.Generate(null, idPropName, item, name);
                                         if (result != null)
                                         {
@@ -254,6 +296,12 @@
                         // We generate subobject property info, add that info to this things info
                         simpleProperties.AddEach(subObjectEval.ValueStorage);
                         subObjects.AddEach(subObjectEval.ChildObjectStorage);
+
+                        // A reference's names have no path in front, so its lists could be taken for this object's own
+                        if (!isReference)
+                        {
+                            indexedListCounts.AddEach(subObjectEval.IndexedListCounts);
+                        }
                     }
                     else if (lazyInstanceGenerator.Value != null)
                     {
@@ -263,11 +311,11 @@
 
                 if (foundId.HasValue)
                 {
-                    return new ObjectEvaluation(foundId.Value, simpleProperties, subObjects, insertGenerationLists, ancillaryElements);
+                    return new ObjectEvaluation(foundId.Value, simpleProperties, subObjects, insertGenerationLists, indexedListCounts, ancillaryElements);
                 }
                 else if (parentPropertyChain != null)
                 {
-                    return new ObjectEvaluation(Guid.Empty, simpleProperties, subObjects, insertGenerationLists, ancillaryElements);
+                    return new ObjectEvaluation(Guid.Empty, simpleProperties, subObjects, insertGenerationLists, indexedListCounts, ancillaryElements);
                 }
 
                 return null;

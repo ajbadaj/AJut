@@ -1,7 +1,7 @@
 ﻿namespace AJut.UX.Controls
 {
     using System;
-    using System.Diagnostics;
+    using System.Linq;
     using System.Windows;
     using System.Windows.Controls;
 
@@ -43,26 +43,31 @@
 
         private void OnNewSelectedItem (object newValue)
         {
-            if (PART_ComboBox == null || newValue == null)
+            if (this.PART_ComboBox == null || newValue is not Enum enumValue)
             {
                 return;
             }
 
-            Type itemType = newValue.GetType();
-            Debug.Assert(itemType.IsEnum);
+            // The options are AJut.UX's EnumSelectionOptions, the same as every other enum picker's: values marked
+            // [Browsable(false)] or [ExcludeFromSelection] are left out, and the rest are in the order they are declared.
+            Enum[] options = EnumSelectionOptions.GetSelectableValues(enumValue.GetType()).ToArray();
 
             m_ignoreSelectionChange = true;
             try
             {
-                this.PART_ComboBox.ItemsSource = Enum.GetValues(itemType);
-                this.PART_ComboBox.SelectedItem = newValue;
+                this.PART_ComboBox.ItemsSource = options;
+
+                // A value the list leaves out shows as nothing picked. The combo box ignores being given an item it does not
+                // list, so it has to be cleared, or the value before this one would go on showing.
+                this.PART_ComboBox.SelectedItem = options.Contains(enumValue) ? enumValue : null;
             }
             finally { m_ignoreSelectionChange = false; }
         }
 
         private void OnUserSelectedNewItem (object sender, SelectionChangedEventArgs e)
         {
-            if (!m_ignoreSelectionChange)
+            // Nothing picked is how a hidden value shows, never a value to set
+            if (!m_ignoreSelectionChange && this.PART_ComboBox.SelectedItem != null)
             {
                 this.SetCurrentValue(SelectedItemProperty, this.PART_ComboBox.SelectedItem);
             }

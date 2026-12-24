@@ -877,6 +877,12 @@ namespace AJut.UX.Controls
         // Kept in sync with the overflow button's Width (its Height when vertical) in ToggleStrip.xaml.
         private const double kReservedOverflowLength = 28.0;
 
+        // Lengths that aren't whole numbers round as they are added up, so items that fit exactly can come out over by the last
+        // digit of a double, as in a window sized to its content. This is far more than that, and less than anyone can see.
+        private const double kRoundingRoom = 0.001;
+
+        private static readonly Size kNoLimit = new Size(double.PositiveInfinity, double.PositiveInfinity);
+
         // ===========[ Instance fields ]==========================================
         private ToggleStrip m_owner;
         private bool[] m_overflow;
@@ -899,21 +905,16 @@ namespace AJut.UX.Controls
             m_isVertical = isVertical;
             m_wrapRows = null;
 
-            // 1. Measure every child at natural size. The overflow partition works from each item's length without its
-            //    own separators, the way WinUI3 measures its buttons before giving them edges: the partition decides the
-            //    edges, so lengths that include them would feed back into it, and a strip sized right at the boundary
-            //    could flip between two layouts.
-            var lengths = new double[count];
+            // 1. Measure every child at natural size. The split into rows, or between the strip and its popup, works from
+            //    each item's length without its own separators: the split decides the edges, so lengths that include them
+            //    would feed back into it, and a strip sized right at the boundary could flip between two layouts.
             var partitionLengths = new double[count];
             double separator = owner?.SeparatorThickness ?? 0.0;
-            double maxCross = 0.0;
             for (int i = 0; i < count; ++i)
             {
                 UIElement child = this.InternalChildren[i];
-                child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                lengths[i] = isVertical ? child.DesiredSize.Height : child.DesiredSize.Width;
-                partitionLengths[i] = lengths[i] - SeparatorLengthAlongStrip(this.GetItem(i), separator, isVertical);
-                maxCross = Math.Max(maxCross, isVertical ? child.DesiredSize.Width : child.DesiredSize.Height);
+                child.Measure(kNoLimit);
+                partitionLengths[i] = LengthAlongStrip(child, isVertical) - SeparatorLengthAlongStrip(this.GetItem(i), separator, isVertical);
             }
 
             bool uniform = owner?.EnsureUniformSize == true;
@@ -928,19 +929,8 @@ namespace AJut.UX.Controls
             // 2. Uniform sizing grows every item to the longest natural length.
             if (uniform)
             {
-                double uniformLength = 0.0;
-                double uniformPartitionLength = 0.0;
-                for (int i = 0; i < count; ++i)
-                {
-                    uniformLength = Math.Max(uniformLength, lengths[i]);
-                    uniformPartitionLength = Math.Max(uniformPartitionLength, partitionLengths[i]);
-                }
-
-                for (int i = 0; i < count; ++i)
-                {
-                    lengths[i] = uniformLength;
-                    partitionLengths[i] = uniformPartitionLength;
-                }
+                double longest = partitionLengths.DefaultIfEmpty().Max();
+                Array.Fill(partitionLengths, longest);
             }
 
             // Wrap: every item stays in the strip, in rows, so nothing overflows.
@@ -967,7 +957,21 @@ namespace AJut.UX.Controls
                     }
                 }
 
-                ToggleStripOverflowResult result = ToggleStripOverflowCalculator.Compute(partitionLengths, selected, availableLength, kReservedOverflowLength, pickedIndex);
+                // Each length counts a leading separator. The first item showing has none, so the strip can take that much
+                // more; once the overflow button shows, the last item draws one before it, which uses that room up again.
+                var splitLengths = new double[count];
+                for (int i = 0; i < count; ++i)
+                {
+                    splitLengths[i] = partitionLengths[i] + separator;
+                }
+
+                ToggleStripOverflowResult result = ToggleStripOverflowCalculator.Compute(
+                    splitLengths,
+                    selected,
+                    availableLength + separator + kRoundingRoom,
+                    kReservedOverflowLength + separator,
+                    pickedIndex
+                );
                 foreach (int idx in result.OverflowIndices)
                 {
                     m_overflow[idx] = true;
@@ -1003,9 +1007,28 @@ namespace AJut.UX.Controls
                 }
 
                 item.IsInOverflow = m_overflow[i];
-                item.Edges = m_overflow[i]
+                this.SetEdges(i, item, m_overflow[i]
                     ? new ToggleStripItemEdges(false, overflowIndex++ > 0, false, false, false, false, false, false)
-                    : ToggleStripItemEdges.For(shownIndex++, shownCount, isVertical, hasOverflow);
+                    : ToggleStripItemEdges.For(shownIndex++, shownCount, isVertical, hasOverflow)
+                );
+            }
+
+            // Every item's length and the strip's depth, now that each button is measured with the separators it draws. Uniform
+            // items have the same room inside their separators, as they do in Wrap, which is what the split above counted on.
+            var lengths = new double[count];
+            double maxCross = 0.0;
+            for (int i = 0; i < count; ++i)
+            {
+                UIElement child = this.InternalChildren[i];
+                lengths[i] = uniform
+                    ? partitionLengths[i] + SeparatorLengthAlongStrip(this.GetItem(i), separator, isVertical)
+                    : LengthAlongStrip(child, isVertical);
+
+                // An item in the popup keeps the strip as deep as it would in the strip, but its separator there is across a
+                // horizontal strip, and would make the strip deeper than its items
+                double cross = isVertical ? child.DesiredSize.Width : child.DesiredSize.Height;
+                double popupSeparator = m_overflow[i] ? SeparatorLengthAlongStrip(this.GetItem(i), separator, !isVertical) : 0.0;
+                maxCross = Math.Max(maxCross, cross - popupSeparator);
             }
 
             // 4. Stretch fill (no overflow) splits the row evenly so the items are uniform and fill the
@@ -1110,7 +1133,7 @@ namespace AJut.UX.Controls
             int rowCount = count > 0 ? rows[count - 1] + 1 : 0;
 
             // 2. Each item's length as it sits in its row, where the first in a row has no leading separator, its place in
-            //    its row, and each row's length and depth
+            //    its row, and each row's length
             var lengthsInRow = new double[count];
             var indexInRow = new int[count];
             var rowLengths = new double[rowCount];
@@ -1123,20 +1146,21 @@ namespace AJut.UX.Controls
                 lengthsInRow[i] = isFirstInRow ? partitionLengths[i] : partitionLengths[i] + separator;
                 indexInRow[i] = countInRow[row]++;
                 rowLengths[row] += lengthsInRow[i];
-
-                Size desired = this.InternalChildren[i].DesiredSize;
-                rowCrossSizes[row] = Math.Max(rowCrossSizes[row], isVertical ? desired.Width : desired.Height);
             }
 
-            // 3. Every item shows, with its edges by its place in its row
+            // 3. Every item shows, with its edges by its place in its row, and each row is as deep as its deepest item, the
+            //    separator across it included
             for (int i = 0; i < count; ++i)
             {
                 ToggleStrip.ToggleItem item = this.GetItem(i);
                 if (item != null)
                 {
                     item.IsInOverflow = false;
-                    item.Edges = ToggleStripItemEdges.ForWrapped(indexInRow[i], countInRow[rows[i]], rows[i], rowCount, isVertical);
+                    this.SetEdges(i, item, ToggleStripItemEdges.ForWrapped(indexInRow[i], countInRow[rows[i]], rows[i], rowCount, isVertical));
                 }
+
+                Size desired = this.InternalChildren[i].DesiredSize;
+                rowCrossSizes[rows[i]] = Math.Max(rowCrossSizes[rows[i]], isVertical ? desired.Width : desired.Height);
             }
 
             owner.SetHasOverflow(false);
@@ -1184,6 +1208,51 @@ namespace AJut.UX.Controls
 
             return finalSize;
         }
+
+        // Gives an item its edges, and measures its button again if they changed what it draws. A separator is the thickness
+        // of a border inside the button's template, bound to the item's edges, so a button measured before it was given its
+        // edges is a separator too small, and left alone it stays that way through later layouts. Measuring it again is not
+        // enough by itself: only the border is due for a measure, and an element that is not due skips one at the size it was
+        // last measured at. So every element from the button down to the border is marked due first.
+        //
+        // The panel's own measure is where this has to happen, and it happens once: the edges come from lengths that leave
+        // the separators out, so the new measure changes no edges, and the same edges again measure nothing.
+        private void SetEdges (int index, ToggleStrip.ToggleItem item, ToggleStripItemEdges edges)
+        {
+            if (item.Edges == edges)
+            {
+                return;
+            }
+
+            item.Edges = edges;
+            UIElement button = this.InternalChildren[index];
+            if (InvalidateDownToWhatIsDue(button))
+            {
+                button.Measure(kNoLimit);
+            }
+        }
+
+        // Marks an element due for a measure if anything inside it is, and says whether it is due
+        private static bool InvalidateDownToWhatIsDue (UIElement element)
+        {
+            bool isDue = !element.IsMeasureValid;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); ++i)
+            {
+                if ((VisualTreeHelper.GetChild(element, i) is UIElement child) && InvalidateDownToWhatIsDue(child))
+                {
+                    isDue = true;
+                }
+            }
+
+            if (isDue)
+            {
+                element.InvalidateMeasure();
+            }
+
+            return isDue;
+        }
+
+        private static double LengthAlongStrip (UIElement child, bool isVertical) => isVertical ? child.DesiredSize.Height : child.DesiredSize.Width;
 
         // How much of an item's length along the strip is its own separators, as its edges stand
         private static double SeparatorLengthAlongStrip (ToggleStrip.ToggleItem item, double separator, bool isVertical)

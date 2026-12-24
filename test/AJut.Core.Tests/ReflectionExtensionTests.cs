@@ -83,6 +83,26 @@
         }
 
         [TestMethod]
+        public void ReflectionXT_EnsureSubObjectPath_KeepsAClassMadeInsideAStruct ()
+        {
+            var test = new PathRoot { Child = new PathChild { Holder = new StructHoldingAClass { Number = 3 } } };
+
+            _SetThrough("Child.Holder.Leaf.Value", 5);
+            Assert.AreEqual(5, test.Child.Holder.Leaf?.Value);
+            Assert.AreEqual(3, test.Child.Holder.Number, "The rest of the struct is as it was");
+
+            // A struct inside a struct, both on the way to the class
+            _SetThrough("Child.OuterHolder.Holder.Leaf.Value", 6);
+            Assert.AreEqual(6, test.Child.OuterHolder.Holder.Leaf?.Value);
+
+            void _SetThrough (string path, int value)
+            {
+                PropertyInfo property = test.GetComplexProperty(path, out object target, ensureSubObjectPath: true);
+                property.SetValue(target, value);
+            }
+        }
+
+        [TestMethod]
         public void ReflectionXT_SetComplexPropertyPathWorks_WithAStructBelowAClass ()
         {
             var test = new PathRoot { Child = new PathChild() };
@@ -291,6 +311,17 @@
         public StructyThing Inner { get; set; }
     }
 
+    public struct StructHoldingAClass
+    {
+        public int Number { get; set; }
+        public SimpleSetTest Leaf { get; set; }
+    }
+
+    public struct NestingStructHoldingAClass
+    {
+        public StructHoldingAClass Holder { get; set; }
+    }
+
     public class PathRoot
     {
         public PathChild Child { get; set; }
@@ -303,6 +334,8 @@
         public string Name { get; set; }
         public StructyThing Struct { get; set; }
         public NestingStructyThing Nested { get; set; }
+        public StructHoldingAClass Holder { get; set; }
+        public NestingStructHoldingAClass OuterHolder { get; set; }
         public SimpleSetTest Leaf { get; set; }
         public List<SimpleSetTest> Leaves { get; } = new List<SimpleSetTest>();
     }
