@@ -350,6 +350,79 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void PGTargeting_SeveralItems_SetToDefaultIsOfferedUntilEveryItemIsAtIt ()
+        {
+            DefaultedValueSource first = new DefaultedValueSource { Size = 5 };
+            DefaultedValueSource second = new DefaultedValueSource { Size = 9 };
+            PropertyGridController controller = ShowSeveral(first, second);
+            PropertyEditTarget size = Find(controller, nameof(DefaultedValueSource.Size));
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(size), "The second item is away from it, though the first, whose value shows, is not");
+
+            size.ResetToDefault();
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(size), "Both are at it");
+
+            second.Size = 9;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(size), "The second item's value is read as it is now");
+        }
+
+        [TestMethod]
+        public void PGTargeting_SeveralItems_SetToDefaultOnAnElevatedRow_IsOfferedUntilEveryItemIsAtIt ()
+        {
+            ElevatedOwner first = new ElevatedOwner { Child = new CountedSubscriptionSource { Name = null } };
+            ElevatedOwner second = new ElevatedOwner { Child = new CountedSubscriptionSource() };
+            PropertyGridController controller = ShowSeveral(first, second);
+            PropertyEditTarget child = Find(controller, nameof(ElevatedOwner.Child));
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(child), "The second item's elevated property is away from its default");
+
+            child.ResetToDefault();
+            Assert.IsNull(second.Child.Name);
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(child), "Both are at it");
+        }
+
+        [TestMethod]
+        public void PGTargeting_SeveralItems_AskingWhetherToOfferSetToDefault_CoercesNothing ()
+        {
+            // The default is null, which this source's coercion can't take
+            ShoutedName first = new ShoutedName();
+            ShoutedName second = new ShoutedName { Name = "LOUD" };
+            PropertyGridController controller = ShowSeveral(first, second);
+
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(Find(controller, nameof(ShoutedName.Name))));
+        }
+
+        [TestMethod]
+        public void PGTargeting_SeveralItems_SetToDefaultIsOffered_ThoughTheFirstLeftItUnannounced ()
+        {
+            DefaultedValueSource first = new DefaultedValueSource { Size = 5 };
+            DefaultedValueSource second = new DefaultedValueSource { Size = 5 };
+            PropertyGridController controller = ShowSeveral(first, second);
+            PropertyEditTarget size = Find(controller, nameof(DefaultedValueSource.Size));
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(size), "Both are at it");
+
+            first.Size = 9;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(size), "A reset would write the first item too");
+        }
+
+        [TestMethod]
+        public void PGTargeting_SetToDefaultIsOffered_ForAnObjectItsEditorChangedInPlace ()
+        {
+            SizedByItsOwnEditor source = new SizedByItsOwnEditor();
+            PropertyEditTarget size = Find(Show(source), nameof(SizedByItsOwnEditor.Size));
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(size), "Equal to its default, though not the same object");
+
+            source.Size.Width = 9;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(size), "The same object, changed inside");
+        }
+
+        [TestMethod]
+        public void PGTargeting_SetToDefaultIsNotOffered_ForAnElevatedPropertyWithNoSetter ()
+        {
+            PropertyEditTarget child = Find(Show(new FixedCityOwner()), nameof(FixedCityOwner.Child));
+            Assert.IsFalse(child.IsAtDefaultValue, "The elevated property is away from its default");
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(child), "But a reset has nowhere to go");
+        }
+
+        [TestMethod]
         public void PGTargeting_SeveralItems_TheShownValueHandedBackWritesNothing ()
         {
             Address first = new Address { City = "1" };
@@ -574,6 +647,20 @@ namespace AJut.UX.Tests
             public string City { get; } = "fixed";
         }
 
+        public class FixedCityOwner
+        {
+            [PGElevateChildProperty(nameof(FixedCity.City))]
+            public FixedCity Child { get; set; } = new FixedCity();
+        }
+
+        public class ShoutedName
+        {
+            [PGCoerce(nameof(Shout))]
+            public string Name { get; set; }
+
+            public static object Shout (object value) => ((string)value).ToUpperInvariant();
+        }
+
         public class Person : NotifyPropertyChanged
         {
             private Address m_address;
@@ -596,6 +683,15 @@ namespace AJut.UX.Tests
         {
             public EqualByValueSize Size { get; set; }
             public void RaiseSizeChanged () => this.RaisePropertyChanged(nameof(Size));
+        }
+
+        public class SizedByItsOwnEditor
+        {
+            [PGEditor("Size")]
+            [PGOverrideDefault(nameof(MakeDefaultSize))]
+            public EqualByValueSize Size { get; set; } = MakeDefaultSize();
+
+            public static EqualByValueSize MakeDefaultSize () => new EqualByValueSize { Width = 3 };
         }
 
         public class Bag

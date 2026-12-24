@@ -588,7 +588,34 @@ namespace AJut.UX.Controls
 
         private void OnSetPropertyToDefaultCanExecute (object sender, CanExecuteRoutedEventArgs e)
         {
-            e.CanExecute = e.Parameter is PropertyEditTarget target && PropertyGridRowRules.CanResetToDefault(target, Edit.GetIsReadOnly(this));
+            e.CanExecute = this.CanResetToDefault(e.Parameter);
+        }
+
+        private bool CanResetToDefault (object row)
+        {
+            return row is PropertyEditTarget target && PropertyGridRowRules.CanResetToDefault(target, Edit.GetIsReadOnly(this));
+        }
+
+        // WPF opens a menu whether or not anything in it can be chosen, so a row with nothing to reset would get a menu of one
+        // grayed out entry. Handling the event keeps the menu from opening. A row menu that already holds an app's own entries
+        // still opens. One an app only adds to in a ContextMenuOpening handler of its own, on the grid or above it, does not:
+        // those handlers run after this one.
+        protected override void OnContextMenuOpening (ContextMenuEventArgs e)
+        {
+            base.OnContextMenuOpening(e);
+
+            // The menu about to open is the first one on the way up from what was clicked, and an app's label can hold its own
+            DependencyObject menuOwner = (e.OriginalSource as DependencyObject)
+                ?.SearchParentsOf<DependencyObject>(eTraversalTree.Both, includeSelf: true)
+                .FirstOrDefault(element => (ContextMenuService.GetContextMenu(element) != null) && ContextMenuService.GetIsEnabled(element));
+            if ((menuOwner is FrameworkElement { Name: kPropertyRowLabelPartName } label)
+                && (label.ContextMenu.Items.Count == 1)
+                && (label.ContextMenu.Items[0] is MenuItem onlyEntry)
+                && (onlyEntry.Command == SetPropertyToDefaultCommand)
+                && !this.CanResetToDefault(label.DataContext))
+            {
+                e.Handled = true;
+            }
         }
 
         // ===========[ Label splitter ]===========================================

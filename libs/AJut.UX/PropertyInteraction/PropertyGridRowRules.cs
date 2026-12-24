@@ -185,12 +185,17 @@ namespace AJut.UX.PropertyInteraction
         }
 
         /// <summary>
-        /// Whether a row offers "Set to default": it has a default, it is a value rather than an expandable object, and it can
-        /// be set (a property shown by [PGShowReadonly] with no setter has nowhere for the reset to go)
+        /// Whether a row offers "Set to default": it has a default and is away from it, it is a value rather than an expandable
+        /// object, and it can be set (a property shown by [PGShowReadonly] with no setter has nowhere for the reset to go). A row
+        /// that stands for several items offers it until every one of them is at the default. An edit changes the answer, so ask
+        /// when the menu opens, not when the row is built.
         /// </summary>
         public static bool CanResetToDefault (PropertyEditTarget target)
         {
-            return target.HasDefaultValue && !target.IsExpandable && !target.IsReadOnly;
+            return target.HasDefaultValue
+                && !target.IsExpandable
+                && !target.IsReadOnly
+                && target.HasSomethingToReset();
         }
 
         /// <summary>Whether a row offers "Set to default" in a grid that may be read-only: never in a read-only grid, otherwise as <see cref="CanResetToDefault(PropertyEditTarget)"/></summary>

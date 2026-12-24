@@ -136,6 +136,33 @@ namespace AJut.UX.Tests
             }
         }
 
+        [TestMethod]
+        public void Grid_SetToDefault_FollowsTheValueAsItIsWhenTheMenuOpens ()
+        {
+            var settings = new Settings { Count = 0 };
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                Assert.IsFalse(_MenuHasEntries(), "The row was built with the value at its default");
+
+                settings.Count = 9;
+                Assert.IsTrue(_MenuHasEntries(), "The value has left its default since");
+
+                settings.Count = 0;
+                Assert.IsFalse(_MenuHasEntries(), "The value is back at its default");
+            }
+
+            // Fills a menu the way a long press on the row does
+            bool _MenuHasEntries ()
+            {
+                FlatTreeListView tree = TestViews.Descendants<FlatTreeListView>(grid).First();
+                FlatTreeItem countRow = tree.Items.First(item => (item.Source as PropertyEditTarget)?.PropertyPathTarget == nameof(Settings.Count));
+                IMenu menu = new PopupMenu(grid.Context!, grid).Menu!;
+                tree.RowMenuFactory!(countRow, menu);
+                return menu.HasVisibleItems;
+            }
+        }
+
         // What the keyboard opening does to a window that resizes for it: the grid is laid out again, shorter. The focused
         // field's row is the same view after, and the field keeps its focus, which is what lets the keyboard stay up.
         [TestMethod]

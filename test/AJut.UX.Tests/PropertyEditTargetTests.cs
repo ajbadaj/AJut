@@ -963,6 +963,20 @@ namespace AJut.UX.Tests
             Assert.IsTrue(number.IsAtDefaultValue, "Parent IsAtDefaultValue should be true after reset");
         }
 
+        [TestMethod]
+        public void PET_ElevateAsParent_CanResetToDefault_FollowsTheChild ()
+        {
+            var model = new WrapperElevationModel();
+            var targets = PropertyEditTarget.GenerateForPropertiesOf(model).ToList();
+            SetupAll(targets);
+
+            var number = Find(targets, "Number");
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(number), "The child starts at its default");
+
+            number.ElevatedChildTarget.EditValue = 42;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(number), "The child is away from its default");
+        }
+
         // ===[ AltPropertyAlias tests ]===
 
         [TestMethod]

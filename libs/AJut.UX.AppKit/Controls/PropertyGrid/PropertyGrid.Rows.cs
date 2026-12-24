@@ -158,15 +158,12 @@ namespace AJut.UX.Controls
                     editor.ToolTip = toolTip;
                 }
 
-                // 5. "Set to default" on a right click anywhere on the row, where it applies (see HitTest)
-                if (PropertyGridRowRules.CanResetToDefault(m_target, owner.IsReadOnly))
-                {
-                    var menu = new NSMenu { AutoEnablesItems = false };
-                    var setToDefault = new NSMenuItem("Set to default");
-                    m_bindings.BindCommand(setToDefault, new ActionCommand(m_target.ResetToDefault));
-                    menu.AddItem(setToDefault);
-                    this.Menu = menu;
-                }
+                // 5. "Set to default" on a right click anywhere on the row (see HitTest), while it applies (see Menu)
+                var menu = new NSMenu { AutoEnablesItems = false };
+                var setToDefault = new NSMenuItem("Set to default");
+                m_bindings.BindCommand(setToDefault, new ActionCommand(m_target.ResetToDefault));
+                menu.AddItem(setToDefault);
+                this.Menu = menu;
             }
 
             // For a peer the runtime makes over an existing native row, which has no owner or item to tell
@@ -176,6 +173,16 @@ namespace AJut.UX.Controls
 
             public override bool IsFlipped => true;
 
+            // The row's menu while it has something to offer, and null otherwise. An edit changes the answer, so it is worked out
+            // each time something asks: HitTest and MenuForEvent for a right click, and the name's label for VoiceOver.
+            public override NSMenu Menu
+            {
+                get => this.CanResetToDefault() ? base.Menu : null;
+                set => base.Menu = value;
+            }
+
+            public override NSMenu MenuForEvent (NSEvent theEvent) => this.Menu;
+
             // A right click goes to the view under the pointer, which is nearly always the label or the editor rather than
             // the row, so the row's menu never came up. While a right click (or a Control click) is being delivered, a row
             // with a menu takes it for itself, so "Set to default" comes up anywhere on the row. Only those clicks are
@@ -183,9 +190,9 @@ namespace AJut.UX.Controls
             public override NSView HitTest (CGPoint point)
             {
                 NSView hit = base.HitTest(point);
-                if ((hit == null) || (this.Menu == null))
+                if (hit == null)
                 {
-                    return hit;
+                    return null;
                 }
 
                 NSEvent current = NSApplication.SharedApplication.CurrentEvent;
@@ -193,7 +200,8 @@ namespace AJut.UX.Controls
                     && ((current.Type == NSEventType.RightMouseDown)
                         || ((current.Type == NSEventType.LeftMouseDown) && current.ModifierFlags.HasFlag(NSEventModifierMask.ControlKeyMask)));
 
-                return isRightClick ? this : hit;
+                // Whether there is a menu is asked last: it reads the app's objects, and most hit tests are not for a right click
+                return (isRightClick && (this.Menu != null)) ? this : hit;
             }
 
             /// <summary>Whether any of the row is in view; the table keeps a few rows ready just off screen</summary>
@@ -273,6 +281,15 @@ namespace AJut.UX.Controls
 
                 labelWidth += LabelFrameView.kLeadingEdgeThickness + LabelFrameView.kTextInset + LabelFrameView.kEdgeThickness;
                 return PropertyGridRowRules.ToLabelColumnWidth(labelWidth, m_item.IndentWidth, kExpanderColumnWidth);
+            }
+
+            // The table can hold a row the grid has let go of, and one made over an existing native row has no target or owner
+            private bool CanResetToDefault ()
+            {
+                return !m_isTornDown
+                    && (m_target != null)
+                    && m_owner.TryGetTarget(out PropertyGrid owner)
+                    && PropertyGridRowRules.CanResetToDefault(m_target, owner.IsReadOnly);
             }
 
             private void RefreshSelection () => m_labelFrame.IsSelected = m_item.IsSelected;
