@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- An app that gives its font to its activity theme. Monospace, since a test can measure it. -->
+  <style name="TestAppFont">
+    <item name="android:fontFamily">monospace</item>
+  </style>
+</resources>

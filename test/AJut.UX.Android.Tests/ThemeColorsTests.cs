@@ -1,6 +1,7 @@
 namespace AJut.UX.Tests
 {
     using System;
+    using System.Linq;
     using AJut.UX;
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
@@ -8,6 +9,7 @@ namespace AJut.UX.Tests
     using Android.Content;
     using Android.Graphics.Drawables;
     using Android.Views;
+    using Android.Widget;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using AndroidColor = Android.Graphics.Color;
 
@@ -17,6 +19,14 @@ namespace AJut.UX.Tests
         private static readonly ThemedColor kProbe = ThemedColor.FromArgb(AJutThemeKeys.ColorEditIngressControl_HighlightBorderBrush, 0xFF010203, 0xFF040506);
         private static readonly ThemedColor kButtonBackground = ThemedColor.FromArgb("ButtonBackground", 0xFF010203, 0xFF040506);
 
+        // An app's own colors
+        private static readonly ThemedColor kHighlight = ThemedColor.FromArgb("AJut_Color_PrimaryHighlight", 0xFF112233, 0xFF445566);
+        private static readonly ThemedGradient kStripGradient = new ThemedGradient(
+            AJutThemeKeys.ToggleStripButton_CheckedBackground,
+            Light: new[] { ThemedGradient.Stop(0.0, 0xFF010203), ThemedGradient.Stop(1.0, 0xFF040506) },
+            Dark: new[] { ThemedGradient.Stop(0.0, 0xFF070809), ThemedGradient.Stop(1.0, 0xFF0A0B0C) }
+        );
+
         // Read before any test here changes it, so it can be put back
         private static readonly bool kUsesTouchVariantAtStart = ThemeColors.UsesTouchVariant;
 
@@ -25,6 +35,8 @@ namespace AJut.UX.Tests
         {
             ThemeColors.IsThemeLoaded = false;
             ThemeColors.UsesTouchVariant = kUsesTouchVariantAtStart;
+            ThemeColors.RemoveThemedColor(kHighlight.Key);
+            ThemeColors.RemoveThemedColor(kStripGradient.Key);
         }
 
         [TestMethod]
@@ -85,8 +97,72 @@ namespace AJut.UX.Tests
             Assert.AreEqual(isDark ? kButtonBackground.Dark : kButtonBackground.Light, ThemeColors.Resolve(TestHost.RequiredContext, kButtonBackground));
         }
 
+        // ===========[ An app's own colors ]===================================
+        [TestMethod]
+        public void Themed_AppColorSet_EveryWayToAColorTakesIt () => AssertEveryWayToAColorTakesTheAppsColor(usesTouch: false);
+
+        [TestMethod]
+        public void Themed_TouchVariant_AppColorSet_EveryWayToAColorTakesIt () => AssertEveryWayToAColorTakesTheAppsColor(usesTouch: true);
+
+        private static void AssertEveryWayToAColorTakesTheAppsColor (bool usesTouch)
+        {
+            Context context = TestHost.RequiredContext;
+            ThemeColors.IsThemeLoaded = true;
+            ThemeColors.UsesTouchVariant = usesTouch;
+            ThemeColors.SetThemedColor(kHighlight);
+            ColorArgb expected = ThemeColors.IsDark(context) ? kHighlight.Dark : kHighlight.Light;
+
+            // 1. A key that leads to it, the accent a button takes with none of its own, and a stock widget
+            Assert.AreEqual(expected, ThemeColors.Resolve(context, ThemedColor.FromArgb("AJut_Brush_PrimaryHighlight", 0, 0)));
+            Assert.AreEqual(expected, AJutButtonAccent(context));
+            Assert.AreEqual(expected, TrackOfAStockSwitchThatIsOn(context));
+
+            // 2. And all of them give it back
+            ThemeColors.RemoveThemedColor(kHighlight.Key);
+            Assert.IsTrue(AJutPalette.For(ThemeColors.IsDark(context), ThemeColors.UsesTouchVariant).TryGetColor(kHighlight.Key, out ColorArgb ajuts));
+            Assert.AreNotEqual(expected, ajuts);
+            Assert.AreEqual(ajuts, ThemeColors.Resolve(context, ThemedColor.FromArgb("AJut_Brush_PrimaryHighlight", 0, 0)));
+            Assert.AreEqual(ajuts, AJutButtonAccent(context));
+            Assert.AreEqual(ajuts, TrackOfAStockSwitchThatIsOn(context));
+        }
+
+        [TestMethod]
+        public void Themed_AppGradientSet_IsWhatTheKeyPaints ()
+        {
+            Context context = TestHost.RequiredContext;
+            ThemeColors.IsThemeLoaded = true;
+            ThemeColors.SetThemedGradient(kStripGradient);
+
+            var none = new ThemedGradient(kStripGradient.Key, new[] { ThemedGradient.Stop(0.0, 0) }, new[] { ThemedGradient.Stop(0.0, 0) });
+            CollectionAssert.AreEqual(
+                (ThemeColors.IsDark(context) ? kStripGradient.Dark : kStripGradient.Light).ToArray(),
+                ThemeColors.Resolve(context, none).ToArray()
+            );
+        }
+
+        [TestMethod]
+        public void Unthemed_AppColorSet_ChangesNothing ()
+        {
+            Context context = TestHost.RequiredContext;
+            ThemeColors.IsThemeLoaded = false;
+            ThemeColors.SetThemedColor(kHighlight);
+
+            var asked = ThemedColor.FromArgb(kHighlight.Key, 0xFF010101, 0xFF020202);
+            Assert.AreEqual(ThemeColors.IsDark(context) ? asked.Dark : asked.Light, ThemeColors.Resolve(context, asked));
+        }
+
+        private static ColorArgb TrackOfAStockSwitchThatIsOn (Context context)
+        {
+            var toggle = new Switch(context);
+            StockControlTint.Apply(toggle);
+            int[] isOn = { Android.Resource.Attribute.StateEnabled, Android.Resource.Attribute.StateChecked };
+            return new AndroidColor(toggle.TrackTintList!.GetColorForState(isOn, AndroidColor.Transparent)).ToColorArgb();
+        }
+
         // The obsolete AutoBrushButton keeps the default accent it shipped with
 #pragma warning disable CS0618
+        private static ColorArgb AJutButtonAccent (Context context) => new AutoBrushButton(context).PropagatedAccentColor.ToColorArgb();
+
         [TestMethod]
         public void Themed_AutoBrushButtonWithNoAccent_DerivesFromTheThemesAccent ()
         {

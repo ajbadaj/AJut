@@ -44,6 +44,9 @@ namespace AJut.UX.Controls
             private readonly BindingSet m_bindings = new BindingSet();
             private readonly TextView m_name;
             private readonly TextView m_subtitle;
+
+            // The name's font as the theme gave it, which the bold name is made from: the name's own is the bold one by then
+            private readonly Typeface? m_nameFont;
             private bool m_isTornDown;
 
             public RowView (PropertyGrid owner, FlatTreeItem item) : base(owner.Context)
@@ -62,11 +65,12 @@ namespace AJut.UX.Controls
 
                 var labelColumn = new LinearLayout(context) { Orientation = Orientation.Vertical };
                 m_name = CreateText(context, MobileLook.PropertyGrid.LabelFontSize, RowColors.Label, MobileLook.PropertyGrid.LabelOpacity);
+                m_nameFont = m_name.Typeface;
                 labelColumn.AddView(m_name);
 
                 // A view that is Gone gives up its space, so an empty subtitle leaves no blank line under the name
                 m_subtitle = CreateText(context, MobileLook.PropertyGrid.SubtitleFontSize, RowColors.Subtitle, MobileLook.PropertyGrid.SubtitleOpacity);
-                m_subtitle.SetTypeface(null, TypefaceStyle.Italic);
+                m_subtitle.SetTypeface(m_subtitle.Typeface, TypefaceStyle.Italic);
                 m_subtitle.Visibility = ViewStates.Gone;
                 labelColumn.AddView(m_subtitle);
 
@@ -197,7 +201,7 @@ namespace AJut.UX.Controls
 
             private void RefreshNameWeight ()
             {
-                m_name.SetTypeface(null, PropertyGridRowRules.UsesDefaultValueLabel(m_target!) ? TypefaceStyle.Normal : TypefaceStyle.Bold);
+                m_name.SetTypeface(m_nameFont, PropertyGridRowRules.UsesDefaultValueLabel(m_target!) ? TypefaceStyle.Normal : TypefaceStyle.Bold);
             }
         }
 

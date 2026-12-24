@@ -3,6 +3,7 @@ namespace AJut.UX.Theming
     using System;
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
+    using System.Linq;
     using AJut.UX.Helpers;
 
     /// <summary>
@@ -180,11 +181,17 @@ namespace AJut.UX.Theming
             /// </remarks>
             internal Table WithColors (IEnumerable<KeyValuePair<string, ColorArgb>> colors)
             {
+                return this.WithPaints(colors.Select(pair => KeyValuePair.Create(pair.Key, new AJutThemePaint(pair.Value))));
+            }
+
+            /// <summary>What <see cref="WithColors"/> does, for solid colors and gradients alike</summary>
+            internal Table WithPaints (IEnumerable<KeyValuePair<string, AJutThemePaint>> paints)
+            {
                 // A lookup goes through a table's own entries ahead of AJutThemeKeys', so an entry here is enough for a control key too
                 var entries = new Dictionary<string, AJutThemeEntry>(m_entries);
-                foreach (KeyValuePair<string, ColorArgb> pair in colors)
+                foreach (KeyValuePair<string, AJutThemePaint> pair in paints)
                 {
-                    entries[pair.Key] = AJutThemeEntry.Solid(pair.Value);
+                    entries[pair.Key] = AJutThemeEntry.Of(pair.Value);
                 }
 
                 return new Table(this.ThemeName, entries);
@@ -320,8 +327,8 @@ namespace AJut.UX.Theming
         /// <summary>A solid color, from 0xAARRGGBB.</summary>
         public static AJutThemeEntry Solid (uint argb, double opacity = 1.0) => new AJutThemeEntry(new AJutThemePaint(_Unpack(argb)), null, opacity, null);
 
-        /// <summary>A solid color.</summary>
-        public static AJutThemeEntry Solid (ColorArgb color) => new AJutThemeEntry(new AJutThemePaint(color), null, 1.0, null);
+        /// <summary>A paint that is made already, a solid color or a gradient.</summary>
+        public static AJutThemeEntry Of (AJutThemePaint paint) => new AJutThemeEntry(paint, null, 1.0, null);
 
         /// <summary>A top to bottom gradient. One whose stops all have their own colors is the same in every theme.</summary>
         public static AJutThemeEntry Gradient (params AJutThemeStop[] stops)

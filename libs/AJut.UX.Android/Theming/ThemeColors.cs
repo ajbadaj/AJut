@@ -37,10 +37,13 @@ namespace AJut.UX.Theming
     /// theme loaded a control paints its literal defaults, picked by the context's night mode, so it looks sane in
     /// light and dark with nothing set up. With the AJut theme loaded it paints the AJut palette (from
     /// <see cref="AJutPalette"/>, shared with every other toolkit), falling back to the literal for any key the
-    /// palette has no solid color for.
+    /// palette has no solid color for. The colors an app has set (<see cref="SetThemedColor"/>) take the place of the
+    /// palette's, for every key that leads to one of them.
     /// </summary>
     public static class ThemeColors
     {
+        private static readonly AJutPaletteOverlay g_appColors = new AJutPaletteOverlay();
+
         // ===========[ Properties ]===================================
         /// <summary>
         /// Whether AJut controls paint the AJut palette rather than their plain defaults. Set it before the views are
@@ -71,26 +74,77 @@ namespace AJut.UX.Theming
         /// <summary>The color to paint for <paramref name="color"/> in <paramref name="context"/>.</summary>
         public static ColorArgb Resolve (Context context, ThemedColor color)
         {
-            bool isDark = IsDark(context);
-            if (IsThemeLoaded && AJutPalette.For(isDark, UsesTouchVariant).TryGetColor(color.Key, out ColorArgb themed))
+            if (IsThemeLoaded && FindPalette(context).TryGetColor(color.Key, out ColorArgb themed))
             {
                 return themed;
             }
 
-            return isDark ? color.Dark : color.Light;
+            return IsDark(context) ? color.Dark : color.Light;
         }
 
         /// <summary>The stops to paint for <paramref name="gradient"/> in <paramref name="context"/>, top to bottom; a themed solid color comes back as one stop.</summary>
         public static IReadOnlyList<AJutGradientStop> Resolve (Context context, ThemedGradient gradient)
         {
-            bool isDark = IsDark(context);
-            if (IsThemeLoaded && AJutPalette.For(isDark, UsesTouchVariant).TryGetPaint(gradient.Key, out AJutThemePaint? themed))
+            if (IsThemeLoaded && FindPalette(context).TryGetPaint(gradient.Key, out AJutThemePaint? themed))
             {
                 return themed.IsGradient ? themed.GradientStops : new[] { new AJutGradientStop(0.0, themed.Color) };
             }
 
-            return isDark ? gradient.Dark : gradient.Light;
+            return IsDark(context) ? gradient.Dark : gradient.Light;
         }
+
+        /// <summary>
+        /// Sets a palette key to colors of the app's own while the AJut theme is loaded: the key, and its color in a light UI
+        /// and in a dark one. Every AJut control, and every stock widget <see cref="StockControlTint"/> paints, that takes the
+        /// key follows, through however many other keys: set AJut_Color_PrimaryHighlight and the accent, a checked button and a
+        /// switch that is on all change. The touch variant takes it too.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Set an app's colors at startup, with <see cref="IsThemeLoaded"/>, before the first view is made. A view that is
+        /// already showing isn't told: some of what it paints is looked up as it draws and some was looked up when it was
+        /// made, so it can show both. To change a color while views are showing, set it and recreate the activity afterward
+        /// (Activity.Recreate).
+        /// </para>
+        /// <para>
+        /// AJut's highlight comes in shades, each a key of its own that isn't worked out from the others, so a brand color is
+        /// set on all of them: AJut_Color_PrimaryHighlight, and the same name with Bright, Dark, Desat, and Tint after it. Three
+        /// more have a blue of their own in at least one palette: AJut_Color_ListSelection, AJut_Color_ListSelectionBackground,
+        /// and AJut_Color_TreeSelection. So does AJut_Brush_ButtonBackgroundPressed in the dark touch palette. Tint and
+        /// ListSelectionBackground are laid over other colors, so give them a low alpha.
+        /// </para>
+        /// <para>
+        /// A key has one color for light and one for dark, which the touch palettes share: setting one that AJut's touch
+        /// palettes have a value of their own for (the button fills) replaces both.
+        /// </para>
+        /// <para>
+        /// A key of the app's own is fine as well, for its own drawing through <see cref="Resolve(Context, ThemedColor)"/>. One
+        /// AJut doesn't have is mentioned in the log, once logging is set up (<see cref="ApplicationUtilities.RunOnetimeSetup"/>),
+        /// since it can also be a misspelled one. What Android draws from the
+        /// activity's theme (a dialog, a menu, selected text) isn't reached from here: Theme.AJut's colors are resources, which
+        /// an app declares again under the same names.
+        /// </para>
+        /// </remarks>
+        public static void SetThemedColor (ThemedColor color) => g_appColors.SetColor(color.Key, color.Light, color.Dark);
+
+        /// <summary>
+        /// Sets a palette key to a top to bottom gradient of the app's own, the way <see cref="SetThemedColor"/> sets one color.
+        /// It is for the keys controls paint as gradients: AJut_Brush_PopOutControlBackground, the face of a toggle strip, an
+        /// EnumComboBox, a NumericEditor and a DateTimeEditIngressControl, and the ToggleStripButton keys, such as
+        /// <see cref="AJutThemeKeys.ToggleStripButton_CheckedBackground"/>.
+        /// </summary>
+        /// <remarks>
+        /// Everything else takes a key as one color, button fills included, and has none to take from a gradient: it falls back
+        /// to a plain default that won't match the theme, and nothing says so. Before Android 10 a gradient's colors are spaced
+        /// evenly, whatever its offsets.
+        /// </remarks>
+        public static void SetThemedGradient (ThemedGradient gradient) => g_appColors.SetGradient(gradient.Key, gradient.Light, gradient.Dark);
+
+        /// <summary>
+        /// Gives a key back what AJut's palette has for it, undoing <see cref="SetThemedColor"/> and <see cref="SetThemedGradient"/>.
+        /// Fine to call for a key that was never set. Views already showing need their activity recreated, as with setting one.
+        /// </summary>
+        public static void RemoveThemedColor (string key) => g_appColors.Remove(key);
 
         /// <summary>A drawable that paints <paramref name="stops"/> top to bottom (or one solid color), with the given corner radii.</summary>
         public static GradientDrawable ToDrawable (IReadOnlyList<AJutGradientStop> stops, float[]? cornerRadii = null)
@@ -129,5 +183,8 @@ namespace AJut.UX.Theming
 
             return drawable;
         }
+
+        /// <summary>The AJut palette for <paramref name="context"/>'s light or dark, with the app's own colors in it. It only applies while <see cref="IsThemeLoaded"/>.</summary>
+        internal static AJutPalette.Table FindPalette (Context context) => g_appColors.For(IsDark(context), UsesTouchVariant);
     }
 }

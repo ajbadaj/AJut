@@ -9,6 +9,7 @@
 #   .\visit-showroom-pages.ps1 -OutDir C:\shots -Themes ajut -Device emulator-5554
 #   .\visit-showroom-pages.ps1 -OutDir C:\shots -Themes ajut -Touch off   the AJut theme's desktop palette
 #   .\visit-showroom-pages.ps1 -OutDir C:\shots -Themes ajut -Mode dark -Pages 'Theme Tester'
+#   .\visit-showroom-pages.ps1 -NoScreenshots -Themes ajut -Colors app    an app's own colors, only checking each page stays up
 #
 # Light and dark follow the device's night mode (adb shell cmd uimode night yes, or no, before a run), unless -Mode
 # forces one in the app, the way the showroom's theme bar does.
@@ -22,9 +23,9 @@
 #
 # Exit code is 0 when every page stayed up, and 1 when the app died on any of them.
 param(
-    [Parameter(Mandatory = $true)]
+    # Where the screenshots go; needed unless -NoScreenshots
     [string]$OutDir,
-    [string[]]$Pages = @('Home', 'Controls', 'AJutButton', 'AJutToolbar', 'Auto Brush', 'AutoGrid', 'BusyWait', 'ColorEditIngressControl', 'DateTimeEditIngressControl', 'EditableTextBlock', 'EnumComboBox', 'EnumToggleStrip', 'FlatTreeListView', 'NumericEditor', 'PageStack', 'PopupMenuButton', 'PropertyGrid', 'SimpleWrapPanel', 'Svg', 'ToggleStrip', 'UIElementRepeater', 'Debug', 'AppThemeManager', 'Leak Probe', 'Theme Tester'),
+    [string[]]$Pages = @('Home', 'Controls', 'AJutButton', 'AJutToolbar', 'Auto Brush', 'AutoGrid', 'BusyWait', 'ColorEditIngressControl', 'DateTimeEditIngressControl', 'EditableTextBlock', 'EnumComboBox', 'EnumToggleStrip', 'FlatTreeListView', 'NumericEditor', 'PageStack', 'PopupMenuButton', 'PropertyGrid', 'SimpleWrapPanel', 'Svg', 'ToggleStrip', 'UIElementRepeater', 'Debug', 'App Colors', 'AppThemeManager', 'Leak Probe', 'Theme Tester'),
     [string[]]$Themes = @('plain', 'ajut'),
     # The theme bar's Dark, Light or System; left out, System, or with -Touch the light or dark the device shows
     [ValidateSet('dark', 'light', 'system')]
@@ -32,6 +33,10 @@ param(
     # The AJut theme's touch variant, on or off; left out, the app's default (on)
     [ValidateSet('on', 'off')]
     [string]$Touch,
+    # The showroom's own colors over the AJut palette, or AJut's; left out, AJut's
+    [ValidateSet('app', 'ajut')]
+    [string]$Colors,
+    [switch]$NoScreenshots,
     [string]$Device,
     [int]$SettleSeconds = 3
 )
@@ -55,7 +60,14 @@ if ($Device) {
     $adbTarget = @('-s', $Device)
 }
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+if (-not $NoScreenshots) {
+    if (-not $OutDir) {
+        throw 'Give -OutDir a folder for the screenshots, or pass -NoScreenshots.'
+    }
+
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+}
+
 $anyDied = $false
 
 foreach ($theme in $Themes) {
@@ -82,13 +94,22 @@ foreach ($theme in $Themes) {
             $touchTag = "-touch$Touch"
         }
 
+        $colorsTag = ''
+        if ($Colors) {
+            $startArgs += @('--es', 'colors', $Colors)
+            $colorsTag = "-colors$Colors"
+        }
+
         & $adb @adbTarget @startArgs | Out-Null
         Start-Sleep -Seconds $SettleSeconds
 
         # 2. Screenshot, written on the device and pulled (see the header)
-        $shot = Join-Path $OutDir ("$theme$modeTag$touchTag-$page.png" -replace ' ', '')
-        & $adb @adbTarget shell screencap -p $kDeviceShot
-        & $adb @adbTarget pull $kDeviceShot $shot | Out-Null
+        $shot = ''
+        if (-not $NoScreenshots) {
+            $shot = Join-Path $OutDir ("$theme$modeTag$touchTag$colorsTag-$page.png" -replace ' ', '')
+            & $adb @adbTarget shell screencap -p $kDeviceShot
+            & $adb @adbTarget pull $kDeviceShot $shot | Out-Null
+        }
 
         # 3. Report whether the app is still up, and the app's own crash lines. The system's lines about the
         #    previous instance being stopped are left out.
@@ -107,7 +128,9 @@ foreach ($theme in $Themes) {
     }
 }
 
-& $adb @adbTarget shell rm -f $kDeviceShot
+if (-not $NoScreenshots) {
+    & $adb @adbTarget shell rm -f $kDeviceShot
+}
 
 if ($anyDied) {
     exit 1

@@ -15,8 +15,25 @@ namespace AJutShowRoomAndroid
         // AJut's own default for the touch variant, read before the showroom changes it: off, as on every stack
         private static readonly bool kSystemUsesTouchVariant = ThemeColors.UsesTouchVariant;
 
+        // Every key with AJut's blue in it, since AJut doesn't work them out from each other (the pressed button's is only
+        // blue in the dark touch palette), and the panel behind a page
+        private static readonly ThemedColor[] kAppColors = new[]
+        {
+            ThemedColor.FromArgb("AJut_Color_PrimaryHighlight", light: 0xFF7A3FC0, dark: 0xFF8E5BD6),
+            ThemedColor.FromArgb("AJut_Color_PrimaryHighlightDark", light: 0xFF54288A, dark: 0xFF5E3699),
+            ThemedColor.FromArgb("AJut_Color_PrimaryHighlightBright", light: 0xFF9A5CE6, dark: 0xFFB58CF0),
+            ThemedColor.FromArgb("AJut_Color_PrimaryHighlightDesat", light: 0xFFA58BC4, dark: 0xFF8D7AA8),
+            ThemedColor.FromArgb("AJut_Color_PrimaryHighlightTint", light: 0x377A3FC0, dark: 0x378E5BD6),
+            ThemedColor.FromArgb("AJut_Color_ListSelection", light: 0xFF9A5CE6, dark: 0xFF6A3FA8),
+            ThemedColor.FromArgb("AJut_Color_ListSelectionBackground", light: 0x199A5CE6, dark: 0x19B58CF0),
+            ThemedColor.FromArgb("AJut_Color_TreeSelection", light: 0xFF7A3FC0, dark: 0xFF6A3FA8),
+            ThemedColor.FromArgb("AJut_Brush_ButtonBackgroundPressed", light: 0xFFCCCCCC, dark: 0xFF4F2F7F),
+            ThemedColor.FromArgb("AJut_Color_PanelBackground", light: 0xFFFBF7F0, dark: 0xFF241F1C),
+        };
+
         private eThemeMode m_themeMode = eThemeMode.System;
         private bool m_useAJutTheme;
+        private bool m_usesAppColors;
         private bool m_usesTouchVariantChoice = kSystemUsesTouchVariant;
         private AppThemeManager? m_theme;
 
@@ -78,6 +95,31 @@ namespace AJutShowRoomAndroid
                 m_usesTouchVariantChoice = value;
                 ThemeColors.UsesTouchVariant = value;
                 this.RaisePropertyChanged();
+            }
+        }
+
+        /// <summary>Whether the showroom lays colors of its own over the AJut palette, as an app with a brand does. They only show with the AJut theme on.</summary>
+        public bool UsesAppColors
+        {
+            get => m_usesAppColors;
+            set
+            {
+                if (!this.SetAndRaiseIfChanged(ref m_usesAppColors, value))
+                {
+                    return;
+                }
+
+                foreach (ThemedColor color in kAppColors)
+                {
+                    if (value)
+                    {
+                        ThemeColors.SetThemedColor(color);
+                    }
+                    else
+                    {
+                        ThemeColors.RemoveThemedColor(color.Key);
+                    }
+                }
             }
         }
 

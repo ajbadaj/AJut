@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- StockControlTint's tags on a widget: what it gave each part of it, so it can tell its own look from one the app gave since -->
+  <item type="id" name="ajut_stock_tint_background" />
+  <item type="id" name="ajut_stock_tint_background_tint" />
+  <item type="id" name="ajut_stock_tint_button_tint" />
+  <item type="id" name="ajut_stock_tint_caret" />
+  <item type="id" name="ajut_stock_tint_focus" />
+  <item type="id" name="ajut_stock_tint_hint" />
+  <item type="id" name="ajut_stock_tint_popup" />
+  <item type="id" name="ajut_stock_tint_text" />
+  <item type="id" name="ajut_stock_tint_thumb" />
+  <item type="id" name="ajut_stock_tint_track" />
+</resources>

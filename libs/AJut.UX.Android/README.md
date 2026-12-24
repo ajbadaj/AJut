@@ -58,13 +58,32 @@ To let the user pick light, dark, or the device's own setting, make one `AppThem
 protected override void AttachBaseContext (Context? @base)
 {
     base.AttachBaseContext(@base);
-    MyApp.Theme.ApplyTo(this);
+    MyApp.AppTheme.ApplyTo(this);
 }
 ```
 
-`MyApp.Theme` here is the app's one `AppThemeManager`, made from any context of the app before the first activity attaches. Setting its `ThemeConfiguration` saves the choice and recreates each activity it changes, the same way Android handles any configuration change.
+`MyApp.AppTheme` here is the app's one `AppThemeManager`, made from any context of the app before the first activity attaches. Setting its `ThemeConfiguration` saves the choice and recreates each activity it changes, the same way Android handles any configuration change.
 
-Android's own widgets can take the AJut look too. `Theme.AJut` is an activity theme with the AJut accent and control colors in light and dark (`[Activity(Theme = "@style/Theme.AJut")]`), for an app that always runs the AJut theme. `StockControlTint.Apply(view)` gives every `CheckBox`, `RadioButton`, `Switch` and `Spinner` under a view the AJut palette at runtime, following the AJut theme on or off; `AppThemeManager` runs it on each activity it themes as the activity starts, so only views added after that need it.
+Android's own widgets can take the AJut look too. `Theme.AJut` is an activity theme with the AJut accent and control colors in light and dark (`[Activity(Theme = "@style/Theme.AJut")]`), for an app that always runs the AJut theme. `StockControlTint.Apply(view)` gives every `CheckBox`, `RadioButton`, `Switch`, `Spinner`, plain `Button`, and `EditText` under a view the AJut palette at runtime, following the AJut theme on or off; `AppThemeManager` runs it on each activity it themes as the activity starts, so only views added after that need it. A button or text field whose background you set to a flat color, a shape, or nothing keeps it, and so does one you had already colored with `android:backgroundTint`. A borderless button, or one with a ripple of your own, can't be told from a plain one and is given AJut's face. A `MaterialButton` with a fill of its own, which an AppCompat activity with a Material Components theme makes of every `<Button>` in a layout, keeps Google's look.
+
+Applied again, it paints what it painted before in the palette of the moment, and leaves anything you have changed since. So an activity that handles a light or dark switch itself (`configChanges="uiMode"`) calls it from `OnConfigurationChanged`, and a list that colors a row as it binds it sets that color both ways, since `Apply` won't put AJut's back.
+
+### Your app's own colors
+`ThemeColors.SetThemedColor` puts a color of your own in place of one of AJut's, for light and for dark, on AJut's controls and on the stock widgets `StockControlTint` covers. Anything that leads to the key follows it. Set your colors as the app starts, before the first view is made:
+
+```cs
+ThemeColors.IsThemeLoaded = true;
+ThemeColors.SetThemedColor(ThemedColor.FromArgb("AJut_Color_PrimaryHighlight", light: 0xFF7A3FC0, dark: 0xFF8E5BD6));
+```
+
+The highlight's shades aren't worked out from each other, so a brand color is set on each of them:
+* `AJut_Color_PrimaryHighlight`, and the same name with `Bright`, `Dark`, `Desat`, and `Tint` after it.
+* `AJut_Color_ListSelection`, `AJut_Color_ListSelectionBackground`, and `AJut_Color_TreeSelection`, for selected rows.
+* `AJut_Brush_ButtonBackgroundPressed`, if you use the touch palettes.
+
+To change a color while the app is showing, set it and call `Recreate` on the activity.
+
+The colors in `Theme.AJut` are Android resources, which dialogs, menus, and selected text take. Declare `ajut_accent`, `ajut_control_normal`, and `ajut_text_selection` in your app's own `values` and `values-night`, and yours are used.
 
 ## Licensing
 This software uses an MIT License, see LICENSE - terms and conditions contained therein.

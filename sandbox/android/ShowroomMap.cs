@@ -41,6 +41,7 @@ namespace AJutShowRoomAndroid
 
         public static AreaPage CreateDebugArea () => new AreaPage(
             "Debug",
+            new AreaEntry("App Colors", () => new AppColorsPage()),
             new AreaEntry("AppThemeManager", () => new AppThemeManagerPage()),
             new AreaEntry("Leak Probe", () => new LeakProbePage()),
             new AreaEntry("Theme Tester", () => new ThemeTesterPage())
@@ -109,10 +110,9 @@ namespace AJutShowRoomAndroid
             m_list.ItemClick += this.OnItemClick;
 
             // Themed, the list of pages sits on the navigation level, as an area's page list does in the WinUI3 showroom
-            if (ThemeColors.IsThemeLoaded
-                && AJutPalette.For(ThemeColors.IsDark(host), ThemeColors.UsesTouchVariant).TryGetColor("AJut_Brush_NavigationPanelBackground", out ColorArgb navigation))
+            if (ThemeColors.IsThemeLoaded)
             {
-                m_list.SetBackgroundColor(navigation.ToAndroidColor());
+                m_list.SetBackgroundColor(ThemeColors.Resolve(host, MainActivity.kNavigation).ToAndroidColor());
             }
         }
 
