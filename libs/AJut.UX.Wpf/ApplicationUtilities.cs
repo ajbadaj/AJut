@@ -46,6 +46,7 @@
             CryptoObfuscation.SeedDefaults(cryptoSeed);
 
             TypeXT.RegisterSpecialDouble<GridLength>(gl => gl.Value);
+            GridLengthJsonConverter.Register();
             SetPlatformDefaults();
             Application.Current.Exit += _OnAppExit;
 

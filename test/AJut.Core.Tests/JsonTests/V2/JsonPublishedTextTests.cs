@@ -6,6 +6,7 @@ namespace AJut.Core.UnitTests.AJsonV2
     using System.Linq;
     using System.Net;
     using AJut.Text.AJson;
+    using AJut.TypeManagement;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
@@ -28,6 +29,24 @@ namespace AJut.Core.UnitTests.AJsonV2
         private const string kIntegersArabic = "{\"__ajson\":2,\"Value\":-5,\"Undefined\":\"\u061C-1\",\"Tiny\":-3,\"Keys\":{\"-1\":-2}}";
         private const string kIntegersSwedish = "{\"__ajson\":2,\"Value\":-5,\"Undefined\":\"\u22121\",\"Tiny\":-3,\"Keys\":{\"-1\":-2}}";
         private const string kIntegersEnglish = "{\"__ajson\":2,\"Value\":-5,\"Undefined\":\"-1\",\"Tiny\":-3,\"Keys\":{\"-1\":-2}}";
+
+        // A field behind a get-only property was saved nowhere, unless the type had nothing settable, whose property was written
+        private const string kFieldBehind = @"{""__ajson"":2,""Name"":""n""}";
+        private const string kOnlyGetOnly = @"{""__ajson"":2,""X"":3}";
+
+        // A property declared again as another type was written for each class that declares it, the base's value first by
+        //  reflection and the derived one twice by a generated serializer. A null one was left out.
+        private const string kNumberThenText = @"{""__ajson"":2,""Id"":5,""Id"":""x""}";
+        private const string kTextThenNumber = @"{""__ajson"":2,""Id"":""x"",""Id"":3}";
+        private const string kTextThenNumberDerivedFirst = @"{""__ajson"":2,""Id"":""x"",""Id"":5}";
+        private const string kNumberThenTextDerivedFirst = @"{""__ajson"":2,""Id"":3,""Id"":""x""}";
+        private const string kGeneratedTextTwice = @"{""__ajson"":2,""Id"":""x"",""Id"":""x""}";
+        private const string kGeneratedNumberTwice = @"{""__ajson"":2,""Id"":3,""Id"":3}";
+        private const string kDerivedPet = @"{""__ajson"":2,""Pet"":{""Name"":""rex"",""Tricks"":2},""Pet"":{""Name"":""rex"",""Tricks"":2}}";
+
+        // A member holding json was written as the members of the JsonValue, and an int[2, 2] as one flat array
+        private const string kNodeMembers = @"{""__ajson"":2,""One"":{""StringValue"":""5"",""IsQuoted"":false},""Doc"":[{""Key"":""n"",""Value"":{""StringValue"":""5"",""IsQuoted"":false}}],""List"":[{""StringValue"":""1"",""IsQuoted"":false}],""After"":""after""}";
+        private const string kFlatGrid = @"{""__ajson"":2,""Numbers"":[1,2,3,4],""After"":""after""}";
 
         // ===========================[ Test Models ]===========================
         public enum eMode { One, Two, Three }
@@ -208,6 +227,91 @@ namespace AJut.Core.UnitTests.AJsonV2
             {
                 CultureInfo.CurrentCulture = previous;
             }
+        }
+
+        [TestMethod]
+        public void AFieldBehindAGetOnlyProperty_SavedNowhere_KeepsItsDefault ()
+        {
+            Assert.AreEqual("n", Load<JsonMemberStandInTests.Speedy>(kFieldBehind).Name);
+            Assert.AreEqual("n", Load<JsonMemberStandInTests.SpeedyGen>(kFieldBehind).Name);
+        }
+
+        [TestMethod]
+        public void AGetOnlyPropertyOfATypeWithNothingSettable_IsStillReportedAsUnread ()
+        {
+            Json json = JsonHelper.ParseText(kOnlyGetOnly);
+            Assert.AreEqual(0f, JsonHelper.BuildObjectForJson<JsonMemberStandInTests.AllGetOnly>(json)._x);
+            Assert.IsTrue(json.HasErrors, "the value in the text went nowhere");
+        }
+
+        [TestMethod]
+        [DataRow(eMemberInheritanceOrdering.BaseFirst, kNumberThenText, kTextThenNumber)]
+        [DataRow(eMemberInheritanceOrdering.DerivedFirst, kTextThenNumberDerivedFirst, kNumberThenTextDerivedFirst)]
+        public void APropertyDeclaredAgain_LoadsEveryValueSavedForIt (eMemberInheritanceOrdering ordering, string namedText, string numberedText)
+        {
+            // The app that reads the text back is the one that wrote it, in the member order it is set to
+            eMemberInheritanceOrdering previous = TypeMetadataExtensionRegistrar.DefaultMemberOrdering;
+            try
+            {
+                TypeMetadataExtensionRegistrar.DefaultMemberOrdering = ordering;
+                JsonMemberStandInTests.Named named = Load<JsonMemberStandInTests.Named>(namedText);
+                Assert.AreEqual("x", named.Id);
+                Assert.AreEqual(5, ((JsonMemberStandInTests.NumberedBase)named).Id);
+
+                JsonMemberStandInTests.Numbered numbered = Load<JsonMemberStandInTests.Numbered>(numberedText);
+                Assert.AreEqual(3, numbered.Id);
+                Assert.AreEqual("x", ((JsonMemberStandInTests.NamedBase)numbered).Id);
+            }
+            finally
+            {
+                TypeMetadataExtensionRegistrar.DefaultMemberOrdering = previous;
+            }
+        }
+
+        [TestMethod]
+        public void APropertyDeclaredAgain_SavedTwiceWithTheSameValue_Loads ()
+        {
+            Assert.AreEqual("x", Load<JsonMemberStandInTests.NamedGen>(kGeneratedTextTwice).Id);
+            Assert.AreEqual(3, Load<JsonMemberStandInTests.NumberedGen>(kGeneratedNumberTwice).Id);
+            Assert.AreEqual(2, Load<JsonMemberStandInTests.DogPen>(kDerivedPet).Pet.Tricks);
+            Assert.AreEqual(2, Load<JsonMemberStandInTests.DogPenGen>(kDerivedPet).Pet.Tricks);
+        }
+
+        [TestMethod]
+        public void MembersHoldingJson_LoadWhatFits_AndReportTheRest ()
+        {
+            Json json = JsonHelper.ParseText(kNodeMembers);
+            JsonNodeValueTests.NodeHolder read = JsonHelper.BuildObjectForJson<JsonNodeValueTests.NodeHolder>(json);
+            Assert.AreEqual(1, json.Errors.Count, json.GetErrorReport());
+            Assert.IsNull(read.Doc);
+            Assert.AreEqual(1, read.List.Count);
+            Assert.AreEqual("5", ((JsonDocument)read.One).ValueFor("StringValue").StringValue);
+            Assert.AreEqual("after", read.After);
+        }
+
+        [TestMethod]
+        public void AGridWrittenFlat_IsReported_AndTheRestLoads ()
+        {
+            Json json = JsonHelper.ParseText(kFlatGrid);
+            JsonGridArrayTests.Grids read = JsonHelper.BuildObjectForJson<JsonGridArrayTests.Grids>(json);
+            Assert.IsTrue(json.HasErrors);
+            Assert.IsNull(read.Numbers);
+            Assert.AreEqual("after", read.After);
+
+            json = JsonHelper.ParseText(kFlatGrid);
+            JsonGridArrayTests.GridsGen readGenerated = JsonHelper.BuildObjectForJson<JsonGridArrayTests.GridsGen>(json);
+            Assert.IsTrue(json.HasErrors);
+            Assert.IsNull(readGenerated.Numbers);
+            Assert.AreEqual("after", readGenerated.After);
+        }
+
+        // ===========================[ Helper Methods ]===========================
+        private static T Load<T> (string text)
+        {
+            Json json = JsonHelper.ParseText(text);
+            T read = JsonHelper.BuildObjectForJson<T>(json);
+            Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+            return read;
         }
     }
 }

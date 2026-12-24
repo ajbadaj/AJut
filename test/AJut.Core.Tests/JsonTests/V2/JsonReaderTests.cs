@@ -412,6 +412,44 @@ namespace AJut.Core.UnitTests.AJsonV2
             Assert.AreEqual(3, list.Count);
         }
 
+        [TestMethod]
+        [DataRow("{ \"a\"\n: 5 }", false)]
+        [DataRow("{ \"a\"\r\n\r\n\t: 5 }", false)]
+        [DataRow("{ \"a\"\n: 5 }", true)]
+        public void Read_ANewlineBetweenAKeyAndItsColon_IsJustSpace (string text, bool strict)
+        {
+            Json json = JsonHelper.ParseText(text, new ParserRules { StrictMode = strict });
+            AssertNoErrors(json);
+            Assert.AreEqual("5", ((JsonDocument)json.Data).ValueFor("a").StringValue);
+        }
+
+        [TestMethod]
+        public void Read_ACommentBetweenAKeyAndItsColon_IsJustSpace ()
+        {
+            Json json = JsonHelper.ParseText("{ \"a\" // the a\n: 5 }", ParserRules.WithDefaultComments());
+            AssertNoErrors(json);
+            Assert.AreEqual("5", ((JsonDocument)json.Data).ValueFor("a").StringValue);
+        }
+
+        [TestMethod]
+        public void Read_ANewlineBetweenAKeyAndItsColon_InAnArray_IsStillAKey ()
+        {
+            Json json = JsonHelper.ParseText("[ \"a\"\n: 5 ]");
+            StringAssert.Contains(json.GetErrorReport(), "Key 'a' inside an array");
+            Assert.AreEqual("5", ((JsonDocument)((JsonArray)json.Data)[0]).ValueFor("a").StringValue);
+        }
+
+        [TestMethod]
+        public void Read_AStringOnTheLineBeforeAnUnquotedKey_IsStillAValue ()
+        {
+            // The comma is missing, which a lenient read forgives. The string must not be taken for the key.
+            Json json = JsonHelper.ParseText("{ \"a\": \"x\"\n b: 5 }");
+            AssertNoErrors(json);
+            JsonDocument document = (JsonDocument)json.Data;
+            Assert.AreEqual("x", document.ValueFor("a").StringValue);
+            Assert.AreEqual("5", document.ValueFor("b").StringValue);
+        }
+
         // ===============================[ Helpers ]===========================
         private static void AssertNoErrors (Json json)
         {

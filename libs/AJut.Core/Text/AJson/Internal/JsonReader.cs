@@ -6,6 +6,7 @@ namespace AJut.Text.AJson
 {
     using System;
     using System.Globalization;
+    using System.Runtime.CompilerServices;
 
     internal static class JsonReader
     {
@@ -115,6 +116,11 @@ namespace AJut.Text.AJson
 
                 return output;
             }
+            catch (InsufficientExecutionStackException)
+            {
+                output.AddError("The json is nested too deep to read on this thread's stack");
+                return output;
+            }
             catch (Exception exc)
             {
                 output.AddError("Unexpected parse error: " + exc.Message);
@@ -126,8 +132,13 @@ namespace AJut.Text.AJson
             }
         }
 
+        // Each document and array inside another is a call inside a call, and text can nest them deeper than the stack can follow.
+        //  Overflowing it ends the process, so each call first asks the runtime whether there is room, and the exception it
+        //  throws when there isn't is caught in ParseWith. A set number of levels would refuse text that reads fine on a thread
+        //  with a bigger stack.
         private static JsonDocument ReadDocument (ReadOnlySpan<char> text, SeparatorIndex index, Json owner, ParserRules rules, bool quotedTextIsOld, int startIndex, out int endIndex)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             JsonDocument doc = new JsonDocument();
             endIndex = -1;
 
@@ -282,16 +293,12 @@ namespace AJut.Text.AJson
                         else
                         {
                             // Closing quote. Peek to decide if this quoted chunk is a key or a value.
-                            int peekPos;
-                            eSeparatorKind peekKind;
-                            bool gotPeek = index.TryNext(sepPos + 1, out peekPos, out peekKind);
-
-                            if (gotPeek && peekKind == eSeparatorKind.Colon)
+                            if (TryFindColonAfterKey(text, index, sepPos, out int colonPos))
                             {
-                                CheckStrictStrayText(text, index, owner, rules, sepPos + 1, peekPos - 1);
+                                CheckStrictStrayText(text, index, owner, rules, sepPos + 1, colonPos - 1);
                                 pendingKey = ReadQuoted(text, insideQuoteStart, sepPos, quotedTextIsOld);
-                                searchPos = peekPos + 1;
-                                lastStart = peekPos + 1;
+                                searchPos = colonPos + 1;
+                                lastStart = colonPos + 1;
                                 insideQuoteStart = -1;
                                 continue;
                             }
@@ -368,6 +375,7 @@ namespace AJut.Text.AJson
 
         private static JsonArray ReadArray (ReadOnlySpan<char> text, SeparatorIndex index, Json owner, ParserRules rules, bool quotedTextIsOld, int startIndex, out int endIndex)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             JsonArray arr = new JsonArray();
             endIndex = -1;
 
@@ -547,24 +555,24 @@ namespace AJut.Text.AJson
                         {
                             string strValue = ReadQuoted(text, insideQuoteStart, sepPos, quotedTextIsOld);
                             insideQuoteStart = -1;
-                            bool gotPeek = index.TryNext(sepPos + 1, out int peekPos, out eSeparatorKind peekKind);
 
                             // A colon right after it makes the quoted text a key, the same as in a document
-                            if (gotPeek && peekKind == eSeparatorKind.Colon)
+                            if (TryFindColonAfterKey(text, index, sepPos, out int colonPos))
                             {
-                                CheckStrictStrayText(text, index, owner, rules, sepPos + 1, peekPos - 1);
-                                ReportKeyInsideArray(owner, strValue, peekPos);
+                                CheckStrictStrayText(text, index, owner, rules, sepPos + 1, colonPos - 1);
+                                ReportKeyInsideArray(owner, strValue, colonPos);
                                 pendingKey = strValue;
                                 openCommaPos = -1;
-                                searchPos = peekPos + 1;
-                                lastStart = peekPos + 1;
+                                searchPos = colonPos + 1;
+                                lastStart = colonPos + 1;
                                 continue;
                             }
 
                             AddToArray(arr, ref pendingKey, new JsonValue(strValue, isQuoted: true));
 
                             // Skip past optional comma.
-                            if (gotPeek && peekKind == eSeparatorKind.Comma)
+                            if (index.TryNext(sepPos + 1, out int peekPos, out eSeparatorKind peekKind)
+                                && peekKind == eSeparatorKind.Comma)
                             {
                                 CheckStrictStrayText(text, index, owner, rules, sepPos + 1, peekPos - 1);
                                 openCommaPos = peekPos;
@@ -605,6 +613,26 @@ namespace AJut.Text.AJson
             }
 
             return arr;
+        }
+
+        // Finds the colon that makes the quoted text closing at closingQuotePos a key rather than a value. The colon can be on a
+        //  later line, but then only space or a comment can come between: in lenient text with a comma left out,
+        //  { "a" : "x" (newline) b : 5 }, the colon belongs to b, and "x" is a's value.
+        private static bool TryFindColonAfterKey (ReadOnlySpan<char> text, SeparatorIndex index, int closingQuotePos, out int colonPos)
+        {
+            if (!index.TryNext(closingQuotePos + 1, out colonPos, out eSeparatorKind kind))
+            {
+                return false;
+            }
+
+            if (kind != eSeparatorKind.Newline)
+            {
+                return kind == eSeparatorKind.Colon;
+            }
+
+            return index.TryNextOfKinds(closingQuotePos + 1, kStructureKindMask, out colonPos, out kind)
+                && kind == eSeparatorKind.Colon
+                && TrimUnquoted(text, index, closingQuotePos + 1, colonPos - 1).Length == 0;
         }
 
         // Adds an item read from an array. A key found in the array in front of it (pendingKey) takes the item as its value,

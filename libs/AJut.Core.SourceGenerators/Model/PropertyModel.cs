@@ -46,9 +46,14 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public bool HasSetter { get; init; }
 
         /// <summary>
-        /// True if the setter is init-only, so the generated reader cannot assign it after construction and calls the setter through an UnsafeAccessor instead.
+        /// True if the generated reader cannot assign the property once the instance exists, and calls its setter through an UnsafeAccessor instead: the setter is init-only, or it is the one a [JsonPropertyAsSelf] type is read through and only a derived class can call it.
         /// </summary>
-        public bool IsInitOnly { get; init; }
+        public bool IsSetThroughAccessor { get; init; }
+
+        /// <summary>
+        /// True for a property set through an accessor that an object initializer in generated code can set all the same: init-only, with a setter it can reach.
+        /// </summary>
+        public bool CanBeSetInInitializer { get; init; }
 
         /// <summary>
         /// Fully qualified name of the type that declares the setter. For a property inherited from a base class that is the base, which is what an UnsafeAccessor for the setter has to target.
@@ -61,8 +66,8 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public string SetterName { get; init; } = string.Empty;
 
         /// <summary>
-        /// How to declare the UnsafeAccessor for an init-only setter whose declaring type is generic. Null when it isn't, or when
-        /// the property isn't init-only.
+        /// How to declare the UnsafeAccessor for a setter whose declaring type is generic. Null when it isn't, or when the
+        /// property isn't set through one.
         /// </summary>
         public GenericDeclarerModel GenericSetter { get; init; }
 
@@ -123,6 +128,11 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         /// For [JsonRuntimeTypeEval] - the eTypeIdInfo flag literal to emit ("AJut.Text.AJson.eTypeIdInfo.Any" by default).
         /// </summary>
         public string RuntimeTypeEvalFlagLiteral { get; init; } = string.Empty;
+
+        /// <summary>
+        /// True for a field with a property of the same name in front of it, saved because the property doesn't come back by itself
+        /// </summary>
+        public bool IsBehindAProperty { get; init; }
 
         /// <summary>
         /// True when the member carries [JsonIncludeReadOnlyInWrite], so it is written even when it is get-only

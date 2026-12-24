@@ -4,6 +4,7 @@ namespace AJut.Text.AJson
 {
     using System;
     using System.Globalization;
+    using System.Runtime.CompilerServices;
     using System.Text;
 
     internal static class JsonWriter
@@ -53,6 +54,9 @@ namespace AJut.Text.AJson
 
         private static void WriteValue (StringBuilder sb, JsonValue value, int currentTabbing, JsonBuilderSettings settings)
         {
+            // Json nested deeper than the stack can follow throws here, which a caller can catch. Overflowing the stack can't be.
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+
             if (value == null)
             {
                 sb.Append("null");

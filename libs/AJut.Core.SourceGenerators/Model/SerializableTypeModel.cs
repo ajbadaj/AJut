@@ -27,8 +27,9 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public bool IsValueType { get; init; }
 
         /// <summary>
-        /// True when the generated reader builds the instance with new T(): the type has a non-private parameterless constructor,
-        /// or is a value type that marks no constructor with [AJsonConstructor].
+        /// True when the generated reader builds the instance with nothing passed: the type has a non-private parameterless
+        /// constructor, or is a value type that marks no constructor with [AJsonConstructor]. It is new T(), unless
+        /// <see cref="ConstructsThroughAccessor"/> or <see cref="ConstructsAsDefault"/> is true.
         /// </summary>
         public bool HasParameterlessConstructor { get; init; }
 
@@ -40,10 +41,15 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public bool HasConstructorRoute { get; init; }
 
         /// <summary>
-        /// True when the constructor route's constructor is not public, so the generated reader calls it through an
-        /// UnsafeAccessor rather than with new
+        /// True when the generated reader calls the constructor through an UnsafeAccessor rather than with new: the constructor
+        /// route's is not public, or the type has required members the constructor doesn't say it sets
         /// </summary>
         public bool ConstructsThroughAccessor { get; init; }
+
+        /// <summary>
+        /// True for a struct with required members and no parameterless constructor to call, which starts as its default
+        /// </summary>
+        public bool ConstructsAsDefault { get; init; }
 
         /// <summary>
         /// How to declare the UnsafeAccessor for the constructor when the type is generic. Null when it isn't, or when the

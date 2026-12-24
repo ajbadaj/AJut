@@ -43,6 +43,7 @@
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
 
             TypeXT.RegisterSpecialDouble<GridLength>(gl => gl.Value);
+            GridLengthJsonConverter.Register();
             SetPlatformDefaults();
 
             // Static-event subs below are intentionally app-lifetime. The g_isSetup guard

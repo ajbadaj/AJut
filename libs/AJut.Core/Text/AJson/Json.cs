@@ -148,7 +148,7 @@ namespace AJut.Text.AJson
 
             foreach (JsonValue value in TreeTraversal<JsonValue>.All(this.Data))
             {
-                if (value.IsValue)
+                if (value.IsValue && !value.IsNull)
                 {
                     value.StringValue = valueStringFormatter(value.StringValue);
                 }
@@ -168,7 +168,7 @@ namespace AJut.Text.AJson
                 {
                     ((JsonDocument)value).FormatAllKeys(stringFormatter);
                 }
-                else if (value.IsValue)
+                else if (value.IsValue && !value.IsNull)
                 {
                     value.StringValue = stringFormatter(value.StringValue);
                 }

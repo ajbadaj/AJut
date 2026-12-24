@@ -702,6 +702,62 @@ namespace AJut.Core.UnitTests.AJsonV2
             return JsonHelper.BuildObjectForJson<PolymorphicHolder>(reparsed);
         }
 
+        // ===========================[ A runtime type with no type id ]===================================
+        public class HasNoTypeId { public int Size { get; set; } }
+
+        public class PlainEval
+        {
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public HasNoTypeId Thing { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public int Number { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public object Text { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public List<int> Numbers { get; set; }
+            public string After { get; set; }
+        }
+
+        [OptimizeAJson]
+        public class PlainEvalGen
+        {
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public HasNoTypeId Thing { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public int Number { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public object Text { get; set; }
+            [JsonRuntimeTypeEval(eTypeIdInfo.TypeIdAttributed)] public List<int> Numbers { get; set; }
+            public string After { get; set; }
+        }
+
+        private const string kPlainEvalText = "{\"Thing\":{\"Size\":4},\"Number\":7,\"Text\":\"t\",\"Numbers\":[1,2],\"After\":\"after\"}";
+
+        [TestMethod]
+        public void RuntimeTypeEval_WithNoTypeIdToWrite_IsWrittenPlain_OnBothPaths ()
+        {
+            Assert.IsTrue(AJsonGeneratedDispatch.IsRegistered(typeof(PlainEvalGen)));
+            PlainEval reflected = new PlainEval { Thing = new HasNoTypeId { Size = 4 }, Number = 7, Text = "t", Numbers = new List<int> { 1, 2 }, After = "after" };
+            PlainEvalGen generated = new PlainEvalGen { Thing = reflected.Thing, Number = 7, Text = "t", Numbers = reflected.Numbers, After = "after" };
+
+            Assert.AreEqual(kPlainEvalText, JsonHelper.BuildJsonForObject(reflected).Data.ToString(JsonBuilderSettings.BuildMinifiedSettings()), "reflection");
+            Assert.AreEqual(kPlainEvalText, JsonHelper.BuildJsonForObject(generated).Data.ToString(JsonBuilderSettings.BuildMinifiedSettings()), "generated");
+        }
+
+        [TestMethod]
+        public void RuntimeTypeEval_WrittenPlain_IsReadAsItsDeclaredType_OnBothPaths ()
+        {
+            Json json = JsonHelper.ParseText(kPlainEvalText);
+            PlainEval reflected = JsonHelper.BuildObjectForJson<PlainEval>(json);
+            Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+            Assert.AreEqual(4, reflected.Thing.Size);
+            Assert.AreEqual(7, reflected.Number);
+            Assert.AreEqual("t", reflected.Text);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, reflected.Numbers);
+
+            json = JsonHelper.ParseText(kPlainEvalText);
+            PlainEvalGen generated = JsonHelper.BuildObjectForJson<PlainEvalGen>(json);
+            Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+            Assert.AreEqual(4, generated.Thing?.Size);
+            Assert.AreEqual(7, generated.Number);
+            Assert.AreEqual("t", generated.Text);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, generated.Numbers);
+            Assert.AreEqual("after", generated.After);
+        }
+
         // ===========================[ Custom constructor ]===================================
         [TestMethod]
         public void CustomConstructor_BuildsViaRegisteredFactory ()

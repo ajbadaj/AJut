@@ -206,8 +206,8 @@ namespace AJut.Text.AJson
         /// payload in a small document carrying __type + __value, matching the V1/V2 wrapper
         /// shape so polymorphic round-trip stays consistent across opt-in modes.
         /// Returns the value-side builder the writer should fill with the payload, or null
-        /// if no type id could be resolved (writer should skip the property entirely in that
-        /// case to match the reflection path).
+        /// if no type id could be resolved, in which case the writer writes the value plain,
+        /// the way it does any other property, to match the reflection path.
         /// </summary>
         public static JsonBuilder StartRuntimeTypeEvalProperty (JsonBuilder docBuilder, string propertyKey, eTypeIdInfo typeWriteTarget, Type runtimeType)
         {

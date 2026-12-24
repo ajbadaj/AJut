@@ -11,6 +11,8 @@ namespace AJut.Text.AJson
         /// <summary>The text of json's null literal</summary>
         internal const string kNullText = "null";
 
+        private string m_stringValue;
+
         // ===============================[ Construction ]===========================
         static JsonValue ()
         {
@@ -56,9 +58,29 @@ namespace AJut.Text.AJson
         /// <summary>
         /// Raw string contents for value-kind json. For JsonDocument and JsonArray this
         /// stays null until something explicitly populates it - serialization goes through
-        /// <see cref="ToString"/> on the document/array overrides instead.
+        /// <see cref="ToString"/> on the document/array overrides instead. Json's null literal given other text becomes that
+        /// text, quoted; set <see cref="IsQuoted"/> to false after for a number or a bool. Given null, it stays the null literal.
         /// </summary>
-        public virtual string StringValue { get; set; }
+        public virtual string StringValue
+        {
+            get => m_stringValue;
+            set
+            {
+                if (this.IsNull)
+                {
+                    if (value == null || value == m_stringValue)
+                    {
+                        return;
+                    }
+
+                    // Any text can be a string, and only some can go in bare, so quoted is the one that is always valid json
+                    this.IsNull = false;
+                    this.IsQuoted = true;
+                }
+
+                m_stringValue = value;
+            }
+        }
 
         /// <summary>
         /// Whether this value was originally quoted (or, for object-built values, whether the

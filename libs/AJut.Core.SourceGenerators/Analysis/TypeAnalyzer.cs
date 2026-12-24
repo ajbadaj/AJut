@@ -37,14 +37,16 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 asSelfPropName = asSelfAttr.ConstructorArguments[0].Value as string ?? string.Empty;
             }
 
+            IAssemblySymbol callingAssembly = generatedInto ?? typeSymbol.ContainingAssembly;
+
             // ---- Member walk: public properties and fields ----
             List<ISymbol> instanceMembers = EnumerateInstanceMembers(typeSymbol).ToList();
-            string[] propertyNames = instanceMembers
+            IPropertySymbol[] publicProperties = instanceMembers
                 .OfType<IPropertySymbol>()
                 .Where(p => !p.IsIndexer && p.DeclaredAccessibility == Accessibility.Public)
-                .Select(p => p.Name)
                 .ToArray();
 
+            List<FieldBehindAProperty> fieldsBehindProperties = new List<FieldBehindAProperty>();
             List<PropertyModel> propertyModels = new List<PropertyModel>();
             Dictionary<string, ISymbol> memberSymbols = new Dictionary<string, ISymbol>();
             foreach (ISymbol memberSymbol in instanceMembers)
@@ -66,14 +68,18 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                         continue;
                     }
 
-                    memberModel = AnalyzeProperty(typeSymbol, propSymbol, diagnostics);
+                    bool isWrittenAsTheType = propSymbol.Name == asSelfPropName;
+                    memberModel = AnalyzeProperty(typeSymbol, propSymbol, callingAssembly, isWrittenAsTheType, diagnostics);
                 }
                 else if (memberSymbol is IFieldSymbol fieldSymbol)
                 {
                     // The same rule as the reflection path: a public field with a property of the same name in front of it,
-                    //  ignoring a leading underscore and case, is that property's storage, and the property stands for it
-                    if (IsStorageForAProperty(fieldSymbol, propertyNames))
+                    //  ignoring a leading underscore and case, is that property's storage, and the property stands for it as long
+                    //  as it comes back by itself, which takes knowing the constructor route
+                    IPropertySymbol[] inFront = FindPropertiesInFrontOf(fieldSymbol, publicProperties);
+                    if (inFront.Length > 0)
                     {
+                        fieldsBehindProperties.Add(new FieldBehindAProperty(fieldSymbol, inFront, propertyModels.Count));
                         continue;
                     }
 
@@ -119,7 +125,7 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
             bool isNeverBuilt = (asSelfPropName.Length > 0) && !propertyModels.Any(p => (p.Name == asSelfPropName) && p.HasSetter);
             string whyNotCallable = (parameterless == null) || isNeverBuilt
                 ? null
-                : DescribeWhyGeneratedCodeCannotCall(parameterless, generatedInto ?? typeSymbol.ContainingAssembly);
+                : DescribeWhyGeneratedCodeCannotCall(parameterless, callingAssembly);
             bool buildsWithParameterless = (parameterless != null && whyNotCallable == null)
                 || (typeSymbol.IsValueType && markedConstructors.Length == 0);
 
@@ -168,7 +174,28 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 ? Array.Empty<ConstructorParameterModel>()
                 : AnalyzeConstructorParameters(typeSymbol, routeConstructor, propertyModels, memberSymbols, diagnostics);
 
-            bool constructsThroughAccessor = routeConstructor != null && routeConstructor.DeclaredAccessibility != Accessibility.Public;
+            // Only now, so no constructor parameter is matched to one of these. From the last to the first, so each index still
+            //  holds when its turn comes.
+            bool[] isSaved = fieldsBehindProperties.Select(f => IsSavedInPlaceOfItsProperty(f, propertyModels, constructorParameters)).ToArray();
+            for (int index = fieldsBehindProperties.Count - 1; index >= 0; --index)
+            {
+                if (isSaved[index])
+                {
+                    PropertyModel fieldModel = AnalyzeField(typeSymbol, fieldsBehindProperties[index].Field, diagnostics);
+                    propertyModels.Insert(fieldsBehindProperties[index].ModelIndex, fieldModel with { IsBehindAProperty = true });
+                }
+            }
+
+            // The compiler refuses new for a type with required members unless they are all set in the initializer (CS9035), or the
+            //  constructor says it sets them with [SetsRequiredMembers]. The json decides which are set here, and a key it doesn't
+            //  have is no error, so the constructor is called through an UnsafeAccessor instead. The runtime knows nothing of
+            //  required members, which is why the reflection path builds the type without a word. A struct with no parameterless
+            //  constructor of its own has nothing to call, and is its default.
+            IMethodSymbol constructorToCall = routeConstructor ?? (buildsWithParameterless ? parameterless : null);
+            bool leavesRequiredMembersUnset = HasRequiredMembers(typeSymbol)
+                && (constructorToCall == null || !HasAttribute(constructorToCall, AttributeNames.kSetsRequiredMembers));
+            bool constructsThroughAccessor = (constructorToCall != null)
+                && (leavesRequiredMembersUnset || (routeConstructor != null && routeConstructor.DeclaredAccessibility != Accessibility.Public));
             SerializableTypeModel model = new SerializableTypeModel
             {
                 FullyQualifiedTypeName = fullyQualified,
@@ -180,8 +207,9 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 HasParameterlessConstructor = buildsWithParameterless,
                 HasConstructorRoute = routeConstructor != null,
                 ConstructsThroughAccessor = constructsThroughAccessor,
+                ConstructsAsDefault = leavesRequiredMembersUnset && buildsWithParameterless && constructorToCall == null,
                 GenericConstructor = constructsThroughAccessor
-                    ? AnalyzeGenericDeclarer(typeSymbol, routeConstructor.OriginalDefinition.Parameters.Select(p => p.Type))
+                    ? AnalyzeGenericDeclarer(typeSymbol, constructorToCall.OriginalDefinition.Parameters.Select(p => p.Type))
                     : null,
                 ConstructorParameters = constructorParameters,
                 PropertyAsSelfName = asSelfPropName,
@@ -215,6 +243,22 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
         private static bool IsInternalReachableFrom (IAssemblySymbol declaring, IAssemblySymbol generatedInto)
         {
             return SymbolEqualityComparer.Default.Equals(declaring, generatedInto) || declaring.GivesAccessTo(generatedInto);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="type"/> or a type it derives from has a member marked required, whoever can see it
+        /// </summary>
+        private static bool HasRequiredMembers (INamedTypeSymbol type)
+        {
+            for (INamedTypeSymbol tier = type; tier != null; tier = tier.BaseType)
+            {
+                if (tier.GetMembers().Any(m => (m is IPropertySymbol { IsRequired: true }) || (m is IFieldSymbol { IsRequired: true })))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -469,27 +513,58 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
         }
 
         // ===========================[ Member analysis ]===========================
+        /// <param name="owningType">The type being analyzed</param>
+        /// <param name="propSymbol">The public property</param>
+        /// <param name="callingAssembly">The assembly the generated code goes in</param>
+        /// <param name="isWrittenAsTheType">Whether this is the property the type's [JsonPropertyAsSelf] names</param>
+        /// <param name="diagnostics">Where AJSON002 and AJSON003 go</param>
         private static PropertyModel AnalyzeProperty (
             INamedTypeSymbol owningType,
             IPropertySymbol propSymbol,
+            IAssemblySymbol callingAssembly,
+            bool isWrittenAsTheType,
             ImmutableArray<Diagnostic>.Builder diagnostics)
         {
-            bool hasGetter = propSymbol.GetMethod != null && propSymbol.GetMethod.DeclaredAccessibility != Accessibility.Private;
-            bool hasSetter = propSymbol.SetMethod != null && propSymbol.SetMethod.DeclaredAccessibility != Accessibility.Private;
+            // An accessor only a derived class can call is one the property doesn't have, as far as generated code goes, which is
+            //  how the reflection path takes it. Two setters are called through an UnsafeAccessor instead, which can call any: an
+            //  init-only one, and the one a [JsonPropertyAsSelf] type is read through, which reflection sets however it is declared.
+            IMethodSymbol setter = propSymbol.SetMethod;
+            bool canCallSetter = CanGeneratedCodeCall(setter, callingAssembly);
+            bool hasSetter = canCallSetter
+                || (setter != null && setter.DeclaredAccessibility != Accessibility.Private && (setter.IsInitOnly || isWrittenAsTheType));
+            bool isSetThroughAccessor = hasSetter && (setter.IsInitOnly || !canCallSetter);
             return AnalyzeMember(
                 owningType,
                 propSymbol,
                 propSymbol.Type,
-                hasGetter,
+                CanGeneratedCodeCall(propSymbol.GetMethod, callingAssembly),
                 hasSetter,
-                hasSetter && propSymbol.SetMethod.IsInitOnly,
-                propSymbol.SetMethod?.ContainingType ?? propSymbol.ContainingType,
-                propSymbol.SetMethod?.MetadataName ?? string.Empty,
-                hasSetter && propSymbol.SetMethod.IsInitOnly
+                isSetThroughAccessor,
+                isSetThroughAccessor && canCallSetter,
+                setter?.ContainingType ?? propSymbol.ContainingType,
+                setter?.MetadataName ?? string.Empty,
+                isSetThroughAccessor
                     ? AnalyzeGenericDeclarer(propSymbol.ContainingType, new[] { propSymbol.OriginalDefinition.Type })
                     : null,
                 diagnostics
             );
+        }
+
+        private static bool CanGeneratedCodeCall (IMethodSymbol accessor, IAssemblySymbol callingAssembly)
+        {
+            switch (accessor?.DeclaredAccessibility)
+            {
+                case Accessibility.Public:
+                    return true;
+
+                // The internal half counts in the assembly that declares it, and in one it names with InternalsVisibleTo
+                case Accessibility.Internal:
+                case Accessibility.ProtectedOrInternal:
+                    return IsInternalReachableFrom(accessor.ContainingAssembly, callingAssembly);
+
+                default:
+                    return false;
+            }
         }
 
         private static PropertyModel AnalyzeField (
@@ -505,7 +580,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 fieldSymbol.Type,
                 hasGetter: true,
                 hasSetter: !fieldSymbol.IsReadOnly,
-                isInitOnly: false,
+                isSetThroughAccessor: false,
+                canBeSetInInitializer: false,
                 setterDeclaringType: fieldSymbol.ContainingType,
                 setterName: string.Empty,
                 genericSetter: null,
@@ -518,10 +594,11 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
         /// <param name="declaredType">The member's type</param>
         /// <param name="hasGetter">Whether generated code can read it</param>
         /// <param name="hasSetter">Whether generated code can set it, init-only included</param>
-        /// <param name="isInitOnly">Whether it can only be set through an UnsafeAccessor for its init accessor</param>
-        /// <param name="setterDeclaringType">The type that declares the setter, which an init-only accessor takes as its target</param>
-        /// <param name="setterName">The setter's metadata name, for the init-only accessor</param>
-        /// <param name="genericSetter">How to declare the init-only accessor when the setter's type is generic, null otherwise</param>
+        /// <param name="isSetThroughAccessor">Whether it can only be set through an UnsafeAccessor for its setter</param>
+        /// <param name="canBeSetInInitializer">Whether an object initializer in generated code can set it all the same</param>
+        /// <param name="setterDeclaringType">The type that declares the setter, which an UnsafeAccessor for it takes as its target</param>
+        /// <param name="setterName">The setter's metadata name, for the UnsafeAccessor</param>
+        /// <param name="genericSetter">How to declare the UnsafeAccessor when the setter's type is generic, null otherwise</param>
         /// <param name="diagnostics">Where AJSON002 and AJSON003 go</param>
         private static PropertyModel AnalyzeMember (
             INamedTypeSymbol owningType,
@@ -529,7 +606,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
             ITypeSymbol declaredType,
             bool hasGetter,
             bool hasSetter,
-            bool isInitOnly,
+            bool isSetThroughAccessor,
+            bool canBeSetInInitializer,
             ITypeSymbol setterDeclaringType,
             string setterName,
             GenericDeclarerModel genericSetter,
@@ -683,7 +761,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 IsNullable = isNullableValueType,
                 IsValueType = underlying.IsValueType,
                 HasSetter = hasSetter,
-                IsInitOnly = isInitOnly,
+                IsSetThroughAccessor = isSetThroughAccessor,
+                CanBeSetInInitializer = canBeSetInInitializer,
                 DeclaringTypeFullName = ToFullyQualified(setterDeclaringType),
                 SetterName = setterName,
                 GenericSetter = genericSetter,
@@ -1029,7 +1108,7 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
 
         /// <summary>
         /// Whether generated code can build <paramref name="type"/> with new(): a struct, or a class that is not abstract and has
-        /// a public parameterless constructor
+        /// a public parameterless constructor. One with required members its constructor doesn't say it sets can't be (CS9040).
         /// </summary>
         private static bool CanBeBuiltWithNew (INamedTypeSymbol type)
         {
@@ -1038,8 +1117,10 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 return false;
             }
 
-            return (type.TypeKind == TypeKind.Struct)
-                || ((type.TypeKind == TypeKind.Class) && type.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public));
+            IMethodSymbol parameterless = type.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public);
+            bool hasConstructor = (type.TypeKind == TypeKind.Struct) || ((type.TypeKind == TypeKind.Class) && parameterless != null);
+            return hasConstructor
+                && (!HasRequiredMembers(type) || (parameterless != null && HasAttribute(parameterless, AttributeNames.kSetsRequiredMembers)));
         }
 
         private static bool IsSimpleSpecialType (SpecialType st)
@@ -1173,18 +1254,35 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 .Select(m => m is IPropertySymbol property ? property.Type : ((IFieldSymbol)m).Type);
         }
 
-        private static bool IsStorageForAProperty (IFieldSymbol field, string[] propertyNames)
+        private static IPropertySymbol[] FindPropertiesInFrontOf (IFieldSymbol field, IPropertySymbol[] properties)
         {
             string name = field.Name.TrimStart('_');
-            foreach (string propertyName in propertyNames)
+            return Array.FindAll(properties, p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Whether a field behind a property is saved after all, by the reflection path's rule (JsonHelper.ComputeDataMembers): no
+        /// property in front of it comes back by itself or is ignored, and the field itself can be read back
+        /// </summary>
+        private static bool IsSavedInPlaceOfItsProperty (FieldBehindAProperty behind, List<PropertyModel> propertyModels, IReadOnlyList<ConstructorParameterModel> constructorParameters)
+        {
+            if (behind.Field.IsReadOnly && !IsCollectionWithAdd(behind.Field.Type))
             {
-                if (string.Equals(propertyName, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+                return false;
             }
 
-            return false;
+            if (behind.PropertiesInFront.Any(p => HasAttribute(p, AttributeNames.kIgnore)))
+            {
+                return false;
+            }
+
+            return !propertyModels.Any(p => behind.PropertiesInFront.Any(f => f.Name == p.Name) && _ComesBackByItself(p));
+
+            bool _ComesBackByItself (PropertyModel _property)
+            {
+                return _property.HasGetter
+                    && (_property.HasSetter || _property.IsGetOnlyCollection || constructorParameters.Any(p => p.PropertyName == _property.Name));
+            }
         }
 
         private static bool HasAttribute (ISymbol symbol, string fullyQualifiedAttrName)
@@ -1426,5 +1524,14 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
             }
             return new string(chars);
         }
+
+        // ===========================[ Subclasses/structs ]===========================
+        /// <summary>
+        /// A public field with a property of the same name in front of it
+        /// </summary>
+        /// <param name="Field">The field</param>
+        /// <param name="PropertiesInFront">Every property of its name, a base's included</param>
+        /// <param name="ModelIndex">Where its model goes among the other members' if it is saved, to keep the member order</param>
+        private sealed record FieldBehindAProperty (IFieldSymbol Field, IPropertySymbol[] PropertiesInFront, int ModelIndex);
     }
 }
