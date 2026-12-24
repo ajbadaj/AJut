@@ -6,6 +6,7 @@ namespace AJut.UX.Controls
     using System.Windows.Data;
     using System.Windows.Input;
     using System.Windows.Media;
+    using System.Windows.Threading;
     using AJut;
     using AJut.TypeManagement;
     using DPUtils = DPUtils<NumericEditor>;
@@ -21,6 +22,8 @@ namespace AJut.UX.Controls
         private TextBox PART_TextArea;
         private bool m_blockValueChangeReentrancy;
         private object m_textEditPreviousData = null;
+        private bool m_isApplyingLimit;
+        private DispatcherOperation m_pendingCapWrite;
 
         // The text the current Value arrived as (a XAML literal), or null when it arrived as a number. Every Value set,
         //  an edit or a nudge included, passes through OnCoerceValue, which keeps this current. An enforced type set
@@ -148,7 +151,7 @@ namespace AJut.UX.Controls
         public static RoutedCommand NudgeDecreaseCommand = new RoutedCommand(nameof(NudgeDecrease), typeof(NumericEditor));
 
         // ===========================[ Dependency Properties ]===================================
-        public static readonly DependencyProperty ValueProperty = DPUtils.RegisterFP(_ => _.Value, 0.0f, (d, e) => d.OnValueChanged(e.NewValue), (d, e) => d.OnCoerceValue(e), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault);
+        public static readonly DependencyProperty ValueProperty = DPUtils.RegisterFP(_ => _.Value, 0.0f, (d, e) => d.OnValueSet(e.NewValue), (d, e) => d.OnCoerceValue(e), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault);
         public object Value
         {
             get => (object)this.GetValue(ValueProperty);
@@ -517,7 +520,56 @@ namespace AJut.UX.Controls
                 this.OnValueChanged(this.Value);
             }
 
-            this.DisplayValue?.ReevaluateCap();
+            m_isApplyingLimit = true;
+            try
+            {
+                this.DisplayValue?.ReevaluateCap();
+            }
+            finally
+            {
+                m_isApplyingLimit = false;
+            }
+        }
+
+        // A limit cut the value down, and Value is bound. Going from one object to the next, WPF hands the bindings the new object one after
+        //  another, so the limit can be the next object's while Value still holds the last one's number, and is still bound to that one. Written
+        //  now, the cut number would land in the object that was shown before. So it shows at once, and is written once the bindings have all been
+        //  through: they run in the change itself, or at DataBind priority, and Loaded comes after both and before any input. A Value that arrives
+        //  before then calls the write off, since it is not the number that was cut, and one that arrives under its limit only shows cut. With no
+        //  binding there is nowhere for the number to land but here, and it is written at once.
+        private void WriteCapOnceBindingsSettle ()
+        {
+            m_pendingCapWrite?.Abort();
+            m_pendingCapWrite = this.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(this.WritePendingCap));
+        }
+
+        private void WritePendingCap ()
+        {
+            m_pendingCapWrite = null;
+            if (!Equals(this.Value, this.DisplayValue.SourceValue))
+            {
+                this.WriteValue(this.DisplayValue.SourceValue);
+            }
+        }
+
+        private void WriteValue (object value)
+        {
+            m_blockValueChangeReentrancy = true;
+            try
+            {
+                this.SetCurrentValue(ValueProperty, value);
+            }
+            finally
+            {
+                m_blockValueChangeReentrancy = false;
+            }
+        }
+
+        private void OnValueSet (object newValue)
+        {
+            m_pendingCapWrite?.Abort();
+            m_pendingCapWrite = null;
+            this.OnValueChanged(newValue);
         }
 
         private void OnValueChanged (object newValue)
@@ -612,14 +664,13 @@ namespace AJut.UX.Controls
 
             void _DisplayValue_OnValueChanged (object _sender, EventArgs<object> _e)
             {
-                m_blockValueChangeReentrancy = true;
-                try
+                if (m_isApplyingLimit && BindingOperations.IsDataBound(this, ValueProperty))
                 {
-                    this.SetCurrentValue(ValueProperty, _e.Value);
+                    this.WriteCapOnceBindingsSettle();
                 }
-                finally
+                else
                 {
-                    m_blockValueChangeReentrancy = false;
+                    this.WriteValue(_e.Value);
                 }
             }
         }
