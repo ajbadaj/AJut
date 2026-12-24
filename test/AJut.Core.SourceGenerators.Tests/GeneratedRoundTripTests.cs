@@ -490,6 +490,108 @@ namespace TestNs
             Assert.AreEqual(2, Get(readBack, "Count"));
         }
 
+        private const string kGenericBaseSource = @"
+using System;
+using System.Collections.Generic;
+using AJut.Text.AJson;
+namespace TestNs
+{
+    public class Item { public string Tag { get; set; } }
+
+    public class Box<T>
+    {
+        public T Value { get; init; }
+        public string Label { get; init; } = ""unset"";
+    }
+
+    public class Keyed<TKey, TItem>
+        where TKey : struct, IComparable<TKey>
+        where TItem : class, new()
+    {
+        public TKey Key { get; init; }
+        public List<TItem> Items { get; init; }
+    }
+
+    public class Outer<T>
+        where T : notnull
+    {
+        public class Nested<TOther> where TOther : unmanaged
+        {
+            public T First { get; init; }
+            public TOther Second { get; init; }
+        }
+    }
+
+    [OptimizeAJson] public class IntBox : Box<int> { public int Count { get; set; } }
+    [OptimizeAJson] public class GrandchildBox : IntBox { }
+    [OptimizeAJson] public class KeyedItems : Keyed<int, Item> { }
+    [OptimizeAJson] public class NestedPair : Outer<string>.Nested<int> { }
+}";
+
+        [TestMethod]
+        [DataRow("TestNs.IntBox", DisplayName = "A generic base")]
+        [DataRow("TestNs.GrandchildBox", DisplayName = "A generic base two levels up")]
+        public void GeneratedReader_SetsInitOnlyPropertiesInheritedFromAGenericBase (string typeName)
+        {
+            // Value is of the base's own type parameter, and Label is not
+            Assembly fixture = CompileAndLoad(kGenericBaseSource, $"RoundTrip_GenericBase_{typeName}");
+            object source = Create(fixture, typeName);
+            Set(source, "Value", 12);
+            Set(source, "Label", "labeled");
+            Set(source, "Count", 2);
+
+            object readBack = RoundTrip(source);
+
+            Assert.AreEqual(12, Get(readBack, "Value"));
+            Assert.AreEqual("labeled", Get(readBack, "Label"));
+            Assert.AreEqual(2, Get(readBack, "Count"));
+        }
+
+        [TestMethod]
+        public void GeneratedReader_InitOnlyPropertyOfAGenericBaseMissingFromJson_KeepsItsInitializer ()
+        {
+            Assembly fixture = CompileAndLoad(kGenericBaseSource, "RoundTrip_GenericBaseMissingKey");
+
+            object read = JsonHelper.BuildObjectForJson(fixture.GetType("TestNs.IntBox", throwOnError: true)!, JsonHelper.ParseText("{ \"Value\": 3 }"));
+
+            Assert.AreEqual(3, Get(read, "Value"));
+            Assert.AreEqual("unset", Get(read, "Label"));
+        }
+
+        [TestMethod]
+        public void GeneratedReader_SetsInitOnlyPropertiesOfAGenericBaseWithConstraints ()
+        {
+            Assembly fixture = CompileAndLoad(kGenericBaseSource, "RoundTrip_GenericBaseConstraints");
+            object item = Create(fixture, "TestNs.Item");
+            Set(item, "Tag", "tagged");
+            object source = Create(fixture, "TestNs.KeyedItems");
+            System.Collections.IList items = (System.Collections.IList)Activator.CreateInstance(source.GetType().GetProperty("Items")!.PropertyType)!;
+            items.Add(item);
+            Set(source, "Key", 4);
+            Set(source, "Items", items);
+
+            object readBack = RoundTrip(source);
+
+            Assert.AreEqual(4, Get(readBack, "Key"));
+            System.Collections.IList readItems = (System.Collections.IList)Get(readBack, "Items")!;
+            Assert.AreEqual(1, readItems.Count);
+            Assert.AreEqual("tagged", Get(readItems[0]!, "Tag"));
+        }
+
+        [TestMethod]
+        public void GeneratedReader_SetsInitOnlyPropertiesOfABaseNestedInAGenericType ()
+        {
+            Assembly fixture = CompileAndLoad(kGenericBaseSource, "RoundTrip_NestedGenericBase");
+            object source = Create(fixture, "TestNs.NestedPair");
+            Set(source, "First", "one");
+            Set(source, "Second", 2);
+
+            object readBack = RoundTrip(source);
+
+            Assert.AreEqual("one", Get(readBack, "First"));
+            Assert.AreEqual(2, Get(readBack, "Second"));
+        }
+
         [TestMethod]
         public void GeneratedReader_ConstructorParameterReadsARuntimeTypeEvalProperty ()
         {

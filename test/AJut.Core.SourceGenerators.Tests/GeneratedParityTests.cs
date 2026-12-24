@@ -345,6 +345,42 @@ namespace ParityDictionaryNs
             AssertSameValue(reflectionRead, generatedRead, "$");
         }
 
+        private const string kGenericBaseFixture = @"
+using AJut.Text.AJson;
+namespace ParityGenericNs
+{
+    public class Box<T>
+    {
+        public T Value { get; init; }
+        public string Label { get; init; } = ""unset"";
+    }
+
+    [OptimizeAJson]
+    public class IntBox : Box<int> { public int Count { get; set; } }
+}";
+
+        [TestMethod]
+        public void Generated_InitOnlyFromAGenericBase_WritesAndReadsTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kGenericBaseFixture, "Parity_Generated_GenericBase");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kGenericBaseFixture, "Parity_Reflection_GenericBase");
+
+            object fromGenerated = _BuildBox(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+            object readBack = AssertSameJsonAndReadBack(fromGenerated, _BuildBox(reflection));
+
+            Assert.AreEqual(12, readBack.GetType().GetProperty("Value")!.GetValue(readBack));
+
+            static object _BuildBox (Assembly _fixture)
+            {
+                object box = Activator.CreateInstance(_fixture.GetType("ParityGenericNs.IntBox", throwOnError: true)!)!;
+                SetProperty(box, "Value", 12);
+                SetProperty(box, "Label", "labeled");
+                SetProperty(box, "Count", 2);
+                return box;
+            }
+        }
+
         private const string kOmittedNullableFixture = @"
 using AJut.Text.AJson;
 namespace ParityNullableNs

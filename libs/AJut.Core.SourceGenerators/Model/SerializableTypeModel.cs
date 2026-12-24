@@ -19,7 +19,8 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public string ContainingNamespace { get; init; } = string.Empty;
 
         /// <summary>
-        /// Mangled identifier suitable for use in the helper class name (no dots, no generic ticks). Derived from FullyQualifiedTypeName.
+        /// Mangled identifier suitable for use in the helper class name (no dots, no generic ticks). Derived from
+        /// FullyQualifiedTypeName, with a hash of it on the end for a generic type.
         /// </summary>
         public string MangledName { get; init; } = string.Empty;
 
@@ -43,6 +44,12 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         /// UnsafeAccessor rather than with new
         /// </summary>
         public bool ConstructsThroughAccessor { get; init; }
+
+        /// <summary>
+        /// How to declare the UnsafeAccessor for the constructor when the type is generic. Null when it isn't, or when the
+        /// constructor is called with new.
+        /// </summary>
+        public GenericDeclarerModel GenericConstructor { get; init; }
 
         /// <summary>
         /// The parameters of the constructor route, in order. Empty unless <see cref="HasConstructorRoute"/> is true.

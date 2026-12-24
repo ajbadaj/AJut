@@ -87,5 +87,17 @@ namespace AJut.Text.AJson.SourceGenerators
             category: kCategory,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+        /// <summary>
+        /// A closed use of a generic type is found by looking through the code, so it may be one nobody ever saves. It gets a
+        /// warning rather than the error its problem would be on a type opted in by name, and stays on the reflection path.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ClosedGenericNotGenerated = new DiagnosticDescriptor(
+            id: "AJSON010",
+            title: "AJson can't generate a serializer for a use of an optimized generic type",
+            messageFormat: "'{0}' is read and written by reflection, though its generic type is opted into AJson optimization: {1}",
+            category: kCategory,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
     }
 }

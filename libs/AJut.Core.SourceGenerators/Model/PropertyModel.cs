@@ -61,6 +61,12 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public string SetterName { get; init; } = string.Empty;
 
         /// <summary>
+        /// How to declare the UnsafeAccessor for an init-only setter whose declaring type is generic. Null when it isn't, or when
+        /// the property isn't init-only.
+        /// </summary>
+        public GenericDeclarerModel GenericSetter { get; init; }
+
+        /// <summary>
         /// True if the property has an accessible getter. Write code skips properties without one.
         /// </summary>
         public bool HasGetter { get; init; }

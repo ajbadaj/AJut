@@ -40,9 +40,18 @@ namespace AJut.Text.AJson.SourceGenerators
                 .Combine(assemblyExpansions)
                 .Select(static (pair, _) => Dedupe(pair.Left, pair.Right));
 
-            context.RegisterSourceOutput(allCandidates, static (spc, candidates) =>
+            // ---- Closed generics ----
+            // A generic type that opts in gets a serializer for each closed use of it, which only the whole project can show
+            IncrementalValueProvider<OptedInTypes> optedIn = allCandidates.Combine(context.CompilationProvider)
+                .Select(static (pair, cancellationToken) => new OptedInTypes(
+                    pair.Left,
+                    ClosedGenericCollector.Collect(pair.Right, pair.Left, cancellationToken),
+                    pair.Right.Assembly));
+
+            context.RegisterSourceOutput(optedIn, static (spc, found) =>
             {
-                foreach (INamedTypeSymbol type in candidates)
+                HashSet<INamedTypeSymbol> brokenGenerics = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+                foreach (INamedTypeSymbol type in found.Types)
                 {
                     string unreachableReason = DescribeWhyGeneratedCodeCannotReach(type);
                     if (unreachableReason != null)
@@ -52,17 +61,27 @@ namespace AJut.Text.AJson.SourceGenerators
                         continue;
                     }
 
-                    TypeAnalyzer.AnalysisResult analysis = TypeAnalyzer.Analyze(type);
+                    if (type.IsGenericType)
+                    {
+                        if (ReportGenericTypeProblems(spc, type, found.GeneratedInto))
+                        {
+                            brokenGenerics.Add(type);
+                        }
+
+                        continue;
+                    }
+
+                    TypeAnalyzer.AnalysisResult analysis = TypeAnalyzer.Analyze(type, found.GeneratedInto);
 
                     foreach (Diagnostic diag in analysis.Diagnostics)
                     {
                         spc.ReportDiagnostic(diag);
                     }
 
-                    string source = SerializerEmitter.Emit(analysis.Model);
-                    string hint = $"AJsonSerializer_{analysis.Model.MangledName}.g.cs";
-                    spc.AddSource(hint, source);
+                    AddSerializer(spc, analysis.Model);
                 }
+
+                GenerateClosedGenerics(spc, found, brokenGenerics);
             });
 
             // ---- Enum registration pipeline ----
@@ -135,6 +154,67 @@ namespace AJut.Text.AJson.SourceGenerators
                     return "private protected";
                 default:
                     return null;
+            }
+        }
+
+        private static void AddSerializer (SourceProductionContext spc, SerializableTypeModel model)
+        {
+            spc.AddSource($"AJsonSerializer_{model.MangledName}.g.cs", SerializerEmitter.Emit(model));
+        }
+
+        /// <summary>
+        /// Reports what is wrong with a generic type whatever its type arguments are, which is only ever its constructors
+        /// </summary>
+        /// <returns>Whether anything was, so no closed use of it can be generated</returns>
+        private static bool ReportGenericTypeProblems (SourceProductionContext spc, INamedTypeSymbol definition, IAssemblySymbol generatedInto)
+        {
+            if (definition.IsAbstract)
+            {
+                return false;
+            }
+
+            // Its members are left for the closed uses, since what can be generated depends on what T is
+            Diagnostic[] problems = TypeAnalyzer.Analyze(definition, generatedInto).Diagnostics
+                .Where(d => d.Id == Diagnostics.MissingParameterlessConstructor.Id || d.Id == Diagnostics.MultipleAJsonConstructors.Id)
+                .ToArray();
+            foreach (Diagnostic problem in problems)
+            {
+                spc.ReportDiagnostic(problem);
+            }
+
+            return problems.Length > 0;
+        }
+
+        private static void GenerateClosedGenerics (SourceProductionContext spc, OptedInTypes found, HashSet<INamedTypeSymbol> brokenGenerics)
+        {
+            // Every closed use says the same thing about a member that doesn't depend on T, and once is enough
+            HashSet<Diagnostic> reported = new HashSet<Diagnostic>();
+            foreach (ClosedGenericCollector.ClosedGeneric closed in found.ClosedGenerics)
+            {
+                spc.CancellationToken.ThrowIfCancellationRequested();
+                if (brokenGenerics.Contains(closed.Type.OriginalDefinition))
+                {
+                    continue;
+                }
+
+                TypeAnalyzer.AnalysisResult analysis = TypeAnalyzer.Analyze(closed.Type, found.GeneratedInto);
+                string[] errors = analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.GetMessage()).ToArray();
+                if (errors.Length > 0)
+                {
+                    spc.ReportDiagnostic(Diagnostic.Create(
+                        Diagnostics.ClosedGenericNotGenerated,
+                        closed.Location,
+                        closed.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                        string.Join("; ", errors)));
+                    continue;
+                }
+
+                foreach (Diagnostic diagnostic in analysis.Diagnostics.Where(reported.Add))
+                {
+                    spc.ReportDiagnostic(diagnostic);
+                }
+
+                AddSerializer(spc, analysis.Model);
             }
         }
 
@@ -251,6 +331,29 @@ namespace AJut.Text.AJson.SourceGenerators
             }
 
             return result.ToImmutable();
+        }
+
+        // ===========================[ Subclasses/structs ]===========================
+        private sealed class OptedInTypes
+        {
+            public OptedInTypes (ImmutableArray<INamedTypeSymbol> types, List<ClosedGenericCollector.ClosedGeneric> closedGenerics, IAssemblySymbol generatedInto)
+            {
+                this.Types = types;
+                this.ClosedGenerics = closedGenerics;
+                this.GeneratedInto = generatedInto;
+            }
+
+            /// <summary>
+            /// The types that carry [OptimizeAJson] or are in an assembly opted in whole, the generic ones still open
+            /// </summary>
+            public ImmutableArray<INamedTypeSymbol> Types { get; }
+
+            public List<ClosedGenericCollector.ClosedGeneric> ClosedGenerics { get; }
+
+            /// <summary>
+            /// The assembly the code is generated into, which decides what that code can reach in another one
+            /// </summary>
+            public IAssemblySymbol GeneratedInto { get; }
         }
     }
 }

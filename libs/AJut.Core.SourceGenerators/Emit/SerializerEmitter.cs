@@ -22,6 +22,16 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         /// </summary>
         private const string kConstructorAccessor = "ConstructNonPublic";
 
+        /// <summary>
+        /// Name of the method in the generic class emitted for an init-only setter that a generic type declares
+        /// </summary>
+        private const string kGenericSetterMethod = "Set";
+
+        /// <summary>
+        /// Name of the method in the generic class emitted for a generic type's constructor that is not public
+        /// </summary>
+        private const string kGenericConstructorMethod = "Create";
+
         public static string Emit (SerializableTypeModel model)
         {
             CodeBuilder cb = new CodeBuilder();
@@ -473,7 +483,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         private static void EmitRouteConstruction (CodeBuilder cb, SerializableTypeModel model, List<ReadSlot> slots)
         {
             IReadOnlyList<ConstructorParameterModel> parameters = model.ConstructorParameters;
-            string construct = model.ConstructsThroughAccessor ? kConstructorAccessor : $"new {model.FullyQualifiedTypeName}";
+            string construct = ConstructorCall(model);
             if (parameters.Count == 0)
             {
                 cb.AppendLine($"result = {construct}();");
@@ -490,6 +500,18 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 }
             });
             cb.AppendLine(");");
+        }
+
+        private static string ConstructorCall (SerializableTypeModel model)
+        {
+            if (!model.ConstructsThroughAccessor)
+            {
+                return $"new {model.FullyQualifiedTypeName}";
+            }
+
+            return model.GenericConstructor == null
+                ? kConstructorAccessor
+                : $"{kConstructorAccessor}<{model.GenericConstructor.TypeArguments}>.{kGenericConstructorMethod}";
         }
 
         /// <summary>
@@ -520,7 +542,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             else if (slot.Property.IsInitOnly)
             {
                 string target = model.IsValueType ? "ref result" : "result";
-                cb.AppendLine($"if ({DeferredFound(index)}) {{ {InitOnlyAccessor(index)}({target}, {DeferredValue(index)}); }}");
+                cb.AppendLine($"if ({DeferredFound(index)}) {{ {InitOnlyAccessorCall(slot.Property, index)}({target}, {DeferredValue(index)}); }}");
             }
             else
             {
@@ -553,8 +575,14 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             //
             // When it is wrong: it needs .NET 8, which AJut.Core already requires, so every consumer has it. It has been run on
             //  .NET 8, 9 and 10 against a class, a struct, a record's positional property and a property inherited from a base
-            //  class. A generic declaring type (a property inherited from Base<T>) has not been, and UnsafeAccessor's support for
-            //  generics only arrived in .NET 9, so that case may need another route.
+            //  class.
+            //
+            // A generic declaring type (a property inherited from Box<T>) needs another shape, which works from .NET 9 on. The
+            //  runtime matches the accessor against the setter as it is declared, set_Value(T), so one that takes a Box<int> and
+            //  an int is not found and throws a MissingMethodException when it is called. The accessor has to be written in type
+            //  parameters of its own, and they have to belong to the class around it, since T belongs to the class around the
+            //  setter: SetInitOnly0<T0> { Set(Box<T0> target, T0 value) }, called as SetInitOnly0<int>.Set(result, 12). The
+            //  parameters line up by position, and the constraints are repeated so that Box<T0> can be named.
             //
             // https://learn.microsoft.com/dotnet/api/system.runtime.compilerservices.unsafeaccessorattribute
             for (int index = 0; index < slots.Count; ++index)
@@ -565,11 +593,26 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     continue;
                 }
 
-                string target = model.IsValueType ? $"ref {prop.DeclaringTypeFullName} target" : $"{prop.DeclaringTypeFullName} target";
+                string byRef = model.IsValueType ? "ref " : string.Empty;
                 cb.AppendLine();
-                cb.AppendLine($"[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"{prop.SetterName}\")]");
-                cb.AppendLine($"private static extern void {InitOnlyAccessor(index)}({target}, {prop.TypeFullName} value);");
+                if (prop.GenericSetter == null)
+                {
+                    cb.AppendLine(InitOnlyAccessorAttribute(prop));
+                    cb.AppendLine($"private static extern void {InitOnlyAccessor(index)}({byRef}{prop.DeclaringTypeFullName} target, {prop.TypeFullName} value);");
+                    continue;
+                }
+
+                cb.AppendLine($"private static class {InitOnlyAccessor(index)}<{prop.GenericSetter.TypeParameters}>{prop.GenericSetter.Constraints}");
+                cb.OpenBrace();
+                cb.AppendLine(InitOnlyAccessorAttribute(prop));
+                cb.AppendLine($"public static extern void {kGenericSetterMethod}({byRef}{prop.GenericSetter.TypeFullName} target, {prop.GenericSetter.ValueTypeFullNames[0]} value);");
+                cb.CloseBrace();
             }
+        }
+
+        private static string InitOnlyAccessorAttribute (PropertyModel prop)
+        {
+            return $"[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"{prop.SetterName}\")]";
         }
 
         /// <summary>
@@ -589,11 +632,24 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 return;
             }
 
-            IReadOnlyList<ConstructorParameterModel> parameters = model.ConstructorParameters;
-            string signature = string.Join(", ", parameters.Select((p, index) => $"{p.TypeFullName} arg{index}"));
+            // A generic type's constructor is matched by how it is declared, as a setter is, so it goes in a generic class too
+            const string kAttribute = "[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]";
+            GenericDeclarerModel generic = model.GenericConstructor;
             cb.AppendLine();
-            cb.AppendLine("[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]");
-            cb.AppendLine($"private static extern {model.FullyQualifiedTypeName} {kConstructorAccessor}({signature});");
+            if (generic == null)
+            {
+                cb.AppendLine(kAttribute);
+                cb.AppendLine($"private static extern {model.FullyQualifiedTypeName} {kConstructorAccessor}({_Signature(model.ConstructorParameters.Select(p => p.TypeFullName))});");
+                return;
+            }
+
+            cb.AppendLine($"private static class {kConstructorAccessor}<{generic.TypeParameters}>{generic.Constraints}");
+            cb.OpenBrace();
+            cb.AppendLine(kAttribute);
+            cb.AppendLine($"public static extern {generic.TypeFullName} {kGenericConstructorMethod}({_Signature(generic.ValueTypeFullNames)});");
+            cb.CloseBrace();
+
+            static string _Signature (IEnumerable<string> _types) => string.Join(", ", _types.Select((t, index) => $"{t} arg{index}"));
         }
 
         /// <summary>
@@ -614,6 +670,16 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         private static string DeferredValue (int index) => $"deferredValue{index}";
         private static string DeferredFound (int index) => $"deferredFound{index}";
         private static string InitOnlyAccessor (int index) => $"SetInitOnly{index}";
+
+        /// <summary>
+        /// What the reader calls to set an init-only property: the accessor, or the one inside its generic class
+        /// </summary>
+        private static string InitOnlyAccessorCall (PropertyModel prop, int index)
+        {
+            return prop.GenericSetter == null
+                ? InitOnlyAccessor(index)
+                : $"{InitOnlyAccessor(index)}<{prop.GenericSetter.TypeArguments}>.{kGenericSetterMethod}";
+        }
 
         private static PropertyModel FindProperty (SerializableTypeModel model, string name)
         {

@@ -18,7 +18,7 @@ internal static class TrimmedRoundTrip
 {
     public static int Run ()
     {
-        Probe original = new Probe { Name = "trim-test", Score = 7, Active = true, Tag = "init-only" };
+        Probe original = new Probe { Name = "trim-test", Score = 7, Active = true, Tag = "init-only", Boxed = 12, Crated = new Crate<Crated> { Value = new Crated { Weight = 3 } } };
 
         Json json = JsonHelper.BuildJsonForObject(original);
         if (json.HasErrors)
@@ -46,6 +46,19 @@ internal static class TrimmedRoundTrip
             return 5;
         }
 
+        // One a generic base class declares goes through an accessor of another shape
+        if (round.Boxed != original.Boxed)
+        {
+            return 17;
+        }
+
+        // A closed use of a generic type has a serializer of its own, which is all that keeps its members and those of what it
+        //  holds
+        if (!AJsonGeneratedDispatch.IsRegistered(typeof(Crate<Crated>)) || round.Crated?.Value?.Weight != 3)
+        {
+            return 18;
+        }
+
         if (!AJsonGeneratedDispatch.IsRegistered(typeof(Probe)))
         {
             // The dispatch table wasn't populated -> the source generator never ran or the
@@ -58,9 +71,27 @@ internal static class TrimmedRoundTrip
     }
 }
 
-[OptimizeAJson]
-public class Probe
+public class Box<T>
 {
+    public T? Boxed { get; init; }
+}
+
+[OptimizeAJson]
+public class Crate<T>
+{
+    public T? Value { get; set; }
+}
+
+[OptimizeAJson]
+public class Crated
+{
+    public int Weight { get; set; }
+}
+
+[OptimizeAJson]
+public class Probe : Box<int>
+{
+    public Crate<Crated>? Crated { get; set; }
     public string Name { get; set; } = string.Empty;
     public int Score { get; set; }
     public bool Active { get; set; }
