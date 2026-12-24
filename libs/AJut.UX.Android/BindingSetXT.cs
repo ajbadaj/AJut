@@ -169,7 +169,8 @@ namespace AJut.UX.CodeBinding
         /// A spinner reports a selection when it next lays one out, one set from code included, so a model push comes back
         /// as an edit after the push has finished. It writes the position the model already holds, which changes nothing.
         /// While the model holds a position outside the spinner's items (-1 for none, say) the spinner stays where it is, and
-        /// its report of that position is not taken as a pick.
+        /// its report of that position is not taken as a pick. Any position is outside an empty spinner's items, and is
+        /// selected once they arrive.
         /// </remarks>
         public static BindingSet.TwoWayChannel BindSelectedPosition (this BindingSet set, Spinner spinner, INotifyPropertyChanged source, string propertyName, Func<int> read, Action<int> write)
         {
@@ -409,9 +410,29 @@ namespace AJut.UX.CodeBinding
             public int Read ()
             {
                 int current = m_spinner.SelectedItemPosition;
-                if (m_positionOutsideItems.HasValue && (current == m_satAt))
+                if (m_positionOutsideItems.HasValue)
                 {
-                    return m_positionOutsideItems.Value;
+                    int waiting = m_positionOutsideItems.Value;
+                    if (current == m_satAt)
+                    {
+                        return waiting;
+                    }
+
+                    // Android selects the first item of a spinner that had none as its items arrive, and nobody can have picked yet. The
+                    //  position that waited may be one of them now.
+                    if ((m_satAt == AdapterView.InvalidPosition) && (current == 0))
+                    {
+                        this.Write(waiting);
+                        return waiting;
+                    }
+                }
+
+                // It has no items. A model with no position either is never written to it, and still has to be left alone once they arrive.
+                if (current == AdapterView.InvalidPosition)
+                {
+                    m_positionOutsideItems = current;
+                    m_satAt = current;
+                    return current;
                 }
 
                 // It moved, so coming back to where it sat is a pick like any other
