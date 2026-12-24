@@ -41,7 +41,7 @@
                                 </VisualState>
                                 <VisualState x:Name="Inactive">
                                     <VisualState.Setters>
-                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource TitleBarCaptionButtonInactiveForegroundColor}" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource AJut_TitleBarCaptionButton_InactiveForeground}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>

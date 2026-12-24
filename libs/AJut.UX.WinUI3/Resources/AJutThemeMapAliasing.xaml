@@ -104,6 +104,10 @@
     <SolidColorBrush x:Key="AJut_ScreenColorPickMagnifier_TitleBarBackground" Color="{ThemeResource AJut_Color_TitleBarBackground}"/>
     <SolidColorBrush x:Key="AJut_ScreenColorPickMagnifier_TitleBarForeground" Color="{ThemeResource AJut_Color_TitleBarForeground}"/>
 
+    <!-- ===========[ TitleBarCaptionButton ]=============================== -->
+    <!-- The glyph while its window is not the active one -->
+    <SolidColorBrush x:Key="AJut_TitleBarCaptionButton_InactiveForeground" Color="{ThemeResource AJut_Color_ChromeButtonInactiveForeground}"/>
+
     <!-- ===========[ DockCloseButton ]===================================== -->
     <SolidColorBrush x:Key="AJut_DockCloseButton_HoverBackground"   Color="{ThemeResource AJut_Color_MouseInteractionHighlight}"/>
     <SolidColorBrush x:Key="AJut_DockCloseButton_PressedBackground" Color="{ThemeResource AJut_Color_PrimaryHighlightDark}"/>

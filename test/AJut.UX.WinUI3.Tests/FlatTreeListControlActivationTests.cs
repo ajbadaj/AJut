@@ -7,7 +7,12 @@ namespace AJut.UX.WinUI3.Tests
     using AJut.Storage;
     using AJut.UX.Controls;
     using Microsoft.UI.Dispatching;
+    using Microsoft.UI.Xaml;
+    using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Controls.Primitives;
     using Microsoft.UI.Xaml.Hosting;
+    using Microsoft.UI.Xaml.Markup;
+    using Microsoft.UI.Xaml.Media;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
     using VirtualKey = Windows.System.VirtualKey;
 
@@ -148,6 +153,106 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void FlatTreePress_InsideSomethingWithItsOwnUseForIt_IsNotTheRows ()
+        {
+            string takenForTheRow = RunOnXamlThread(() =>
+            {
+                var elements = new Dictionary<string, FrameworkElement>
+                {
+                    { "TextBox", new TextBox() },
+                    { "PasswordBox", new PasswordBox() },
+                    { "RichEditBox", new RichEditBox() },
+                    { "Selectable text", new TextBlock { IsTextSelectionEnabled = true } },
+                    { "Slider", new Slider() },
+                    { "Button", new Button() },
+                    { "Repeat button", new RepeatButton() },
+                    { "Drop down", new ComboBox() },
+                    { "Switch", new ToggleSwitch() },
+                    { "Number", new NumericEditor() },
+                    { "Color", new ColorEditIngressControl() },
+                };
+
+                var row = new StackPanel();
+                foreach (FrameworkElement element in elements.Values)
+                {
+                    row.Children.Add(element);
+                }
+
+                return string.Join(", ", elements.Where(named => FlatTreeListControl.IsPressForTheRow(named.Value)).Select(named => named.Key));
+            });
+
+            Assert.AreEqual("", takenForTheRow, "Pressed in one of these, the row neither drags nor opens");
+        }
+
+        [TestMethod]
+        public void FlatTreePress_OnTheRowsOwnContent_IsTheRows ()
+        {
+            bool isTheRows = RunOnXamlThread(() =>
+            {
+                var label = new TextBlock();
+                var row = new StackPanel();
+                row.Children.Add(label);
+                row.Children.Add(new TextBox());
+                return FlatTreeListControl.IsPressForTheRow(label) && FlatTreeListControl.IsPressForTheRow(row);
+            });
+
+            Assert.IsTrue(isTheRows, "A label beside an editor still drags and opens the row");
+        }
+
+        [TestMethod]
+        [DataRow(eFlatTreeSelectionMode.Single)]
+        [DataRow(eFlatTreeSelectionMode.Extended)]
+        public void FlatTreeSelection_ChangedFromItsOwnHandler_EndsWhereTheHandlerPutIt (eFlatTreeSelectionMode mode)
+        {
+            SelectionOutcome outcome = RunOnXamlThread(() =>
+            {
+                const string kTemplate =
+                    "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">"
+                    + "<ListView x:Name=\"PART_ListView\"/>"
+                    + "</ControlTemplate>";
+
+                var root = new NamedNode("Root") { CanHaveChildren = true };
+                foreach (string name in new[] { "Kept", "Refused" })
+                {
+                    root.InsertChild(root.Children.Count, new NamedNode(name));
+                }
+
+                var control = new FlatTreeListControl
+                {
+                    StartItemsExpanded = true,
+                    IncludeRoot = false,
+                    SelectionMode = mode,
+                    Root = root,
+                    Template = (ControlTemplate)XamlReader.Load(kTemplate),
+                };
+                control.ApplyTemplate();
+                var list = (ListView)VisualTreeHelper.GetChild(control, 0);
+                FlatTreeItem kept = control.Items.Single(item => item.Source.ToString() == "Kept");
+                FlatTreeItem refused = control.Items.Single(item => item.Source.ToString() == "Refused");
+
+                // A handler that sends the selection elsewhere, as one refusing a row does
+                control.SelectionChanged += (sender, e) =>
+                {
+                    if (control.SelectedItem == refused)
+                    {
+                        control.SelectedItem = kept;
+                    }
+                };
+
+                // What a click on the row does to the list
+                list.SelectedItem = refused;
+                return new SelectionOutcome(
+                    control.SelectedItem?.Source.ToString(),
+                    (list.SelectedItem as FlatTreeItem)?.Source.ToString(),
+                    string.Join(",", control.SelectedItems.Select(item => item.Source.ToString())),
+                    string.Join(",", control.Items.Where(item => item.IsSelected).Select(item => item.Source.ToString()))
+                );
+            });
+
+            Assert.AreEqual(new SelectionOutcome("Kept", "Kept", "Kept", "Kept"), outcome);
+        }
+
+        [TestMethod]
         public void FlatTreeLeft_OnARowWithNoChildren_SelectsItsParent ()
         {
             string selectedAfter = RunOnXamlThread(() =>
@@ -206,6 +311,7 @@ namespace AJut.UX.WinUI3.Tests
 
         // ===========[ Subclasses/structs ]===================================
         private sealed record KeyOutcome (bool Taken, int Activations, bool ActivatedTheSelectedRow, bool IsExpandedAfter);
+        private sealed record SelectionOutcome (string SelectedItem, string ShownByTheList, string SelectedItems, string MarkedSelected);
 
         /// <summary>A collapsed root with one child, shown as a tree, recording what the tree raises</summary>
         private sealed class TreeUnderTest

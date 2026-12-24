@@ -178,6 +178,9 @@ namespace AJut.UX.Theming
         /// <summary>A disabled strip's text: the understated text, faded further, so it reads as disabled in Light as well as Dark.</summary>
         public const string ToggleStrip_DisabledForeground = "AJut_ToggleStrip_DisabledForeground";
 
+        /// <summary>A caption button's glyph while its window is not the active one</summary>
+        public const string TitleBarCaptionButton_InactiveForeground = "AJut_TitleBarCaptionButton_InactiveForeground";
+
         public const string ThemedWindowRootControl_ActiveTitleBarBackground = "AJut_ThemedWindowRootControl_ActiveTitleBarBackground";
         public const string ThemedWindowRootControl_InactiveTitlebarBackground = "AJut_ThemedWindowRootControl_InactiveTitlebarBackground";
         public const string ThemedWindowRootControl_InactiveBorderBrush = "AJut_ThemedWindowRootControl_InactiveBorderBrush";
@@ -355,6 +358,7 @@ namespace AJut.UX.Theming
                 { "AJut_ToggleStripButton_CheckedDisabledBackground", Alias("AJut_Color_PrimaryHighlightDesat", 0.55) },
                 { "AJut_ToggleStripButton_HighlightForeground", Alias("AJut_Color_HighContrastText") },
                 { "AJut_ToggleStrip_DisabledForeground", Alias("AJut_Color_UnderstatedText", 0.45) },
+                { "AJut_TitleBarCaptionButton_InactiveForeground", Alias("AJut_Color_ChromeButtonInactiveForeground") },
 
                 // ------ AJut.UX_Overrides.xaml
                 { "AJut_ThemedWindowRootControl_ActiveTitleBarBackground", Alias("AJut_Brush_TitleBarBackground") },

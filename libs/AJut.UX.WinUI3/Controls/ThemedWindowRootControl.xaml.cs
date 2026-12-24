@@ -582,6 +582,7 @@ namespace AJut.UX.Controls
             }
 
             titleBar.ButtonForegroundColor = _TryGetColor("WindowCaptionForeground");
+            // Only the theme's SystemColorAliasing.xaml defines the inactive color. Without it this is unset, and the system picks its own
             titleBar.ButtonInactiveForegroundColor = _TryGetColor("TitleBarCaptionButtonInactiveForegroundColor");
             titleBar.ButtonHoverForegroundColor = _TryGetColor("WindowCaptionButtonStrokePointerOver");
             titleBar.ButtonPressedForegroundColor = _TryGetColor("WindowCaptionButtonStrokePressed");

@@ -20,7 +20,8 @@
 
         protected override T Convert(string key)
         {
-            if (this.Cases.TryGetValue(key, out T result))
+            // A binding hands over null before its source has a value, and a dictionary throws on a null key: null has no case
+            if (key != null && this.Cases.TryGetValue(key, out T result))
             {
                 return _Return(result);
             }

@@ -23,6 +23,15 @@
     <SolidColorBrush x:Key="AJut_FlatTree_SelectionPointerOverBrush" Color="{ThemeResource SystemColorButtonTextColor}"/>
     <SolidColorBrush x:Key="AJut_FlatTreeItemRow_ExpanderGlyphPointerOverForeground" Color="{ThemeResource SystemColorHighlightTextColor}"/>
 
+    <!-- ===========[ DockTearoffContainerPanel ]============================= -->
+    <!-- The bar and its text are WinUI's WindowCaptionBackground and WindowCaptionForeground. The close button's glyph is the
+         button text color under the pointer and the highlight text color pressed, so each fill is the color made to go
+         under that one, and the button looks the same under the pointer as at rest. -->
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarBackground"           Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarForeground"           Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground" Color="{ThemeResource SystemColorHighlightColor}"/>
+
     <!-- ===========[ GeometryButton ]====================================== -->
     <!-- The shape's trace: WinUI's ButtonBorderBrush family in high contrast. At rest and disabled those
          are SystemControlForegroundTransparentBrush and SystemControlDisabledTransparentBrush, which
@@ -52,5 +61,9 @@
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPointerOver"  Color="{ThemeResource SystemColorHighlightTextColor}"/>
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPressed"      Color="{ThemeResource SystemColorHighlightTextColor}"/>
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedDisabled"     Color="{ThemeResource SystemColorGrayTextColor}"/>
+
+    <!-- ===========[ TitleBarCaptionButton ]================================ -->
+    <!-- The glyph while its window is not the active one: WinUI's WindowCaptionForegroundDisabled -->
+    <SolidColorBrush x:Key="AJut_TitleBarCaptionButton_InactiveForeground" Color="{ThemeResource SystemColorGrayTextColor}"/>
 
 </ResourceDictionary>

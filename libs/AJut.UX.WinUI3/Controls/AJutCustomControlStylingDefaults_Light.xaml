@@ -24,6 +24,15 @@
     <SolidColorBrush x:Key="AJut_FlatTree_SelectionPointerOverBrush" Color="{ThemeResource SystemAccentColor}"/>
     <SolidColorBrush x:Key="AJut_FlatTreeItemRow_ExpanderGlyphPointerOverForeground" Color="#E4000000"/>
 
+    <!-- ===========[ DockTearoffContainerPanel ]============================= -->
+    <!-- The bar and its text are WinUI's WindowCaptionBackground and WindowCaptionForeground. The close button's fills
+         are AJut's own: a white tint that lifts it from the bar, and the dark theme's red at half strength, so that same
+         black still reads as its glyph. -->
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarBackground"           Color="#33000000"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarForeground"           Color="#FF000000"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="#40FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground" Color="#80CC3333"/>
+
     <!-- ===========[ GeometryButton ]====================================== -->
     <!-- The shape's trace: WinUI's ButtonBorderBrush family, the control elevation border at rest and
          under the pointer (flipped in light, so the darker edge is at the bottom), and the default
@@ -60,5 +69,9 @@
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPointerOver"  Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedPressed"      Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="AJut_SymbolButton_ForegroundCheckedDisabled"     Color="#5CFFFFFF"/>
+
+    <!-- ===========[ TitleBarCaptionButton ]================================ -->
+    <!-- The glyph while its window is not the active one: WinUI's WindowCaptionForegroundDisabled -->
+    <SolidColorBrush x:Key="AJut_TitleBarCaptionButton_InactiveForeground" Color="#66000000"/>
 
 </ResourceDictionary>

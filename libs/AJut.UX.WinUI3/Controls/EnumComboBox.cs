@@ -31,7 +31,9 @@
                 this.PART_ComboBox.SelectionChanged -= this.ComboBox_OnSelectionChanged;
             }
 
+            // A new combo box starts empty, so the options are built for it whatever enum type the last one listed
             this.PART_ComboBox = (ComboBox)this.GetTemplateChild(nameof(PART_ComboBox));
+            m_determenedItemType = null;
             if (this.SelectedItem is Enum)
             {
                 this.OnSelectedItemWasChanged(this.SelectedItem);

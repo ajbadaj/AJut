@@ -6,6 +6,8 @@ namespace AJut.UX
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
+    using System.Runtime.InteropServices;
     using Microsoft.UI.Dispatching;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Input;
@@ -13,7 +15,7 @@ namespace AJut.UX
     /// <summary>
     /// Advanced tracking and coordination of windows, to be used in conjunction with a main window (ie main window and tools windows). One of the main functions
     /// of the WindowManager is to preserve activation order, which can be useful for drop targeting. It also keeps each child window on the root's theme, and
-    /// gives every window the <see cref="GlobalAccelerators"/>.
+    /// makes the <see cref="GlobalAccelerators"/> work in every child window.
     /// </summary>
     /// <remarks>
     /// The order and the showing and hiding of child windows are <see cref="WindowManagerBase{TWindow}"/>'s, shared with every stack; this class reports
@@ -26,6 +28,7 @@ namespace AJut.UX
     /// </example>
     public class WindowManager : WindowManagerBase<Window>
     {
+        private GivenAccelerators m_givenAccelerators;
         private FrameworkElement m_rootElement;
 
         // ===========[ Events ]================================================
@@ -51,6 +54,10 @@ namespace AJut.UX
 
             this.OnWindowActivated(window);
             this.ApplyTheme(window);
+            if (window != this.Root)
+            {
+                this.QueueMovingAccelerators(window.DispatcherQueue);
+            }
         }
 
         private void Window_OnClosed (object sender, WindowEventArgs e)
@@ -84,7 +91,17 @@ namespace AJut.UX
         }
 
         // ===========[ Properties ]============================================
-        /// <summary>Keyboard accelerators given to each tracked child window's content, so they work whichever window has focus</summary>
+        /// <summary>
+        /// Keyboard accelerators that work in whichever tracked child window is active. They are the app's own objects, so
+        /// <see cref="KeyboardAccelerator.Invoked"/> is raised by the accelerator put here, and a change to its key, modifiers or
+        /// <see cref="KeyboardAccelerator.IsEnabled"/> counts at once in every window. An accelerator added to or removed from this
+        /// list, or new content set on a window, counts from the next time a child window is activated.
+        /// </summary>
+        /// <remarks>
+        /// An accelerator can be on one element at a time, so one that is also on an element of the app's own stays there, and no
+        /// child window gets it. The root window isn't given them: an app that wants the same keys there puts accelerators of its
+        /// own on the root's content.
+        /// </remarks>
         public List<KeyboardAccelerator> GlobalAccelerators { get; } = new List<KeyboardAccelerator>();
 
         // ===========[ Public Interface Methods ]==============================
@@ -138,18 +155,18 @@ namespace AJut.UX
 
         protected override void OnChildTracked (Window window)
         {
-            if (window.Content is UIElement root)
-            {
-                root.KeyboardAccelerators.AddEach(this.GlobalAccelerators);
-                this.ApplyTheme(window);
-            }
+            this.ApplyTheme(window);
+            this.QueueMovingAccelerators(window.DispatcherQueue);
         }
 
+        // The window may have closed already: disposing after the root window has closed stops tracking the root again. A closed
+        //  WinUI3 window throws when asked for its Content (COMException 0x800710DD), so the accelerators come off the content
+        //  they were given to, and the window isn't asked.
         protected override void OnStoppedTracking (Window window)
         {
-            if (window.Content is UIElement root)
+            if (m_givenAccelerators?.Window == window)
             {
-                root.KeyboardAccelerators.RemoveEach(this.GlobalAccelerators);
+                this.TakeAcceleratorsBack();
             }
         }
 
@@ -161,11 +178,30 @@ namespace AJut.UX
             }
 
             window.BringToFront();
-            window.Content?.Focus(FocusState.Programmatic);
+
+            // Giving focus is also what makes this the active window, so the element that has it already is given it again
+            object focused = GetFocusedElement(window);
+            if (focused is UIElement focusedElement)
+            {
+                focusedElement.Focus(focusedElement.FocusState == FocusState.Unfocused ? FocusState.Programmatic : focusedElement.FocusState);
+            }
+            else if (focused == null)
+            {
+                window.Content?.Focus(FocusState.Programmatic);
+            }
         }
 
         protected override void RaiseToFront (Window window) => window.BringToFront();
-        protected override void FocusWindow (Window window) => window.Content?.Focus(FocusState.Programmatic);
+
+        // A window keeps its focused element while another one is active, and gets it back as it activates. Focusing the
+        //  content then would move it to the first thing in the window that can take it, off the control being typed in.
+        protected override void FocusWindow (Window window)
+        {
+            if (GetFocusedElement(window) == null)
+            {
+                window.Content?.Focus(FocusState.Programmatic);
+            }
+        }
 
         // WindowXT's Show restores a minimized window, and its Hide minimizes, so a minimized window counts as hidden
         protected override void ShowWindow (Window window) => window.Show();
@@ -180,6 +216,13 @@ namespace AJut.UX
         }
 
         // ===========[ Helper Methods ]========================================
+        // Null for a window whose content isn't loaded, or where nothing has had focus yet
+        private static object GetFocusedElement (Window window)
+        {
+            XamlRoot xamlRoot = window.Content?.XamlRoot;
+            return xamlRoot == null ? null : FocusManager.GetFocusedElement(xamlRoot);
+        }
+
         private void TryInitRootElement ()
         {
             if (m_rootElement == null && this.Root?.Content is FrameworkElement rootElement)
@@ -187,6 +230,74 @@ namespace AJut.UX
                 m_rootElement = rootElement;
                 m_rootElement.ActualThemeChanged += this.OnRootThemeChanged;
             }
+        }
+
+        // WinUI3 lets an accelerator be on one element at a time, and there is no copying one for each window: only the
+        //  accelerator the app made can raise the Invoked the app subscribed to. Only the active window gets keys, though, so
+        //  the app's own accelerators go to each child window as it becomes active.
+        // The move waits for the dispatcher because an accelerator's Invoked handler may well be what opened or activated the
+        //  window, and moving them from inside it would change the accelerators WinUI3 is going through at the time. It also
+        //  lets Track finish bringing the window to the front first.
+        private void QueueMovingAccelerators (DispatcherQueue dispatcher)
+        {
+            dispatcher.TryEnqueue(DispatcherQueuePriority.High, this.MoveAcceleratorsToActiveChild);
+        }
+
+        private void MoveAcceleratorsToActiveChild ()
+        {
+            // Which window is active is asked now, since it may have changed while this waited, and tracking a window doesn't
+            //  always make it the active one. With no child active they stay where they are, and the next one to be activated
+            //  gets them.
+            nint active = NativeMethods.GetActiveWindow();
+            Window window = this.Items.FirstOrDefault(w => w != this.Root && w.GetHWND() == active);
+            if (window == null)
+            {
+                return;
+            }
+
+            this.TakeAcceleratorsBack();
+            if (window.Content is not UIElement content)
+            {
+                return;
+            }
+
+            // Only the ones that go on are remembered, so an accelerator the app put on this same content is never taken off it
+            var given = new List<KeyboardAccelerator>();
+            m_givenAccelerators = new GivenAccelerators(window, content, given);
+            foreach (KeyboardAccelerator accelerator in this.GlobalAccelerators.Where(a => a != null).ToList())
+            {
+                try
+                {
+                    content.KeyboardAccelerators.Add(accelerator);
+                    given.Add(accelerator);
+                }
+                catch (COMException exc)
+                {
+                    // Nothing on an accelerator tells that it is on an element already; adding it is the only way to find out.
+                    //  This runs from the dispatcher, with no caller to catch it, and the other accelerators can still go on.
+                    Logger.LogError($"The global accelerator for {accelerator.Modifiers} {accelerator.Key} is on another element, so it only works there", exc);
+                }
+            }
+        }
+
+        private void TakeAcceleratorsBack ()
+        {
+            if (m_givenAccelerators != null)
+            {
+                m_givenAccelerators.Content.KeyboardAccelerators.RemoveEach(m_givenAccelerators.Accelerators);
+                m_givenAccelerators = null;
+            }
+        }
+
+        // ===========[ Subclasses/structs ]====================================
+        /// <summary>The child window that has the global accelerators, the content they went on, and which ones they were</summary>
+        private sealed record GivenAccelerators (Window Window, UIElement Content, List<KeyboardAccelerator> Accelerators);
+
+        private static class NativeMethods
+        {
+            /// <summary>The active window of the calling thread, or 0 while another app has the foreground</summary>
+            [DllImport("user32.dll")]
+            public static extern nint GetActiveWindow ();
         }
     }
 }
