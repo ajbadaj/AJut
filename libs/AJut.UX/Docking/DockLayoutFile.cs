@@ -15,19 +15,18 @@ namespace AJut.UX.Docking
     {
         // ===========[ Public Interface Methods ]==============================
         /// <summary>Writes <paramref name="contents"/> to <paramref name="filePath"/>, creating its folder; false (and logged) on any failure</summary>
-        public static bool Write (string? filePath, Contents contents)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError($"Docking serialization: failed to create layout directory for '{filePath ?? "<null>"}'", ex);
-                return false;
-            }
+        public static bool Write (string? filePath, Contents contents) => WriteJson(filePath, JsonHelper.BuildJsonForObject(contents));
 
-            var json = JsonHelper.BuildJsonForObject(contents);
+        /// <summary>
+        /// Writes a layout's json to <paramref name="filePath"/>, creating its folder; false (and logged) on any failure, with
+        /// the layout already there left as it was. The layout it replaces is kept beside it, as the same file name with .bak
+        /// added.
+        /// </summary>
+        public static bool WriteJson (string? filePath, Json json)
+        {
+            const string kBackupExtension = ".bak";
+            const string kUnfinishedExtension = ".tmp";
+
             if (json.HasErrors)
             {
                 Logger.LogError(json.GetErrorReport());
@@ -36,7 +35,37 @@ namespace AJut.UX.Docking
 
             try
             {
-                File.WriteAllText(filePath!, json.ToString());
+                string fullPath = Path.GetFullPath(filePath!);
+                Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                string text = json.ToString();
+
+                // 1. A layout that hasn't changed isn't written again. An app that saves as it closes can save the same one run
+                //    after run, and backing that up would lose the last one that was any different.
+                bool replacesALayout = File.Exists(fullPath);
+                if (replacesALayout && File.ReadAllText(fullPath) == text)
+                {
+                    return true;
+                }
+
+                // 2. Written in full to a file of its own first, so a write that is cut short (the disk fills, or the app is
+                //    killed) never leaves half a layout where the whole one was
+                string unfinishedPath = fullPath + kUnfinishedExtension;
+                File.WriteAllText(unfinishedPath, text);
+
+                // 3. Then swapped in. A backup that can't be made is no reason to lose the layout being saved.
+                if (replacesALayout)
+                {
+                    try
+                    {
+                        File.Copy(fullPath, fullPath + kBackupExtension, overwrite: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError($"Docking serialization: could not back up the layout in '{fullPath}' before replacing it", ex);
+                    }
+                }
+
+                File.Move(unfinishedPath, fullPath, overwrite: true);
                 return true;
             }
             catch (Exception ex)

@@ -34,7 +34,7 @@ namespace AJut.UX.Controls
     // gives the 3-row structure (header / content / tab strip) a real XAML home so
     // theming, border overlap, and padding live in markup rather than code.
     //
-    // Drag-and-drop (tearoff, zone reorder) is deferred to a later session.
+    // Drags (a header or tab torn off, a tab reordered) start here, and DockingManager runs them.
     //
     // Template part:
     //   PART_Root - Grid populated by code-behind
@@ -74,6 +74,10 @@ namespace AJut.UX.Controls
         // otherwise each one lingers holding a delegate back to this DockZone after every rebuild.
         private readonly List<DockCloseButton> m_activeCloseButtons = new();
         private static readonly PointerEventHandler g_suppressPointerPressedHandler = SuppressPointerPressed;
+
+        // The panel titles built per-rebuild in the same places. Each follows its panel's adapter, which outlives it, so they
+        // are released in DetachLayoutSubscriptions too.
+        private readonly List<DockPanelTitle> m_activeTitles = new();
 
         // Whether this zone's window is active, as its DockingManager last reported it. Focus stays put when a WinUI
         // window deactivates, so this is what lets the panel header stop showing it is the panel being typed into.
@@ -374,6 +378,13 @@ namespace AJut.UX.Controls
             }
 
             m_activeCloseButtons.Clear();
+
+            foreach (DockPanelTitle title in m_activeTitles)
+            {
+                title.Release();
+            }
+
+            m_activeTitles.Clear();
         }
 
         private void BuildEmptyLayout()
@@ -423,14 +434,14 @@ namespace AJut.UX.Controls
                 ? this.ViewModel.DockedContent[selectedIndex]
                 : this.ViewModel.DockedContent.FirstOrDefault();
 
-            // Header content UIElement: title text + optional close button.
+            // Header content UIElement: the selected panel's title + optional close button.
             // Foreground is NOT set here - it inherits from DockLeafLayout.Foreground (set via Style).
-            var headerText = new TextBlock
+            FrameworkElement headerTitle = null;
+            if (selectedAdapter != null)
             {
-                Text = selectedAdapter?.TitleContent?.ToString() ?? string.Empty,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6, 4, 6, 4),
-            };
+                headerTitle = this.BuildTitle(selectedAdapter, untitledText: string.Empty);
+                headerTitle.Margin = new Thickness(6, 4, 6, 4);
+            }
 
             var dockingManager = m_manager as DockingManager;
             var hostWindow = dockingManager?.GetWindowForZone(this);
@@ -460,15 +471,15 @@ namespace AJut.UX.Controls
                 var hGrid = new Grid();
                 hGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 hGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                Grid.SetColumn(headerText, 0);
+                Grid.SetColumn(headerTitle, 0);
                 Grid.SetColumn(headerCloseBtn, 1);
-                hGrid.Children.Add(headerText);
+                hGrid.Children.Add(headerTitle);
                 hGrid.Children.Add(headerCloseBtn);
                 headerContent = hGrid;
             }
             else
             {
-                headerContent = headerText;
+                headerContent = headerTitle;
             }
 
             // WinUI3 does not auto-detach UIElements from their old parent (unlike WPF).
@@ -548,9 +559,9 @@ namespace AJut.UX.Controls
                     Adapter = adapter,
                     IsSelected = isSelected,
                     BorderThickness = new Thickness(leftBorder, 0, rightBorder, 1),
-                    Content = this.BuildTabContent(adapter, i, dockingManager),
                     DragThresholdPixels = dockingManager?.DragThresholdPixels ?? DockTabItem.kDefaultDragThresholdPixels,
                 };
+                tabItem.Content = this.BuildTabContent(adapter, tabItem, dockingManager);
 
                 tabItem.TabSelectionRequested        += this.OnTabSelectionRequested;
                 tabItem.TabMiddleClickCloseRequested += this.OnTabMiddleClickCloseRequested;
@@ -613,15 +624,19 @@ namespace AJut.UX.Controls
             return navGrid;
         }
 
-        // Builds the content UIElement for a single tab (label + optional close button).
-        private UIElement BuildTabContent(DockingContentAdapterModel adapter, int index, DockingManager dockingManager)
+        // Builds a panel's title for the header or a tab, tracked so the next rebuild has it let go of the panel.
+        private DockPanelTitle BuildTitle(DockingContentAdapterModel adapter, string untitledText, FrameworkElement tooltipOwner = null)
         {
-            var tabLabel = new TextBlock
-            {
-                Text = adapter.TitleContent?.ToString() ?? $"Tab {index + 1}",
-                VerticalAlignment = VerticalAlignment.Center,
-                Padding = new Thickness(6, 3, 6, 3),
-            };
+            var title = new DockPanelTitle(adapter, untitledText, tooltipOwner);
+            m_activeTitles.Add(title);
+            return title;
+        }
+
+        // Builds the content UIElement for a single tab (label + optional close button). The whole tab shows the tooltip.
+        private UIElement BuildTabContent(DockingContentAdapterModel adapter, DockTabItem tabItem, DockingManager dockingManager)
+        {
+            DockPanelTitle tabLabel = this.BuildTitle(adapter, untitledText: $"Tab {tabItem.Index + 1}", tooltipOwner: tabItem);
+            tabLabel.Padding = new Thickness(6, 3, 6, 3);
 
             if (dockingManager?.ShowTabHeaderClose != true || !adapter.IsClosable)
             {

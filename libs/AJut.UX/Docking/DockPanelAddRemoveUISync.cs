@@ -67,9 +67,9 @@ namespace AJut.UX.Docking
             // 1. For single-instance types, check if there's a hidden instance to re-show
             if (rules.SingleInstanceOnly)
             {
-                if (m_hiddenPanels.FirstOrDefault(h => h.PanelType == panelType) != null)
+                if (m_hiddenPanels.FirstOrDefault(h => h.PanelType == panelType) is HiddenPanelRecord hidden)
                 {
-                    this.ShowHiddenPanel(panelType);
+                    this.ShowHiddenPanel(hidden);
                     return;
                 }
 
@@ -107,7 +107,7 @@ namespace AJut.UX.Docking
 
         /// <summary>
         /// Close or hide a panel. When <see cref="DockingContentAdapterModel.HideDontClose"/> is true,
-        /// the panel is hidden (preserving its display for later re-show) and tearoff state is captured.
+        /// the panel is hidden (preserving its display for later re-show) and where it was is captured.
         /// Otherwise the panel is closed normally.
         /// </summary>
         public void CloseOrHidePanel (DockingContentAdapterModel adapter)
@@ -120,7 +120,8 @@ namespace AJut.UX.Docking
             Type panelType = adapter.Display?.GetType();
             if (adapter.HideDontClose)
             {
-                // 1. Capture tearoff state before removing
+                // 1. Capture where it is, and its tearoff window if it's in one, before removing
+                HiddenPanelArrangement arrangement = HiddenPanelArrangement.Remember(adapter, m_hiddenPanels);
                 HiddenPanelPlatformState hideState = m_manager.CaptureHideState(adapter);
                 DockZoneViewModel location = adapter.Location;
 
@@ -136,6 +137,7 @@ namespace AJut.UX.Docking
                     Display = adapter.Display,
                     Adapter = adapter,
                     PlatformHideState = hideState,
+                    Arrangement = arrangement,
                 });
 
                 if (panelType != null)
@@ -192,88 +194,83 @@ namespace AJut.UX.Docking
 
         // ===========[ Show Hidden Panel ]===================================
 
-        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = kRegisteredPanelJustification)]
-        private void ShowHiddenPanel (Type panelType)
+        private void ShowHiddenPanel (HiddenPanelRecord hidden)
         {
-            DockingContentAdapterModel adapter;
-            HiddenPanelRecord? hidden = m_hiddenPanels.FirstOrDefault(h => h.PanelType == panelType);
-            if (hidden != null)
-            {
-                m_hiddenPanels.Remove(hidden);
-                adapter = hidden.Adapter;
-            }
-            else
-            {
-                IDockableDisplayElement display = m_manager.BuildNewDisplayElement(panelType);
-                adapter = display.DockingAdapter;
-            }
+            DockingContentAdapterModel adapter = hidden.Adapter;
 
-            // 1. Try to restore to same tearoff window if it's still alive
-            if (hidden?.PlatformHideState != null
-                && m_manager.TryRestoreFromHideState(hidden.PlatformHideState, hidden.Adapter))
+            // 1. Back where it was docked, while the window it was in is still open
+            // 2. Its tearoff closed, so another where that one was
+            // 3. Neither is possible, so anywhere a new panel of its type could go
+            bool wasShown = (hidden.Arrangement?.TryRestore(adapter, m_manager) == true)
+                || this.TryShowInItsTearoff(hidden)
+                || this.TryDockAsNew(hidden)
+                || (adapter.CanTearoff && this.TryShowInNewTearoff(hidden));
+
+            if (!wasShown)
             {
-                this.NotifyInstanceAdded(hidden.PanelType, hidden.Adapter);
+                Logger.LogError($"DockPanelAddRemoveUISync: nowhere to show hidden panel {hidden.PanelType?.Name}, so it stays hidden");
                 return;
             }
 
-            // 2. A panel that can tear off goes in a tearoff window
-            if (adapter.CanTearoff && this.TryShowInTearoff(panelType, adapter, hidden))
-            {
-                this.NotifyInstanceAdded(panelType, adapter);
-                return;
-            }
-
-            // 3. Otherwise, or when its tearoff window could not be made, dock it into a zone instead
-            DockPanelRegistrationRules? fallbackRules = m_manager.GetPanelRules(panelType);
-            DockZoneViewModel targetZone = m_manager.FindTargetZoneForGroup(fallbackRules?.DefaultGroupId);
-            if (targetZone != null)
-            {
-                targetZone.AddDockedContent(adapter);
-                this.NotifyInstanceAdded(panelType, adapter);
-            }
+            m_hiddenPanels.Remove(hidden);
+            this.NotifyInstanceAdded(hidden.PanelType, adapter);
         }
 
-        // Shows a re-shown panel in a new tearoff window, where it last was if that is remembered; false when the
-        // window could not be made
-        private bool TryShowInTearoff (Type panelType, DockingContentAdapterModel adapter, HiddenPanelRecord? hidden)
+        // Shows a panel in the tearoff window it was hidden from, making that window again if it closed. Other panels hidden
+        //  from the same tearoff go back to this one from here on, rather than each to a window of its own.
+        private bool TryShowInItsTearoff (HiddenPanelRecord hidden)
         {
-            double x = -1;
-            double y = -1;
-            double widgth = 500;
-            double height = 500;
-
-            // Look for last remembered location/size
-            if (hidden?.PlatformHideState is HiddenPanelPlatformState platformState && platformState.WasInTearoff)
+            if ((hidden.PlatformHideState == null)
+                || !m_manager.TryRestoreFromHideState(hidden.PlatformHideState, hidden.Adapter))
             {
-                x = platformState.NextDisplayLocationX;
-                y = platformState.NextDisplayLocationY;
-                widgth = platformState.NextDisplayWidth;
-                height = platformState.NextDisplayHeight;
-            }
-            // No last remembered, consult the rules
-            else if (m_manager.GetPanelRules(panelType) is DockPanelRegistrationRules maybeRules)
-            {
-                widgth = Math.Max(100, maybeRules.SpawnWidth);
-                height = Math.Max(100, maybeRules.SpawnHeight);
+                return false;
             }
 
-            return m_manager.CreateTearoffForPanel(adapter, x, y, widgth, height);
+            if (hidden.Arrangement != null && hidden.Adapter.Location != null)
+            {
+                hidden.Arrangement.Root = hidden.Adapter.Location.FindRoot();
+            }
+
+            return true;
+        }
+
+        private bool TryDockAsNew (HiddenPanelRecord hidden)
+        {
+            DockPanelRegistrationRules? rules = m_manager.GetPanelRules(hidden.PanelType);
+            return m_manager.FindTargetZoneForGroup(rules?.DefaultGroupId)?.AddDockedContent(hidden.Adapter) == true;
+        }
+
+        private bool TryShowInNewTearoff (HiddenPanelRecord hidden)
+        {
+            // A negative position is the root window's
+            const double kAtRootWindow = -1;
+            const double kMinSpawnSize = 100;
+
+            DockPanelRegistrationRules rules = m_manager.GetPanelRules(hidden.PanelType) ?? default;
+            return m_manager.CreateTearoffForPanel(
+                hidden.Adapter,
+                kAtRootWindow,
+                kAtRootWindow,
+                Math.Max(kMinSpawnSize, rules.SpawnWidth),
+                Math.Max(kMinSpawnSize, rules.SpawnHeight)
+            );
         }
 
         // ===========[ Public Interface - UI Requests ]===================================
 
         /// <summary>
-        /// Called by toolbar toggle buttons and menu items. Delegates to <see cref="ShowPanel"/>.
+        /// Called by toolbar toggle buttons, menu items and <see cref="IDockingManager.TogglePanel"/>. Closes or hides the
+        /// panel if it shows (<see cref="CloseOrHidePanel"/>), and otherwise shows it (<see cref="ShowPanel"/>).
         /// </summary>
         /// <returns>
-        /// The final toggle state
+        /// The final toggle state: true when the panel shows, including when it refused to close
         /// </returns>
         public bool RequestSetToggleState (Type panelType)
-        { 
+        {
             if (m_manager.EnumerateAdapters().FirstOrDefault(adapter => adapter.Display?.GetType() == panelType) is DockingContentAdapterModel adapterToClose)
             {
                 this.CloseOrHidePanel(adapterToClose);
-                return false;
+                return adapterToClose.Location != null;
             }
 
             this.ShowPanel(panelType);
@@ -496,8 +493,8 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
-        /// Record for a hidden panel. Stores the display, adapter, and platform-specific tearoff
-        /// state needed to restore the panel later (always as a tearoff window).
+        /// Record for a hidden panel. Stores the display, adapter, where it was docked, and the
+        /// platform-specific state of the tearoff window it was in, needed to restore the panel later.
         /// </summary>
         public class HiddenPanelRecord
         {
@@ -505,6 +502,7 @@ namespace AJut.UX.Docking
             public IDockableDisplayElement Display { get; init; }
             public DockingContentAdapterModel Adapter { get; init; }
             public object PlatformHideState { get; init; }
+            internal HiddenPanelArrangement Arrangement { get; init; }
         }
     }
 

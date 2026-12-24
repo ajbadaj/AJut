@@ -7,6 +7,7 @@ namespace AJut.UX.Docking
     using System.IO;
     using System.Linq;
     using AJut.Storage;
+    using AJut.Text.AJson;
     using AJut.Tree;
     using AJut.TypeManagement;
 
@@ -333,7 +334,17 @@ namespace AJut.UX.Docking
         public void AddPanel (Type panelType) => this.UISyncVM.AddPanel(panelType);
 
         /// <inheritdoc/>
-        public void TogglePanel (Type panelType) => this.UISyncVM.ShowPanel(panelType);
+        public void TogglePanel (Type panelType)
+        {
+            if (this.GetPanelRules(panelType)?.SingleInstanceOnly == true)
+            {
+                this.UISyncVM.RequestSetToggleState(panelType);
+            }
+            else
+            {
+                this.UISyncVM.AddPanel(panelType);
+            }
+        }
 
         /// <inheritdoc/>
         public void RemoveOrHidePanel (DockingContentAdapterModel adapter) => this.UISyncVM.CloseOrHidePanel(adapter);
@@ -430,17 +441,20 @@ namespace AJut.UX.Docking
         /// </summary>
         public virtual HiddenPanelPlatformState? CaptureHideState (DockingContentAdapterModel adapter)
         {
-            TZone? dockZoneUI = adapter.Location?.UI as TZone;
-            TWindow? hostWindow = dockZoneUI != null ? this.GetWindowForZone(dockZoneUI) : null;
-            bool wasInTearoff = hostWindow != null && hostWindow != this.RootWindow;
-
-            if (!wasInTearoff)
+            // Found by the panel's root zone rather than its zone control, which a zone is without while a change before this
+            //  one has it being rebuilt (closing a tearoff hides its panels one after another, say)
+            DockZoneViewModel? root = adapter.Location?.FindRoot();
+            TWindow? hostWindow = m_tearoffRootZones
+                .Where(tearoff => tearoff.Value == root)
+                .Select(tearoff => tearoff.Key)
+                .FirstOrDefault();
+            if (hostWindow == null)
             {
                 return null;
             }
 
             // Kept as creation bounds, since re-showing the panel creates its tearoff from them
-            DockWindowBounds bounds = this.ToTearoffCreationBounds(this.GetWindowBounds(hostWindow!));
+            DockWindowBounds bounds = this.ToTearoffCreationBounds(this.GetWindowBounds(hostWindow));
             return new HiddenPanelPlatformState
             {
                 WasInTearoff = true,
@@ -448,11 +462,14 @@ namespace AJut.UX.Docking
                 NextDisplayLocationY = bounds.Y,
                 NextDisplayWidth = bounds.Width,
                 NextDisplayHeight = bounds.Height,
-                TearoffWindowRef = hostWindow!,
+                TearoffWindowRef = hostWindow,
             };
         }
 
-        /// <summary>Docks a re-shown panel back into the tearoff it was hidden from, if that window is still open</summary>
+        /// <summary>
+        /// Docks a re-shown panel back into the tearoff it was hidden from if that window is still open, or else into a new one
+        /// where it was. False when it was in no tearoff, or can't go back in one.
+        /// </summary>
         public virtual bool TryRestoreFromHideState (object hideState, DockingContentAdapterModel adapter)
         {
             if (hideState is not HiddenPanelPlatformState state || !state.WasInTearoff)
@@ -461,16 +478,16 @@ namespace AJut.UX.Docking
             }
 
             // Check if the same tearoff window is still alive
-            if (state.TearoffWindowRef is TWindow window && m_zonesByWindow.ContainsKey(window))
+            if (state.TearoffWindowRef is TWindow window
+                && m_zonesByWindow.ContainsKey(window)
+                && m_tearoffRootZones.TryGetValue(window, out DockZoneViewModel? tearoffRoot))
             {
-                if (m_tearoffRootZones.TryGetValue(window, out DockZoneViewModel? tearoffRoot))
-                {
-                    tearoffRoot.AddDockedContent(adapter);
-                    return true;
-                }
+                DockZoneViewModel? leaf = TreeTraversal<DockZoneViewModel>.All(tearoffRoot).FirstOrDefault(zone => zone.Children.Count == 0);
+                return leaf != null && leaf.AddDockedContent(adapter);
             }
 
-            return false;
+            return adapter.CanTearoff
+                && this.DockInNewTearoff(adapter, new DockWindowBounds(state.NextDisplayLocationX, state.NextDisplayLocationY, state.NextDisplayWidth, state.NextDisplayHeight));
         }
 
         /// <summary>Closes the tearoff a panel was hidden from, if hiding it left that tearoff empty</summary>
@@ -512,15 +529,7 @@ namespace AJut.UX.Docking
                 }
             }
 
-            var newZone = new DockZoneViewModel(this);
-            Result<TWindow> windowResult = this.CreateAndStockTearoffWindow(newZone, new DockWindowBounds(x, y, width, height));
-            if (windowResult)
-            {
-                newZone.AddDockedContent(adapter);
-                return true;
-            }
-
-            return false;
+            return this.DockInNewTearoff(adapter, new DockWindowBounds(x, y, width, height));
         }
 
         /// <inheritdoc/>
@@ -588,7 +597,7 @@ namespace AJut.UX.Docking
         /// <summary>
         /// Creates a tearoff window hosting <paramref name="rootZone"/> at <paramref name="bounds"/> (a size in the units
         /// zone render sizes use), shows it, records it with <see cref="RecordTearoffRootZone"/>, and registers its root
-        /// zone control with the window
+        /// zone control with the window. Called through <see cref="CreateTearoffWindow"/>.
         /// </summary>
         protected abstract Result<TWindow> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds);
 
@@ -672,6 +681,32 @@ namespace AJut.UX.Docking
             }
 
             list.Add(zone);
+        }
+
+        /// <summary>
+        /// Creates a tearoff window hosting <paramref name="rootZone"/> (<see cref="CreateAndStockTearoffWindow"/>), and forgets
+        /// whatever was recorded of it if that fails partway, so a window that never opened isn't kept as a tearoff. The zones
+        /// and panels it was to host are left alone.
+        /// </summary>
+        protected Result<TWindow> CreateTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
+        {
+            Result<TWindow> windowResult = this.CreateAndStockTearoffWindow(rootZone, bounds);
+            if (windowResult.HasErrors)
+            {
+                foreach (TWindow window in m_tearoffRootZones.Where(tearoff => tearoff.Value == rootZone).Select(tearoff => tearoff.Key).ToList())
+                {
+                    this.StopFollowingTearoffTitle(window);
+                    if (m_zonesByWindow.TryGetValue(window, out List<TZone>? zones))
+                    {
+                        this.DeRegisterRootDockZones(zones.ToArray());
+                    }
+
+                    m_tearoffRootZones.Remove(window);
+                    m_zonesByWindow.Remove(window);
+                }
+            }
+
+            return windowResult;
         }
 
         /// <summary>Records which root zone view model a tearoff window hosts</summary>
@@ -789,6 +824,12 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
+        /// Writes a layout file's json, for a toolkit with a layout file of its own: safely over the one already there, which is
+        /// kept beside it with .bak added to its name. False (and logged) when it can't be written, or there's no path.
+        /// </summary>
+        protected static bool WriteLayoutJson (string? filePath, Json json) => DockLayoutFile.WriteJson(filePath, json);
+
+        /// <summary>
         /// Rebuilds <paramref name="zone"/> from a layout file's zone tree, building each panel the file names by its
         /// registered type id (or else its full type name) and handing it the state the file saved for it
         /// </summary>
@@ -808,7 +849,7 @@ namespace AJut.UX.Docking
             try
             {
                 var newZone = new DockZoneViewModel(this);
-                Result<TWindow> windowResult = this.CreateAndStockTearoffWindow(newZone, bounds);
+                Result<TWindow> windowResult = this.CreateTearoffWindow(newZone, bounds);
                 if (!windowResult)
                 {
                     return windowResult;
@@ -837,12 +878,15 @@ namespace AJut.UX.Docking
 
         /// <summary>
         /// Moves a whole zone into a new tearoff window at <paramref name="bounds"/>. A tearoff's root zone gives back
-        /// its existing window; the root window's root zone is duplicated, so the root window keeps its slot.
+        /// its existing window; the root window's root zone is duplicated, so the root window keeps its slot. A window that
+        /// can't be made gives the zone back to where it was.
         /// </summary>
         protected Result<TWindow> DoGroupTearoffCore (DockZoneViewModel sourceZone, DockWindowBounds bounds)
         {
             try
             {
+                // Captured before the zone leaves, so it can go back if its window fails to open
+                DockDragOrigin origin = DockDragOrigin.ForZone(sourceZone);
                 if (sourceZone.Parent != null)
                 {
                     sourceZone.UnparentAndDistributeSibling();
@@ -864,13 +908,39 @@ namespace AJut.UX.Docking
                     sourceZone = sourceZone.DuplicateAndClear();
                 }
 
-                return this.CreateAndStockTearoffWindow(sourceZone, bounds);
+                bool didWindowOpen = false;
+                try
+                {
+                    Result<TWindow> windowResult = this.CreateTearoffWindow(sourceZone, bounds);
+                    didWindowOpen = !windowResult.HasErrors;
+                    return windowResult;
+                }
+                finally
+                {
+                    if (!didWindowOpen)
+                    {
+                        PutBackAfterFailedTearoff(origin, sourceZone);
+                    }
+                }
             }
             catch (Exception exc)
             {
                 Logger.LogError("Window group tearoff failed!", exc);
                 return Result<TWindow>.Error("DockingManager: Window tearoff failed for unknown reason");
             }
+        }
+
+        // Puts a zone taken out for a tearoff window that never opened back where it was, the way a canceled drag goes back
+        private static void PutBackAfterFailedTearoff (DockDragOrigin origin, DockZoneViewModel tornOffZone)
+        {
+            if (origin.TryFindReturn(out DockZoneViewModel target, out eDockInsertionDirection direction)
+                && target.DropAddSiblingIntoDock(tornOffZone, direction))
+            {
+                origin.RestoreAfterReturn(tornOffZone);
+                return;
+            }
+
+            Logger.LogError("DockingManager: A zone whose tearoff window failed to open could not be put back");
         }
 
         /// <summary>
@@ -1123,8 +1193,8 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
-        /// Writes the root window's zones by group, and every open tearoff, to a layout file. False (and logged), with the
-        /// file left as it was, when there's no root zone to write.
+        /// Writes the root window's zones by group, and every open tearoff, to a layout file, keeping the one it replaces as a
+        /// backup. False (and logged), with the file left as it was, when there's no root zone to write.
         /// </summary>
         protected virtual bool SaveLayoutToFile (string? filePath)
         {
@@ -1163,6 +1233,13 @@ namespace AJut.UX.Docking
         }
 
         // ===========[ Helper Methods ]========================================
+        // Exactly where bounds says: a window on a monitor left of or above the main one has a negative position
+        private bool DockInNewTearoff (DockingContentAdapterModel adapter, DockWindowBounds bounds)
+        {
+            var newZone = new DockZoneViewModel(this);
+            return this.CreateTearoffWindow(newZone, bounds) && newZone.AddDockedContent(adapter);
+        }
+
         private bool CanAutoSaveNow ()
             => (this.AutoSaveMethod != eDockingAutoSaveMethod.None)
                 && m_isReadyToTrackAutoSave
@@ -1392,7 +1469,7 @@ namespace AJut.UX.Docking
 
                     // The file keeps placement bounds; creation may take other units
                     var bounds = new DockWindowBounds(tearoff.WindowX, tearoff.WindowY, tearoff.WindowWidth, tearoff.WindowHeight);
-                    Result<TWindow> windowResult = this.CreateAndStockTearoffWindow(zone, this.ToTearoffCreationBounds(bounds));
+                    Result<TWindow> windowResult = this.CreateTearoffWindow(zone, this.ToTearoffCreationBounds(bounds));
                     if (windowResult.HasErrors)
                     {
                         Logger.LogError("Dock Loading Error: Failed to create ancillary window from state");
@@ -1506,11 +1583,12 @@ namespace AJut.UX.Docking
             }
         }
 
-        // Conditionally close a tearoff window only when all docked content has been removed
+        // Conditionally close a tearoff window only when all docked content has been removed. Asks the view models, since the
+        //  zone controls catch up with a change to them later.
         private void CloseSourceTearoffIfEmpty (TWindow sourceWindow, TZone sourceDockZone)
         {
-            bool hasContent = this.EnumerateZoneTree(sourceDockZone)
-                .Any(z => this.GetZoneViewModel(z)?.DockedContent.Count > 0);
+            bool hasContent = this.GetZoneViewModel(sourceDockZone) is DockZoneViewModel root
+                && TreeTraversal<DockZoneViewModel>.All(root).Any(zone => zone.DockedContent.Count > 0);
 
             if (!hasContent)
             {

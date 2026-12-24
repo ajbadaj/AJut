@@ -109,16 +109,7 @@ namespace AJut.UX.Docking
         public IDockZoneUI UI
         {
             get => m_ui;
-            set
-            {
-                IDockZoneUI oldUI = m_ui;
-                if (oldUI != null && oldUI == m_ui)
-                {
-                    // Let the UI break its own back-reference before we clear ours
-                }
-
-                this.SetAndRaiseIfChanged(ref m_ui, value);
-            }
+            set => this.SetAndRaiseIfChanged(ref m_ui, value);
         }
 
         public bool IsActivelyAttemptingClose
@@ -490,7 +481,10 @@ namespace AJut.UX.Docking
 
         public bool AddDockedContent (IDockableDisplayElement panel) => this.AddDockedContent(panel.DockingAdapter);
 
-        public bool AddDockedContent (DockingContentAdapterModel adapter)
+        public bool AddDockedContent (DockingContentAdapterModel adapter) => this.InsertDockedContent(m_dockedContent.Count, adapter);
+
+        /// <summary>Adds a panel at a place in this zone's tabs. The tab that was selected stays selected.</summary>
+        internal bool InsertDockedContent (int index, DockingContentAdapterModel adapter)
         {
             if (!this.Orientation.IsFlagInGroup(eDockOrientation.AnyLeafDisplay))
             {
@@ -498,9 +492,15 @@ namespace AJut.UX.Docking
                 return false;
             }
 
-            m_dockedContent.Add(adapter);
+            bool movesSelectedTab = index < m_dockedContent.Count && index <= this.SelectedIndex;
+            m_dockedContent.Insert(index, adapter);
             adapter.SetNewLocation(this);
             this.Orientation = m_dockedContent.Count == 1 ? eDockOrientation.Single : eDockOrientation.Tabbed;
+            if (movesSelectedTab)
+            {
+                ++this.SelectedIndex;
+            }
+
             return true;
         }
 
@@ -740,6 +740,18 @@ namespace AJut.UX.Docking
             parent.RemoveChild(this);
             this.Parent = null;
             return true;
+        }
+
+        /// <summary>The zone at the top of the tree this one is in, itself when it has no parent</summary>
+        internal DockZoneViewModel FindRoot ()
+        {
+            DockZoneViewModel root = this;
+            while (root.Parent != null)
+            {
+                root = root.Parent;
+            }
+
+            return root;
         }
 
         // ===========[ Private Helpers ]===================================

@@ -102,6 +102,12 @@ namespace AJut.UX.Tests
 
         public List<string> HookLog { get; } = new List<string>();
         public bool FailNextTearoffWindow { get; set; }
+
+        /// <summary>
+        /// When set, the next tearoff window fails once its root zone is recorded, the way a stack fails when showing the
+        /// window throws
+        /// </summary>
+        public bool FailNextTearoffWindowOnceRecorded { get; set; }
         public Func<string, bool> OnLoad { get; set; } = _ => false;
         public Func<string, bool> OnSave { get; set; } = _ => true;
         public List<string> Loaded { get; } = new List<string>();
@@ -218,6 +224,13 @@ namespace AJut.UX.Tests
             var window = new FakeDockWindow($"tearoff{++m_tearoffCount}", new DockWindowBounds(bounds.X * this.PositionScale, bounds.Y * this.PositionScale, bounds.Width * this.PlacementScale, bounds.Height * this.PlacementScale));
             this.HookLog.Add($"create {window}");
             this.RecordTearoffRootZone(window, rootZone);
+            if (this.FailNextTearoffWindowOnceRecorded)
+            {
+                this.FailNextTearoffWindowOnceRecorded = false;
+                window.IsClosed = true;
+                return Result<FakeDockWindow>.Error("The test asked this tearoff to fail once recorded");
+            }
+
             m_tracked.Add(window);
             this.RecordRootZone(window, new FakeDockZone(rootZone));
             rootZone.ClearPassAlongUISize();

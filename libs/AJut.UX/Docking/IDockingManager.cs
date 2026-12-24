@@ -34,8 +34,9 @@ namespace AJut.UX.Docking
         bool LoadDockLayoutFromFile(string filePath);
 
         /// <summary>
-        /// Writes the layout to a layout file. False (and logged), with the file left as it was, when there's no root zone to
-        /// write (none is registered for the root window) or the file can't be written.
+        /// Writes the layout to a layout file, keeping the one it replaces beside it with .bak added to its name. False (and
+        /// logged), with the file left as it was, when there's no root zone to write (none is registered for the root window),
+        /// or the file can't be written.
         /// </summary>
         bool SaveDockLayoutToFile(string filePath = null);
 
@@ -87,8 +88,9 @@ namespace AJut.UX.Docking
         HiddenPanelPlatformState? CaptureHideState (DockingContentAdapterModel adapter);
 
         /// <summary>
-        /// Attempts to restore a hidden panel to its previous location using the platform-specific
-        /// state captured by <see cref="CaptureHideState"/>. Returns true if successful.
+        /// Attempts to restore a hidden panel to the tearoff window it was in, opening that window again if it
+        /// closed, using the platform-specific state captured by <see cref="CaptureHideState"/>. Returns true if
+        /// successful.
         /// </summary>
         bool TryRestoreFromHideState (object hideState, DockingContentAdapterModel adapter);
 
@@ -99,8 +101,8 @@ namespace AJut.UX.Docking
         void AfterPanelHidden (object hideState);
 
         /// <summary>
-        /// Creates a new tearoff window and docks the given adapter into it. Used as a fallback
-        /// when restoring a hidden panel whose original tearoff is gone.
+        /// Creates a new tearoff window and docks the given adapter into it. Used as a last resort
+        /// when showing a hidden panel that no zone can take.
         /// </summary>
         bool CreateTearoffForPanel (DockingContentAdapterModel adapter, double x, double y, double width, double height);
 

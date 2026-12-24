@@ -336,8 +336,8 @@ namespace AJut.UX.Tests
             var manager = new TestDockingManager();
             manager.RegisterRoot();
             manager.RegisterDisplayFactory<FakeDockPanel>(new DockPanelRegistrationRules { SingleInstanceOnly = true, DefaultHideDontClose = true });
-            manager.AddPanel(typeof(FakeDockPanel));
-            DockingContentAdapterModel adapter = manager.EnumerateAdapters().Single();
+            DockingContentAdapterModel adapter = manager.BuildNewDisplayElement<FakeDockPanel>().DockingAdapter;
+            manager.CreateTearoffForPanel(adapter, 0, 0, 10, 10);
             manager.RemoveOrHidePanel(adapter);
             manager.FailNextTearoffWindow = true;
 
@@ -345,6 +345,86 @@ namespace AJut.UX.Tests
 
             Assert.IsNotNull(adapter.Location, "Re-showing a hidden panel must not lose it when its tearoff window could not be made");
             Assert.AreEqual(1, manager.UISyncVM.FindEntry(typeof(FakeDockPanel)).ActiveInstanceCount);
+        }
+
+        [TestMethod]
+        public void DockDefect_FailedGroupTearoff_PutsAZoneBackInItsPlaceInItsSplit ()
+        {
+            var manager = new TestDockingManager();
+            DockZoneViewModel root = manager.RegisterRoot().ViewModel;
+            root.Configure(eDockOrientation.Horizontal);
+            var rootUI = new FakeDockZone(root) { RenderSize = new DockZoneSize(900, 600) };
+            root.UI = rootUI;
+            DockZoneViewModel left = AddZoneWithPanel(manager, root, 200);
+            DockZoneViewModel middle = AddZoneWithPanel(manager, root, 300);
+            DockZoneViewModel right = AddZoneWithPanel(manager, root, 400);
+            DockingContentAdapterModel panel = middle.DockedContent[0];
+            manager.FailNextTearoffWindow = true;
+
+            Assert.IsFalse(manager.DoGroupTearoff(middle, new DockWindowBounds(0, 0, 10, 10)));
+
+            CollectionAssert.AreEqual(new[] { left, middle, right }, root.Children, "A group tearoff whose window could not be made must not lose the zone");
+            Assert.AreSame(middle, panel.Location);
+            CollectionAssert.AreEqual(new List<double> { 200, 300, 400 }, rootUI.TargetSizeCalls.LastOrDefault());
+        }
+
+        [TestMethod]
+        public void DockDefect_FailedGroupTearoff_RebuildsTheSplitThatCollapsedWhenTheZoneLeft ()
+        {
+            var manager = new TestDockingManager();
+            DockZoneViewModel root = manager.RegisterRoot().ViewModel;
+            root.Configure(eDockOrientation.Vertical);
+            root.UI = new FakeDockZone(root) { RenderSize = new DockZoneSize(500, 500) };
+            DockingContentAdapterModel top = AddZoneWithPanel(manager, root, 200).DockedContent[0];
+            DockZoneViewModel lower = AddZoneWithPanel(manager, root, 300);
+            DockingContentAdapterModel bottom = lower.DockedContent[0];
+            manager.FailNextTearoffWindowOnceRecorded = true;
+
+            Assert.IsFalse(manager.DoGroupTearoff(lower, new DockWindowBounds(0, 0, 10, 10)));
+
+            Assert.AreEqual(eDockOrientation.Vertical, root.Orientation);
+            CollectionAssert.AreEqual(new[] { top, bottom }, root.Children.SelectMany(z => z.DockedContent).ToList());
+            Assert.AreEqual(1, manager.AllWindows.Count, "Only the root window is left");
+
+            // A stack's zone control divides a split it rebuilt by the sizes its children pass along
+            List<double> passedAlong = root.Children.Select(z => z.TakePassAlongUISize(out DockZoneSize size) ? size.Height : 0.0).ToList();
+            CollectionAssert.AreEqual(new List<double> { 200, 300 }, passedAlong, "The split is divided the way it was");
+        }
+
+        [TestMethod]
+        public void DockDefect_FailedGroupTearoffOfTheRootZone_FillsItAgain ()
+        {
+            var manager = new TestDockingManager();
+            DockZoneViewModel root = manager.RegisterRoot().ViewModel;
+            var first = manager.BuildNewDisplayElement<FakeDockPanel>();
+            var second = manager.BuildNewDisplayElement<FakeDockPanel>();
+            root.AddDockedContent(first);
+            root.AddDockedContent(second);
+            root.SelectedIndex = 1;
+            manager.FailNextTearoffWindow = true;
+
+            Assert.IsFalse(manager.DoGroupTearoff(root, new DockWindowBounds(0, 0, 10, 10)));
+
+            CollectionAssert.AreEqual(new[] { first.DockingAdapter, second.DockingAdapter }, root.DockedContent, "The root window's panels must not be lost with the window that failed");
+            Assert.AreSame(root, first.DockingAdapter.Location);
+            Assert.AreEqual(1, root.SelectedIndex);
+        }
+
+        [TestMethod]
+        public void DockDefect_TearoffWindowThatFailedOnceRecorded_IsForgotten ()
+        {
+            var manager = new TestDockingManager();
+            DockZoneViewModel root = manager.RegisterRoot().ViewModel;
+            var panel = manager.BuildNewDisplayElement<FakeDockPanel>();
+            root.AddDockedContent(panel);
+            manager.FailNextTearoffWindowOnceRecorded = true;
+
+            Assert.IsFalse(manager.DoTearoff(panel, new DockWindowBounds(0, 0, 10, 10)));
+            manager.TitledWindows.Clear();
+            manager.RefreshTitles();
+
+            Assert.AreEqual(0, manager.TitledWindows.Count, "A window that never opened must not be kept, or titled, as a tearoff");
+            Assert.AreSame(root, panel.DockingAdapter.Location);
         }
 
         // ===========[ Tearoff close paths ]===================================
@@ -663,6 +743,16 @@ namespace AJut.UX.Tests
             }
 
             return split;
+        }
+
+        // A panel's zone as tall as it is wide, so its length is the same whichever way the split runs
+        private static DockZoneViewModel AddZoneWithPanel (TestDockingManager manager, DockZoneViewModel split, double length)
+        {
+            var zone = new DockZoneViewModel(manager);
+            zone.UI = new FakeDockZone(zone) { RenderSize = new DockZoneSize(length, length) };
+            split.AddChild(zone);
+            zone.AddDockedContent(manager.BuildNewDisplayElement<FakeDockPanel>());
+            return zone;
         }
 
         // The subscriber's only reference is the adapter's event delegate, so its collection proves the
