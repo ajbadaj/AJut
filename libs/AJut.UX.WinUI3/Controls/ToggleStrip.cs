@@ -863,7 +863,8 @@ namespace AJut.UX.Controls
                 lengths[i] = measured - (isVertical ? edges.Top : edges.Left) + separator;
             }
 
-            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(lengths, insideLength);
+            // The first button in a row won't use its separator's room, so a row can take that much more than the strip's length
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(lengths, insideLength + separator);
             int rowCount = rows.Length > 0 ? rows[rows.Length - 1] + 1 : 0;
 
             // 1. Each button's length as it sits in its row, where the first in a row draws no leading separator, and how far

@@ -174,12 +174,19 @@ namespace AJut.UX.Controls
         /// so every item, selected or not, stays in the strip. An unbounded length puts everything on one row.
         /// </summary>
         /// <param name="itemLengths">Each item's length along the strip, in strip order</param>
-        /// <param name="availableLength">The length a row can take: the strip's inside length along its axis</param>
+        /// <param name="availableLength">
+        /// The length a row can take: the strip's inside length along its axis, and a separator more when each item's length has
+        /// room for a separator leading it, since the first item on a row draws none
+        /// </param>
         public static int[] ComputeWrapRows (IReadOnlyList<double> itemLengths, double availableLength)
         {
             // The flow is SimpleWrapLayout's, every stack's wrap panel's, run along the strip's axis. Each item is given a
             // cross size of exactly one with no spacing, so the line an item lands on is its slot's Y.
             const double kLineThickness = 1.0;
+
+            // Lengths that aren't whole numbers round as they are added up, so a row that fits exactly can come out over by the
+            // last digit of a double. This is far more than that, and far less than anyone can see.
+            const double kRoundingRoom = 0.001;
             int count = itemLengths?.Count ?? 0;
             var sizes = new WrapItemSize[count];
             for (int i = 0; i < count; ++i)
@@ -187,7 +194,7 @@ namespace AJut.UX.Controls
                 sizes[i] = new WrapItemSize(itemLengths[i], kLineThickness);
             }
 
-            SimpleWrapLayout layout = SimpleWrapLayout.Compute(sizes, availableLength, 0.0, 0.0);
+            SimpleWrapLayout layout = SimpleWrapLayout.Compute(sizes, availableLength + kRoundingRoom, 0.0, 0.0);
             var rows = new int[count];
             for (int i = 0; i < count; ++i)
             {

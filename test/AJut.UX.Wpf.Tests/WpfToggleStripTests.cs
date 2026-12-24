@@ -638,6 +638,64 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        [DataRow(Orientation.Horizontal, DisplayName = "Horizontal")]
+        [DataRow(Orientation.Vertical, DisplayName = "Vertical")]
+        public void WpfToggleStrip_Wrap_GivenJustTheRoomARowNeeds_FillsIt_AndASeparatorLessTakesOneItemFewer (Orientation orientation)
+        {
+            StaTestThread.Run(() =>
+            {
+                // The widest comes first, where it never has a separator, so what every item grows to is its bare length. An item
+                // later in the row can still be measured as it was before it got its separator.
+                string[] items = new[] { "Seventeen", "One", "Two", "Three", "Four", "Five" };
+                bool isVertical = orientation == Orientation.Vertical;
+
+                // Offered no limit it is one row, and every item is one length, so each one taken off a row frees the same room
+                ToggleStrip oneRow = _LayOutAt(double.NaN);
+                double rowOfAll = isVertical ? oneRow.ActualHeight : oneRow.ActualWidth;
+                double itemAndSeparator = _StartOf(oneRow, 2) - _StartOf(oneRow, 1);
+                Assert.AreEqual(1, _CountRows(oneRow));
+
+                // One, two, and three rows
+                foreach (int itemsInARow in new[] { 6, 3, 2 })
+                {
+                    double needed = rowOfAll - ((items.Length - itemsInARow) * itemAndSeparator);
+
+                    Assert.AreEqual(_RowsOf(itemsInARow), _CountRows(_LayOutAt(needed)), $"{itemsInARow} in a row, just enough room");
+                    Assert.AreEqual(_RowsOf(itemsInARow), _CountRows(_LayOutAt(needed + kSeparator)), $"{itemsInARow} in a row, a separator more than that");
+                    Assert.AreEqual(_RowsOf(itemsInARow - 1), _CountRows(_LayOutAt(needed - kSeparator)), $"{itemsInARow} in a row, a separator less than that");
+                }
+
+                ToggleStrip _LayOutAt (double length)
+                {
+                    ToggleStrip strip = MakeStrip(items);
+                    strip.Orientation = orientation;
+                    strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                    strip.EnsureUniformSize = true;
+                    strip.HorizontalAlignment = HorizontalAlignment.Left;
+                    strip.VerticalAlignment = VerticalAlignment.Top;
+                    if (isVertical)
+                    {
+                        strip.Height = length;
+                    }
+                    else
+                    {
+                        strip.Width = length;
+                    }
+
+                    // A canvas offers what it holds no limit, so only a length set above splits the rows
+                    var host = new Canvas();
+                    host.Children.Add(strip);
+                    LayOut(host);
+                    return strip;
+                }
+
+                int _RowsOf (int inEach) => (items.Length + inEach - 1) / inEach;
+                double _StartOf (ToggleStrip strip, int index) => isVertical ? PositionOf(strip, items[index]).Y : PositionOf(strip, items[index]).X;
+                int _CountRows (ToggleStrip strip) => items.Select(item => PositionOf(strip, item)).Select(at => Math.Round(isVertical ? at.X : at.Y)).Distinct().Count();
+            });
+        }
+
         // ===========[ EnumToggleStrip's layout settings ]=====================
         [TestMethod]
         public void WpfEnumToggleStrip_Wrap_ValuesThatDoNotFitFlowOntoTheNextRow ()

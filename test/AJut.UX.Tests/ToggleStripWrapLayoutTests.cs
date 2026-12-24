@@ -95,6 +95,76 @@ namespace AJut.UX.Tests
             Assert.AreEqual(0.0, layout.CrossLength);
         }
 
+        [TestMethod]
+        [DataRow(1.0, false, DisplayName = "Horizontal")]
+        [DataRow(1.0, true, DisplayName = "Vertical")]
+        [DataRow(5.0, false, DisplayName = "Thick separators")]
+        public void WrapLayout_GivenJustTheRoomARowNeeds_FillsIt_AndASeparatorLessTakesOneItemFewer (double separator, bool isVertical)
+        {
+            const int kCount = 6;
+            const double kBareLength = 50.0;
+
+            // One, two, and three rows
+            foreach (int itemsInARow in new[] { 6, 3, 2 })
+            {
+                double needed = (itemsInARow * kBareLength) + ((itemsInARow - 1) * separator);
+
+                Assert.AreEqual(_CountRows(itemsInARow), _RowsAt(needed), $"{itemsInARow} in a row, just enough room");
+                Assert.AreEqual(_CountRows(itemsInARow), _RowsAt(needed + separator), $"{itemsInARow} in a row, a separator more than that");
+                Assert.AreEqual(_CountRows(itemsInARow - 1), _RowsAt(needed - separator), $"{itemsInARow} in a row, a separator less than that");
+            }
+
+            int _CountRows (int inEach) => (kCount + inEach - 1) / inEach;
+            int _RowsAt (double length) => ToggleStripWrapLayout.Compute(
+                Enumerable.Repeat(kBareLength + separator, kCount).ToArray(),
+                Enumerable.Repeat(kItemDepth, kCount).ToArray(),
+                separator,
+                length,
+                length,
+                isVertical
+            ).RowCount;
+        }
+
+        [TestMethod]
+        [DataRow(1.0, DisplayName = "Whole separators")]
+        [DataRow(0.7, DisplayName = "Separators of part of a unit")]
+        public void WrapLayout_AtTheLengthItAsksFor_KeepsTheSameRows (double separator)
+        {
+            // A strip sized by its items is given the length it asked for, and lays itself out again there. Text is rarely a
+            // whole number long, so what each row adds up to is rounded.
+            double[] lengths = new[] { 41.37, 57.93, 33.31, 62.49, 48.11, 39.83, 71.27 }.Select(length => length + separator).ToArray();
+            double[] depths = Enumerable.Repeat(kItemDepth, lengths.Length).ToArray();
+            for (double offered = 80.0; offered <= 400.0; offered += 10.0)
+            {
+                ToggleStripWrapLayout asked = ToggleStripWrapLayout.Compute(lengths, depths, separator, offered, double.NaN, isVertical: false);
+                ToggleStripWrapLayout given = ToggleStripWrapLayout.Compute(lengths, depths, separator, asked.Length, asked.Length, isVertical: false);
+
+                Assert.AreEqual(
+                    string.Join(", ", asked.Slots.Select(slot => slot.Row)),
+                    string.Join(", ", given.Slots.Select(slot => slot.Row)),
+                    $"The rows of a strip offered {offered}, which asked for {asked.Length}"
+                );
+            }
+        }
+
+        [TestMethod]
+        public void WrapLayout_SeparatorsThatTakeNoRoom_SplitAtTheItemsOwnLengths ()
+        {
+            // UIKit draws its separators over its buttons, and lays them out with no thickness
+            const int kCount = 6;
+            Assert.AreEqual(2, _RowsAt(150.0), "Three fit exactly");
+            Assert.AreEqual(3, _RowsAt(149.0), "Three don't fit in less");
+
+            int _RowsAt (double length) => ToggleStripWrapLayout.Compute(
+                Enumerable.Repeat(50.0, kCount).ToArray(),
+                Enumerable.Repeat(kItemDepth, kCount).ToArray(),
+                0.0,
+                length,
+                length,
+                isVertical: false
+            ).RowCount;
+        }
+
         // ===========[ Helper Methods ]===================================
         private static ToggleStripWrapLayout Lay (int count, double availableLength, double fillLength)
         {

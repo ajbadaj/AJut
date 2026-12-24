@@ -1097,7 +1097,8 @@ namespace AJut.UX.Controls
         // since measure can be offered no length at all.
         private Size MeasureInRows (ToggleStrip owner, double[] partitionLengths, double availableLength, double separator, bool isVertical)
         {
-            // 1. Split the rows
+            // 1. Split the rows. The first item in a row won't use its separator's room, so a row can take that much more than
+            //    the strip's length.
             int count = partitionLengths.Length;
             var splitLengths = new double[count];
             for (int i = 0; i < count; ++i)
@@ -1105,7 +1106,7 @@ namespace AJut.UX.Controls
                 splitLengths[i] = partitionLengths[i] + separator;
             }
 
-            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(splitLengths, availableLength);
+            int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(splitLengths, availableLength + separator);
             int rowCount = count > 0 ? rows[count - 1] + 1 : 0;
 
             // 2. Each item's length as it sits in its row, where the first in a row has no leading separator, its place in
