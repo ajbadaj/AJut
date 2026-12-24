@@ -58,6 +58,7 @@ namespace AJut.UX.Controls
         private readonly ObservableFlatTreeStore<FlatTreeItem> m_store;
         private readonly ObservableCollection<FlatTreeItem> m_selectedItems = new ObservableCollection<FlatTreeItem>();
         private bool m_blockingReentrancy;
+        private RootItemsListener m_rootItemsListener;
 
         // Set while an Enter with nothing selected is held back from the ListView, to be handed back unhandled after it
         private bool m_isPassingEnterOn;
@@ -124,27 +125,22 @@ namespace AJut.UX.Controls
                 : FlatTreeItem.CreateRoot(newRoot, this.TreeDepthIndentSize, this.StartItemsExpanded, this.SiblingDisplayOrder);
         }
 
-        public static readonly DependencyProperty RootItemsSourceProperty = DPUtils.Register(_ => _.RootItemsSource, (d, e) => d.OnRootItemsSourceChanged(e.OldValue, e.NewValue));
+        public static readonly DependencyProperty RootItemsSourceProperty = DPUtils.Register(_ => _.RootItemsSource, (d, e) => d.OnRootItemsSourceChanged(e.NewValue));
         public IEnumerable<IObservableTreeNode> RootItemsSource
         {
             get => (IEnumerable<IObservableTreeNode>)this.GetValue(RootItemsSourceProperty);
             set => this.SetValue(RootItemsSourceProperty, value);
         }
-        private void OnRootItemsSourceChanged (IEnumerable<IObservableTreeNode> oldValue, IEnumerable<IObservableTreeNode> newValue)
+        private void OnRootItemsSourceChanged (IEnumerable<IObservableTreeNode> newValue)
         {
             m_store.RootNode?.DisposeTree();
             m_store.IncludeRoot = false;
             m_store.RootNode = FlatTreeItem.CreateUberRoot(
                 newValue ?? Enumerable.Empty<IObservableTreeNode>(), this.TreeDepthIndentSize, startExpanded: false, this.SiblingDisplayOrder);
 
-            if (oldValue is INotifyCollectionChanged oldObservable)
-            {
-                oldObservable.CollectionChanged -= this.RootItems_OnCollectionChanged;
-            }
-            if (newValue is INotifyCollectionChanged newObservable)
-            {
-                newObservable.CollectionChanged += this.RootItems_OnCollectionChanged;
-            }
+            // Listened to weakly: a view model's collection outlives each view that shows it
+            m_rootItemsListener?.Detach();
+            m_rootItemsListener = newValue is INotifyCollectionChanged newObservable ? new RootItemsListener(this, newObservable) : null;
         }
 
         public static readonly DependencyProperty IncludeRootProperty = DPUtils.Register(_ => _.IncludeRoot, true, (d, e) => d.m_store.IncludeRoot = e.NewValue);
@@ -1006,7 +1002,7 @@ namespace AJut.UX.Controls
             this.SetSelection(newItem == null ? Array.Empty<FlatTreeItem>() : new[] { newItem });
         }
 
-        private void RootItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
+        private void RebuildFromRootItems ()
         {
             // ObservableFlatTreeStore does not observe (subscribe to) the uber root when IncludeRoot=false,
             // so InsertChild/RemoveChild on the uber root fires events no one hears. Rebuild from the
@@ -1023,7 +1019,7 @@ namespace AJut.UX.Controls
             // applies consistently.
             if (this.RootItemsSource != null)
             {
-                this.OnRootItemsSourceChanged(this.RootItemsSource, this.RootItemsSource);
+                this.OnRootItemsSourceChanged(this.RootItemsSource);
                 return;
             }
 
@@ -1541,6 +1537,38 @@ namespace AJut.UX.Controls
             }
 
             return null;
+        }
+
+        // ===========[ Subclasses/structs ]=======================================
+        // Hears RootItemsSource's changes on the tree control's behalf, holding the control weakly. The source holds this
+        // listener through its CollectionChanged, so a strong hold would let a source that outlives the control keep it alive
+        // (the rows follow their own nodes the same way, see FlatTreeItem). Once the control is gone, the listener unhooks
+        // itself on the source's next change.
+        private sealed class RootItemsListener
+        {
+            private readonly WeakReference<FlatTreeListControl> m_owner;
+            private readonly INotifyCollectionChanged m_rootItems;
+
+            public RootItemsListener (FlatTreeListControl owner, INotifyCollectionChanged rootItems)
+            {
+                m_owner = new WeakReference<FlatTreeListControl>(owner);
+                m_rootItems = rootItems;
+                m_rootItems.CollectionChanged += this.OnRootItemsChanged;
+            }
+
+            public void Detach () => m_rootItems.CollectionChanged -= this.OnRootItemsChanged;
+
+            private void OnRootItemsChanged (object sender, NotifyCollectionChangedEventArgs e)
+            {
+                if (m_owner.TryGetTarget(out FlatTreeListControl owner))
+                {
+                    owner.RebuildFromRootItems();
+                }
+                else
+                {
+                    this.Detach();
+                }
+            }
         }
     }
 
