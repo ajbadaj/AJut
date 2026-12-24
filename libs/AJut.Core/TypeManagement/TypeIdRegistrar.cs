@@ -50,6 +50,7 @@
             // The first registration for an id wins, as it always has
             if (g_typeAliases.TryAdd(id, type))
             {
+                KnownTypeResolver.Add(type);
                 return true;
             }
 
@@ -95,6 +96,12 @@
                     if (typeId != null)
                     {
                         RegisterTypeId(typeId, type);
+                    }
+
+                    // An enum is written by its full name when it has no id, and is only ever a number to build
+                    if (type.IsEnum && type.IsVisible)
+                    {
+                        KnownTypeResolver.Add(type);
                     }
                 }
             }

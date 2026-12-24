@@ -683,9 +683,15 @@ namespace AJut.Text.AJson
                 string typeIndicator = docVersion.ValueFor(JsonDocument.kTypeIndicator)?.StringValue;
                 if (typeIndicator != null)
                 {
-                    if (TryGetTypeForTypeId(typeIndicator, out Type targetType))
+                    if (TryGetTypeNamedFor(type, typeIndicator, settings, out Type targetType))
                     {
                         concreteType = targetType;
+                    }
+                    else if (settings.BuildOnlyKnownTypes)
+                    {
+                        isUnreadable = true;
+                        ReportRefusedType(typeIndicator, type, owner);
+                        return null;
                     }
                     else
                     {
@@ -1144,7 +1150,7 @@ namespace AJut.Text.AJson
                         JsonDocument runtimeDoc = (JsonDocument)kvp.Value;
                         if (runtimeDoc.TryGetValue(JsonDocument.kTypeIndicator, out string runtimeTypeId)
                             && runtimeDoc.ValueFor(JsonDocument.kRuntimeTypeEvalValue) is JsonValue wrappedValue
-                            && TryGetTypeForTypeId(runtimeTypeId, out Type runtimeType))
+                            && TryGetTypeNamedFor(memberToSet.Type, runtimeTypeId, settings, out Type runtimeType))
                         {
                             if (!TryBuildObjectForJson(runtimeType, wrappedValue, settings, owner, out newMemberValue))
                             {
@@ -1382,21 +1388,21 @@ namespace AJut.Text.AJson
 
             bool _TryRead (string _typeIdKey, string _name, Type _declaredType, out object _read)
             {
-                Type readAs = null;
-                if (pair.TryGetValue(_typeIdKey, out string typeId))
+                if (!TryGetPairPartType(pair, _typeIdKey, _declaredType, settings, owner, out Type readAs))
                 {
-                    TryGetTypeForTypeId(typeId, out readAs);
+                    _read = DefaultFor(_declaredType);
+                    return false;
                 }
 
                 JsonValue json = pair.ValueFor(_name);
                 if (json == null)
                 {
                     owner?.AddError($"KeyValuePair source missing '{_name}' field");
-                    _read = DefaultFor(readAs ?? _declaredType);
+                    _read = DefaultFor(readAs);
                     return false;
                 }
 
-                if (TryBuildObjectForJson(readAs ?? _declaredType, json, settings, owner, out _read))
+                if (TryBuildObjectForJson(readAs, json, settings, owner, out _read))
                 {
                     return true;
                 }
@@ -1404,6 +1410,34 @@ namespace AJut.Text.AJson
                 _read = DefaultFor(_declaredType);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// What to read a pair's Key or Value as: the type its type id names when it was written with one, otherwise the type it
+        /// is declared as
+        /// </summary>
+        /// <returns>False when the settings refuse the type the type id names, which is reported</returns>
+        private static bool TryGetPairPartType (JsonDocument pair, string typeIdKey, Type declaredType, JsonInterpreterSettings settings, Json owner, out Type readAs)
+        {
+            readAs = declaredType;
+            if (!pair.TryGetValue(typeIdKey, out string typeId))
+            {
+                return true;
+            }
+
+            if (TryGetTypeNamedFor(declaredType, typeId, settings, out Type namedType))
+            {
+                readAs = namedType;
+                return true;
+            }
+
+            if (settings.BuildOnlyKnownTypes)
+            {
+                ReportRefusedType(typeId, declaredType, owner);
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -1524,17 +1558,14 @@ namespace AJut.Text.AJson
                     continue;
                 }
 
-                Type keyType = typeof(TKey);
-                if (pair.TryGetValue(JsonDocument.kKVPKeyTypeIndicator, out string keyTypeId) && TryGetTypeForTypeId(keyTypeId, out Type namedKeyType))
+                if (!TryGetPairPartType(pair, JsonDocument.kKVPKeyTypeIndicator, typeof(TKey), settings, owner, out Type keyType))
                 {
-                    keyType = namedKeyType;
+                    owner?.AddError($"Could not read a dictionary entry's Key as a {typeof(TKey).Name}. Skipping the entry.");
+                    continue;
                 }
 
-                Type valueType = typeof(TValue);
-                if (pair.TryGetValue(JsonDocument.kKVPValueTypeIndicator, out string valueTypeId) && TryGetTypeForTypeId(valueTypeId, out Type namedValueType))
-                {
-                    valueType = namedValueType;
-                }
+                // A value whose type is refused is one that can't be read: its entry is kept, with the default
+                bool isValueTypeKnown = TryGetPairPartType(pair, JsonDocument.kKVPValueTypeIndicator, typeof(TValue), settings, owner, out Type valueType);
 
                 JsonValue keyJson = pair.ValueFor(nameof(KeyValuePair<object, object>.Key));
                 if (keyJson == null)
@@ -1557,7 +1588,7 @@ namespace AJut.Text.AJson
                 }
 
                 object builtPairValue = null;
-                bool isPairValueRead = (valueJson != null) && TryBuildObjectForJson(valueType, valueJson, settings, owner, out builtPairValue);
+                bool isPairValueRead = isValueTypeKnown && (valueJson != null) && TryBuildObjectForJson(valueType, valueJson, settings, owner, out builtPairValue);
                 dictionary[pairKey] = isPairValueRead && (builtPairValue is TValue pairValue) ? pairValue : default;
             }
         }
@@ -2539,6 +2570,40 @@ namespace AJut.Text.AJson
 
             foundTypeId = null;
             return false;
+        }
+
+        /// <summary>
+        /// Finds the type json names for a place declared as <paramref name="placeType"/>. Every name a read takes from json comes
+        /// through here, so that <see cref="JsonInterpreterSettings.BuildOnlyKnownTypes"/> decides about all of them.
+        /// </summary>
+        internal static bool TryGetTypeNamedFor (Type placeType, string typeId, JsonInterpreterSettings settings, out Type namedType)
+        {
+            if (settings.BuildOnlyKnownTypes)
+            {
+                namedType = KnownTypeResolver.ResolveFor(typeId, placeType);
+                return namedType != null;
+            }
+
+            return TryGetTypeForTypeId(typeId, out namedType);
+        }
+
+        /// <summary>
+        /// Reports a type <see cref="JsonInterpreterSettings.BuildOnlyKnownTypes"/> refuses. A read with no <see cref="Json"/> to
+        /// report to doesn't throw over one, the same as for a name that leads to no type: json from a newer version may name a
+        /// type this one doesn't have, and that costs only the value it is for.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void ReportRefusedType (string typeId, Type placeType, Json owner)
+        {
+            if (owner == null)
+            {
+                return;
+            }
+
+            string why = KnownTypeResolver.ResolveFor(typeId, typeof(object)) == null
+                ? $"is not a known type, and only those are built ({nameof(JsonInterpreterSettings.BuildOnlyKnownTypes)})"
+                : $"does not fit a {placeType.Name}";
+            owner.AddError($"The json names the type '{typeId}', which {why}. The value is left at its default");
         }
 
         // The Type.GetType(string) call is inherently dynamic and the trimmer cannot statically

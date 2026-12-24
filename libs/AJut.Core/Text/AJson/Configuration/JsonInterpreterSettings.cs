@@ -168,6 +168,29 @@ namespace AJut.Text.AJson
         /// </summary>
         public DateTimeStyles DefaultDateTimeParseStyle { get; set; } = DateTimeStyles.AssumeUniversal;
 
+        /// <summary>
+        /// Whether json can only have known types built, off by default. Json can name the type a value is built as ("__type"),
+        /// and with this off any type .NET can find by that name is built, so turn it on to read json from anywhere you don't
+        /// trust.
+        /// </summary>
+        /// <remarks>
+        /// With it on, a name in the json is only compared with the names of known types, and no type or assembly is looked up by
+        /// it. These are known, by full name and whatever assembly the json says they are in:
+        /// <list type="bullet">
+        /// <item>A type registered with <see cref="TypeIdRegistrar"/>, by its type id as well. A generic type is registered with
+        /// its type arguments, List&lt;float&gt; and not List&lt;&gt;.</item>
+        /// <item>A public enum of an assembly given to <see cref="TypeIdRegistrar.RegisterAllTypeIds"/></item>
+        /// <item>string, bool, char, the integer types, float, double, decimal, Guid, DateTime, DateTimeOffset, DateOnly,
+        /// TimeOnly, TimeSpan, Vector2, Vector3, Vector4 and Quaternion</item>
+        /// <item>An array of any of those</item>
+        /// <item>The type the member, item, key or value is declared as</item>
+        /// </list>
+        /// The type also has to fit where it is named. One that isn't known or doesn't fit is not built: it is reported on the
+        /// <see cref="Json"/>'s errors, a member is left as construction left it, the root is null, and everything else is loaded.
+        /// Reading from a <see cref="JsonValue"/> does the same with nowhere to report it. How json is written does not change.
+        /// </remarks>
+        public bool BuildOnlyKnownTypes { get; set; }
+
         // ===========================[ Public Interface Methods ]===============================
 
         public void Add (Type t, JsonToObjectConstructor constructor)

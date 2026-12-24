@@ -254,7 +254,7 @@ namespace AJut.Text.AJson
                 && value is JsonDocument wrapper
                 && wrapper.TryGetValue(JsonDocument.kTypeIndicator, out string runtimeTypeId)
                 && wrapper.ValueFor(JsonDocument.kRuntimeTypeEvalValue) is JsonValue wrappedValue
-                && JsonHelper.TryGetTypeForTypeId(runtimeTypeId, out Type runtimeType))
+                && JsonHelper.TryGetTypeNamedFor(parameter.Type, runtimeTypeId, settings, out Type runtimeType))
             {
                 if (!JsonHelper.TryBuildObjectForJson(runtimeType, wrappedValue, settings, owner, out object unwrapped))
                 {

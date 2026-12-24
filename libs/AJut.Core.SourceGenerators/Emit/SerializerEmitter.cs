@@ -765,7 +765,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 case ePropertyKind.RuntimeTypeEval:
                     cb.AppendLine("if (kvp.Value is global::AJut.Text.AJson.JsonDocument rteDoc && rteDoc.ContainsKey(global::AJut.Text.AJson.JsonDocument.kTypeIndicator))");
                     cb.OpenBrace();
-                    cb.AppendLine("global::System.Object rteRead = global::AJut.Text.AJson.AJsonGenerationSupport.ReadRuntimeTypeEvalProperty(kvp.Value, settings, owner);");
+                    cb.AppendLine($"global::System.Object rteRead = global::AJut.Text.AJson.AJsonGenerationSupport.ReadRuntimeTypeEvalProperty<{readType}>(kvp.Value, settings, owner);");
                     cb.AppendLine($"if (rteRead != null) {{ {assignTo} = ({readType})rteRead;{markFound} }}");
                     cb.CloseBrace();
                     cb.AppendLine($"else if (global::AJut.Text.AJson.AJsonGenerationSupport.TryReadValue<{readType}>(kvp.Value, settings, owner, out {readType} readValue)) {{ {assignTo} = readValue;{markFound} }}");
