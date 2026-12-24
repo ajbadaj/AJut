@@ -507,8 +507,9 @@ namespace AJut.UX.Controls
         // ===========[ Property change handlers ]=================================
         private void OnSingleItemSourceChanged (object oldValue, object newValue)
         {
-            // A single source replaces an items source
-            if (newValue != null)
+            // A single source replaces an items source. Setting a property to null takes a one-way binding off it, null already
+            //  or not, so it is only done when there is something to clear.
+            if (newValue != null && this.ItemsSource != null)
             {
                 this.ItemsSource = null;
             }
@@ -518,6 +519,12 @@ namespace AJut.UX.Controls
 
         private void OnItemsSourceChanged (IEnumerable oldValue, IEnumerable newValue)
         {
+            // An items source replaces a single source, with the same care for a binding
+            if (newValue != null && this.SingleItemSource != null)
+            {
+                this.SingleItemSource = null;
+            }
+
             m_controller.OnItemsSourceChanged(newValue);
         }
 

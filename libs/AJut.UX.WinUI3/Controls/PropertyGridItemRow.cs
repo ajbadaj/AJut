@@ -373,7 +373,13 @@ namespace AJut.UX.Controls
 
         private void OnEditTargetPropertyChanged (object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(PropertyEditTarget.IsAtDefaultValue))
+            if (e.PropertyName == nameof(PropertyEditTarget.EffectiveEditorTarget))
+            {
+                // The source set the row's sub-object to null or back, so the row edits another target now
+                this.ApplyEditorContent();
+            }
+            else if (e.PropertyName == nameof(PropertyEditTarget.IsAtDefaultValue)
+                || e.PropertyName == nameof(PropertyEditTarget.IsExpandable))
             {
                 this.ApplyLabelTemplate();
             }

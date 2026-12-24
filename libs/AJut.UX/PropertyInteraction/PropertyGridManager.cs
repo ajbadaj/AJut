@@ -128,16 +128,18 @@ namespace AJut.UX.PropertyInteraction
             var root = new PropertyEditTarget("$_root_", () => null, null);
             var editTargets = new Dictionary<int, PropertyEditTarget>();
 
+            // With several items only what they share gets a row: these are the rows some item has no match for
+            var unsharedIds = new HashSet<int>();
+            var idsOnThisItem = new HashSet<int>();
+            bool isFirstItem = true;
+
             // First-pass declaration counter: every target gets a NaturalOrder as it is collected, so
             // ordering has one cogent tiebreaker instead of relying on dictionary enumeration order.
             int naturalOrderCounter = 0;
 
-            // Materialize source items so we can iterate twice (targets + conditions)
-            var sourceList = new List<object>();
             foreach (object item in sourceItems)
             {
-                sourceList.Add(item);
-
+                idsOnThisItem.Clear();
                 IEnumerable<PropertyEditTarget> targets;
                 if (item is IPropertyEditManager propManager)
                 {
@@ -152,7 +154,7 @@ namespace AJut.UX.PropertyInteraction
                 foreach (PropertyEditTarget target in targets)
                 {
                     _Add(target);
-                    if (target.Editor == "Button")
+                    if (target.Editor == PropertyGridRowRules.kButtonEditorKey)
                     {
                         ++buttonRowCount;
                     }
@@ -179,6 +181,19 @@ namespace AJut.UX.PropertyInteraction
                         + "PropertyEditTarget.GenerateButtonsForMethodsOf(inner) inside GenerateEditTargets.",
                         eLogVerbosity.Detailed
                     );
+                }
+
+                unsharedIds.UnionWith(editTargets.Keys.Where(id => !idsOnThisItem.Contains(id)));
+                isFirstItem = false;
+            }
+
+            foreach (int id in unsharedIds)
+            {
+                // A button is an action rather than an edit, so it stays, and runs on the first item that has it
+                if (editTargets[id].Editor != PropertyGridRowRules.kButtonEditorKey)
+                {
+                    editTargets[id].TeardownTree();
+                    editTargets.Remove(id);
                 }
             }
 
@@ -266,19 +281,35 @@ namespace AJut.UX.PropertyInteraction
             this.Items.RootNode = root;
 
             // 3. Build visibility conditions linked to targets and remove hidden ones.
-            this.BuildAndApplyVisibilityConditions(sourceList, root);
+            this.BuildAndApplyVisibilityConditions(root);
 
             void _Add (PropertyEditTarget _target)
             {
                 int _id = _target.GetHashCode();
-                if (editTargets.TryGetValue(_id, out PropertyEditTarget? _found))
+                bool _isFirstOnThisItem = idsOnThisItem.Add(_id);
+                bool _isButton = _target.Editor == PropertyGridRowRules.kButtonEditorKey;
+                if (!editTargets.TryGetValue(_id, out PropertyEditTarget? _found))
                 {
-                    _found.TakeOn(_target);
-                    return;
+                    if (isFirstItem || _isButton)
+                    {
+                        _target.NaturalOrder = naturalOrderCounter++;
+                        editTargets.Add(_id, _target);
+                        return;
+                    }
+                }
+                else if (_isFirstOnThisItem && (_found.Editor != PropertyGridRowRules.kButtonEditorKey))
+                {
+                    if (_found.CanTakeOn(_target))
+                    {
+                        _found.TakeOn(_target);
+                        return;
+                    }
+
+                    unsharedIds.Add(_id);
                 }
 
-                _target.NaturalOrder = naturalOrderCounter++;
-                editTargets.Add(_id, _target);
+                // It gets no row, so let go of whatever it listens to
+                _target.TeardownTree();
             }
         }
 
@@ -297,7 +328,8 @@ namespace AJut.UX.PropertyInteraction
             bool anyChanged = false;
 
             // 1. Process removals (newly hidden)
-            foreach (var cond in m_visibilityConditions)
+            //    A snapshot, since a row coming or going can lead to another update, or to rows being made again
+            foreach (var cond in m_visibilityConditions.ToArray())
             {
                 bool visible = cond.IsVisible();
                 if (visible == cond.LastResult)
@@ -310,7 +342,7 @@ namespace AJut.UX.PropertyInteraction
 
                 if (!visible)
                 {
-                    cond.Parent.RemoveChild(cond.Target);
+                    cond.Parent.HideChild(cond.Target);
                 }
             }
 
@@ -318,14 +350,14 @@ namespace AJut.UX.PropertyInteraction
             //    so earlier targets are inserted first for correct positioning.
             foreach (var cond in m_visibilityConditions.OrderBy(c => c.NaturalIndex))
             {
-                if (!cond.LastResult || cond.Parent.Children.Any(c => c == cond.Target))
+                if (!cond.LastResult || cond.Target.IsTornDown || cond.Parent.Children.Any(c => c == cond.Target))
                 {
                     continue;
                 }
 
                 // Compute insertion index from the natural child order
                 int insertAt = ComputeInsertionIndex(cond);
-                cond.Parent.InsertChild(insertAt, cond.Target);
+                cond.Parent.ShowChild(insertAt, cond.Target);
             }
 
             // 3. Sync group header visibility - hide headers that lost all children
@@ -333,6 +365,21 @@ namespace AJut.UX.PropertyInteraction
             AdjustGroupHeaderVisibility();
 
             return anyChanged;
+        }
+
+        /// <summary>
+        /// Call when the rows under a target were made again, for another sub-object or a changed list: links the new rows'
+        /// ShowIf/HideIf conditions in place of the old ones', and hides those that don't show.
+        /// </summary>
+        internal void LinkRebuiltRows (PropertyEditTarget target)
+        {
+            m_visibilityConditions.RemoveAll(c => c.Target.IsTornDown);
+            foreach (PropertyEditTarget parent in m_naturalChildOrder.Keys.Where(p => p.IsTornDown || p == target).ToList())
+            {
+                m_naturalChildOrder.Remove(parent);
+            }
+
+            this.LinkConditionsUnder(target);
         }
 
         /// <summary>
@@ -380,70 +427,58 @@ namespace AJut.UX.PropertyInteraction
 
         // ===========[ Private helpers ]==========================================
 
-        private void BuildAndApplyVisibilityConditions (List<object> sourceItems, PropertyEditTarget root)
+        private void BuildAndApplyVisibilityConditions (PropertyEditTarget root)
         {
-            // 1. Collect all targets (top-level + group children) and link any that
-            //    carry PendingShowIf / PendingHideIf (attached during GenerateForPropertiesOf
-            //    or GenerateButtonsForMethodsOf). This works regardless of whether the
-            //    PropertyGrid source is the object itself or an IPropertyEditManager that
-            //    delegates to a different object.
-            foreach (PropertyEditTarget topChild in root.Children.OfType<PropertyEditTarget>())
-            {
-                _TryLinkTarget(topChild);
-
-                if (topChild.PropertyPathTarget.StartsWith("$group_"))
-                {
-                    foreach (PropertyEditTarget groupChild in topChild.Children.OfType<PropertyEditTarget>())
-                    {
-                        _TryLinkTarget(groupChild);
-                    }
-                }
-            }
-
-            // 2. Snapshot the natural child order for parents that have conditional children
-            foreach (var cond in m_visibilityConditions)
-            {
-                if (!m_naturalChildOrder.ContainsKey(cond.Parent))
-                {
-                    m_naturalChildOrder[cond.Parent] = cond.Parent.Children.OfType<PropertyEditTarget>().ToList();
-                }
-            }
-
-            // Also snapshot parents of tracked group headers so _AdjustGroupHeaderVisibility
-            // can find the natural insertion slot when re-adding a previously hidden header.
+            // 1. Snapshot the natural child order of the parents of tracked group headers, while every row is still in, so
+            //    AdjustGroupHeaderVisibility can find the natural insertion slot when re-adding a previously hidden header.
             foreach (var groupInfo in m_groupHeaders)
             {
-                if (!m_naturalChildOrder.ContainsKey(groupInfo.Parent))
+                this.SnapshotNaturalChildOrder(groupInfo.Parent);
+            }
+
+            // 2. Link the conditions, and remove hidden targets.
+            this.LinkConditionsUnder(root);
+
+            // 3. Remove any group header whose children all evaluated hidden.
+            this.AdjustGroupHeaderVisibility();
+        }
+
+        // Links every row at any depth that carries PendingShowIf / PendingHideIf (attached during GenerateForPropertiesOf or
+        // GenerateButtonsForMethodsOf), then hides the ones that don't show. This works regardless of whether the PropertyGrid
+        // source is the object itself or an IPropertyEditManager that delegates to a different object.
+        private void LinkConditionsUnder (PropertyEditTarget parent)
+        {
+            // 1. Link them all while every row is still in the tree, so each knows its natural place
+            var linked = new List<VisibilityCondition>();
+            foreach (PropertyEditTarget target in TreeTraversal<IObservableTreeNode>.All(parent).OfType<PropertyEditTarget>())
+            {
+                if (target != parent && target.HasVisibilityCondition)
                 {
-                    m_naturalChildOrder[groupInfo.Parent] = groupInfo.Parent.Children.OfType<PropertyEditTarget>().ToList();
+                    linked.Add(this.AddLinkedCondition(target));
+                    this.SnapshotNaturalChildOrder((PropertyEditTarget)target.Parent);
                 }
             }
 
-            // 3. Evaluate initial visibility and remove hidden targets
-            foreach (var cond in m_visibilityConditions)
+            // 2. Evaluate initial visibility and remove hidden targets
+            foreach (VisibilityCondition cond in linked)
             {
                 cond.LastResult = cond.IsVisible();
                 if (!cond.LastResult)
                 {
-                    cond.Parent.RemoveChild(cond.Target);
+                    cond.Parent.HideChild(cond.Target);
                 }
-            }
-
-            // 4. Remove any group header whose children all evaluated hidden.
-            AdjustGroupHeaderVisibility();
-
-            void _TryLinkTarget (PropertyEditTarget target)
-            {
-                if (target.PendingShowIf == null && target.PendingHideIf == null)
-                {
-                    return;
-                }
-
-                AddLinkedCondition(target.ConditionSourceItem, target, target.PendingShowIf, target.PendingHideIf);
             }
         }
 
-        private void AddLinkedCondition (object sourceItem, PropertyEditTarget target, PGShowIfAttribute showIf, PGHideIfAttribute hideIf)
+        private void SnapshotNaturalChildOrder (PropertyEditTarget parent)
+        {
+            if (!m_naturalChildOrder.ContainsKey(parent))
+            {
+                m_naturalChildOrder[parent] = parent.Children.OfType<PropertyEditTarget>().ToList();
+            }
+        }
+
+        private VisibilityCondition AddLinkedCondition (PropertyEditTarget target)
         {
             m_hasConditionalVisibility = true;
 
@@ -461,33 +496,15 @@ namespace AJut.UX.PropertyInteraction
                 }
             }
 
-            Func<bool> evaluator;
-            if (showIf != null && hideIf != null)
-            {
-                var s = showIf;
-                var h = hideIf;
-                evaluator = () =>
-                    (PropertyEditTarget.EvaluateBoolMember(sourceItem, s.TargetMember) == s.ShowWhen)
-                    && (PropertyEditTarget.EvaluateBoolMember(sourceItem, h.TargetMember) != h.HideWhen);
-            }
-            else if (showIf != null)
-            {
-                var s = showIf;
-                evaluator = () => PropertyEditTarget.EvaluateBoolMember(sourceItem, s.TargetMember) == s.ShowWhen;
-            }
-            else
-            {
-                var h = hideIf;
-                evaluator = () => PropertyEditTarget.EvaluateBoolMember(sourceItem, h.TargetMember) != h.HideWhen;
-            }
-
-            m_visibilityConditions.Add(new VisibilityCondition
+            var condition = new VisibilityCondition
             {
                 Target = target,
                 Parent = parent,
                 NaturalIndex = naturalIndex,
-                IsVisible = evaluator,
-            });
+                IsVisible = target.AreVisibilityConditionsMet,
+            };
+            m_visibilityConditions.Add(condition);
+            return condition;
         }
 
         private int ComputeInsertionIndex (VisibilityCondition cond)
@@ -531,11 +548,11 @@ namespace AJut.UX.PropertyInteraction
                 if (hasVisibleChildren && !isInParent)
                 {
                     int insertAt = ComputeGroupHeaderInsertionIndex(info);
-                    info.Parent.InsertChild(insertAt, info.Header);
+                    info.Parent.ShowChild(insertAt, info.Header);
                 }
                 else if (!hasVisibleChildren && isInParent)
                 {
-                    info.Parent.RemoveChild(info.Header);
+                    info.Parent.HideChild(info.Header);
                 }
             }
         }

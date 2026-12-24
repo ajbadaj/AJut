@@ -124,6 +124,13 @@ namespace AJut.UX.PropertyInteraction
 
         private void OnAnyTargetPropertyChanged (object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == PropertyEditTarget.kChildrenRebuiltPropertyName)
+            {
+                m_manager.LinkRebuiltRows((PropertyEditTarget)sender!);
+                this.FollowRebuiltRows((PropertyEditTarget)sender!);
+                return;
+            }
+
             if (e.PropertyName != PropertyEditTarget.SourceCommittedPropertyName)
             {
                 return;
@@ -131,27 +138,18 @@ namespace AJut.UX.PropertyInteraction
 
             this.PropertyTreeChanged?.Invoke(this, EventArgs.Empty);
 
-            // A list add, remove or reorder rebuilds the list's children as new targets, which are not
-            // subscribed yet; re-subscribe everything under the list so their edits are followed too
+            // A list row built by hand can make its own children again, and only says so by committing. The rows generated
+            // for a [PGList] were followed when they were made.
             if (sender is PropertyEditTarget { IsListEditor: true } listTarget)
             {
-                foreach (PropertyEditTarget child in WalkAllTargets(listTarget))
-                {
-                    child.PropertyChanged -= this.OnAnyTargetPropertyChanged;
-                    child.PropertyChanged += this.OnAnyTargetPropertyChanged;
-                }
+                this.FollowRebuiltRows(listTarget);
             }
 
             // A button action may change the source without raising PropertyChanged, so re-read everything
-            if (sender is PropertyEditTarget { Editor: PropertyGridRowRules.kButtonEditorKey } && m_manager.RootNode != null)
+            if (sender is PropertyEditTarget { Editor: PropertyGridRowRules.kButtonEditorKey })
             {
-                foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode))
-                {
-                    if (target.Editor != PropertyGridRowRules.kButtonEditorKey)
-                    {
-                        target.RecacheEditValue();
-                    }
-                }
+                this.RefreshAllTargets();
+                return;
             }
 
             // An edit may flip a ShowIf/HideIf condition; toggle the affected targets without a rebuild
@@ -278,7 +276,7 @@ namespace AJut.UX.PropertyInteraction
                 return null;
             }
 
-            foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode))
+            foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode, includeHidden: false))
             {
                 if (ReferenceEquals(target.SourceObject, sourceObject))
                 {
@@ -465,12 +463,7 @@ namespace AJut.UX.PropertyInteraction
             // Follow every target, including the conditionally hidden ones, so they report edits once shown
             if (m_manager.RootNode != null)
             {
-                foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode))
-                {
-                    target.PropertyChanged += this.OnAnyTargetPropertyChanged;
-                }
-
-                foreach (PropertyEditTarget target in m_manager.HiddenConditionalTargets)
+                foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode, includeHidden: true))
                 {
                     target.PropertyChanged += this.OnAnyTargetPropertyChanged;
                 }
@@ -484,6 +477,26 @@ namespace AJut.UX.PropertyInteraction
             m_rootItems = null;
             m_builtFromItems = null;
             m_host.ShowRootItems(null);
+        }
+
+        // Follows the rows made anew under a target, its elevated child included, so their edits are reported too
+        private void FollowRebuiltRows (PropertyEditTarget parent)
+        {
+            if (parent.ElevatedChildTarget != null)
+            {
+                this.FollowTarget(parent.ElevatedChildTarget);
+            }
+
+            foreach (PropertyEditTarget child in WalkAllTargets(parent, includeHidden: true))
+            {
+                this.FollowTarget(child);
+            }
+        }
+
+        private void FollowTarget (PropertyEditTarget target)
+        {
+            target.PropertyChanged -= this.OnAnyTargetPropertyChanged;
+            target.PropertyChanged += this.OnAnyTargetPropertyChanged;
         }
 
         // Whether the ItemsSource's items, by reference and in order, are no longer what the shown tree was built from
@@ -517,36 +530,34 @@ namespace AJut.UX.PropertyInteraction
                 return;
             }
 
-            foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode))
-            {
-                target.PropertyChanged -= this.OnAnyTargetPropertyChanged;
-                target.Teardown();
-            }
-
-            foreach (PropertyEditTarget target in m_manager.HiddenConditionalTargets)
+            foreach (PropertyEditTarget target in WalkAllTargets(m_manager.RootNode, includeHidden: true))
             {
                 target.PropertyChanged -= this.OnAnyTargetPropertyChanged;
                 target.Teardown();
             }
         }
 
-        // Every target in the tree under node, including each target's elevated child
-        private static IEnumerable<PropertyEditTarget> WalkAllTargets (IObservableTreeNode node)
+        // Every target under node at any depth, including each target's elevated child, and when asked the rows a ShowIf or
+        // HideIf has out of the tree, with everything under those
+        private static IEnumerable<PropertyEditTarget> WalkAllTargets (PropertyEditTarget node, bool includeHidden)
         {
-            foreach (IObservableTreeNode child in node.Children)
+            IEnumerable<PropertyEditTarget> children = node.Children.OfType<PropertyEditTarget>();
+            if (includeHidden)
             {
-                if (child is PropertyEditTarget target)
-                {
-                    yield return target;
-                    if (target.ElevatedChildTarget != null)
-                    {
-                        yield return target.ElevatedChildTarget;
-                    }
+                children = children.Concat(node.HiddenChildren);
+            }
 
-                    foreach (PropertyEditTarget descendant in WalkAllTargets(target))
-                    {
-                        yield return descendant;
-                    }
+            foreach (PropertyEditTarget target in children)
+            {
+                yield return target;
+                if (target.ElevatedChildTarget != null)
+                {
+                    yield return target.ElevatedChildTarget;
+                }
+
+                foreach (PropertyEditTarget descendant in WalkAllTargets(target, includeHidden))
+                {
+                    yield return descendant;
                 }
             }
         }
