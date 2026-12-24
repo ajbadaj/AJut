@@ -1741,6 +1741,524 @@ namespace AJut.Core.UnitTests
             Assert.AreEqual(0, access.GetValue(), "a wrongly typed value in the active layer read as a lower layer's value");
         }
 
+        [TestMethod]
+        public void Stratabase_Load_ASaveHoldingArrays_FromAPublishedVersion ()
+        {
+            Stratabase loaded = Stratabase.DeserializeFromJson(JsonHelper.ParseText(kSaveHoldingArraysFrom2_4_0));
+            Assert.IsNotNull(loaded);
+
+            Guid id = Guid.Parse("7c1f0f1e-52c4-4f0b-9a55-0d6a0c1b2e3f");
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Name", out string name));
+            Assert.AreEqual("n", name);
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Tags", out string[] tags));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, tags);
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Counts", out int[] counts));
+            CollectionAssert.AreEqual(new[] { 3, 1, 2 }, counts);
+            Assert.IsTrue(loaded.TryGetOverridePropertyValue(0, id, "Tags", out string[] overrideTags));
+            CollectionAssert.AreEqual(new[] { "c" }, overrideTags);
+
+            // The list stored beside the arrays still takes elements of its own type
+            using StrataPropertyListAccess<string> items = loaded.GenerateListPropertyAccess<string>(id, "Items");
+            Assert.IsTrue(items.AddElementIntoBaseline("z"));
+            CollectionAssert.AreEqual(new[] { "x", "y", "z" }, items.Elements);
+        }
+
+        [TestMethod]
+        public void Stratabase_Load_AValueThatCannotBeRead_CostsOnlyItself ()
+        {
+            Guid id = Guid.NewGuid();
+            Stratabase source = new Stratabase(1);
+            source.SetBaselinePropertyValue(id, "Name", "kept");
+            source.SetBaselinePropertyValue(id, "Mode", eLoadedMode.Renamed);
+            source.SetBaselinePropertyValue(id, "Counts", new[] { 3, 12345, 2 });
+            source.SetBaselinePropertyValue(id, "Items", new List<int> { 4, 12345, 6 });
+            source.SetOverridePropertyValue(0, id, "Count", 9);
+            string text = source.SerializeToJson().ToString();
+            StringAssert.Contains(text, nameof(eLoadedMode.Renamed));
+            StringAssert.Contains(text, "12345");
+
+            Json json = JsonHelper.ParseText(text.Replace(nameof(eLoadedMode.Renamed), "NoLongerAMember").Replace("12345", "1.5"));
+            Stratabase loaded = Stratabase.DeserializeFromJson(json);
+
+            Assert.IsNotNull(loaded, "one bad value cost the whole store");
+            Assert.IsTrue(json.HasErrors, "the values that could not be read were not reported");
+            Assert.AreEqual(3, json.Errors.Count, json.GetErrorReport());
+
+            // Everything around the bad values is as it was saved
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Name", out string name));
+            Assert.AreEqual("kept", name);
+            Assert.IsTrue(loaded.TryGetOverridePropertyValue(0, id, "Count", out int count));
+            Assert.AreEqual(9, count);
+
+            // A bad element holds its place, in an array and in a list
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Counts", out int[] counts));
+            CollectionAssert.AreEqual(new[] { 3, 0, 2 }, counts);
+            using StrataPropertyListAccess<int> items = loaded.GenerateListPropertyAccess<int>(id, "Items");
+            CollectionAssert.AreEqual(new[] { 4, 0, 6 }, items.Elements);
+            Assert.IsTrue(items.AddElementIntoBaseline(7));
+            CollectionAssert.AreEqual(new[] { 4, 0, 6, 7 }, items.Elements);
+
+            // The bad value is there with nothing in it, and filling an object goes on past it
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Mode", out object mode));
+            Assert.IsNull(mode);
+            var found = new ThingLoadedWithBadValues();
+            loaded.SetObjectWithProperties(id, ref found);
+            Assert.AreEqual("kept", found.Name);
+            Assert.AreEqual(9, found.Count);
+            Assert.AreEqual(eLoadedMode.First, found.Mode, "a stored null sets an enum to its default");
+            CollectionAssert.AreEqual(new[] { 3, 0, 2 }, found.Counts);
+            CollectionAssert.AreEqual(new[] { 4, 0, 6, 7 }, found.Items);
+        }
+
+        [TestMethod]
+        public void Stratabase_ToFromJson_AnObjectsDirectlyStoredArray_ComesBack ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselineFromPropertiesOf(id, new ThingWithArr { Ints = new[] { 1, 2, 3 } });
+
+            Stratabase loaded = Stratabase.DeserializeFromJson(sb.SerializeToJson());
+
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, nameof(ThingWithArr.Ints), out int[] ints));
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, ints);
+        }
+
+        [TestMethod]
+        public void Stratabase_ListAccess_RemovingAnElement_RemovesItFromTheLayerNamed ()
+        {
+            Stratabase sb = new Stratabase(2);
+            Guid id = Guid.NewGuid();
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(id, "Items");
+            _Add("a", "b", "c", element => list.AddElementIntoBaseline(element));
+            _Add("b", "c", "a", element => list.AddElementIntoOverrideLayer(0, element));
+            _Add("c", "x", "a", element => list.AddElementIntoOverrideLayer(1, element));
+
+            Assert.IsTrue(list.RemoveElementFromBaselineList("c"));
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Items", out List<string> baseline));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, baseline);
+
+            Assert.IsTrue(list.RemoveElementFromOverrideLayerList(0, "c"));
+            Assert.IsTrue(sb.TryGetOverridePropertyValue(0, id, "Items", out List<string> lowerOverride));
+            CollectionAssert.AreEqual(new[] { "b", "a" }, lowerOverride);
+
+            // Only the active layer holds this one, so there is nothing to remove from the baseline
+            Assert.IsFalse(list.RemoveElementFromBaselineList("x"));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, baseline);
+            CollectionAssert.AreEqual(new[] { "c", "x", "a" }, list.Elements);
+
+            void _Add (string first, string second, string third, Func<string, bool> add)
+            {
+                Assert.IsTrue(add(first) && add(second) && add(third));
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsWhatOnlyAnOverrideLayerHolds ()
+        {
+            Stratabase sb = new Stratabase(2);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, nameof(TestData.Name), "base");
+            sb.SetOverridePropertyValue(0, id, nameof(TestData.Value), 5);
+            sb.SetOverridePropertyValue(1, id, nameof(TestData.Value), 7);
+
+            var found = new TestData(id);
+            sb.SetObjectWithProperties(ref found);
+            Assert.AreEqual("base", found.Name);
+            Assert.AreEqual(7, found.Value);
+
+            Guid overrideOnlyId = Guid.NewGuid();
+            sb.SetOverridePropertyValue(0, overrideOnlyId, nameof(TestData.Name), "no baseline at all");
+
+            var overrideOnly = new TestData(overrideOnlyId);
+            sb.SetObjectWithProperties(ref overrideOnly);
+            Assert.AreEqual("no baseline at all", overrideOnly.Name);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAListWithNoConfig ()
+        {
+            var data = new ThingWithTwoLists { Ints = new List<int> { 1, 2 }, Strings = new List<string> { "a" } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            sb.SetOverridePropertyValue(0, data.Id, nameof(ThingWithTwoLists.Strings), new List<string> { "b", "c" });
+
+            var found = new ThingWithTwoLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, found.Ints);
+            CollectionAssert.AreEqual(new[] { "b", "c" }, found.Strings);
+
+            // The object's list is its own: changing it changes nothing in the store
+            found.Ints.Add(3);
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(data.Id, nameof(ThingWithTwoLists.Ints), out List<int> stored));
+            CollectionAssert.AreEqual(new[] { 1, 2 }, stored);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsADirectlyStoredArray ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselineFromPropertiesOf(id, new ThingWithArr { Ints = new[] { 1, 2, 3 } });
+
+            var found = new ThingWithArr();
+            sb.SetObjectWithProperties(id, ref found);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, found.Ints);
+
+            // The object's array is its own: changing it changes nothing in the store
+            found.Ints[0] = 99;
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, nameof(ThingWithArr.Ints), out int[] stored));
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, stored);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AListThatDoesNotFit_DoesNotStopTheFill ()
+        {
+            Stratabase sb = new Stratabase(1);
+            var found = new ThingWithTwoLists();
+            sb.SetBaselinePropertyValue(found.Id, nameof(ThingWithTwoLists.Ints), new List<string> { "not a number" });
+            sb.SetBaselinePropertyValue(found.Id, nameof(ThingWithTwoLists.Strings), new List<string> { "a", null });
+
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.AreEqual(0, found.Ints.Count);
+            CollectionAssert.AreEqual(new[] { "a", null }, found.Strings);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AStoredNullList_SetsNull ()
+        {
+            Stratabase sb = new Stratabase(1);
+            var found = new ThingWithTwoConfigListsAndAName();
+            sb.SetBaselinePropertyValue(found.Id, nameof(ThingWithTwoConfigListsAndAName.Ints), null);
+            sb.SetBaselinePropertyValue(found.Id, nameof(ThingWithTwoConfigListsAndAName.Name), "after the list");
+
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.IsNull(found.Ints);
+            Assert.AreEqual("after the list", found.Name);
+        }
+
+        [TestMethod]
+        [DataRow(-1)]
+        [DataRow(1)]
+        [DataRow(5)]
+        public void Stratabase_RemovingAnElementOutsideTheList_ReturnsFalse (int elementIndex)
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 0, "a"));
+            Assert.IsTrue(sb.InsertElementIntoOverrideList(0, id, "Items", 0, "b"));
+
+            Assert.IsFalse(sb.RemoveElementFromBaselineList(id, "Items", elementIndex));
+            Assert.IsFalse(sb.RemoveElementFromOverrideList(0, id, "Items", elementIndex));
+
+            Assert.AreEqual(1, sb.GetElementCountInBaseline(id, "Items"));
+            Assert.AreEqual(1, sb.GetElementCountInOverrideLayer(0, id, "Items"));
+        }
+
+        [TestMethod]
+        public void Stratabase_RemovingAnElement_ReportsTheElementRemoved ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 0, "a"));
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 1, "b"));
+
+            object removed = null;
+            Stratabase.ObjectDataAccessManager accessManager = sb.GetAccessManager(id);
+            accessManager.LayerListElementsChanged += _OnElementsChanged;
+            Assert.IsTrue(sb.RemoveElementFromBaselineList(id, "Items", 1));
+            accessManager.LayerListElementsChanged -= _OnElementsChanged;
+
+            Assert.AreEqual("b", removed);
+
+            void _OnElementsChanged (object sender, StratabaseListElementsChangedEventArgs e) => removed = e.Element;
+        }
+
+        [TestMethod]
+        public void Stratabase_EnsureListElementType_CanChangeBeforeTheListExists ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+
+            Assert.IsTrue(sb.EstablishListElementType<object>(id, "Items"));
+            Assert.IsTrue(sb.EstablishListElementType<string>(id, "Items"));
+
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 0, "a"));
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Items", out List<string> items), "the list was not made of the type established last");
+            CollectionAssert.AreEqual(new[] { "a" }, items);
+        }
+
+        [TestMethod]
+        public void Stratabase_ListAccess_ABaseAccessFollowsAListADerivedAccessMakes ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            using StrataPropertyListAccess<TestData> baseList = sb.GenerateListPropertyAccess<TestData>(id, "Items");
+            using StrataPropertyListAccess<DerivedTestData> derivedList = sb.GenerateListPropertyAccess<DerivedTestData>(id, "Items");
+            Assert.IsTrue(baseList.EstablishListElementType(typeof(TestData)));
+
+            var first = new DerivedTestData();
+            var second = new DerivedTestData();
+            Assert.IsTrue(derivedList.AddElementIntoBaseline(first));
+            Assert.IsTrue(derivedList.AddElementIntoBaseline(second));
+            CollectionAssert.AreEqual(new TestData[] { first, second }, baseList.Elements);
+
+            Assert.IsTrue(baseList.RemoveElementFromBaselineList(first));
+            CollectionAssert.AreEqual(new TestData[] { second }, baseList.Elements);
+            CollectionAssert.AreEqual(new[] { second }, derivedList.Elements);
+        }
+
+        [TestMethod]
+        public void Stratabase_ListAccess_AddsAfterAChangeOfElementType_AreAllKept ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 0, 5));
+
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(id, "Items");
+            Assert.IsTrue(list.AddElementIntoBaseline("a"));
+            Assert.IsTrue(list.AddElementIntoBaseline("b"));
+
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Items", out List<string> items));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, items);
+        }
+
+        [TestMethod]
+        public void Stratabase_ListAccess_AddsToAWholeListSetOverOneOfAnotherType ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            Assert.IsTrue(sb.InsertElementIntoBaselineList(id, "Items", 0, 5));
+            Assert.IsTrue(sb.SetBaselinePropertyValue(id, "Items", new List<string> { "a" }));
+
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(id, "Items");
+            Assert.IsTrue(list.AddElementIntoBaseline("b"));
+
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, "Items", out List<string> items));
+            CollectionAssert.AreEqual(new[] { "a", "b" }, items);
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Stratabase_ListAccess_ReportsBeingSetByItsFirstAdd (bool addIntoBaseline)
+        {
+            Stratabase sb = new Stratabase(1);
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(Guid.NewGuid(), "Items");
+
+            int isSetChangedCount = 0;
+            int isBaselineSetChangedCount = 0;
+            bool wasSetInValueChanged = false;
+            list.IsSetChanged += _OnIsSetChanged;
+            list.IsBaselineSetChanged += _OnIsBaselineSetChanged;
+            list.ValueChanged += _OnValueChanged;
+
+            Assert.IsTrue(addIntoBaseline ? list.AddElementIntoBaseline("a") : list.AddElementIntoOverrideLayer(0, "a"));
+            Assert.IsTrue(addIntoBaseline ? list.AddElementIntoBaseline("b") : list.AddElementIntoOverrideLayer(0, "b"));
+
+            list.IsSetChanged -= _OnIsSetChanged;
+            list.IsBaselineSetChanged -= _OnIsBaselineSetChanged;
+            list.ValueChanged -= _OnValueChanged;
+
+            Assert.IsTrue(list.IsSet);
+            Assert.AreEqual(1, isSetChangedCount);
+            Assert.AreEqual(addIntoBaseline, list.IsBaselineSet);
+            Assert.AreEqual(addIntoBaseline ? 1 : 0, isBaselineSetChangedCount);
+            Assert.IsTrue(wasSetInValueChanged, "ValueChanged went out before the property read as set");
+
+            void _OnIsSetChanged (object sender, EventArgs e) => ++isSetChangedCount;
+            void _OnIsBaselineSetChanged (object sender, EventArgs e) => ++isBaselineSetChangedCount;
+            void _OnValueChanged (object sender, EventArgs e) => wasSetInValueChanged = list.IsSet;
+        }
+
+        [TestMethod]
+        public void Stratabase_ListAccess_ABaselineAddUnderAnOverride_ReportsTheBaselineAsSet ()
+        {
+            Stratabase sb = new Stratabase(1);
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(Guid.NewGuid(), "Items");
+            Assert.IsTrue(list.AddElementIntoOverrideLayer(0, "a"));
+            Assert.IsFalse(list.IsBaselineSet);
+
+            Assert.IsTrue(list.AddElementIntoBaseline("b"));
+
+            Assert.IsTrue(list.IsBaselineSet);
+            Assert.AreEqual(0, list.ActiveLayerIndex);
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Stratabase_ListAccess_ClearingItsLastValue_EmptiesElements (bool isInBaseline)
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(id, "Items");
+            Assert.IsTrue(isInBaseline ? list.AddElementIntoBaseline("a") : list.AddElementIntoOverrideLayer(0, "a"));
+
+            Assert.IsTrue(isInBaseline ? sb.ClearPropertyBaseline(id, "Items") : sb.ClearPropertyOverride(0, id, "Items"));
+
+            Assert.AreEqual(0, list.Elements.Count);
+            Assert.IsFalse(list.IsSet);
+        }
+
+        [TestMethod]
+        public void Stratabase_ResetListByCopyingElements_CopiesTheSourceIntoTheTarget ()
+        {
+            Stratabase sb = new Stratabase(2);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Items", new List<string> { "a", "b" });
+            using StrataPropertyListAccess<string> list = sb.GenerateListPropertyAccess<string>(id, "Items");
+
+            // Baseline to a layer holding no list yet, then up a layer over one that does, then back down
+            sb.ResetListLayerByCopyingElementsFromBaseline(0, id, "Items");
+            _AssertHolds(0, "a", "b");
+            CollectionAssert.AreEqual(new[] { "a", "b" }, list.Elements);
+
+            sb.SetOverridePropertyValue(1, id, "Items", new List<string> { "old" });
+            sb.ResetListLayerByCopyingElements(0, 1, id, "Items");
+            _AssertHolds(1, "a", "b");
+            CollectionAssert.AreEqual(new[] { "a", "b" }, list.Elements);
+
+            Assert.IsTrue(sb.InsertElementIntoOverrideList(1, id, "Items", 0, "new"));
+            _AssertHolds(0, "a", "b");
+            sb.ResetBaselineByCopyingElementsFrom(1, id, "Items");
+            _AssertHolds(-1, "new", "a", "b");
+            _AssertHolds(1, "new", "a", "b");
+
+            void _AssertHolds (int layer, params string[] expected)
+            {
+                List<string> found;
+                Assert.IsTrue(layer == -1
+                    ? sb.TryGetBaselinePropertyValue(id, "Items", out found)
+                    : sb.TryGetOverridePropertyValue(layer, id, "Items", out found)
+                );
+                CollectionAssert.AreEqual(expected, found);
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_ResetListByCopyingElements_WithNothingToCopy_LeavesTheTargetAlone ()
+        {
+            Stratabase sb = new Stratabase(2);
+            Guid id = Guid.NewGuid();
+            sb.SetOverridePropertyValue(0, id, "Items", new List<string> { "kept" });
+
+            sb.ResetListLayerByCopyingElementsFromBaseline(0, id, "Items");
+            sb.ResetListLayerByCopyingElements(1, 0, id, "Items");
+
+            Assert.IsTrue(sb.TryGetOverridePropertyValue(0, id, "Items", out List<string> items));
+            CollectionAssert.AreEqual(new[] { "kept" }, items);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsValuesNestedThreeDeep ()
+        {
+            var data = new NestedTop { Outer = new NestedMid { Inner = new NestedLeaf { Value = 5 } } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            var found = new NestedTop { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.AreEqual(5, found.Outer?.Inner?.Value);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_ASubObjectThatCannotBeMade_DoesNotStopTheFill ()
+        {
+            Stratabase sb = new Stratabase(1);
+            var found = new NestedTop();
+            sb.SetBaselinePropertyValue(found.Id, "Outer.Typed.Bar", "TypedItemBase is abstract, and no type id says what to make");
+            sb.SetBaselinePropertyValue(found.Id, "Outer.Inner.Value", 5);
+
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.IsNull(found.Outer.Typed);
+            Assert.AreEqual(5, found.Outer.Inner.Value);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsATypedSubObjectNestedThreeDeep ()
+        {
+            var data = new NestedTop { Outer = new NestedMid { Typed = new DerivedTypedItem { Bar = "bar", Bat = 3 } } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            var found = new NestedTop { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            var typed = found.Outer?.Typed as DerivedTypedItem;
+            Assert.IsNotNull(typed);
+            Assert.AreEqual("bar", typed.Bar);
+            Assert.AreEqual(3, typed.Bat);
+        }
+
+        /// <summary>
+        /// A whole store saved to json by the published AJut.Core 2.4.0, kept as it was written so a save already on disk is
+        /// known to load: a string, two arrays and a list in the baseline, and an array in the override layer
+        /// </summary>
+        private const string kSaveHoldingArraysFrom2_4_0 = """
+            {
+                "__ajson" : 2,
+                "BaselineData" : [
+                    {
+                        "__value-type" : "System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Object, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                        "Key" : "7c1f0f1e-52c4-4f0b-9a55-0d6a0c1b2e3f",
+                        "Value" : [
+                            {
+                                "__value-type" : "System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                                "Key" : "Name",
+                                "Value" : "n"
+                            },
+                            {
+                                "__value-type" : "System.String[], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                                "Key" : "Tags",
+                                "Value" : [
+                                    "a",
+                                    "b"
+                                ]
+                            },
+                            {
+                                "__value-type" : "System.Int32[], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                                "Key" : "Counts",
+                                "Value" : [
+                                    3,
+                                    1,
+                                    2
+                                ]
+                            },
+                            {
+                                "__value-type" : "System.Collections.Generic.List`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                                "Key" : "Items",
+                                "Value" : [
+                                    "x",
+                                    "y"
+                                ]
+                            }
+                        ]
+                    }
+                ],
+                "OverrideLayers" : [
+                    [
+                        {
+                            "__value-type" : "System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Object, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                            "Key" : "7c1f0f1e-52c4-4f0b-9a55-0d6a0c1b2e3f",
+                            "Value" : [
+                                {
+                                    "__value-type" : "System.String[], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+                                    "Key" : "Tags",
+                                    "Value" : [
+                                        "c"
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                ]
+            }
+            """;
+
         /// <summary>
         /// How many access managers the store holds, read from its private map so the count needs nothing added to the store itself
         /// </summary>
@@ -2081,6 +2599,35 @@ namespace AJut.Core.UnitTests
         {
             public const string kTypeId = "DerivedTypedItem";
             public int Bat { get; set; }
+        }
+
+        public class NestedTop
+        {
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+            public NestedMid Outer { get; set; }
+        }
+
+        public class NestedMid
+        {
+            public NestedLeaf Inner { get; set; }
+            public TypedItemBase Typed { get; set; }
+        }
+
+        public class NestedLeaf
+        {
+            public int Value { get; set; }
+        }
+
+        public enum eLoadedMode { First, Renamed }
+
+        public class ThingLoadedWithBadValues
+        {
+            public string Name { get; set; }
+            public eLoadedMode Mode { get; set; } = eLoadedMode.Renamed;
+            public int Count { get; set; }
+            public int[] Counts { get; set; }
+            public List<int> Items { get; set; }
         }
 
         public class ThingWithTwoConfigListsAndAName

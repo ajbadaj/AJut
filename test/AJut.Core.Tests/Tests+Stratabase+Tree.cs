@@ -2,6 +2,7 @@
 {
     using System;
     using System.Collections.ObjectModel;
+    using System.ComponentModel;
     using AJut.Storage;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -53,6 +54,46 @@
             tree.Root.ChildrenAccess.ResetLayerByCopyingElements(kBasicOverrideLayer, kSecondaryOverrideLayer);
             Assert.AreEqual(kSecondaryOverrideLayer, tree.Root.ChildrenAccess.ActiveLayerIndex);
             Assert.AreEqual(10, tree.Root.Children.Count);
+        }
+
+        [TestMethod]
+        public void Stratabase_AdaptedListProperty_RaisesValueChangedOncePerChange ()
+        {
+            var sb = new Stratabase(1);
+            var item = new AnOddStrataTreeItem(sb);
+
+            int valueChangedCount = 0;
+            int propertyChangedCount = 0;
+            int childCountWhenRaised = -1;
+            item.ChildrenPropAdapter.ValueChanged += _OnValueChanged;
+            item.PropertyChanged += _OnPropertyChanged;
+
+            Assert.IsTrue(item.ChildrenAccess.AddElementIntoBaseline(Guid.NewGuid()));
+            Assert.AreEqual(1, valueChangedCount);
+            Assert.AreEqual(1, propertyChangedCount);
+            Assert.AreEqual(1, childCountWhenRaised, "the adapted elements were out of date when ValueChanged was raised");
+
+            item.ChildrenAccess.RemoveAllElementsFromBaseline();
+            Assert.AreEqual(2, valueChangedCount);
+            Assert.AreEqual(2, propertyChangedCount);
+            Assert.AreEqual(0, childCountWhenRaised);
+
+            item.PropertyChanged -= _OnPropertyChanged;
+            item.ChildrenPropAdapter.ValueChanged -= _OnValueChanged;
+
+            void _OnValueChanged (object sender, EventArgs e)
+            {
+                ++valueChangedCount;
+                childCountWhenRaised = item.Children.Count;
+            }
+
+            void _OnPropertyChanged (object sender, PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(AnOddStrataTreeItem.Children))
+                {
+                    ++propertyChangedCount;
+                }
+            }
         }
 
         public class AnOddStrataTree : StratabaseBackedModel

@@ -306,33 +306,28 @@
         [RequiresDynamicCode(kObjectListMessage)]
         public void SetObjectWithProperties (Guid objectId, ref object source)
         {
-            // Read from storage rather than through an access manager: a freshly deserialized store holds values before any
-            //  manager exists for them
-            if (!m_baselineStorageLayer.TryGetValue(objectId, out PseudoPropertyBag baseline))
-            {
-                return;
-            }
+            string[] storedPropPaths = this.FindStoredPropertyNames(objectId);
 
-            // If there is a type id for a sub object, then pre-allocate the sub-object to make set easier
-            string[] typeIdKeys = baseline.Keys.Where(k => k.EndsWith("." + kTypeIdStorage)).ToArray();
-            foreach (string typeIdKey in baseline.Keys.Where(k => k.EndsWith("." + kTypeIdStorage)))
+            // If there is a type id for a sub object, then pre-allocate the sub-object to make set easier. Shortest path first, so
+            //  a sub-object is in place before the ones inside of it.
+            foreach (string typeIdKey in storedPropPaths.Where(k => k.EndsWith("." + kTypeIdStorage)).OrderBy(k => k.Length))
             {
-                if (baseline.TryGetValue(typeIdKey, out string typeId))
+                if (this.TrySearchStoredValue(objectId, typeIdKey, out object storedTypeId) && storedTypeId is string typeId)
                 {
                     string remainingPropPath = typeIdKey.Substring(0, typeIdKey.Length - (kTypeIdStorage.Length + 1));
-                    PropertyInfo targetProp = source.GetComplexProperty(remainingPropPath, out object childTarget);
-                    targetProp.SetValue(childTarget, AJutActivator.CreateInstanceOf(typeId));
+                    PropertyInfo targetProp = _FindTargetProperty(source, remainingPropPath, out object childTarget);
+                    targetProp?.SetValue(childTarget, AJutActivator.CreateInstanceOf(typeId));
                 }
             }
 
-            foreach (string propPath in baseline.Keys)
+            foreach (string propPath in storedPropPaths)
             {
                 if (kTypeIdStorage == propPath || !this.TrySearchStoredValue(objectId, propPath, out object storedPropValue))
                 {
                     continue;
                 }
 
-                PropertyInfo targetProp = source.GetComplexProperty(propPath, out object target, ensureSubObjectPath: true);
+                PropertyInfo targetProp = _FindTargetProperty(source, propPath, out object target);
                 if (targetProp == null || targetProp.SetMethod == null)
                 {
                     continue;
@@ -357,85 +352,23 @@
                     }
                 }
 
-                // Go through this BONKERS process to determine if it's list access backed data and set it that way
-                else if (targetProp.PropertyType != typeof(string) && typeof(IEnumerable).IsAssignableFrom(targetProp.PropertyType))
+                // Lists and arrays are built fresh for the object, so changing the object's never changes what the store holds
+                else if (storedPropValue is IList storedElements && ObjectEvaluation.EvaluateListCompatibility(targetProp, out StrataListConfigAttribute listConfig))
                 {
-                    var strataListConfig = targetProp.GetAttributes<StrataListConfigAttribute>().FirstOrDefault();
-
-                    // Is it ListAccess backed?
-                    Type storedType = storedPropValue.GetType();
-                    if (strataListConfig != null
-                        && storedType.IsGenericType && storedType.GetGenericTypeDefinition() == typeof(List<>))
+                    try
                     {
-                        // Ok it is, now generate a StrataPropertyListAccess of the stored element type
-                        Type itemType = storedType.GenericTypeArguments[0];
-                        IDisposable listAccess = StrataListElementType.For(itemType).CreateListAccess(this, objectId, propPath);
-
-                        // If we succeeded in making a list access, then grab the cache and try to set the value
-                        if (listAccess != null)
-                        {
-                            IList elements = listAccess.GetComplexPropertyValue<IList>(nameof(StrataPropertyListAccess<int>.Elements));
-                            if (elements != null)
-                            {
-                                // Here's the tricky bit, we either are setting an array - or - we're setting something we assume
-                                //  activator.create instance can make for us, is an IList, which we can then add the items to.
-                                if (targetProp.PropertyType.IsArray)
-                                {
-                                    Type elementType = targetProp.PropertyType.GetElementType();
-                                    Array final = Array.CreateInstance(elementType, elements.Count);
-                                    for (int index = 0; index < elements.Count; ++index)
-                                    {
-                                        final.SetValue(_ConvertElementToOutputElement(elementType, elements[index]), index);
-                                    }
-
-                                    try
-                                    {
-                                        targetProp.SetValueExtended(source, propPath, target, final);
-                                    }
-                                    catch
-                                    {
-                                        Debug.Assert(true, $"Setting property {targetProp.Name} with stored value {storedPropValue} failed and threw an exception");
-                                    }
-                                }
-                                else if (typeof(IList).IsAssignableFrom(targetProp.PropertyType))
-                                {
-                                    Type elementType = targetProp.PropertyType.GenericTypeArguments[0];
-                                    IList final = (IList)Activator.CreateInstance(targetProp.PropertyType);
-                                    foreach (object obj in elements)
-                                    {
-                                        final.Add(_ConvertElementToOutputElement(elementType, obj));
-                                    }
-
-                                    try
-                                    {
-                                        targetProp.SetValueExtended(source, propPath, target, final);
-                                    }
-                                    catch
-                                    {
-                                        Debug.Assert(true, $"Setting property {targetProp.Name} with stored value {storedPropValue} failed and threw an exception");
-                                    }
-                                }
-
-                                // We ...might... be dealing with list references, in which case we need to convert guid back to final form.
-                                object _ConvertElementToOutputElement (Type _elementType, object _element)
-                                {
-                                    if (_element.GetType() == typeof(Guid) && strataListConfig.BuildReferenceList)
-                                    {
-                                        return this.CreateAndSetObjectWith(_elementType, (Guid)_element);
-                                    }
-
-                                    return _element;
-                                }
-                            }
-
-                            // Don't forget to dispose of the list access. Then on to the next property: this one is done,
-                            //  but returning here would leave every property stored after it unset.
-                            listAccess.Dispose();
-                            continue;
-                        }
+                        targetProp.SetValueExtended(source, propPath, target, _BuildListFor(targetProp.PropertyType, storedElements, listConfig));
+                    }
+                    catch (Exception exc)
+                    {
+                        // The elements may not fit the property's own element type, or its kind of list may not be one that can be
+                        //  made empty and added to
+                        Logger.LogError($"{nameof(Stratabase)} - could not build a {targetProp.PropertyType.Name} for '{propPath}' on a {source.GetType().Name}, so its stored list was skipped", exc);
                     }
                 }
-                else
+
+                // Any other kind of collection (a dictionary, a set) is left alone
+                else if (storedPropValue == null || targetProp.PropertyType == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(targetProp.PropertyType))
                 {
                     try
                     {
@@ -445,6 +378,61 @@
                     {
                         Debug.Assert(true, $"Setting property {targetProp.Name} with stored value {storedPropValue} failed and threw an exception");
                     }
+                }
+            }
+
+            IList _BuildListFor (Type _listType, IList _storedElements, StrataListConfigAttribute _listConfig)
+            {
+                // An array stored directly is already the right type, whatever its rank
+                if (_storedElements is Array _storedArray && _storedArray.GetType() == _listType)
+                {
+                    return (IList)_storedArray.Clone();
+                }
+
+                if (_listType.IsArray)
+                {
+                    Type _arrayElementType = _listType.GetElementType();
+                    Array _array = Array.CreateInstance(_arrayElementType, _storedElements.Count);
+                    for (int index = 0; index < _storedElements.Count; ++index)
+                    {
+                        _array.SetValue(_ConvertElementToOutputElement(_arrayElementType, _storedElements[index]), index);
+                    }
+
+                    return _array;
+                }
+
+                Type _elementType = _listType.GenericTypeArguments[0];
+                IList _list = (IList)Activator.CreateInstance(_listType);
+                foreach (object _element in _storedElements)
+                {
+                    _list.Add(_ConvertElementToOutputElement(_elementType, _element));
+                }
+
+                return _list;
+
+                // We ...might... be dealing with list references, in which case we need to convert guid back to final form.
+                object _ConvertElementToOutputElement (Type _outputType, object _element)
+                {
+                    return _element is Guid _id && _listConfig.BuildReferenceList
+                        ? this.CreateAndSetObjectWith(_outputType, _id)
+                        : _element;
+                }
+            }
+
+            // Finds the property a stored path names, making each null sub-object on the way to it. One that can't be made (an
+            //  abstract type with no type id stored, no setter, no parameterless constructor) costs the values below it, not the
+            //  rest of the fill.
+            static PropertyInfo _FindTargetProperty (object _source, string _propPath, out object _target)
+            {
+                try
+                {
+                    return _source.GetComplexProperty(_propPath, out _target, ensureSubObjectPath: true);
+                }
+                catch (Exception exc)
+                {
+                    Logger.LogError($"{nameof(Stratabase)} - could not make the sub-objects leading to '{_propPath}' on a {_source.GetType().Name}, so its stored value was skipped", exc);
+                    _target = null;
+                    return null;
                 }
             }
         }
@@ -791,6 +779,21 @@
             }
 
             return this.TryReadStored(kActiveLayerBaseline, id, property, out value);
+        }
+
+        /// <summary>
+        /// The name of every property any layer holds for the object, each one once: the baseline's first, then what only an
+        /// override layer holds
+        /// </summary>
+        private string[] FindStoredPropertyNames (Guid id)
+        {
+            // Read from storage rather than through an access manager: a freshly deserialized store holds values before any
+            //  manager exists for them
+            return m_overrideStorageLayers.Prepend(m_baselineStorageLayer)
+                    .Where(stratum => stratum.ContainsKey(id))
+                    .SelectMany(stratum => stratum[id].Keys)
+                    .Distinct()
+                    .ToArray();
         }
 
         internal PseudoPropertyBag GetBaselinePropertyBagFor (Guid id)
@@ -1254,22 +1257,44 @@
                 );
             }
 
+            // Each reset sets a copy of the whole source list, the way the list access's resets do, so the target layer gets a
+            //  list even when it held none, and access objects and the store's events hear of it like any other set. With no
+            //  list in the source there is nothing to copy, and the target is left as it was.
+
             public void ResetListLayerByCopyingElements (int overrideLayerToCopyFrom, int overrideLayerToCopyTo, string propertyName)
             {
-                this.RemoveAllElementsInOverrideLayerList(overrideLayerToCopyTo, propertyName);
-                this.SB.GetOverridePropertyBagFor(overrideLayerToCopyFrom, this.Id).CopyListElementsTo(propertyName, this.SB.GetOverridePropertyBagFor(overrideLayerToCopyTo, this.Id));
+                if (this.TryCopyStoredList(overrideLayerToCopyFrom, propertyName, out object listCopy))
+                {
+                    this.SetOverrideValue(overrideLayerToCopyTo, propertyName, listCopy);
+                }
             }
 
             public void ResetListLayerByCopyingElementsFromBaseline (int overrideLayerToCopyTo, string propertyName)
             {
-                this.RemoveAllElementsInOverrideLayerList(overrideLayerToCopyTo, propertyName);
-                this.SB.GetBaselinePropertyBagFor(this.Id).CopyListElementsTo(propertyName, this.SB.GetOverridePropertyBagFor(overrideLayerToCopyTo, this.Id));
+                if (this.TryCopyStoredList(kActiveLayerBaseline, propertyName, out object listCopy))
+                {
+                    this.SetOverrideValue(overrideLayerToCopyTo, propertyName, listCopy);
+                }
             }
 
             public void ResetBaselineByCopyingElementsFrom (int overrideLayerToCopyFrom, string propertyName)
             {
-                this.RemoveAllElementsInBaselineList(propertyName);
-                this.SB.GetOverridePropertyBagFor(overrideLayerToCopyFrom, this.Id).CopyListElementsTo(propertyName, this.SB.GetBaselinePropertyBagFor(this.Id));
+                if (this.TryCopyStoredList(overrideLayerToCopyFrom, propertyName, out object listCopy))
+                {
+                    this.SetBaselineValue(propertyName, listCopy);
+                }
+            }
+
+            private bool TryCopyStoredList (int layerIndex, string propertyName, out object listCopy)
+            {
+                if (this.SB.TryReadStored(layerIndex, this.Id, propertyName, out IList storedList) && storedList != null)
+                {
+                    listCopy = DetachStoreEditedValue(storedList);
+                    return true;
+                }
+
+                listCopy = null;
+                return false;
             }
 
             // ------------- Get Value ----------------
@@ -1405,7 +1430,10 @@
             {
                 m_stratabase = stratabase;
                 m_storage = storage;
-                foreach (KeyValuePair<string,object> kvps in m_storage.Where(kvp => kvp.Value is IList))
+
+                // Only for the lists the store edits in place. Any other IList (an array, an ArrayList) is one stored value, and may
+                //  have no generic argument to read an element type from.
+                foreach (KeyValuePair<string,object> kvps in m_storage.Where(kvp => kvp.Value is IList && IsStoreEditedListType(kvp.Value.GetType())))
                 {
                     m_propertyListElementTypeRestriction[kvps.Key] = kvps.Value.GetType().GetGenericArguments()[0];
                 }
@@ -1494,10 +1522,18 @@
                     return true;
                 }
 
-                if (m_storage[propertyName] is IList listTracker)
+                if (!m_storage.TryGetValue(propertyName, out object stored))
                 {
-                    // There's no need to safely get the first element type since this code controls what it will be exactly
-                    if (currentElementType == null)
+                    // A type was established but no list was ever made of it, so there is nothing to convert
+                    m_propertyListElementTypeRestriction[propertyName] = targetElementType;
+                    return true;
+                }
+
+                if (stored is IList listTracker)
+                {
+                    // The list itself says what it holds. The type on record can be out of date: a whole list of another type may
+                    //  have been set since.
+                    if (IsStoreEditedListType(listTracker.GetType()))
                     {
                         currentElementType = listTracker.GetType().GenericTypeArguments[0];
                     }
@@ -1513,14 +1549,15 @@
                     if (listTracker.Count == 0)
                     {
                         // It wan't right - but that's ok because it was empty anyway
-                        m_storage.Remove(propertyName);
-                        _DoListCreation();
+                        _StartOver();
                         return true;
                     }
 
                     if (currentElementType.IsAssignableTo(targetElementType))
                     {
-                        // It wasn't right - but it's still ok because the element type was of one castable to the new type
+                        // It wasn't right - but it's still ok because the element type was of one castable to the new type. The
+                        //  type on record stays the narrower one: with the wider type there, the next add from a list access of
+                        //  the narrower type would find a mismatch and clear the list.
                         Logger.LogInfo($"{nameof(Stratabase)}::{propertyName} - target type is assignable from existing type - so reallocating the list and keeping the elements");
                         m_storage.Remove(propertyName);
                         IList newList = _DoListCreation();
@@ -1531,8 +1568,7 @@
                     if (clearIfIncorrectElementsExist)
                     {
                         // Everything is not right, but we got the go ahead to wipe it all out and start over
-                        m_storage.Remove(propertyName);
-                        _DoListCreation();
+                        _StartOver();
                         return true;
                     }
                     else
@@ -1544,9 +1580,17 @@
                 else
                 {
                     Logger.LogInfo($"{nameof(Stratabase)}::{propertyName} - attempting to ensure list elements of type {targetElementType.Name} - existing storage was not a list at all! Overwriting to be a list.");
-                    m_storage.Remove(propertyName);
-                    _DoListCreation();
+                    _StartOver();
                     return true;
+                }
+
+                void _StartOver ()
+                {
+                    // The new type has to go on record too, or the next add finds the old one, takes the list for the wrong
+                    //  type, and wipes what the last add put in it
+                    m_storage.Remove(propertyName);
+                    m_propertyListElementTypeRestriction[propertyName] = targetElementType;
+                    _DoListCreation();
                 }
 
                 IList _DoListCreation ()
@@ -1626,9 +1670,12 @@
 
             public bool RemoveElementAt (string propertyName, int elementIndex, out object element)
             {
-                if (m_storage.TryGetValue(propertyName, out object listTrackerObj) && listTrackerObj is IList listTracker)
+                if (m_storage.TryGetValue(propertyName, out object listTrackerObj)
+                    && listTrackerObj is IList listTracker
+                    && elementIndex >= 0
+                    && elementIndex < listTracker.Count)
                 {
-                    element = m_storage[propertyName];
+                    element = listTracker[elementIndex];
                     listTracker.RemoveAt(elementIndex);
                     return true;
                 }
@@ -1642,15 +1689,6 @@
                 if (m_storage.TryGetValue(propertyName, out object listTrackerObj) && listTrackerObj is IList listTracker)
                 {
                     listTracker.Clear();
-                }
-            }
-
-            public void CopyListElementsTo (string propertyName, PseudoPropertyBag sourceBag)
-            {
-                if (sourceBag.m_storage.TryGetValue(propertyName, out object sourceListObj) && sourceListObj is IList listTracker
-                    && m_storage.TryGetValue(propertyName, out object destListObj) && destListObj is IList destListTracker)
-                {
-                    destListTracker.AddEach(listTracker);
                 }
             }
 

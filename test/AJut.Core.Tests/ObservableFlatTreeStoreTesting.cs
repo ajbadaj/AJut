@@ -44,6 +44,26 @@
         }
 
         [TestMethod]
+        public void NodesAdded_CarriesEveryNodeAdded_InListOrder ()
+        {
+            var root = new TreeNode("A");
+            var flat = new ObservableFlatTreeStore();
+            flat.RootNode = root;
+
+            List<IObservableTreeNode> added = null;
+            flat.NodesAdded += _OnNodesAdded;
+
+            var branch = new TreeNode("B");
+            var leaf = branch.AddChild("C");
+            root.AddChild(branch);
+            flat.NodesAdded -= _OnNodesAdded;
+
+            CollectionAssert.AreEqual(new IObservableTreeNode[] { branch, leaf }, added);
+
+            void _OnNodesAdded (object sender, EventArgs<List<IObservableTreeNode>> e) => added = e.Value;
+        }
+
+        [TestMethod]
         public void WorksWhenTreeConstructedAfterRootIsSet ()
         {
             var flat = new ObservableFlatTreeStore();

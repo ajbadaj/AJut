@@ -20,6 +20,15 @@
 
     public static class FileHelpers
     {
+        /// <summary>
+        /// Opens a file for writing, making the file (and its directory) if there isn't one. The stream starts at the beginning of
+        /// the file with the old contents still in place, so a caller replacing them cuts the file to length once it has written
+        /// (<see cref="FileStream.SetLength"/>).
+        /// </summary>
+        /// <param name="filePath">The file to open</param>
+        /// <param name="forceWritable">Clear the file's readonly flag first, rather than fail on it</param>
+        /// <param name="outputStream">The stream to write to, up to the caller to dispose, or <c>null</c> if the file could not be opened</param>
+        /// <returns><c>true</c> if the file was opened, <c>false</c> if it wasn't</returns>
         public static bool TryOpenForWrite (string filePath, bool forceWritable, out FileStream outputStream)
         {
             if (filePath == null)
@@ -37,12 +46,13 @@
                     targetFile.Directory.Create();
                 }
 
-                if (forceWritable && targetFile.IsReadOnly)
+                // A file that does not exist yet reads as readonly, so only one that does is asked
+                if (forceWritable && targetFile.Exists && targetFile.IsReadOnly)
                 {
                     SetReadOnlyAndWait(targetFile, false);
                 }
 
-                if (targetFile.IsReadOnly)
+                if (targetFile.Exists && targetFile.IsReadOnly)
                 {
                     outputStream = null;
                     return false;
@@ -157,18 +167,20 @@
         }
 
         /// <summary>
-        /// Writes the full contents of a given stream to the file location
+        /// Writes the full contents of a given stream to the file location, replacing whatever the file held
         /// </summary>
         /// <param name="filePath">The file to write to</param>
-        /// <param name="stream">The stream to read and copy to the given file</param>
+        /// <param name="stream">The stream to read and copy to the given file, from its start if it can seek, or from where it is if it can't</param>
         public static void WriteStreamToFile (string filePath, Stream stream)
         {
-            using (Stream writeStream = File.OpenWrite(filePath))
+            if (stream.CanSeek)
             {
-                using (StreamWriter writer = new StreamWriter(writeStream))
-                {
-                    writer.Write(stream);
-                }
+                stream.Position = 0;
+            }
+
+            using (Stream writeStream = File.Create(filePath))
+            {
+                stream.CopyTo(writeStream);
             }
         }
 

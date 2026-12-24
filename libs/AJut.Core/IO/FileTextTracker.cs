@@ -24,8 +24,13 @@
                 {
                     if (stream != null)
                     {
-                        StreamWriter writer = new StreamWriter(stream);
+                        using StreamWriter writer = new StreamWriter(stream);
                         writer.Write(this.Text);
+                        writer.Flush();
+
+                        // File.OpenWrite, and most any opener a caller passes in, leaves the old text in place, so the end of
+                        //  a longer old text would be left after the new
+                        stream.SetLength(stream.Position);
                     }
                 }
             }
