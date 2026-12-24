@@ -189,36 +189,68 @@ endif
 
         public static void WriteIcon (string path, IcoHeader header, IEnumerable<IcoImagePart> imageParts)
         {
-            using (FileStream stream = File.OpenWrite(path))
+            // Built whole first, so an image that can't be written leaves the file already there as it was
+            using (MemoryStream icon = new MemoryStream())
             {
-                WriteIcon(stream, header, imageParts);
+                WriteIcon(icon, header, imageParts);
+                File.WriteAllBytes(path, icon.ToArray());
             }
         }
 
         public static void WriteIcon (Stream to, IcoHeader header, IEnumerable<IcoImagePart> imageParts)
         {
+            const ushort kIconFileType = 1;
+            const ushort kCursorFileType = 2;
+            const int kHeaderSize = 6;
+            const int kEntrySize = 16;
+
             IcoImagePart[] imagePartsArray = imageParts.ToArray();
+
+            // Every image is written as a png, which an icon can hold at any size, whatever it was read from. That makes its
+            //  size in the file, and so where each one starts, something only known now.
+            byte[][] imageFiles = imagePartsArray.Select(p => _MakePng((BitmapSource)p.Image)).ToArray();
+
+            // 1. The header
             BinaryWriter writer = new BinaryWriter(to);
             writer.Write((ushort)0);
-            writer.Write((ushort)(header.Type == eIcoType.IcoImages ? 1 : 0));
+            writer.Write(header.Type == eIcoType.IcoImages ? kIconFileType : kCursorFileType);
             writer.Write((ushort)imagePartsArray.Length);
-            foreach (var part in imageParts)
+
+            // 2. The directory, an entry for each image saying where it is
+            int imageOffset = kHeaderSize + (kEntrySize * imagePartsArray.Length);
+            for (int index = 0; index < imagePartsArray.Length; ++index)
             {
+                IcoImagePart part = imagePartsArray[index];
                 _Write1To256(part.ParsedInfo.ImageWidth);
                 _Write1To256(part.ParsedInfo.ImageHeight);
                 writer.Write(part.ParsedInfo.ColorPaletteColorCount);
                 writer.Write((byte)0);
                 writer.Write(part.ParsedInfo.Offset4);
                 writer.Write(part.ParsedInfo.Offset5);
-                writer.Write(part.ParsedInfo.SizeInBytes);
-                writer.Write(part.ParsedInfo.DataOffsetFromFileStart);
+                writer.Write((uint)imageFiles[index].Length);
+                writer.Write((uint)imageOffset);
+                imageOffset += imageFiles[index].Length;
+            }
+
+            // 3. The images
+            foreach (byte[] imageFile in imageFiles)
+            {
+                writer.Write(imageFile);
+            }
+
+            writer.Flush();
+
+            byte[] _MakePng (BitmapSource image)
+            {
+                using MemoryStream png = new MemoryStream();
+                image.WriteTo(png);
+                return png.ToArray();
             }
 
             void _Write1To256 (ushort toByte)
             {
                 writer.Write((byte)(toByte == 256 ? 0 : toByte));
             }
-            
         }
 
         public static IcoImagePart ImagePartFor (string imagePath)

@@ -1,8 +1,13 @@
 namespace AJut.UX.Tests
 {
     using System.Collections.Generic;
+    using System.Linq;
     using System.Windows;
+    using System.Windows.Controls;
+    using System.Windows.Controls.Primitives;
+    using System.Windows.Documents;
     using System.Windows.Input;
+    using System.Windows.Markup;
     using System.Windows.Media;
     using AJut.Storage;
     using AJut.UX.Controls;
@@ -56,7 +61,7 @@ namespace AJut.UX.Tests
                 tree.Control.SelectedItem = tree.RootItem.Source;
 
                 // Enter typed in a row's TextBox that the TextBox did not take bubbles up through the tree
-                var editor = new System.Windows.Controls.TextBox();
+                var editor = new TextBox();
                 KeyEventArgs enter = tree.PressKey(Key.Enter, editor);
 
                 Assert.IsFalse(enter.Handled);
@@ -123,6 +128,29 @@ namespace AJut.UX.Tests
             });
         }
 
+        // A click on text made of Runs reports the Run it landed on, which is not a Visual
+        [TestMethod]
+        public void WpfFlatTreeDoubleClick_OnARunInARow_ActivatesThatRow ()
+        {
+            StaTestThread.Run(() =>
+            {
+                const string kRowOfRuns = "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><UniformGrid><TextBlock><Run Text='Name: '/><Run Text='value'/></TextBlock></UniformGrid></DataTemplate>";
+                var tree = new TreeUnderTest();
+                tree.Control.ItemTemplate = (DataTemplate)XamlReader.Parse(kRowOfRuns);
+                tree.LayOut();
+                var list = tree.Control.GetFirstChildOf<ListBox>();
+                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(tree.RootItem);
+                Run clicked = ((TextBlock)row.GetFirstChildOf<UniformGrid>().Children[0]).Inlines.OfType<Run>().Last();
+
+                // The first Source an args is given becomes its OriginalSource, as the press's own does for a real double click
+                var doubleClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent };
+                doubleClick.Source = clicked;
+                list.RaiseEvent(doubleClick);
+
+                CollectionAssert.AreEqual(new[] { "Root expanded" }, tree.Activated);
+            });
+        }
+
         // ===========[ Subclasses/structs ]===================================
         /// <summary>
         /// A collapsed root with one child, shown as a tree, recording each row it activates and whether that row was
@@ -145,6 +173,18 @@ namespace AJut.UX.Tests
             public FlatTreeListControl Control { get; }
             public FlatTreeItem RootItem { get; }
             public List<string> Activated { get; } = new List<string>();
+
+            /// <summary>Templates and lays out the tree, so its rows are built the way a shown tree's are</summary>
+            public void LayOut ()
+            {
+                var size = new Size(400, 400);
+                var host = new Grid();
+                host.Children.Add(this.Control);
+                host.Measure(size);
+                host.Arrange(new Rect(size));
+                host.UpdateLayout();
+                StaTestThread.PumpDispatcher();
+            }
 
             /// <summary>
             /// Raises a key press on the tree as it arrives there from <paramref name="focused"/>, the element with focus:

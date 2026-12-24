@@ -100,9 +100,12 @@
             return LogicalTreeHelper.GetParent(target);
         }
 
+        /// <summary>
+        /// The element's parent in the visual tree, or null for one that is never in it, a Run in a TextBlock say
+        /// </summary>
         public static DependencyObject GetVisualParent (this DependencyObject target)
         {
-            return VisualTreeHelper.GetParent(target);
+            return target.IsVisual() ? VisualTreeHelper.GetParent(target) : null;
         }
     }
 

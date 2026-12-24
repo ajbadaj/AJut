@@ -122,6 +122,7 @@ namespace AJut.UX
         /// </summary>
         public void StopCommandRouteBackRetargettingFor (UIElement commandSource)
         {
+            m_commandRetargetters.RemoveAll(e => e == commandSource);
             foreach (Window window in this.Items)
             {
                 var commandsToRemove = window.CommandBindings.OfType<RetargetingCommandBinding>().Where(cb => cb.Source == commandSource).ToList();
@@ -214,25 +215,39 @@ namespace AJut.UX
 
         private void RetargetCommandsOnto (Window window, UIElement from)
         {
+            // A window that handles the commands itself needs no route back to itself
+            if (window == from)
+            {
+                return;
+            }
+
             foreach (CommandBinding cmdBinding in from.CommandBindings)
             {
                 if (cmdBinding.Command is RoutedCommand command)
                 {
-                    window.CommandBindings.Add(new RetargetingCommandBinding(from, command, this.Root));
+                    window.CommandBindings.Add(new RetargetingCommandBinding(from, command));
                 }
             }
         }
 
         // ===========[ Subclasses/structs ]====================================
+        /// <summary>
+        /// Sits on a window, and sends a command that reached it back to the element that handles it
+        /// </summary>
+        /// <remarks>
+        /// The element sits in one of the windows too. A command it can't run right now bubbles on up to that window, and to
+        /// this same binding there, which would send it back again without end. So a binding already sending a command back
+        /// leaves it be when it returns.
+        /// </remarks>
         private class RetargetingCommandBinding : CommandBinding
         {
             private readonly RoutedCommand m_command;
-            private readonly IInputElement m_target;
-            public RetargetingCommandBinding (UIElement source, RoutedCommand command, IInputElement newTarget) : base(command)
+            private bool m_isSendingBack;
+
+            public RetargetingCommandBinding (UIElement source, RoutedCommand command) : base(command)
             {
                 this.Source = source;
                 m_command = command;
-                m_target = newTarget;
 
                 this.CanExecute += this.CanExecuteRoutedEventHandler;
                 this.Executed += this.ExecutedRoutedEventHandler;
@@ -242,15 +257,41 @@ namespace AJut.UX
 
             private void CanExecuteRoutedEventHandler (object sender, CanExecuteRoutedEventArgs e)
             {
-                if (m_command.CanExecute(e.Parameter, m_target))
+                if (m_isSendingBack)
                 {
-                    e.CanExecute = true;
+                    return;
+                }
+
+                m_isSendingBack = true;
+                try
+                {
+                    if (m_command.CanExecute(e.Parameter, this.Source))
+                    {
+                        e.CanExecute = true;
+                    }
+                }
+                finally
+                {
+                    m_isSendingBack = false;
                 }
             }
 
             private void ExecutedRoutedEventHandler (object sender, ExecutedRoutedEventArgs e)
             {
-                m_command.Execute(e.Parameter, m_target);
+                if (m_isSendingBack)
+                {
+                    return;
+                }
+
+                m_isSendingBack = true;
+                try
+                {
+                    m_command.Execute(e.Parameter, this.Source);
+                }
+                finally
+                {
+                    m_isSendingBack = false;
+                }
             }
         }
     }

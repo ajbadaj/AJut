@@ -49,6 +49,30 @@ namespace AJut.UX.Tests
             });
         }
 
+        // The app's own dictionary at the index is neither theme, so no theme colors are loaded yet
+        [TestMethod]
+        public void WpfAppThemeManager_NeitherThemeLoadedAtStart_LoadsTheDarkOneItSaysIsCurrent ()
+        {
+            StaTestThread.Run(() =>
+            {
+                Application app = Application.Current ?? new Application();
+                app.Resources.MergedDictionaries.Clear();
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary());
+                try
+                {
+                    using var themes = new AppThemeManager(app, kLightColors, kDarkColors);
+
+                    Assert.AreEqual(eAppTheme.Dark, themes.CurrentTheme);
+                    Assert.AreEqual(1, app.Resources.MergedDictionaries.Count);
+                    Assert.IsTrue(app.Resources.MergedDictionaries[0].Contains("AJut_Brush_PanelBackground"), "The theme said to be current has its colors loaded");
+                }
+                finally
+                {
+                    app.Resources.MergedDictionaries.Clear();
+                }
+            });
+        }
+
         [TestMethod]
         public void WpfAppThemeManager_UsesTouchVariant_LaysTheTouchOverlayOverEverythingLast ()
         {

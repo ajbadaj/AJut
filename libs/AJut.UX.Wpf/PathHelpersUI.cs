@@ -74,7 +74,7 @@
             // for WPF support
             public bool? ShowDialog (Window owner = null, bool throwOnError = false)
             {
-                owner ??= Application.Current.MainWindow;
+                owner ??= Application.Current?.MainWindow;
                 return ShowDialog(owner != null ? new WindowInteropHelper(owner).Handle : IntPtr.Zero, throwOnError);
             }
 
@@ -82,11 +82,11 @@
             public virtual bool? ShowDialog (IntPtr owner, bool throwOnError = false)
             {
                 var dialog = (IFileOpenDialog)new FileOpenDialog();
-                if (!string.IsNullOrEmpty(InputPath))
-                {
-                    if (CheckHr(SHCreateItemFromParsingName(InputPath, null, typeof(IShellItem).GUID, out var item), throwOnError) != 0)
-                        return null;
 
+                // The folder to start in may be gone, a last used one say. The dialog then starts where Windows last left it.
+                if (!string.IsNullOrEmpty(InputPath)
+                    && SHCreateItemFromParsingName(InputPath, null, typeof(IShellItem).GUID, out var item) == 0)
+                {
                     dialog.SetFolder(item);
                 }
 
