@@ -648,15 +648,27 @@ namespace AJut.UX.Docking
             var data = new DockZoneSerializationData(this.Orientation);
             if (this.Orientation.IsFlagInGroup(eDockOrientation.AnyLeafDisplay))
             {
-                data.DisplayState = this.DockedContent
-                    .Select(adapter => new DockDisplaySerializationData
+                UnloadedDockPanels? unloadedPanels = (this.Manager as IDockUnloadedPanelOwner)?.UnloadedPanels;
+                List<DockDisplaySerializationData> panels = this.DockedContent
+                    .Select(adapter =>
                     {
-                        TypeId = TypeIdRegistrar.GetTypeIdFor(adapter.Display.GetType()) ?? adapter.Display.GetType().FullName,
-                        State = adapter.Display.GenerateState()
+                        object state = adapter.Display.GenerateState();
+                        return new DockDisplaySerializationData
+                        {
+                            TypeId = GetSavedTypeId(adapter.Display),
+                            State = unloadedPanels?.PickStateToSave(adapter, state) ?? state,
+                        };
                     })
-                    .ToArray();
-                data.SizeOnParent = this.UI?.RenderSize ?? DockZoneSize.Empty;
+                    .ToList();
+
                 data.SelectedIndex = this.SelectedIndex;
+                if (unloadedPanels != null)
+                {
+                    this.AddUnloadedPanelsTo(data, panels, unloadedPanels.FindPanelsToSaveIn(this));
+                }
+
+                data.DisplayState = panels.ToArray();
+                data.SizeOnParent = this.UI?.RenderSize ?? DockZoneSize.Empty;
             }
             else
             {
@@ -670,6 +682,10 @@ namespace AJut.UX.Docking
             return data;
         }
 
+        /// <summary>What a layout names a panel's type by: its registered type id, or else its full type name</summary>
+        internal static string GetSavedTypeId (IDockableDisplayElement display)
+            => TypeIdRegistrar.GetTypeIdFor(display.GetType()) ?? display.GetType().FullName;
+
         /// <summary>
         /// Rebuild this zone's tree from serialized state. The <paramref name="displayFactory"/> is called
         /// for each stored display element - it creates the display and returns its adapter, or null to skip.
@@ -678,18 +694,40 @@ namespace AJut.UX.Docking
             DockZoneSerializationData data,
             Func<DockDisplaySerializationData, DockingContentAdapterModel> displayFactory)
         {
+            this.BuildFromState(data, displayFactory, onPanelNotLoaded: null);
+        }
+
+        /// <summary>
+        /// Rebuilds this zone's tree from serialized state, the way the public one does, for a caller that wants to know what
+        /// didn't load. <paramref name="onPanelNotLoaded"/> is given each display element that was skipped, with the zone it
+        /// was in and its place in that zone's tabs, once the rest of that zone is built. With it given, one that throws as it
+        /// is created or docked is skipped too, rather than ending the build.
+        /// </summary>
+        internal void BuildFromState (
+            DockZoneSerializationData data,
+            Func<DockDisplaySerializationData, DockingContentAdapterModel?> displayFactory,
+            Action<DockZoneViewModel, int, DockDisplaySerializationData>? onPanelNotLoaded)
+        {
             this.ForceCloseAllAndClear();
 
             if (data.ChildZones.IsNotNullOrEmpty())
             {
-                // A zone only takes children once it is a split
+                // A zone only takes children once it is a split. When the file's value for the direction can't be read it comes
+                //  back as no split at all, and every panel below would be left out with it. Which way the panes go is the
+                //  smaller loss, so they go side by side.
                 this.Orientation = data.Orientation;
+                if (!IsSplit(data.Orientation))
+                {
+                    Logger.LogError($"Dock Loading Error: A zone with {data.ChildZones.Count} zones in it says it is {data.Orientation}, not a split - they are put side by side");
+                    this.Orientation = eDockOrientation.Horizontal;
+                }
+
                 foreach (DockZoneSerializationData childData in data.ChildZones)
                 {
                     var child = new DockZoneViewModel(this.Manager);
                     // Store the child's serialized size so the UI can restore proportions when it's created
                     child.StorePassAlongUISize(childData.SizeOnParent);
-                    child.BuildFromState(childData, displayFactory);
+                    child.BuildFromState(childData, displayFactory, onPanelNotLoaded);
                     this.AddChild(child);
                 }
             }
@@ -699,23 +737,49 @@ namespace AJut.UX.Docking
                 // index among every panel the state named, so it follows the selected panel to where it landed, or falls
                 // on the nearest panel before it that loaded when the selected one was skipped.
                 int selectedIndex = 0;
+                var notLoaded = new List<int>();
                 for (int savedIndex = 0; savedIndex < data.DisplayState.Length; ++savedIndex)
                 {
-                    DockingContentAdapterModel adapter = displayFactory(data.DisplayState[savedIndex]);
-                    if (adapter != null)
+                    if (!this.TryDockFromState(data.DisplayState[savedIndex], displayFactory, skipIfItThrows: onPanelNotLoaded != null))
                     {
-                        this.AddDockedContent(adapter);
-                        if (savedIndex <= data.SelectedIndex)
-                        {
-                            selectedIndex = this.DockedContent.Count - 1;
-                        }
+                        notLoaded.Add(savedIndex);
+                    }
+                    else if (savedIndex <= data.SelectedIndex)
+                    {
+                        selectedIndex = this.DockedContent.Count - 1;
                     }
                 }
 
                 this.SelectedIndex = selectedIndex;
+                notLoaded.ForEach(savedIndex => onPanelNotLoaded?.Invoke(this, savedIndex, data.DisplayState[savedIndex]));
             }
 
-            this.Orientation = data.Orientation;
+            // Docking each panel set the orientation from how many there are, which can be fewer than were saved. A zone that
+            //  none of them loaded into stays Empty, since either of the others needs a panel to show.
+        }
+
+        /// <summary>
+        /// Adds every panel in another zone's serialized state to this one's tabs, after the ones it has, whatever zones they
+        /// were in there. The tab that was selected stays selected. <paramref name="onPanelNotLoaded"/> is given each display
+        /// element that was skipped, as in <see cref="BuildFromState(DockZoneSerializationData, Func{DockDisplaySerializationData, DockingContentAdapterModel}, Action{DockZoneViewModel, int, DockDisplaySerializationData})"/>.
+        /// </summary>
+        internal void AddPanelsFromState (
+            DockZoneSerializationData data,
+            Func<DockDisplaySerializationData, DockingContentAdapterModel?> displayFactory,
+            Action<DockZoneViewModel, int, DockDisplaySerializationData> onPanelNotLoaded)
+        {
+            foreach (DockDisplaySerializationData panelData in data.DisplayState ?? Array.Empty<DockDisplaySerializationData>())
+            {
+                if (!this.TryDockFromState(panelData, displayFactory, skipIfItThrows: true))
+                {
+                    onPanelNotLoaded(this, this.DockedContent.Count, panelData);
+                }
+            }
+
+            foreach (DockZoneSerializationData childData in data.ChildZones ?? new List<DockZoneSerializationData>())
+            {
+                this.AddPanelsFromState(childData, displayFactory, onPanelNotLoaded);
+            }
         }
 
         public bool RunChildZoneRemoval (DockZoneViewModel child)
@@ -818,6 +882,67 @@ namespace AJut.UX.Docking
 
             return measured.Select(m => total * (m / measuredTotal)).ToList();
         }
+
+        // Adds the panels the last layout load could not bring back to what this zone is about to save, each at its place in the
+        //  tabs, so the file goes on holding them. The selected tab is still the one showing.
+        private void AddUnloadedPanelsTo (DockZoneSerializationData data, List<DockDisplaySerializationData> panels, IReadOnlyList<UnloadedDockPanels.UnloadedPanel> unloadedPanels)
+        {
+            if (unloadedPanels.Count == 0)
+            {
+                return;
+            }
+
+            foreach (UnloadedDockPanels.UnloadedPanel unloaded in unloadedPanels)
+            {
+                int index = Math.Min(unloaded.SavedIndex, panels.Count);
+                if ((index <= data.SelectedIndex) && (this.DockedContent.Count > 0))
+                {
+                    ++data.SelectedIndex;
+                }
+
+                panels.Insert(index, unloaded.Entry);
+            }
+
+            data.Orientation = OrientationFor(panels.Count);
+        }
+
+        // Builds and docks one panel from its saved state. False when there's none to dock, or when it threw and
+        //  skipIfItThrows says to go on without it.
+        private bool TryDockFromState (
+            DockDisplaySerializationData panelData,
+            Func<DockDisplaySerializationData, DockingContentAdapterModel?> displayFactory,
+            bool skipIfItThrows)
+        {
+            DockingContentAdapterModel? adapter = null;
+            try
+            {
+                adapter = displayFactory(panelData);
+                return adapter != null && this.AddDockedContent(adapter);
+            }
+            catch (Exception ex) when (skipIfItThrows)
+            {
+                // Everything a panel runs as it loads is the app's code: its factory and constructor, Setup, ApplyState and
+                //  its Docked handlers. One of them failing says nothing about the other panels, so they still load.
+                Logger.LogError($"Dock Loading Error: Panel '{panelData?.TypeId}' failed to load, so it is left out - its entry stays in the layout", ex);
+                if (adapter != null)
+                {
+                    adapter.SetNewLocation(null);
+                    m_dockedContent.Remove(adapter);
+                    this.Orientation = OrientationFor(m_dockedContent.Count);
+                    adapter.CloseDuringLoad();
+                }
+
+                return false;
+            }
+        }
+
+        // The orientation of a zone that shows this many panels
+        private static eDockOrientation OrientationFor (int panelCount) => panelCount switch
+        {
+            0 => eDockOrientation.Empty,
+            1 => eDockOrientation.Single,
+            _ => eDockOrientation.Tabbed,
+        };
 
         private void InternallyReparentAndCleanup (DockZoneViewModel newParent)
         {

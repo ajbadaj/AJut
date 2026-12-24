@@ -28,7 +28,7 @@ namespace AJut.UX.Docking
     // DockingManager derives from this and supplies window creation, placement, closing and
     // activation, and the zone control's view model, group id and tree through the abstract hooks.
     // Drag tracking, hit testing and menus stay in the toolkit's manager.
-    public abstract class DockingManagerBase<TWindow, TZone> : NotifyPropertyChanged, IDockingManager, IDockLayoutChangeListener, IDisposable
+    public abstract class DockingManagerBase<TWindow, TZone> : NotifyPropertyChanged, IDockingManager, IDockLayoutChangeListener, IDockUnloadedPanelOwner, IDisposable
         where TWindow : class
         where TZone : class
     {
@@ -41,6 +41,8 @@ namespace AJut.UX.Docking
         private readonly Dictionary<TWindow, List<DockingContentAdapterModel>> m_tearoffTitlePanels = new Dictionary<TWindow, List<DockingContentAdapterModel>>();
         private readonly List<TWindow> m_windowsToCloseSilently = new List<TWindow>();
         private readonly List<TWindow> m_currentlyClosingWindows = new List<TWindow>();
+        private readonly UnloadedDockPanels m_unloadedPanels;
+        private readonly HashSet<DockZoneViewModel> m_rootsLoadedInto = new HashSet<DockZoneViewModel>();
         private bool m_isZoneDragDropUnderway;
         private bool m_isReadyToTrackAutoSave;
         private bool m_isAutoSavePending;
@@ -62,6 +64,7 @@ namespace AJut.UX.Docking
 
             this.UISyncVM = new DockPanelAddRemoveUISync();
             this.UISyncVM.SetManager(this);
+            m_unloadedPanels = new UnloadedDockPanels(this);
         }
 
         /// <summary>
@@ -404,6 +407,9 @@ namespace AJut.UX.Docking
             finally
             {
                 this.IsLoadingFromLayout = false;
+                m_rootsLoadedInto.Clear();
+
+                this.UISyncVM.ReleaseHiddenPanelsReplacedByDocked();
 
                 // A load replaces the panels wholesale, so count them again rather than tracking each one
                 this.UISyncVM.RecountActiveInstances();
@@ -565,6 +571,9 @@ namespace AJut.UX.Docking
             }
         }
 
+        // ===========[ IDockUnloadedPanelOwner Implementations ]===============
+        UnloadedDockPanels IDockUnloadedPanelOwner.UnloadedPanels => m_unloadedPanels;
+
         // ===========[ IDockLayoutChangeListener Implementations ]=============
         void IDockLayoutChangeListener.OnDockLayoutChanged ()
         {
@@ -690,6 +699,16 @@ namespace AJut.UX.Docking
         /// </summary>
         protected Result<TWindow> CreateTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
         {
+            // A layout file whose width or height can't be read gives 0, and a window that size can't be seen or taken hold of
+            if ((bounds.Width <= 0) || (bounds.Height <= 0))
+            {
+                bounds = bounds with
+                {
+                    Width = bounds.Width > 0 ? bounds.Width : DockDragRules.kMinTearoffWidth,
+                    Height = bounds.Height > 0 ? bounds.Height : DockDragRules.kMinTearoffHeight,
+                };
+            }
+
             Result<TWindow> windowResult = this.CreateAndStockTearoffWindow(rootZone, bounds);
             if (windowResult.HasErrors)
             {
@@ -761,9 +780,15 @@ namespace AJut.UX.Docking
         protected TZone? GetRootZoneForWindow (TWindow window)
             => m_zonesByWindow.TryGetValue(window, out List<TZone>? zones) ? zones.FirstOrDefault() : null;
 
-        /// <summary>The first registered root zone's view model, which a layout loads into when it names no known group</summary>
+        /// <summary>
+        /// The registered root zone's view model a layout loads into when it names no known group: the first the load hasn't put
+        /// a layout in yet, which is where a group that was renamed goes, or the first of all when every one has its own
+        /// </summary>
         protected DockZoneViewModel? GetFallbackRootZone ()
-            => m_rootZones.FirstOrDefault() is TZone zone ? this.GetZoneViewModel(zone) : null;
+        {
+            List<DockZoneViewModel?> roots = m_rootZones.Select(this.GetZoneViewModel).ToList();
+            return roots.FirstOrDefault(root => root != null && !m_rootsLoadedInto.Contains(root)) ?? roots.FirstOrDefault();
+        }
 
         /// <summary>
         /// The view model of the root zone registered under <paramref name="groupId"/>, or null. A root zone with no group id is
@@ -831,13 +856,26 @@ namespace AJut.UX.Docking
 
         /// <summary>
         /// Rebuilds <paramref name="zone"/> from a layout file's zone tree, building each panel the file names by its
-        /// registered type id (or else its full type name) and handing it the state the file saved for it
+        /// registered type id (or else its full type name) and handing it the state the file saved for it. A panel that throws,
+        /// or whose type this app doesn't have, is left out and the rest load. Its entry isn't lost with it: every save writes
+        /// it back where it was, until it loads or another layout replaces this one.
+        ///
+        /// A zone this load already put a layout in keeps it, and the panels of a second one are added to its first tabs. That
+        /// is where a root group the app no longer has goes, once every root zone has a layout of its own.
         /// </summary>
         [RequiresUnreferencedCode(kLayoutPanelTypeMessage)]
         protected void ApplyZoneLayout (DockZoneViewModel zone, DockZoneSerializationData data)
         {
+            if (this.IsLoadingFromLayout && !m_rootsLoadedInto.Add(zone))
+            {
+                TreeTraversal<DockZoneViewModel>.All(zone)
+                    .First(inside => inside.Orientation.IsFlagInGroup(eDockOrientation.AnyLeafDisplay))
+                    .AddPanelsFromState(data, this.BuildDisplayAdapterFromLayout, this.KeepUnloadedPanel);
+                return;
+            }
+
             zone.StorePassAlongUISize(data.SizeOnParent);
-            zone.BuildFromState(data, this.BuildDisplayAdapterFromLayout);
+            zone.BuildFromState(data, this.BuildDisplayAdapterFromLayout, this.KeepUnloadedPanel);
         }
 
         /// <summary>
@@ -1158,6 +1196,7 @@ namespace AJut.UX.Docking
         /// <summary>Before a layout loads: closes every tearoff, then force closes and clears every root zone</summary>
         protected void ClearForLoadingFromState ()
         {
+            m_unloadedPanels.Clear();
             this.CloseEveryTearoffSilently();
             foreach (TZone root in m_rootZones)
             {
@@ -1445,13 +1484,14 @@ namespace AJut.UX.Docking
 
                 this.ClearForLoadingFromState();
 
-                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts)
+                // Every group that still has a root zone goes first, so one that doesn't finds which are left
+                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts.OrderBy(layout => this.GetRootZoneForGroup(layout.Key) == null))
                 {
                     DockZoneViewModel? zone = this.GetRootZoneForGroup(rootLayout.Key);
                     if (zone == null)
                     {
                         Logger.LogError($"Dock Loading Error: No zone for group id '{rootLayout.Key}' - falling back to default zone");
-                        zone = defaultLoadZone;
+                        zone = this.GetFallbackRootZone() ?? defaultLoadZone;
                     }
 
                     this.ApplyZoneLayout(zone, rootLayout.Value);
@@ -1499,39 +1539,77 @@ namespace AJut.UX.Docking
         private DockingContentAdapterModel? BuildDisplayAdapterFromLayout (DockDisplaySerializationData displayData)
         {
             // A panel saved with no type id (null in the file) names nothing to build, so it's skipped the same as one whose
-            //  id resolves to nothing, rather than failing the lookups below and with them the whole layout
-            if (String.IsNullOrEmpty(displayData.TypeId))
+            //  id resolves to nothing, rather than failing the lookups below
+            if (String.IsNullOrEmpty(displayData?.TypeId))
             {
                 Logger.LogError("Dock Loading Error: a panel in the layout has no type id");
                 return null;
             }
 
-            IDockableDisplayElement? display = null;
-            if (TypeIdRegistrar.TryGetType(displayData.TypeId, out Type type))
-            {
-                display = this.BuildNewDisplayElement(type);
-            }
-            else
-            {
-                type = Type.GetType(displayData.TypeId)!;
-                if (type != null)
-                {
-                    display = this.BuildNewDisplayElement(type);
-                }
-            }
-
+            Type? type = FindPanelType(displayData.TypeId);
+            IDockableDisplayElement? display = type != null ? this.BuildNewDisplayElement(type) : null;
             if (display == null)
             {
                 Logger.LogError($"Dock Loading Error: Cannot find type for id '{displayData.TypeId}'");
                 return null;
             }
 
-            if (displayData.State != null)
+            if (displayData.State == null)
             {
-                display.ApplyState(displayData.State);
+                return display.DockingAdapter;
             }
 
+            try
+            {
+                display.ApplyState(displayData.State);
+                return display.DockingAdapter;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"Dock Loading Error: Panel '{displayData.TypeId}' could not take its saved state, so it opens as a new one would - the state stays in the layout until the panel changes", ex);
+                display.DockingAdapter.CloseDuringLoad();
+            }
+
+            // It may have taken part of that state, so it is built again rather than shown half restored
+            display = this.BuildNewDisplayElement(type!);
+            if (display == null)
+            {
+                return null;
+            }
+
+            m_unloadedPanels.KeepState(display.DockingAdapter, displayData.State);
             return display.DockingAdapter;
+        }
+
+        // One with no type id names nothing that could ever load, so there is nothing of it to keep
+        [RequiresUnreferencedCode(kLayoutPanelTypeMessage)]
+        private void KeepUnloadedPanel (DockZoneViewModel zone, int savedIndex, DockDisplaySerializationData displayData)
+        {
+            if (!String.IsNullOrEmpty(displayData?.TypeId))
+            {
+                m_unloadedPanels.KeepPanel(displayData, FindPanelType(displayData.TypeId), zone, savedIndex);
+            }
+        }
+
+        // The panel type a layout file names, or null when this app has no such type
+        [RequiresUnreferencedCode(kLayoutPanelTypeMessage)]
+        private static Type? FindPanelType (string typeId)
+        {
+            if (TypeIdRegistrar.TryGetType(typeId, out Type type))
+            {
+                return type;
+            }
+
+            try
+            {
+                return Type.GetType(typeId);
+            }
+            catch (Exception ex)
+            {
+                // Most names it can't find give null, but some malformed ones throw, and so does an assembly it can't load
+                Logger.LogError($"Dock Loading Error: Looking up the type named '{typeId}' failed", ex);
+                return null;
+            }
         }
 
         private DockLayoutFile.CoreLayout BuildCoreLayout ()

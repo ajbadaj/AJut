@@ -27,8 +27,10 @@ namespace AJut.UX.Docking
         double MinPanelDimension { get; set; }
 
         /// <summary>
-        /// Replaces the layout with the one in a layout file. False (and logged), with the layout showing left as it is, when
-        /// the file can't be read or has no root zone to load.
+        /// Replaces the layout with the one in a layout file. A panel that throws as it loads, or whose type this app doesn't
+        /// have, is left out (and logged) and the rest load, and saves go on writing its entry back where it was. One that only
+        /// throws from <see cref="IDockableDisplayElement.ApplyState"/> opens as a new one would. False (and logged), with the
+        /// layout showing left as it is, when the file can't be read or has no root zone to load.
         /// </summary>
         [RequiresUnreferencedCode("Builds each panel a layout file names from its saved type id, and trimming can remove a panel type, or its constructor, that nothing else uses. Register each panel type with RegisterDisplayFactory<T> to keep it.")]
         bool LoadDockLayoutFromFile(string filePath);

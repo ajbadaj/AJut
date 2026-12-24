@@ -915,13 +915,15 @@
             try
             {
                 this.ClearForLoadingFromState();
-                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts)
+
+                // Every group that still has a root zone goes first, so one that doesn't finds which are left
+                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts.OrderBy(layout => this.GetRootZoneForGroup(layout.Key) == null))
                 {
                     DockZoneViewModel zone = this.GetRootZoneForGroup(rootLayout.Key);
                     if (zone == null)
                     {
                         Logger.LogError($"Dock Loading Error: No zone for group id '{rootLayout.Key}' found, possibly one of that name used to be registered but now is not - falling back to default to avoid data loss.");
-                        zone = defaultLoadZone;
+                        zone = this.GetFallbackRootZone() ?? defaultLoadZone;
                     }
 
                     this.ApplyZoneLayout(zone, rootLayout.Value);
@@ -930,6 +932,12 @@
                 // A file with no Ancillary entry has no tearoffs, as the shared layout file reads it
                 foreach (DockingSerialization.WindowStorageData ancillaryWindowData in state.Ancillary ?? Array.Empty<DockingSerialization.WindowStorageData>())
                 {
+                    if (ancillaryWindowData?.State == null)
+                    {
+                        Logger.LogError("Dock Loading Error: A tearoff in the layout has no zones - skipped");
+                        continue;
+                    }
+
                     var zone = new DockZoneViewModel(this);
                     this.ApplyZoneLayout(zone, ancillaryWindowData.State);
 

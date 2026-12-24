@@ -182,9 +182,11 @@ namespace AJut.UX.Docking
                     continue;
                 }
 
+                // One the layout holds that failed to load counts too: it was only just tried, and still has its place there
                 Type panelType = entry.PanelType;
                 bool exists = m_manager.EnumerateAdapters().Any(a => a.Display?.GetType() == panelType)
-                              || m_hiddenPanels.Any(h => h.PanelType == panelType);
+                              || m_hiddenPanels.Any(h => h.PanelType == panelType)
+                              || ((m_manager as IDockUnloadedPanelOwner)?.UnloadedPanels.HasPanelOf(panelType) == true);
                 if (!exists)
                 {
                     this.AddPanel(panelType);
@@ -450,6 +452,25 @@ namespace AJut.UX.Docking
             }
 
             m_hiddenPanels.Clear();
+        }
+
+        /// <summary>
+        /// Closes for good every hidden panel there is only ever one of whose type is docked too. A layout load does that: it
+        /// builds the panels its file holds, whatever is hidden, and the hidden one would otherwise come back beside the loaded
+        /// one, or in its place. Any other hidden panel stays hidden, to be shown again as usual.
+        /// </summary>
+        internal void ReleaseHiddenPanelsReplacedByDocked ()
+        {
+            foreach (HiddenPanelRecord hidden in m_hiddenPanels.ToList())
+            {
+                if ((hidden.PanelType != null)
+                    && (m_manager.GetPanelRules(hidden.PanelType)?.SingleInstanceOnly == true)
+                    && m_manager.EnumerateAdapters().Any(docked => docked.Display?.GetType() == hidden.PanelType))
+                {
+                    m_hiddenPanels.Remove(hidden);
+                    hidden.Adapter.CloseDuringLoad();
+                }
+            }
         }
 
         /// <summary>Reset all counts and clear hidden panel records (e.g. before a layout reload).</summary>
