@@ -2,7 +2,6 @@ namespace AJut.UX.Controls
 {
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
-    using Microsoft.UI.Xaml.Controls.Primitives;
     using Microsoft.UI.Xaml.Input;
     using Microsoft.UI.Xaml.Media;
     using System.ComponentModel;
@@ -32,8 +31,8 @@ namespace AJut.UX.Controls
     // from the enclosing PropertyGrid on Loaded. PART_LabelContent.ContentTemplate
     // switches between them based on PropertyEditTarget.IsAtDefaultValue.
     //
-    // Right-tapping PART_LabelBorder shows a context menu with "Set to default"
-    // when the target HasDefaultValue.
+    // Right-tapping PART_LabelBorder shows a context menu (PropertyGridRowMenu) with "Set to default"
+    // when the target can be reset, and the items added through PropertyGrid.RowMenuOpening.
 
     [TemplatePart(Name = nameof(PART_LabelBorder), Type = typeof(Border))]
     [TemplatePart(Name = nameof(PART_LabelContent), Type = typeof(ContentControl))]
@@ -397,22 +396,22 @@ namespace AJut.UX.Controls
 
         private void OnLabelBorderRightTapped (object sender, RightTappedRoutedEventArgs e)
         {
-            if (m_editTarget == null || !PropertyGridRowRules.CanResetToDefault(m_editTarget, this.IsGridReadOnly))
+            if (m_editTarget == null)
             {
                 return;
             }
 
-            var flyout = new MenuFlyout();
-            var item = new MenuFlyoutItem { Text = "Set to default" };
-            item.Click += this.OnSetToDefaultClicked;
-            flyout.Items.Add(item);
-            flyout.ShowAt(this.PART_LabelBorder, new FlyoutShowOptions { Position = e.GetPosition(this.PART_LabelBorder) });
-            e.Handled = true;
-        }
+            PropertyGrid grid = this.GetFirstParentOf<PropertyGrid>();
+            PropertyGridRowMenu menu = (grid != null)
+                ? grid.MakeRowMenu(m_editTarget)
+                : new PropertyGridRowMenu(new PropertyGridRowMenuOpeningEventArgs(m_editTarget, this.IsGridReadOnly));
+            if (menu.Items.Count == 0)
+            {
+                return;
+            }
 
-        private void OnSetToDefaultClicked (object sender, RoutedEventArgs e)
-        {
-            m_editTarget?.ResetToDefault();
+            menu.ShowAt(this.PART_LabelBorder, e.GetPosition(this.PART_LabelBorder));
+            e.Handled = true;
         }
 
         private void OnDeleteButtonClick (object sender, RoutedEventArgs e)

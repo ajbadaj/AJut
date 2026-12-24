@@ -1,6 +1,5 @@
 namespace AJut.UX.WinUI3.Tests
 {
-    using System;
     using System.Collections;
     using System.ComponentModel;
     using System.Linq;
@@ -14,26 +13,23 @@ namespace AJut.UX.WinUI3.Tests
     [TestClass]
     public class PropertyGridSourceTests
     {
-        // Every grid is made once, on one XAML thread, for all the tests here: a control's dependency properties belong to the
-        //  thread that first made one, and their change callbacks do nothing for a grid made on a later test's thread
-        private static readonly Lazy<Outcomes> g_outcomes = new Lazy<Outcomes>(() => XamlTestThread.Run(MakeGrids));
-
         [TestMethod]
         public void PropertyGrid_GivenOneSourceAfterTheOther_ShowsTheLast ()
         {
-            Assert.AreEqual(new SourceOutcome("Age", HasSingleItem: false, HasItems: true), g_outcomes.Value.ItemsLast, "ItemsSource set over a SingleItemSource");
-            Assert.AreEqual(new SourceOutcome("Sides", HasSingleItem: true, HasItems: false), g_outcomes.Value.SingleLast, "SingleItemSource set over an ItemsSource");
+            Assert.AreEqual(new SourceOutcome("Age", HasSingleItem: false, HasItems: true), PropertyGridTestGrids.Sources.ItemsLast, "ItemsSource set over a SingleItemSource");
+            Assert.AreEqual(new SourceOutcome("Sides", HasSingleItem: true, HasItems: false), PropertyGridTestGrids.Sources.SingleLast, "SingleItemSource set over an ItemsSource");
         }
 
         [TestMethod]
         public void PropertyGrid_BothSourcesBound_FollowsWhicheverIsSet ()
         {
-            Assert.AreEqual("Age", g_outcomes.Value.BoundItems.Rows, "The items, while the bound single item is null");
-            Assert.AreEqual("Sides", g_outcomes.Value.BoundSingleAfterItems.Rows, "The single item, once the bound items are null");
-            Assert.AreEqual("Age", g_outcomes.Value.BoundItemsAfterSingle.Rows, "The items again, once the bound single item is null");
+            Assert.AreEqual("Age", PropertyGridTestGrids.Sources.BoundItems.Rows, "The items, while the bound single item is null");
+            Assert.AreEqual("Sides", PropertyGridTestGrids.Sources.BoundSingleAfterItems.Rows, "The single item, once the bound items are null");
+            Assert.AreEqual("Age", PropertyGridTestGrids.Sources.BoundItemsAfterSingle.Rows, "The items again, once the bound single item is null");
         }
 
-        private static Outcomes MakeGrids ()
+        // Run by PropertyGridTestGrids, with every other test's grids
+        internal static Outcomes MakeGrids ()
         {
             var itemsLast = new PropertyGrid { SingleItemSource = new Shape() };
             itemsLast.ItemsSource = new[] { new Person(), new Person() };
@@ -107,7 +103,7 @@ namespace AJut.UX.WinUI3.Tests
             }
         }
 
-        private sealed record Outcomes (
+        internal sealed record Outcomes (
             SourceOutcome ItemsLast,
             SourceOutcome SingleLast,
             SourceOutcome BoundItems,
@@ -115,6 +111,6 @@ namespace AJut.UX.WinUI3.Tests
             SourceOutcome BoundItemsAfterSingle
         );
 
-        private sealed record SourceOutcome (string Rows, bool HasSingleItem, bool HasItems);
+        internal sealed record SourceOutcome (string Rows, bool HasSingleItem, bool HasItems);
     }
 }

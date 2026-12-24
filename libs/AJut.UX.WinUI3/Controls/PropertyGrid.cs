@@ -355,6 +355,12 @@ namespace AJut.UX.Controls
         /// </summary>
         public event EventHandler SelectedSourceObjectChanged;
 
+        /// <summary>
+        /// Fires when a row's label is right-clicked, right before the row's menu opens, to add items to the menu. It fires
+        /// for every row, a read-only one included, and the menu only shows when there is something in it.
+        /// </summary>
+        public event EventHandler<PropertyGridRowMenuOpeningEventArgs> RowMenuOpening;
+
         // ===========[ Sources ]==================================================
         /// <summary>
         /// Shows <paramref name="source"/>, the same as setting <see cref="SingleItemSource"/>, and keeps the members of
@@ -669,6 +675,15 @@ namespace AJut.UX.Controls
             }
 
             return TreeTraversal<DependencyObject>.All(this.PART_TreeList, getChildrenMethodOverride: DependencyObjectXT.GetVisualChildren).OfType<PropertyGridItemRow>();
+        }
+
+        // ===========[ Row menu ]=================================================
+        /// <summary>The menu for a row showing <paramref name="target"/>, with whatever <see cref="RowMenuOpening"/> adds to it</summary>
+        internal PropertyGridRowMenu MakeRowMenu (PropertyEditTarget target)
+        {
+            var opening = new PropertyGridRowMenuOpeningEventArgs(target, this.IsReadOnly);
+            this.RowMenuOpening?.Invoke(this, opening);
+            return new PropertyGridRowMenu(opening);
         }
 
         // ===========[ Label splitter ]===========================================

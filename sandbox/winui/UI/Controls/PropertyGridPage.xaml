@@ -15,7 +15,7 @@
         <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
             <TextBlock Text="PropertyGrid" FontSize="20" FontWeight="SemiBold"/>
             <TextBlock TextWrapping="Wrap" Opacity="0.8"
-                       Text="Point the grid at an object and it builds a row per public property, each with an editor picked by the property's type name (or by a PGEditor attribute). Attributes on the object tune the rows: PGLabel for the label and subtitle, PGToolTip, PGGroup to fold rows under a header, PGHidden to skip one, PGButton to show a method as a button. The three sources below are plain classes; switch between them to see the grid rebuild. The exhaustive source switcher, the ordering and PGShowIf repros and the JSON mirror are on the Debug area's PropertyGrid debug page."/>
+                       Text="Point the grid at an object and it builds a row per public property, each with an editor picked by the property's type name (or by a PGEditor attribute). Attributes on the object tune the rows: PGLabel for the label and subtitle, PGToolTip, PGGroup to fold rows under a header, PGHidden to skip one, PGButton to show a method as a button. The three sources below are plain classes; switch between them to see the grid rebuild. Right-click a row's label for its menu: Set to default comes from the grid, and Note this value is added by this page through RowMenuOpening. The exhaustive source switcher, the ordering and PGShowIf repros and the JSON mirror are on the Debug area's PropertyGrid debug page."/>
 
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Source:" VerticalAlignment="Center" FontWeight="SemiBold"/>
@@ -34,7 +34,7 @@
 
                 <!-- The grid draws no frame of its own, so the page gives it one to show where it is -->
                 <Border BorderThickness="1" BorderBrush="{ThemeResource SystemControlForegroundBaseMediumBrush}" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="4" Padding="4">
-                    <ajut:PropertyGrid x:Name="DemoGrid" Height="320" LabelColumnWidth="140" RowSpacing="4" PropertyToolTipPlacement="PropertyNameAndValue">
+                    <ajut:PropertyGrid x:Name="DemoGrid" Height="320" LabelColumnWidth="140" RowSpacing="4" PropertyToolTipPlacement="PropertyNameAndValue" RowMenuOpening="DemoGrid_OnRowMenuOpening">
                         <ajut:PropertyGrid.ItemTemplateSelector>
                             <ajut:PropertyGridTemplateSelector>
                                 <ajut:PropertyGridTemplateSelector.Default>
@@ -68,6 +68,8 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="The source right now" FontWeight="SemiBold"/>
                         <TextBlock Text="{x:Bind SourceSummary, Mode=OneWay}" TextWrapping="Wrap"/>
+                        <TextBlock Text="The last value noted" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                        <TextBlock Text="{x:Bind NotedValue, Mode=OneWay}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
             </Grid>

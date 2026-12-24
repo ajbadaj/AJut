@@ -3,6 +3,7 @@ namespace AJutShowRoomWinUI.UI.Controls
     using System;
     using System.ComponentModel;
     using AJut;
+    using AJut.UX.Controls;
     using AJut.UX.PropertyInteraction;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
@@ -29,6 +30,13 @@ namespace AJutShowRoomWinUI.UI.Controls
         {
             get => (string)this.GetValue(SourceSummaryProperty);
             set => this.SetValue(SourceSummaryProperty, value);
+        }
+
+        public static readonly DependencyProperty NotedValueProperty = DPUtils.Register(_ => _.NotedValue, "(none yet: right-click a row's label)");
+        public string NotedValue
+        {
+            get => (string)this.GetValue(NotedValueProperty);
+            set => this.SetValue(NotedValueProperty, value);
         }
 
         public string DemoCode { get; } =
@@ -85,7 +93,27 @@ public class Lamp : NotifyPropertyChanged
 </ajut:PropertyGrid>
 
 // Point it at the object; swap the object and the rows rebuild
-this.DemoGrid.SingleItemSource = lamp;";
+this.DemoGrid.SingleItemSource = lamp;
+
+// Add to a row's right-click menu: RowMenuOpening=""DemoGrid_OnRowMenuOpening""
+private void DemoGrid_OnRowMenuOpening (object sender, PropertyGridRowMenuOpeningEventArgs e)
+{
+    // A group's header and a button have no value to note
+    if (e.Target.IsExpandable || e.Target.Editor == PropertyGridRowRules.kButtonEditorKey)
+    {
+        return;
+    }
+
+    var note = new MenuFlyoutItem { Text = ""Note this value"", CommandParameter = e.Target };
+    note.Click += this.NoteValue_OnClick;
+    e.Items.Add(note);
+}
+
+private void NoteValue_OnClick (object sender, RoutedEventArgs e)
+{
+    var target = (PropertyEditTarget)((MenuFlyoutItem)sender).CommandParameter;
+    this.NotedValue = $""{target.DisplayName}: {target.EditValue}"";
+}";
 
         private void SetSource (INotifyPropertyChanged source)
         {
@@ -118,6 +146,25 @@ this.DemoGrid.SingleItemSource = lamp;";
         private void SourceLamp_OnClick (object sender, RoutedEventArgs e) => this.SetSource(m_lamp);
         private void SourceSpeaker_OnClick (object sender, RoutedEventArgs e) => this.SetSource(m_speaker);
         private void SourceNone_OnClick (object sender, RoutedEventArgs e) => this.SetSource(null);
+
+        private void DemoGrid_OnRowMenuOpening (object sender, PropertyGridRowMenuOpeningEventArgs e)
+        {
+            // A group's header and a button have no value to note
+            if (e.Target.IsExpandable || e.Target.Editor == PropertyGridRowRules.kButtonEditorKey)
+            {
+                return;
+            }
+
+            var note = new MenuFlyoutItem { Text = "Note this value", CommandParameter = e.Target };
+            note.Click += this.NoteValue_OnClick;
+            e.Items.Add(note);
+        }
+
+        private void NoteValue_OnClick (object sender, RoutedEventArgs e)
+        {
+            var target = (PropertyEditTarget)((MenuFlyoutItem)sender).CommandParameter;
+            this.NotedValue = $"{target.DisplayName}: {target.EditValue ?? "(nothing)"}";
+        }
 
         private void Page_OnUnloaded (object sender, RoutedEventArgs e)
         {
