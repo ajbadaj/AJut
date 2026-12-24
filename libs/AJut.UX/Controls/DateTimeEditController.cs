@@ -52,7 +52,8 @@ namespace AJut.UX.Controls
     //   Pickers close          -> UserEditComplete, if the value changed
     //
     // Text that only shows the value is never read back in: a format can drop part of a value (its seconds, say), and
-    // reading it back would lose them. So only text a person typed is ever committed.
+    // reading it back would lose them. So only text a person typed is ever committed, and text typed back to what the
+    // field showed is the value again, as on WinUI3 and WPF.
     /// <summary>
     /// The value, settings and editing rules of a DateTimeEditIngressControl, toolkit free, so the AppKit, UIKit and
     /// Android controls behave the same and the behavior is tested once
@@ -68,6 +69,7 @@ namespace AJut.UX.Controls
         private IDateTimeTextResolver? m_textResolver;
         private bool m_treatEmptyAsInvalid;
         private string m_text = String.Empty;
+        private string m_shownText = String.Empty;
         private bool m_hasUncommittedText;
         private bool m_isPushingText;
         private DateTimeEditRules.Evaluation m_evaluation = new DateTimeEditRules.Evaluation(IsTextValid: true, Value: null, InvalidTextReason: null);
@@ -89,14 +91,15 @@ namespace AJut.UX.Controls
         // ===========[ Properties ]===================================
         /// <summary>
         /// The date and time being edited, or null for none. Setting it is a change from code: it replaces whatever was
-        /// typed, and raises no user edit.
+        /// typed, also when it is the value held already, and raises no user edit.
         /// </summary>
         public DateTime? Value
         {
             get => m_value;
             set
             {
-                if (this.ApplyValue(value, isFromPerson: false))
+                // The same value can be the next item's, and what was typed was for the last one
+                if (this.ApplyValue(value, isFromPerson: false) || m_hasUncommittedText)
                 {
                     this.ShowValueAsText();
                 }
@@ -218,7 +221,7 @@ namespace AJut.UX.Controls
             }
 
             m_text = text ?? String.Empty;
-            m_hasUncommittedText = true;
+            m_hasUncommittedText = !String.Equals(m_text, m_shownText, StringComparison.Ordinal);
             this.EvaluateText();
         }
 
@@ -255,7 +258,8 @@ namespace AJut.UX.Controls
         public void ShowValueAsText ()
         {
             m_hasUncommittedText = false;
-            m_text = DateTimeEditRules.Format(m_value, m_textResolver, this.BuildContext());
+            m_shownText = this.FormatValue();
+            m_text = m_shownText;
             m_isPushingText = true;
             try
             {
@@ -333,6 +337,8 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        private string FormatValue () => DateTimeEditRules.Format(m_value, m_textResolver, this.BuildContext());
+
         private bool ApplyValue (DateTime? value, bool isFromPerson)
         {
             if (m_value == value)
@@ -376,6 +382,8 @@ namespace AJut.UX.Controls
         {
             if (m_hasUncommittedText)
             {
+                m_shownText = this.FormatValue();
+                m_hasUncommittedText = !String.Equals(m_text, m_shownText, StringComparison.Ordinal);
                 this.EvaluateText();
             }
             else

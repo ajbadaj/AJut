@@ -214,7 +214,12 @@ namespace AJut.UX.CodeBinding
             );
 
             link.Channel = channel;
+
+            // The channel leaves a control alone that holds the value already, but something may be typed in it for another item
+            set.Watch(source, propertyName, _ReplaceTypedText);
             return channel;
+
+            void _ReplaceTypedText () => control.EditDateTime = read();
         }
 
         /// <summary>A <see cref="ColorEditIngressControl"/> edits a color property, live as the picker moves, and shows it when it changes elsewhere.</summary>

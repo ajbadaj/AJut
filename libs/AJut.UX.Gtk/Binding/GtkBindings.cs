@@ -232,7 +232,12 @@ namespace AJut.UX.CodeBinding
         {
             BindingSet.TwoWayChannel channel = set.TwoWay(source, propertyName, readSource, writeSource, dateControl.ReadEditDateTime, dateControl.WriteEditDateTime);
             set.Add(new EditDateTimeLink(dateControl, channel.OnTargetEdited));
+
+            // The channel leaves a control alone that holds the value already, but something may be typed in it for another item
+            set.Watch(source, propertyName, _ReplaceTypedText);
             return channel;
+
+            void _ReplaceTypedText () => dateControl.EditDateTime = readSource();
         }
 
         /// <summary>Runs a command when the button is clicked, and enables the button only while the command can execute</summary>

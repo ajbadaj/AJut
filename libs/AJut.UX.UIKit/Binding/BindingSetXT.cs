@@ -133,7 +133,13 @@ namespace AJut.UX.CodeBinding
         /// </summary>
         public static BindingSet.TwoWayChannel BindEditDateTime (this BindingSet set, DateTimeEditIngressControl editor, INotifyPropertyChanged source, string propertyName, Func<DateTime?> read, Action<DateTime?> write)
         {
-            return set.BindControl(editor, UIControlEvent.ValueChanged, ReadEditDateTime, WriteEditDateTime, source, propertyName, read, write);
+            BindingSet.TwoWayChannel channel = set.BindControl(editor, UIControlEvent.ValueChanged, ReadEditDateTime, WriteEditDateTime, source, propertyName, read, write);
+
+            // The channel leaves a control alone that holds the value already, but something may be typed in it for another item
+            set.Watch(source, propertyName, _ReplaceTypedText);
+            return channel;
+
+            void _ReplaceTypedText () => editor.EditDateTime = read();
         }
 
         /// <summary>An EditableTextBlock edits a string property as the user types, and shows it when it changes elsewhere.</summary>
