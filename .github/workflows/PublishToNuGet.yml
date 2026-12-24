@@ -43,8 +43,9 @@ permissions:
 jobs:
   pack:
     # Windows, since the WPF and WinUI3 packages only build there. With the android, ios and macos workloads it builds
-    #  the other three as well, the same way they're packed on a Windows dev machine (none of them links a native app,
-    #  so no Mac or Xcode is needed).
+    #  the Android, UIKit, and AppKit packages as well, the same way they're packed on a Windows dev machine (none of
+    #  them links a native app, so no Mac or Xcode is needed). AJut.UX.Gtk is plain managed code, so it needs no workload
+    #  to build, and GTK only where it runs.
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:

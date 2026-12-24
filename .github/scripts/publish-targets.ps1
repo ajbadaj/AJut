@@ -9,7 +9,7 @@ param (
 # Pushes to nuget.org every AJut package whose version in libs/Directory.Build.props isn't on nuget.org yet. Run from
 #  the repository root.
 #
-# A minor or major release gives every package a new version, so all seven go. A fix goes out as the packages
+# A minor or major release gives every package a new version, so they all go. A fix goes out as the packages
 #  set-version-numbers.ps1 bumped for it, and every other package is skipped, since nuget.org already has its version.
 #  Which versions nuget.org has comes from its package index (the flat container). -publishTargets, a json list of
 #  library names, narrows the packages looked at. A target_projects.json from build-targets.ps1 deliberately does not:

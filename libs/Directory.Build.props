@@ -11,7 +11,7 @@
        * A minor (features) or a major (breaks) moves the whole set to <major>.<minor>.0 together, so packages with
          the same major and minor belong together whatever their patches.
        * A fix bumps the patch of the package it is in, and of every package built on that one: an AJut.Core fix moves
-         all seven, an AJut.UX fix moves AJut.UX and the five platform packages, and a fix to one platform package
+         every package, an AJut.UX fix moves AJut.UX and every platform package, and a fix to one platform package
          moves only that one. The packages above have to move because a package's dependency on another AJut package
          is that package's version when it was packed, as a minimum, and NuGet restores the lowest version a minimum
          allows. Somebody who references only AJut.UX.Wpf gets an AJut.Core fix once an AJut.UX.Wpf goes out that asks
@@ -40,7 +40,12 @@
   </PropertyGroup>
 
   <!-- Each package's patch. A new library under libs\ needs a line here, and its build stops with an error until it
-       has one. -->
+       has one.
+
+       A new library starts at 0 and first goes out with the next minor, when the whole set moves together. A patch
+       release before that minor would publish it too, since pack-targets.ps1 packs every version nuget.org doesn't
+       have, and it can need changes in AJut.Core or AJut.UX that aren't in the versions already out. So the minor is the
+       first release after a new library reaches main. -->
   <PropertyGroup>
     <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.Core'">0</AJutVersionPatch>
     <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.UX'">1</AJutVersionPatch>

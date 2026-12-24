@@ -1,1 +1,1 @@
-[ "AJut.Core", "AJut.UX", "AJut.UX.Wpf", "AJut.UX.WinUI3" ]
+[ "AJut.Core", "AJut.UX", "AJut.UX.Wpf", "AJut.UX.WinUI3", "AJut.UX.Gtk" ]

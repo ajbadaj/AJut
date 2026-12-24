@@ -1,5 +1,5 @@
 # The AJut Libraries
-C# / dotnet 10 / wpf, winui3, macOS, iOS & android - utility libraries, created by AJ Badarni
+C# / dotnet 10 / wpf, winui3, macOS, iOS, android & linux - utility libraries, created by AJ Badarni
 <!-- nuget package table -->
 | | |
 |-|-|
@@ -10,11 +10,12 @@ C# / dotnet 10 / wpf, winui3, macOS, iOS & android - utility libraries, created 
 |AJut.UX.AppKit|[![NuGet version (AJut.UX.AppKit)](https://img.shields.io/nuget/v/AJut.UX.AppKit.svg?style=flat-square)](https://www.nuget.org/packages/AJut.UX.AppKit/) [![MIT License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](/LICENSE)|
 |AJut.UX.UIKit|[![NuGet version (AJut.UX.UIKit)](https://img.shields.io/nuget/v/AJut.UX.UIKit.svg?style=flat-square)](https://www.nuget.org/packages/AJut.UX.UIKit/) [![MIT License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](/LICENSE)|
 |AJut.UX.Android|[![NuGet version (AJut.UX.Android)](https://img.shields.io/nuget/v/AJut.UX.Android.svg?style=flat-square)](https://www.nuget.org/packages/AJut.UX.Android/) [![MIT License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](/LICENSE)|
+|AJut.UX.Gtk|[![NuGet version (AJut.UX.Gtk)](https://img.shields.io/nuget/v/AJut.UX.Gtk.svg?style=flat-square)](https://www.nuget.org/packages/AJut.UX.Gtk/) [![MIT License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](/LICENSE)|
 
 ## Greetings
 I hope you enjoy this library. AJut is short for AJ Utilities, (pronounced like the dipping sauce Au Jus).
 
-AJut ships as seven NuGet packages. **`AJut.Core`** is pure C#: data structures, math, algorithms, and utilities, and any logic that could work outside a UI. **`AJut.UX`** holds what the UI libraries share, with no UI framework dependency of its own: the property grid model, flat tree, docking models, selection, and the parts of a control that are the same on every stack. Each UI stack then has its own library: **`AJut.UX.Wpf`**, **`AJut.UX.WinUI3`**, **`AJut.UX.AppKit`** (macOS), **`AJut.UX.UIKit`** (iOS), and **`AJut.UX.Android`**. Each of those builds on AJut.UX, which builds on AJut.Core, so a reference to one UI library brings its whole chain along.
+AJut ships as eight NuGet packages. **`AJut.Core`** is pure C#: data structures, math, algorithms, and utilities, and any logic that could work outside a UI. **`AJut.UX`** holds what the UI libraries share, with no UI framework dependency of its own: the property grid model, flat tree, docking models, selection, and the parts of a control that are the same on every stack. Each UI stack then has its own library: **`AJut.UX.Wpf`**, **`AJut.UX.WinUI3`**, **`AJut.UX.AppKit`** (macOS), **`AJut.UX.UIKit`** (iOS), **`AJut.UX.Android`**, and **`AJut.UX.Gtk`** (Linux). Each of those builds on AJut.UX, which builds on AJut.Core, so a reference to one UI library brings its whole chain along.
 
 The libraries are intended to be effectively standalone project enhancers. They are controls, utilities, and paradigms I've built dating back to when I first got into C# and refined over the years.
 

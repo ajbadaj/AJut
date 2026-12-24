@@ -15,7 +15,7 @@ param (
 #
 # A package nuget.org already has at its version is skipped rather than packed again, since packing it again makes a
 #  second, different package under a version that's already out. So a fix only packs the packages
-#  set-version-numbers.ps1 moved for it, and a minor or major release packs all seven.
+#  set-version-numbers.ps1 moved for it, and a minor or major release packs every one.
 #
 # Every pack passes ContinuousIntegrationBuild, so nothing in a package depends on which machine or folder built it. The
 #  run stops at the first failed pack, and checks each pack left its .snupkg beside its .nupkg, since publish-targets.ps1
