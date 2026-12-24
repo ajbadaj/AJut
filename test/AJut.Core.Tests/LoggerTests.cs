@@ -2154,9 +2154,9 @@ namespace AJut.Core.UnitTests
     // =====================================================================================
 
     [TestClass]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
     public class LoggerCrashSafetyTests
     {
-        private const string kCrashHostFileName = "AJut.Core.CrashHost.exe";
         private static readonly TimeSpan kCrashHostTimeout = TimeSpan.FromSeconds(60);
 
         private string m_tempDir;
@@ -2164,12 +2164,6 @@ namespace AJut.Core.UnitTests
         [TestInitialize]
         public void TestSetup ()
         {
-            // The crash host is a Windows exe, so off Windows these are skipped (inconclusive) rather than failed
-            if (!OperatingSystem.IsWindows())
-            {
-                Assert.Inconclusive("Windows only: the crash host is a Windows exe");
-            }
-
             m_tempDir = Path.Combine(Path.GetTempPath(), $"AJut_LoggerCrashTests_{Guid.NewGuid():N}");
         }
 
@@ -2217,7 +2211,7 @@ namespace AJut.Core.UnitTests
 
         private string AssertEveryLineSurvives (eCrashHostDeath death, eLogFlushMode flushMode, params string[] otherArgs)
         {
-            var startInfo = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, kCrashHostFileName))
+            var startInfo = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, CrashHostScript.kHostFileName))
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,

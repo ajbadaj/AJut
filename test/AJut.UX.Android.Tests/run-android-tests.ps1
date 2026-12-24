@@ -15,6 +15,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot '..\..\ancillary\android-device.ps1')
+
 $kPackage = 'dev.ajut.ux.android.tests'
 $kActivity = 'dev.ajut.ux.android.tests.TestRunnerActivity'
 $kLogTag = 'AJutTests'
@@ -36,6 +38,7 @@ if (-not $NoBuild) {
     $buildArgs = @('build', $project, '-c', 'Debug', '-t:Install', '-nologo', '-v', 'q')
     if ($Device) {
         $buildArgs += "-p:AdbTarget=-s $Device"
+        $buildArgs += "-p:RuntimeIdentifier=$(Get-DeviceRuntimeIdentifier $adb $Device)"
     }
 
     & dotnet @buildArgs

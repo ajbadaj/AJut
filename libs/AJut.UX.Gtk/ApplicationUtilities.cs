@@ -6,6 +6,10 @@ namespace AJut.UX
     using AJut.IO;
     using AJut.Security;
 
+    // CrashLogging: this library is let into AJut.UX's internals for something else, so it can see the copy there as well as the one
+    //  it compiles for itself, and the compiler says that it picked its own. That is the right one: see AssemblyAttributes.cs there.
+#pragma warning disable CS0436
+
     // ===========[ ApplicationUtilities ]=======================================
     // Standard setup for a GTK app, taking the same ApplicationSetupConfig every other stack's setup
     // takes: the app data root (AppStorage), crypto obfuscation's seed, logging, unhandled exception
@@ -71,8 +75,7 @@ namespace AJut.UX
             CryptoObfuscation.SeedDefaults(config.DetermineCryptoSeed());
 
             // These subscriptions are deliberately for the life of the app: they exist to outlive everything else, so an
-            // unhandled exception or the process exiting can still log. The g_isSetup guard keeps them from ever being added
-            // twice.
+            // unhandled exception can still log. The g_isSetup guard keeps them from ever being added twice.
             if (config.OnExceptionReceived != null)
             {
                 AppDomain.CurrentDomain.UnhandledException += _OnUnhandledException;
@@ -90,31 +93,25 @@ namespace AJut.UX
                 }
             }
 
-            AppDomain.CurrentDomain.ProcessExit += _OnProcessExit;
             g_isSetup = true;
-
-            void _OnProcessExit (object sender, EventArgs e)
-            {
-                if (Logger.IsEnabled)
-                {
-                    Logger.ForceFlushToFile();
-                }
-            }
 
             void _OnUnhandledException (object sender, UnhandledExceptionEventArgs e)
             {
-                // The same exception, on its way out after _OnExceptionFromCallback reported it
-                if (g_reportedFromCallback != null
-                    && g_reportedFromCallback.TryGetTarget(out Exception reported)
-                    && ReferenceEquals(reported, e.ExceptionObject))
-                {
-                    return;
-                }
+                CrashLogging.Begin();
 
-                if (_Report(new UnhandledExceptionReport(e.ExceptionObject, e.IsTerminating)) && e.IsTerminating)
+                // The same exception can be here on its way out after _OnExceptionFromCallback reported it. Then the flush is all that is
+                //  left to do: the app looked like it would carry on, so there hasn't been one.
+                bool isAlreadyReported = (g_reportedFromCallback != null)
+                    && g_reportedFromCallback.TryGetTarget(out Exception reported)
+                    && ReferenceEquals(reported, e.ExceptionObject);
+                if (!isAlreadyReported
+                    && _Report(new UnhandledExceptionReport(e.ExceptionObject, e.IsTerminating))
+                    && e.IsTerminating)
                 {
                     Logger.LogError("Tried to handle unhandled exception - but termination is moving ahead.");
                 }
+
+                CrashLogging.End(e.IsTerminating ? CrashLogging.eOutcome.Ends : CrashLogging.eOutcome.Survived);
             }
 
             // An exception can't unwind through GTK's own frames, so GirCore catches one that leaves a callback and hands it here.
@@ -127,7 +124,10 @@ namespace AJut.UX
                 const int kExitCodeForUnhandledException = 1;
 
                 g_reportedFromCallback = new WeakReference<Exception>(exception);
-                if (!_Report(new UnhandledExceptionReport(exception, null)))
+                CrashLogging.Begin();
+                bool isHandled = _Report(new UnhandledExceptionReport(exception, null));
+                CrashLogging.End(isHandled ? CrashLogging.eOutcome.Survived : CrashLogging.eOutcome.Ends);
+                if (!isHandled)
                 {
                     Environment.Exit(kExitCodeForUnhandledException);
                 }

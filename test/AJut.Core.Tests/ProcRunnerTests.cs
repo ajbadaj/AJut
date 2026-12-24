@@ -126,8 +126,7 @@ namespace AJut.Core.UnitTests
 
         private static ProcRunner BuildHostRunner (Listener listener, int timeout)
         {
-            string fileName = "AJut.Core.CrashHost" + (OperatingSystem.IsWindows() ? ".exe" : "");
-            var config = new ProcConfiguration(Path.Combine(AppContext.BaseDirectory, fileName))
+            var config = new ProcConfiguration(Path.Combine(AppContext.BaseDirectory, CrashHostScript.kHostFileName))
             {
                 Timeout = timeout,
                 FailIfAnyErrors = false,

@@ -9,6 +9,10 @@
 		<RootNamespace>AJut.UX.Tests</RootNamespace>
 		<!-- GirCore writes unsafe code for a widget class declared in the tests -->
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<!-- The project is also a small app that its tests run: see ExitHost.cs. By itself the test SDK would give it a Main that does
+		     nothing and no program file to start. -->
+		<GenerateProgramFile>false</GenerateProgramFile>
+		<UseAppHost>true</UseAppHost>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -24,6 +28,8 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\libs\AJut.UX\AJut.UX.csproj" />
 		<ProjectReference Include="..\..\libs\AJut.UX.Gtk\AJut.UX.Gtk.csproj" />
+		<!-- A log file that can be stalled or made to fail -->
+		<ProjectReference Include="..\AJut.Core.CrashHost\AJut.Core.CrashHost.csproj" />
 		<!-- The showroom, which the tests open and visit every page of -->
 		<ProjectReference Include="..\..\sandbox\gtk\AJutShowRoomGtk.csproj" />
 	</ItemGroup>
