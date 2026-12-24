@@ -699,6 +699,59 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        [DataRow(false, false, DisplayName = "Light")]
+        [DataRow(true, false, DisplayName = "Dark")]
+        [DataRow(false, true, DisplayName = "Light, touch")]
+        [DataRow(true, true, DisplayName = "Dark, touch")]
+        public void WithColors_KeysSet_WhatTakesThemFollowsAndNothingElseDoes (bool isDark, bool isTouch)
+        {
+            const string kAppKey = "AnApp_Brand";
+            var highlight = new ColorArgb(0xFF, 1, 2, 3);
+            var highlightDark = new ColorArgb(0xFF, 4, 5, 6);
+            var highlightTint = new ColorArgb(0x40, 7, 8, 9);
+            var button = new ColorArgb(0xFF, 10, 11, 12);
+            var popOut = new ColorArgb(0xFF, 13, 14, 15);
+            var own = new ColorArgb(0x80, 16, 17, 18);
+
+            AJutPalette.Table palette = AJutPalette.For(isDark, isTouch);
+            AJutPalette.Table changed = palette.WithColors(new Dictionary<string, ColorArgb>
+            {
+                { "AJut_Color_PrimaryHighlight", highlight },
+                { "AJut_Color_PrimaryHighlightDark", highlightDark },
+                { "AJut_Color_PrimaryHighlightTint", highlightTint },
+                { "ButtonBackground", button },
+                { "AJut_Brush_PopOutControlBackground", popOut },
+                { kAppKey, own },
+            });
+
+            // 1. The key itself, one alias away, two aliases away, and through an alias with an opacity (30%)
+            Assert.AreEqual(highlight, _Get("AJut_Color_PrimaryHighlight"));
+            Assert.AreEqual(highlight, _Get("AJut_Brush_PrimaryHighlight"));
+            Assert.AreEqual(highlight, _Get("ToggleButtonBackgroundChecked"));
+            Assert.AreEqual(highlightDark.WithAlpha(76), _Get("AJut_SymbolButton_BackgroundCheckedDisabled"));
+
+            // 2. A stock control's key, a gradient made one color, a gradient with the color for a stop, and a key AJut doesn't have
+            Assert.AreEqual(button, _Get("ButtonBackground"));
+            Assert.AreEqual(popOut, _Get("AJut_Brush_PopOutControlBackground"));
+            Assert.IsTrue(changed.TryGetPaint(AJutThemeKeys.ToggleStripButton_CheckedBackground, out AJutThemePaint? strip));
+            Assert.AreEqual(highlightTint, strip.GradientStops[^1].Color);
+            Assert.AreEqual(own, _Get(kAppKey));
+
+            // 3. What takes none of them, and the table this one came from
+            Assert.IsTrue(palette.TryGetColor("AJut_Brush_NormalText", out ColorArgb text));
+            Assert.AreEqual(text, _Get("AJut_Brush_NormalText"));
+            Assert.IsTrue(palette.TryGetColor("ToggleButtonBackgroundChecked", out ColorArgb original));
+            Assert.AreNotEqual(highlight, original);
+            Assert.IsFalse(palette.TryGetColor(kAppKey, out _));
+
+            ColorArgb _Get (string key)
+            {
+                Assert.IsTrue(changed.TryGetColor(key, out ColorArgb color), key);
+                return color;
+            }
+        }
+
+        [TestMethod]
         public void TouchPalettes_MergeTheirBase_AndOnlyRestateKeysItDefines ()
         {
             var gaps = new List<string>();

@@ -215,9 +215,17 @@ namespace AJut.UX.Docking
             {
                 m_rootZones.Remove(zone);
                 this.OnRootZoneDeregistered(zone);
-                foreach (List<TZone> list in m_zonesByWindow.Values)
+                foreach (KeyValuePair<TWindow, List<TZone>> windowZones in m_zonesByWindow.ToList())
                 {
-                    list.Remove(zone);
+                    // A window of the app's own isn't kept once its last zone has gone. A tearoff's entry goes when the tearoff does,
+                    //  since that is how a close finds it.
+                    if (windowZones.Value.Remove(zone)
+                        && (windowZones.Value.Count == 0)
+                        && (windowZones.Key != this.RootWindow)
+                        && !m_tearoffRootZones.ContainsKey(windowZones.Key))
+                    {
+                        m_zonesByWindow.Remove(windowZones.Key);
+                    }
                 }
             }
         }

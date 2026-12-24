@@ -7,7 +7,7 @@ namespace AJut.UX.Controls
 
     // ===========[ PopupMenuItem ]==============================================
     // One entry in a PopupMenuButton's menu, for the toolkits that build their menus in code (Android,
-    // AppKit and UIKit). It covers what WinUI3's MenuFlyoutItem, ToggleMenuFlyoutItem, MenuFlyoutSubItem and
+    // AppKit, GTK and UIKit). It covers what WinUI3's MenuFlyoutItem, ToggleMenuFlyoutItem, MenuFlyoutSubItem and
     // MenuFlyoutSeparator do between them, and WPF's MenuItem and Separator: a plain item, a checkable
     // one, one that opens a submenu of its own Items, or a separator. A toolkit turns these into its own
     // menu each time the menu opens, so a change made while it is closed shows the next time it opens.
@@ -53,7 +53,8 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// The icon shown beside the item's text, or null for none: AJut's <see cref="Helpers.PathMarkupData"/>, filled in the
-        /// menu's text color, or the toolkit's own image (a Drawable on Android, an NSImage on AppKit, a UIImage on UIKit).
+        /// menu's text color, or the toolkit's own image (a Drawable on Android, an NSImage on AppKit, a UIImage on UIKit, a
+        /// Gdk.Paintable or a Gio.Icon on GTK).
         /// It is an object because this library cannot name a toolkit's image type: each toolkit draws what it recognizes
         /// and logs anything else as no icon. Android draws the icon inside the entry's title, so it shows on every Android
         /// version this library supports.

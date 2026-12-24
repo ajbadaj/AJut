@@ -49,6 +49,7 @@
     <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.UX.AppKit'">1</AJutVersionPatch>
     <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.UX.UIKit'">1</AJutVersionPatch>
     <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.UX.Android'">1</AJutVersionPatch>
+    <AJutVersionPatch Condition="'$(AJutVersionedAs)' == 'AJut.UX.Gtk'">0</AJutVersionPatch>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(AJutVersionPatch)' != ''">
