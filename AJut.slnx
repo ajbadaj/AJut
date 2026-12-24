@@ -12,6 +12,7 @@
     </Project>
     <Project Path="libs/AJut.UX.Android/AJut.UX.Android.csproj" />
     <Project Path="libs/AJut.UX.AppKit/AJut.UX.AppKit.csproj" />
+    <Project Path="libs/AJut.UX.Gtk/AJut.UX.Gtk.csproj" />
     <Project Path="libs/AJut.UX.UIKit/AJut.UX.UIKit.csproj" />
     <Project Path="libs/AJut.UX.WinUI3/AJut.UX.WinUI3.csproj" />
     <Project Path="libs/AJut.UX.Wpf/AJut.UX.Wpf.csproj">
@@ -24,6 +25,7 @@
       <Deploy />
     </Project>
     <Project Path="sandbox/appkit/AJutShowRoomAppKit.csproj" />
+    <Project Path="sandbox/gtk/AJutShowRoomGtk.csproj" />
     <Project Path="sandbox/uikit/AJutShowRoomUIKit.csproj">
       <Deploy />
     </Project>
@@ -46,6 +48,7 @@
     <Project Path="test/AJut.UX.Android.Tests/AJut.UX.Android.Tests.csproj">
       <Deploy />
     </Project>
+    <Project Path="test/AJut.UX.Gtk.Tests/AJut.UX.Gtk.Tests.csproj" />
     <Project Path="test/AJut.UX.Tests/AJut.UX.Tests.csproj" />
     <Project Path="test/AJut.UX.UIKit.Tests/AJut.UX.UIKit.Tests.csproj">
       <Deploy />
@@ -57,6 +60,7 @@
   </Folder>
   <Folder Name="/_global/">
     <File Path=".editorconfig" />
+    <File Path="AJut.Linux.slnf" />
     <File Path="AJut.Mac.slnf" />
     <File Path="AJut.Windows.slnf" />
     <File Path="ajut-logo-128.png" />
