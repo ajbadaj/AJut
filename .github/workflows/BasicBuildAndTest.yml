@@ -74,3 +74,33 @@ jobs:
     - name: Test AJut Libraries
       timeout-minutes: 30
       run: ./.github/scripts/test-targets.ps1
+
+  # Everything that builds on Linux, with its tests: AJut.Linux.slnf. The Windows job builds AJut.UX.Gtk too, but the tests
+  #  that open real GTK windows skip there, so this is the only place they run.
+  linux:
+    # By version rather than ubuntu-latest, since the Ubuntu release decides which GTK the tests get. AJut.UX.Gtk needs GTK
+    #  4.20 or later: 26.04 has 4.22, and 24.04 only 4.14.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    # The tests start a display of their own that draws to memory (Xvfb, which xvfb-run starts and xauth lets them onto),
+    #  and press keys and move the mouse on it with xdotool. Nothing here has to set DISPLAY.
+    - name: Install GTK and what its tests use
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libgtk-4-1 xvfb xauth xdotool
+
+    # The same limit on a stuck test as test-targets.ps1 sets. That script isn't used here: it goes by ProjectOrder.json,
+    #  which has the Windows libraries in it.
+    - name: Build and test
+      timeout-minutes: 20
+      run: dotnet test AJut.Linux.slnf --configuration Release --blame-hang-timeout 5m --blame-hang-dump-type none

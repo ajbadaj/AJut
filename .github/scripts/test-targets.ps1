@@ -12,6 +12,9 @@ param (
 #  macOS or Mac Catalyst: that is an app run on a device or a Mac (the Android suite installs itself through adb), not a
 #  project dotnet test can run, and building it needs workloads the runner doesn't have.
 #
+# AJut.UX.Gtk.Tests builds and runs on Windows too, but nearly all of its tests need a real GTK window, and those skip
+#  anywhere but Linux. The Linux job in BasicBuildAndTest.yml is what runs them.
+#
 # Every suite runs even after one fails, and the script exits 1 if any failed, so a failing test
 #  fails the check. dotnet test builds each test project itself: the build step only builds the
 #  libraries.
