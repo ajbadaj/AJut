@@ -3,6 +3,7 @@ namespace AJut.UX.Tests
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading.Tasks;
     using AJut.UX.Controls;
     using AJut.UX.Helpers;
     using Android.Graphics;
@@ -330,6 +331,63 @@ namespace AJut.UX.Tests
             }
 
             void _OnClick (object? sender, EventArgs e) => ++clicks;
+        }
+
+        [TestMethod]
+        public async Task HiddenItem_SetGone_LeavesTheOverflowMenu_AndComesBackToItOnceVisible ()
+        {
+            // Room for the overflow button and nothing else, so every item hides
+            const int kBarWidthDp = 20;
+
+            var dropDown = new AJutToolbarDropDownButton(TestHost.RequiredContext) { Label = "Insert" };
+            dropDown.MenuItems.Add(new PopupMenuItem("Row"));
+            var items = new View[]
+            {
+                Button("Cut"),
+                new AJutToolbarRepeatButton(TestHost.RequiredContext) { Label = "Zoom in" },
+                new AJutToolbarToggleButton(TestHost.RequiredContext) { Label = "Bold" },
+                dropDown,
+            };
+            AJutToolbar toolbar = BuildToolbar(items);
+            using IDisposable attached = TestHost.Attach(toolbar);
+            toolbar.LayoutParameters = new FrameLayout.LayoutParams(TestViews.ToPixels(kBarWidthDp), ViewGroup.LayoutParams.WrapContent);
+            await TestViews.LayOutAsync(toolbar);
+            string[] everyEntry = DescribeMenu(toolbar.BuildOverflowMenu());
+            CollectionAssert.AreEqual(new[] { "item Cut", "item Zoom in", "toggle Bold", "submenu Insert [Row]" }, everyEntry);
+
+            for (int index = 0; index < items.Length; ++index)
+            {
+                items[index].Visibility = ViewStates.Gone;
+                await TestViews.LayOutAsync(toolbar);
+                CollectionAssert.AreEqual(
+                    everyEntry.Where((_, entryIndex) => entryIndex != index).ToArray(),
+                    DescribeMenu(toolbar.BuildOverflowMenu()),
+                    $"Gone, the {items[index].GetType().Name} is off the menu"
+                );
+                Assert.IsFalse(toolbar.HiddenItems.Contains(items[index]), "and is no hidden item either");
+
+                items[index].Visibility = ViewStates.Visible;
+                await TestViews.LayOutAsync(toolbar);
+                CollectionAssert.AreEqual(everyEntry, DescribeMenu(toolbar.BuildOverflowMenu()), $"Visible again, the {items[index].GetType().Name} is back where it was");
+            }
+        }
+
+        [TestMethod]
+        public async Task HiddenSeparator_SetGone_LeavesTheOverflowMenu ()
+        {
+            const int kBarWidthDp = 20;
+
+            var separator = new AJutToolbarSeparator(TestHost.RequiredContext);
+            AJutToolbar toolbar = BuildToolbar(Button("Cut"), separator, Button("Paste"));
+            using IDisposable attached = TestHost.Attach(toolbar);
+            toolbar.LayoutParameters = new FrameLayout.LayoutParams(TestViews.ToPixels(kBarWidthDp), ViewGroup.LayoutParams.WrapContent);
+            await TestViews.LayOutAsync(toolbar);
+            CollectionAssert.AreEqual(new[] { "item Cut", "separator", "item Paste" }, DescribeMenu(toolbar.BuildOverflowMenu()));
+
+            separator.Visibility = ViewStates.Gone;
+            await TestViews.LayOutAsync(toolbar);
+
+            CollectionAssert.AreEqual(new[] { "item Cut", "item Paste" }, DescribeMenu(toolbar.BuildOverflowMenu()));
         }
 
         [TestMethod]

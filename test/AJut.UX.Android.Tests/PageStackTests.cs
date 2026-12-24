@@ -1,13 +1,17 @@
 namespace AJut.UX.Tests
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using AJut.UX.Controls;
     using AJut.UX.Theming;
+    using Android.App;
+    using Android.Content;
     using Android.OS;
     using Android.Util;
     using Android.Views;
+    using Android.Views.InputMethods;
     using Android.Widget;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -173,10 +177,11 @@ namespace AJut.UX.Tests
             using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
             await TestViews.LayOutAsync(stack);
 
-            _Swipe(stack, alongDistances: new[] { -40f, -120f, -200f, -240f }, stepMilliseconds: 10);
+            var offsets = new List<float>();
+            _Swipe(stack, alongDistances: new[] { -40f, -120f, -200f, -240f }, stepMilliseconds: 10, afterEachEvent: () => offsets.Add(_FirstPageOffset(stack)));
 
             Assert.AreEqual(0, stack.SelectedIndex);
-            Assert.AreEqual(0f, ((View)stack.Children[0].Parent!).TranslationX, 0.5f, "The pages never moved");
+            _AssertNeverLeftTheFirstPage(stack, offsets);
         }
 
         [TestMethod]
@@ -187,10 +192,260 @@ namespace AJut.UX.Tests
             await TestViews.LayOutAsync(stack);
 
             // Down the stack, drifting a little along it: still mostly across
-            _Swipe(stack, alongDistances: new[] { -10f, -20f, -30f, -30f }, stepMilliseconds: 10, acrossDistances: new[] { 40f, 120f, 200f, 240f });
+            var offsets = new List<float>();
+            _Swipe(
+                stack,
+                alongDistances: new[] { -10f, -20f, -30f, -30f },
+                stepMilliseconds: 10,
+                acrossDistances: new[] { 40f, 120f, 200f, 240f },
+                afterEachEvent: () => offsets.Add(_FirstPageOffset(stack))
+            );
 
             Assert.AreEqual(0, stack.SelectedIndex);
-            Assert.AreEqual(0f, ((View)stack.Children[0].Parent!).TranslationX, 0.5f, "The pages never moved");
+            _AssertNeverLeftTheFirstPage(stack, offsets);
+        }
+
+        // ===========[ Leaving a page ]========================================
+        [TestMethod]
+        public async Task LeavingAPage_TakesTheKeyboardOffItsField ()
+        {
+            PageStack stack = _StackOfFields(out EditText left, out EditText shown);
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            Assert.IsTrue(left.RequestFocus());
+
+            stack.SelectedIndex = 1;
+
+            Assert.IsFalse(left.HasFocus, "What is typed next would go into a page nobody can see");
+            Assert.IsFalse(shown.HasFocus, "and the page it went to was not asked for a field either");
+        }
+
+        [TestMethod]
+        public async Task LeavingAPage_WithKeysInUse_GivesTheStackTheKeyboard ()
+        {
+            // Older Android does not tell a window that code took it out of touch mode
+            if (!OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                return;
+            }
+
+            PageStack stack = _StackOfFields(out EditText left, out EditText shown);
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            using var device = new Instrumentation();
+            try
+            {
+                // Out of touch mode, as after a key from a hardware keyboard or a remote
+                device.SetInTouchMode(false);
+                Assert.IsTrue(await _WaitFor(() => !stack.IsInTouchMode), "The window left touch mode, or this would only be the touch case again");
+                Assert.IsTrue(left.RequestFocus());
+
+                stack.SelectedIndex = 1;
+
+                Assert.IsFalse(stack.IsInTouchMode, "Still out of touch mode");
+                Assert.IsTrue(stack.IsFocused, "The stack itself has the keyboard, so the keys go on paging");
+                Assert.IsFalse(left.HasFocus);
+                Assert.IsFalse(shown.HasFocus);
+            }
+            finally
+            {
+                device.SetInTouchMode(true);
+                await _WaitFor(() => stack.IsInTouchMode);
+            }
+        }
+
+        [TestMethod]
+        public Task LeavingAPage_ClosesTheSoftKeyboardItsFieldHadOpen () => _AssertSoftKeyboardClosesOnGoingTo(1);
+
+        // A page further off than a neighbor can't be seen at all, so the page left is hidden outright
+        [TestMethod]
+        public Task LeavingAPage_ForOneFurtherOn_ClosesTheSoftKeyboardItsFieldHadOpen () => _AssertSoftKeyboardClosesOnGoingTo(2);
+
+        private static async Task _AssertSoftKeyboardClosesOnGoingTo (int pageIndex)
+        {
+            // Older Android cannot say whether the soft keyboard shows
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                return;
+            }
+
+            PageStack stack = _StackOfFields(out EditText left, out _);
+            _AddPages(stack, 1);
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            var keyboard = (InputMethodManager)TestHost.RequiredContext.GetSystemService(Context.InputMethodService)!;
+            try
+            {
+                // Asked for until it comes, since Android turns down a request made before the field is the one it serves
+                left.RequestFocus();
+                Assert.IsTrue(await _WaitFor(() => _IsKeyboardShown() || (keyboard.ShowSoftInput(left, ShowFlags.Implicit) && _IsKeyboardShown())), "The soft keyboard opened for the field");
+
+                stack.SelectedIndex = pageIndex;
+
+                Assert.IsTrue(await _WaitFor(() => !_IsKeyboardShown()), "The soft keyboard types into the field it opened for, focused or not, so it has to close");
+            }
+            finally
+            {
+                keyboard.HideSoftInputFromWindow(stack.WindowToken, HideSoftInputFlags.None);
+            }
+
+            bool _IsKeyboardShown () => OperatingSystem.IsAndroidVersionAtLeast(30) && (stack.RootWindowInsets?.IsVisible(WindowInsets.Type.Ime()) ?? false);
+        }
+
+        [TestMethod]
+        public async Task Paging_LeavesTheKeyboardAloneOutsideThePages ()
+        {
+            var outside = new EditText(TestHost.RequiredContext);
+            PageStack stack = _StackOfFields(out _, out _);
+            var layout = new LinearLayout(TestHost.RequiredContext) { Orientation = Orientation.Vertical };
+            layout.AddView(outside);
+            layout.AddView(stack, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, TestViews.ToPixels(kStackHeightDp)));
+            using IDisposable attached = TestHost.Attach(layout);
+            await TestViews.LayOutAsync(stack);
+            Assert.IsTrue(outside.RequestFocus());
+
+            stack.SelectedIndex = 1;
+
+            Assert.IsTrue(outside.HasFocus);
+        }
+
+        [TestMethod]
+        public async Task LeavingAPage_WhoseFieldPicksAnotherPageAsItLosesTheKeyboard_ShowsThatPage ()
+        {
+            var heard = new List<MotionEventActions>();
+            PageStack stack = _StackOfFields(out EditText left, out _);
+            _AddPages(stack, 1);
+            View picked = stack.Children[2];
+            picked.Touch += _OnTouch;
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            left.RequestFocus();
+            left.FocusChange += _OnFocusChange;
+
+            stack.SelectedIndex = 1;
+            left.FocusChange -= _OnFocusChange;
+
+            Assert.AreEqual(2, stack.SelectedIndex);
+            Assert.IsTrue(_IsShown(picked));
+            Assert.IsFalse(_IsShown(stack.Children[1]));
+            Assert.IsFalse(_Button(stack, "Next page").Enabled);
+            _SendToCenter(stack, MotionEventActions.Down);
+            _SendToCenter(stack, MotionEventActions.Up);
+            CollectionAssert.AreEqual(new[] { MotionEventActions.Down, MotionEventActions.Up }, heard, "The page picked is the one that takes touches");
+            picked.Touch -= _OnTouch;
+
+            void _OnFocusChange (object? sender, View.FocusChangeEventArgs e) => stack.SelectedIndex = 2;
+
+            void _OnTouch (object? sender, View.TouchEventArgs e)
+            {
+                heard.Add(e.Event!.ActionMasked);
+                e.Handled = true;
+            }
+        }
+
+        [TestMethod]
+        public async Task LeavingAPage_WhoseFieldTurnsDownAPageFurtherOn_LeavesThePageButtonsAndPagesRight ()
+        {
+            PageStack stack = _StackOfFields(out EditText left, out _);
+            _AddPages(stack, 1);
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            left.RequestFocus();
+            left.FocusChange += _OnFocusChange;
+
+            stack.SelectedIndex = 2;
+            left.FocusChange -= _OnFocusChange;
+
+            Assert.AreEqual(1, stack.SelectedIndex);
+            Assert.IsTrue(_Button(stack, "Previous page").Enabled);
+            Assert.IsTrue(_Button(stack, "Next page").Enabled, "There is a page after the one shown");
+            Assert.AreEqual(0f, ((View)stack.Children[1].Parent!).TranslationX, 0.5f, "The page shown sits in the middle");
+
+            void _OnFocusChange (object? sender, View.FocusChangeEventArgs e) => stack.SelectedIndex = 1;
+        }
+
+        [TestMethod]
+        public async Task LeavingAPage_EndsATouchUnderWayOnIt ()
+        {
+            var heard = new List<MotionEventActions>();
+            PageStack stack = _Stack(3);
+            stack.Children[0].Touch += _OnTouch;
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+
+            _SendToCenter(stack, MotionEventActions.Down);
+            stack.SelectedIndex = 1;
+            CollectionAssert.AreEqual(new[] { MotionEventActions.Down, MotionEventActions.Cancel }, heard, "The page left is told its touch is over");
+
+            _SendToCenter(stack, MotionEventActions.Up);
+            Assert.AreEqual(2, heard.Count, "and hears nothing more of it");
+            stack.Children[0].Touch -= _OnTouch;
+
+            void _OnTouch (object? sender, View.TouchEventArgs e)
+            {
+                heard.Add(e.Event!.ActionMasked);
+                e.Handled = true;
+            }
+        }
+
+        [TestMethod]
+        public async Task APageThatPagesOnThePress_IsToldItsTouchIsOver ()
+        {
+            var heard = new List<MotionEventActions>();
+            PageStack stack = _Stack(3);
+            stack.Children[0].Touch += _OnTouch;
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+
+            _SendToCenter(stack, MotionEventActions.Down);
+            _SendToCenter(stack, MotionEventActions.Up);
+            stack.Children[0].Touch -= _OnTouch;
+
+            CollectionAssert.AreEqual(new[] { MotionEventActions.Down, MotionEventActions.Cancel }, heard);
+
+            void _OnTouch (object? sender, View.TouchEventArgs e)
+            {
+                heard.Add(e.Event!.ActionMasked);
+                e.Handled = true;
+                stack.SelectedIndex = 1;
+            }
+        }
+
+        [TestMethod]
+        public async Task LeavingAPage_StopsARepeatButtonHeldOnIt ()
+        {
+            const int kIntervalMilliseconds = 20;
+
+            int clicks = 0;
+            var held = new AJutRepeatButton(TestHost.RequiredContext)
+            {
+                Delay = TimeSpan.Zero,
+                Interval = TimeSpan.FromMilliseconds(kIntervalMilliseconds),
+            };
+            held.Click += _OnClick;
+            var stack = new PageStack(TestHost.RequiredContext) { TransitionDuration = TimeSpan.Zero };
+            stack.Children.Add(held);
+            _AddPages(stack, 2);
+            using IDisposable attached = TestViews.AttachSized(stack, kStackHeightDp);
+            await TestViews.LayOutAsync(stack);
+            try
+            {
+                _SendToCenter(stack, MotionEventActions.Down);
+                Assert.IsTrue(await _WaitFor(() => clicks > 1), "The button is repeating");
+
+                stack.SelectedIndex = 1;
+                int clicksWhenLeft = clicks;
+                await Task.Delay(10 * kIntervalMilliseconds);
+
+                Assert.AreEqual(clicksWhenLeft, clicks, "It went on clicking on a page nobody can see");
+                Assert.IsFalse(held.Pressed);
+            }
+            finally
+            {
+                held.Click -= _OnClick;
+            }
+
+            void _OnClick (object? sender, EventArgs e) => ++clicks;
         }
 
         // ===========[ Saved state ]===========================================
@@ -330,6 +585,36 @@ namespace AJut.UX.Tests
             }
         }
 
+        // Two pages, each a text field, on the first
+        private static PageStack _StackOfFields (out EditText first, out EditText second)
+        {
+            first = new EditText(TestHost.RequiredContext);
+            second = new EditText(TestHost.RequiredContext);
+            PageStack stack = _Stack(0);
+            stack.Children.Add(first);
+            stack.Children.Add(second);
+            return stack;
+        }
+
+        // Polls on the main looper until the condition holds: false when it never did
+        private static async Task<bool> _WaitFor (Func<bool> condition)
+        {
+            const int kPollMilliseconds = 50;
+            const int kWaitSeconds = 20;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(kWaitSeconds);
+            while (!condition())
+            {
+                if (DateTime.UtcNow >= deadline)
+                {
+                    return false;
+                }
+
+                await Task.Delay(kPollMilliseconds);
+            }
+
+            return true;
+        }
+
         // The page shown draws fully opaque; every other page fades
         private static bool _IsShown (View page) => ((View)page.Parent!).Alpha >= 0.999f;
 
@@ -339,9 +624,27 @@ namespace AJut.UX.Tests
             return TestViews.Descendants<View>(stack).First(view => view.ContentDescription == description);
         }
 
+        private static float _FirstPageOffset (PageStack stack) => ((View)stack.Children[0].Parent!).TranslationX;
+
+        // The first page does not rest at zero: with no neighbor before it, it slides over to sit just past its page button
+        private static void _AssertNeverLeftTheFirstPage (PageStack stack, List<float> offsets)
+        {
+            float rest = (float)PageStackRules.EndPageShift(
+                position: 0.0,
+                stack.Children.Count,
+                stack.PagePeek,
+                stack.PageSpacing,
+                stack.ProgressionButtonContentMargin
+            );
+            foreach (float offset in offsets)
+            {
+                Assert.AreEqual(rest, offset, 0.5f, "The pages never moved, during the drag or after it");
+            }
+        }
+
         // A finger down in the middle of the stack, moved by each distance in turn (along the stack, and across it when
         //  given) a step apart, and lifted at the last
-        private static void _Swipe (PageStack stack, float[] alongDistances, int stepMilliseconds, float[]? acrossDistances = null)
+        private static void _Swipe (PageStack stack, float[] alongDistances, int stepMilliseconds, float[]? acrossDistances = null, Action? afterEachEvent = null)
         {
             float startX = stack.Width / 2f;
             float startY = stack.Height / 2f;
@@ -353,7 +656,14 @@ namespace AJut.UX.Tests
                 float across = acrossDistances?[step] ?? 0f;
                 MotionEventActions action = step == alongDistances.Length - 1 ? MotionEventActions.Up : MotionEventActions.Move;
                 _Send(stack, downTime, eventTime, action, startX + alongDistances[step], startY + across);
+                afterEachEvent?.Invoke();
             }
+        }
+
+        private static void _SendToCenter (PageStack stack, MotionEventActions action)
+        {
+            long now = SystemClock.UptimeMillis();
+            _Send(stack, now, now, action, stack.Width / 2f, stack.Height / 2f);
         }
 
         private static void _Send (PageStack stack, long downTime, long eventTime, MotionEventActions action, float x, float y)

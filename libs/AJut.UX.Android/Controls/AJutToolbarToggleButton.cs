@@ -81,6 +81,23 @@ namespace AJut.UX.Controls
         /// <summary>Whether the bar has made this toggle small: icon only, with its label as the tooltip. Set by the bar.</summary>
         public bool IsSmall => this.ToolbarCore.IsSmall;
 
+        // The bar leaves an item the app makes Gone off both the bar and its menu, so it lays out again for a change. An item
+        //  it has hidden is not its child and is in no window, and Android calls OnVisibilityChanged only on a view that is
+        //  in one, so the change is passed on from here.
+        public override ViewStates Visibility
+        {
+            get => base.Visibility;
+            set
+            {
+                bool isChange = base.Visibility != value;
+                base.Visibility = value;
+                if (isChange)
+                {
+                    m_toolbarCore?.NotifyLayoutChanged();
+                }
+            }
+        }
+
         AJutToolbar? IAJutToolbarItem.Toolbar
         {
             get => this.ToolbarCore.Toolbar;
@@ -116,17 +133,6 @@ namespace AJut.UX.Controls
 
         // ===========[ Public Interface Methods ]===================================
         AJutToolbarItemSizes IAJutToolbarItem.MeasureSizes () => this.ToolbarCore.MeasureSizes();
-
-        // The bar leaves an item the app makes Gone off both the bar and its menu, and an item it has hidden is not its
-        //  child, so a change of visibility is passed on to it here
-        protected override void OnVisibilityChanged (View changedView, ViewStates visibility)
-        {
-            base.OnVisibilityChanged(changedView, visibility);
-            if (ReferenceEquals(changedView, this))
-            {
-                m_toolbarCore?.NotifyLayoutChanged();
-            }
-        }
 
         // ===========[ Helper Methods ]===================================
         private void Initialize (Context context, IAttributeSet? attrs)

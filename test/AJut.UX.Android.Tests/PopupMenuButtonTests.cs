@@ -233,7 +233,71 @@ namespace AJut.UX.Tests
             Assert.IsNull(button.ShownMenu);
         }
 
+        // On a phone the platform closes the menu as a submenu opens, and shows the submenu in its place
+        [TestMethod]
+        public void IsOpen_SetFalseWithASubmenuOpen_ClosesTheSubmenu ()
+        {
+            int closed = 0;
+            PopupMenuButton button = WithSubmenu();
+            button.FlyoutClosed += _OnClosed;
+            using (TestHost.Attach(button))
+            {
+                IMenuItem entry = OpenSubmenu(button);
+                try
+                {
+                    button.IsOpen = false;
+                    Assert.IsFalse(button.IsOpen);
+                    Assert.IsFalse(button.Checked, "Closing the menu unchecks the button");
+                    Assert.AreEqual(1, closed);
+                }
+                finally
+                {
+                    entry.SubMenu!.Close();
+                    button.FlyoutClosed -= _OnClosed;
+                }
+            }
+
+            void _OnClosed (object? sender, EventArgs e) => ++closed;
+        }
+
+        [TestMethod]
+        public void LeavingTheWindow_WithASubmenuOpen_ClosesTheSubmenu ()
+        {
+            PopupMenuButton button = WithSubmenu();
+            IDisposable attached = TestHost.Attach(button);
+            IMenuItem entry = OpenSubmenu(button);
+            try
+            {
+                attached.Dispose();
+                Assert.IsFalse(button.IsOpen, "A submenu left showing would sit over whatever screen comes next");
+            }
+            finally
+            {
+                entry.SubMenu!.Close();
+            }
+        }
+
         // ===========[ Helpers ]===================================
+        private static PopupMenuButton WithSubmenu ()
+        {
+            var insert = new PopupMenuItem("Insert");
+            insert.Items.Add(new PopupMenuItem("Row"));
+            var button = new PopupMenuButton(TestHost.RequiredContext);
+            button.MenuItems.Add(insert);
+            return button;
+        }
+
+        // Opens the button's menu and then its first entry's submenu, as tapping both does
+        private static IMenuItem OpenSubmenu (PopupMenuButton button)
+        {
+            button.IsOpen = true;
+            IMenu menu = button.ShownMenu!.Menu!;
+            IMenuItem entry = menu.GetItem(0)!;
+            menu.PerformIdentifierAction(entry.ItemId, 0);
+            Assert.IsTrue(button.IsOpen, "The submenu is part of the menu, so the menu is still open");
+            return entry;
+        }
+
         // An entry's icon leads its title as an image span; an entry with none at a level that has one leads with a blank
         //  span instead, which is no icon
         private static Drawable? LeadingIcon (IMenuItem entry)

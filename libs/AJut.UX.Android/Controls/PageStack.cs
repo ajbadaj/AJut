@@ -14,6 +14,7 @@ namespace AJut.UX.Controls
     using Android.Runtime;
     using Android.Util;
     using Android.Views;
+    using Android.Views.InputMethods;
     using Android.Widget;
     using Orientation = Android.Widget.Orientation;
 
@@ -41,6 +42,11 @@ namespace AJut.UX.Controls
     // without a layout pass. A page that is not the shown one takes no touches and no focus and is hidden from
     // accessibility, and one that can't be seen at all is invisible. Across the stack it is as thick as its thickest page
     // measured at the page length (plus the page padding and the dot strip); along the stack it takes the room it is given.
+    //
+    // Leaving a page: the keyboard, when it is somewhere on that page, goes to the stack itself, or to nothing while the
+    // screen is being touched, and the soft keyboard closes, so nothing typed after goes into a page nobody can see. A
+    // touch still under way there is canceled, so a button held on it stops repeating. A stack that is disabled shows no
+    // page as far as this goes.
     //
     // Swiping (IsSwipeEnabled, on by default): a drag that goes further along the stack than across it, past the touch
     // slop, is taken from whatever is under the finger (OnInterceptTouchEvent), and the parents are asked not to take it
@@ -1544,6 +1550,10 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            // Before anything is placed. Leaving a page can run the app's handlers, and those can pick yet another page. And a
+            //  page is hidden below once it can't be seen, which takes the focus off it before it could be handed on.
+            this.RefreshShownPage();
+
             int pageCount = this.Children.Count;
             int shownPage = this.EffectiveSelectedIndex;
 
@@ -1564,7 +1574,6 @@ namespace AJut.UX.Controls
                 host.TranslationX = this.IsHorizontal ? offset : 0f;
                 host.TranslationY = this.IsHorizontal ? 0f : offset;
                 host.Alpha = (float)PageStackRules.PageOpacity(i, m_position, m_inactivePageOpacity);
-                host.IsShownPage = (i == shownPage) && this.Enabled;
 
                 // A page past its neighbors' peeks can't be seen at all
                 host.Visibility = Math.Abs(i - m_position) > 1.0 ? ViewStates.Invisible : ViewStates.Visible;
@@ -1575,6 +1584,57 @@ namespace AJut.UX.Controls
             m_forwardButton.Visibility = buttonVisibility;
             m_backButton.Enabled = this.Enabled && PageStackRules.CanGoBack(shownPage);
             m_forwardButton.Enabled = this.Enabled && PageStackRules.CanGoForward(shownPage, pageCount);
+        }
+
+        // Settles which page takes touches and the keyboard, and leaves the one that no longer does. Every page is settled
+        //  before any is left, since leaving one can run the app's handlers, and those can come back here.
+        private void RefreshShownPage ()
+        {
+            int shownPage = this.Enabled ? this.EffectiveSelectedIndex : -1;
+            List<PageHost>? left = null;
+            for (int i = 0; i < m_pageHosts.Count; ++i)
+            {
+                PageHost host = m_pageHosts[i];
+                if (host.IsShownPage && (i != shownPage))
+                {
+                    left ??= new List<PageHost>();
+                    left.Add(host);
+                }
+
+                host.IsShownPage = i == shownPage;
+            }
+
+            if (left == null)
+            {
+                return;
+            }
+
+            foreach (PageHost host in left)
+            {
+                this.LeavePage(host);
+            }
+        }
+
+        private void LeavePage (PageHost host)
+        {
+            // A handler run for a page left before this one may have come back to this one, which then keeps the keyboard
+            if (!host.IsShownPage && host.HasFocus)
+            {
+                // The soft keyboard goes on typing into the field it opened for until it closes, whether or not that field
+                //  still has the focus
+                var keyboard = this.Context!.GetSystemService(Context.InputMethodService) as InputMethodManager;
+                keyboard?.HideSoftInputFromWindow(this.WindowToken, HideSoftInputFlags.None);
+
+                // While the screen is being touched the stack takes no focus, and asking it to would pass the focus on to
+                //  the first field of the page now shown. (Android 8 looks for another view to focus whenever one lets go,
+                //  so there a field may still get the focus, with the soft keyboard closed.)
+                if (this.IsInTouchMode || !this.RequestFocus())
+                {
+                    host.ClearFocus();
+                }
+            }
+
+            host.EndTouch();
         }
 
         // Moves each dot along its clip for how far the strip has slid
@@ -1919,6 +1979,9 @@ namespace AJut.UX.Controls
         private sealed class PageHost : FrameLayout
         {
             private bool m_isShownPage = true;
+            private bool m_isTouchUnderWay;
+            private bool m_isDispatchingTouch;
+            private bool m_isTouchEndDue;
 
             public PageHost (Context context) : base(context)
             {
@@ -1944,7 +2007,70 @@ namespace AJut.UX.Controls
                 }
             }
 
-            public override bool DispatchTouchEvent (MotionEvent? e) => m_isShownPage && base.DispatchTouchEvent(e);
+            /// <summary>
+            /// Cancels a touch under way on the page. The host passes nothing on once its page is not the shown one, the
+            /// finger's lift included, so without this whatever is held there would stay held.
+            /// </summary>
+            public void EndTouch ()
+            {
+                // From inside the touch's own dispatch (a page that pages on the press) it waits for that to end: until
+                //  then Android has not noted which view took the touch, and there is nobody to cancel it for
+                if (m_isDispatchingTouch)
+                {
+                    m_isTouchEndDue = true;
+                    return;
+                }
+
+                if (!m_isTouchUnderWay)
+                {
+                    return;
+                }
+
+                m_isTouchUnderWay = false;
+                long now = SystemClock.UptimeMillis();
+                using MotionEvent cancel = MotionEvent.Obtain(now, now, MotionEventActions.Cancel, 0f, 0f, 0)!;
+                cancel.SetSource(InputSourceType.Touchscreen);
+                base.DispatchTouchEvent(cancel);
+                cancel.Recycle();
+            }
+
+            public override bool DispatchTouchEvent (MotionEvent? e)
+            {
+                if (!m_isShownPage || (e == null))
+                {
+                    return false;
+                }
+
+                MotionEventActions action = e.ActionMasked;
+                bool isTaken;
+                m_isTouchEndDue = false;
+                m_isDispatchingTouch = true;
+                try
+                {
+                    isTaken = base.DispatchTouchEvent(e);
+                }
+                finally
+                {
+                    m_isDispatchingTouch = false;
+                }
+
+                if (action == MotionEventActions.Down)
+                {
+                    m_isTouchUnderWay = isTaken;
+                }
+                else if ((action == MotionEventActions.Up) || (action == MotionEventActions.Cancel))
+                {
+                    m_isTouchUnderWay = false;
+                }
+
+                if (m_isTouchEndDue)
+                {
+                    m_isTouchEndDue = false;
+                    this.EndTouch();
+                }
+
+                return isTaken;
+            }
         }
 
         // A progression button: an AJutButton, so it takes AJut's button look in every state, IsGhost and the accent. It

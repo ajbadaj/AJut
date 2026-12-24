@@ -82,7 +82,7 @@ namespace AJut.UX.Controls
         protected override void OnDetachedFromWindow ()
         {
             // A menu left showing from a view that has left its window would hold that window
-            m_shownMenu?.Dismiss();
+            this.CloseMenu();
             base.OnDetachedFromWindow();
         }
 
@@ -119,7 +119,7 @@ namespace AJut.UX.Controls
                 }
                 else
                 {
-                    m_shownMenu?.Dismiss();
+                    this.CloseMenu();
                 }
             }
         }
@@ -145,7 +145,7 @@ namespace AJut.UX.Controls
                 }
                 else
                 {
-                    m_shownMenu?.Dismiss();
+                    this.CloseMenu();
                 }
             }
         }
@@ -159,7 +159,7 @@ namespace AJut.UX.Controls
         {
             if (m_shownMenu != null)
             {
-                m_shownMenu.Dismiss();
+                this.CloseMenu();
             }
             else
             {
@@ -233,6 +233,23 @@ namespace AJut.UX.Controls
             this.SyncChecked(true);
             menu.Show();
             this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
+        }
+
+        // Closes the menu, and a submenu open from it.
+        //
+        // Where there is no room for a submenu beside its menu, as on a phone, the platform closes the menu's own popup as
+        //  the submenu opens and shows the submenu in another, which PopupMenu keeps no hold of: its Dismiss then does
+        //  nothing. Closing the submenu itself closes that popup, and the platform raises the menu's DismissEvent for it, so
+        //  the button hears of the close as it would for the menu.
+        private void CloseMenu ()
+        {
+            PopupMenu? menu = m_shownMenu;
+            menu?.Dismiss();
+            IMenu? entries = menu?.Menu;
+            for (int index = 0; (m_shownMenu != null) && ReferenceEquals(m_shownMenu, menu) && (index < (entries?.Size() ?? 0)); ++index)
+            {
+                entries!.GetItem(index)?.SubMenu?.Close();
+            }
         }
 
         // Each run of items between separators is a group, with the platform's divider between groups (Android 9 and up
