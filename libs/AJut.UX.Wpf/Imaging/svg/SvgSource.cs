@@ -29,25 +29,42 @@
             return new SvgSource();
         }
 
+        // Each of Freezable's four ways to copy is called on the new copy, with the one it is copied from
         protected override void CloneCore (Freezable sourceFreezable)
         {
             base.CloneCore(sourceFreezable);
-            var casted = (SvgSource)sourceFreezable;
-            casted.Root = this.Root.Duplicate();
-            casted.Metadata = this.Metadata.Duplicate();
+            this.CopyDrawingFrom((SvgSource)sourceFreezable);
+        }
+
+        protected override void CloneCurrentValueCore (Freezable sourceFreezable)
+        {
+            base.CloneCurrentValueCore(sourceFreezable);
+            this.CopyDrawingFrom((SvgSource)sourceFreezable);
+        }
+
+        protected override void GetAsFrozenCore (Freezable sourceFreezable)
+        {
+            base.GetAsFrozenCore(sourceFreezable);
+            this.CopyDrawingFrom((SvgSource)sourceFreezable);
+        }
+
+        protected override void GetCurrentValueAsFrozenCore (Freezable sourceFreezable)
+        {
+            base.GetCurrentValueAsFrozenCore(sourceFreezable);
+            this.CopyDrawingFrom((SvgSource)sourceFreezable);
+        }
+
+        private void CopyDrawingFrom (SvgSource source)
+        {
+            this.Root = source.Root?.Duplicate();
+            this.Metadata = source.Metadata?.Duplicate();
         }
 
         public class SvgTypeConverter : FileBasedSourceTypeConverter
         {
             protected override object ConvertFrom (ITypeDescriptorContext context, CultureInfo culture, Stream stream)
             {
-                IntPtr hwnd = IntPtr.Zero;
-                if (context is System.Windows.Markup.IProvideValueTarget castedContext && castedContext.TargetObject is DependencyObject thingOnUI)
-                {
-                    hwnd = WindowXT.GetHwnd(thingOnUI);
-                }
-
-                return SvgSerialization.LoadSvg(stream, hwnd);
+                return SvgSerialization.LoadSvg(stream);
             }
         }
     }

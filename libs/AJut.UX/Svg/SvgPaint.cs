@@ -41,7 +41,10 @@ namespace AJut.UX
         /// <summary>The gradient, for <see cref="eSvgPaintKind.Gradient"/></summary>
         public GradientBuilder Gradient { get; }
 
-        /// <summary>The paint as it was written in the document, for a toolkit that builds its brushes from text</summary>
+        /// <summary>
+        /// The paint as it was written in the document, with any currentColor given as the color it stands for, for a toolkit
+        /// that builds its brushes from text
+        /// </summary>
         public string Text { get; }
     }
 }

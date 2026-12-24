@@ -23,6 +23,9 @@ namespace AJut.UX
     //    both give one, as CSS has it. A g's paint reaches what is inside it, under anything nearer,
     //    and its opacity multiplies into it. Something that names no fill anywhere is filled black,
     //    as SVG has it, and none is no paint.
+    //  - currentColor, as a fill, a stroke or a gradient's stop: the color property, given and inherited
+    //    the same way, or black, SVG's own fallback, where the document gives none.
+    //  - fill-rule, given and inherited the same way: nonzero, SVG's default, or evenodd.
     //  - transform on a g, a path or a shape: translate, scale, rotate (about a point too), skew,
     //    skewX, skewY and matrix, and the CSS forms translateX/Y and scaleX/Y. A list applies its
     //    last entry first, and a group's transform reaches everything inside it.
@@ -40,9 +43,12 @@ namespace AJut.UX
         private static readonly Regex kTransformCapture = new Regex(@"([A-Za-z]+)\s*\(([^)]*)\)");
         private static readonly char[] kNumberListSeparators = { ',', ' ', '\t', '\r', '\n' };
         private static readonly Regex kRgbCapture = new Regex(@"rgba?\(([\w, #.]+)\)");
-        private static readonly string[] kPaintAttributes = { "fill", "stroke", "stroke-width", "opacity" };
+        // currentColor as a word of its own, in any case, and not as part of a longer name or an id
+        private static readonly Regex kCurrentColorCapture = new Regex(@"(?<![\w#-])currentColor(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly string[] kPaintAttributes = { "color", "fill", "fill-rule", "stroke", "stroke-width", "opacity" };
         private static readonly string[] kShapeNames = { "rect", "circle", "ellipse", "line", "polyline", "polygon" };
-        private static readonly SvgPaint kDefaultFill = SvgPaint.FromColor(new ColorArgb(255, 0, 0, 0));
+        private static readonly ColorArgb kBlack = ColorArgb.FromRgb(0, 0, 0);
+        private static readonly SvgPaint kDefaultFill = SvgPaint.FromColor(kBlack);
 
         // ===========[ Public Interface Methods ]==============================
         /// <summary>
@@ -135,9 +141,10 @@ namespace AJut.UX
         }
 
         // A fill or stroke: none is no paint, then a gradient where one is allowed, then a single color. What does not
-        //  read is no paint.
-        private static SvgPaint? ReadPaint (string text, bool allowGradient)
+        //  read is no paint. colorText is the color property where it is painted, null when the document gives none.
+        private static SvgPaint? ReadPaint (string text, string? colorText, bool allowGradient)
         {
+            text = ReplaceCurrentColor(text, colorText);
             if (text.Equals("none", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
@@ -149,6 +156,39 @@ namespace AJut.UX
             }
 
             return TryReadColor(text, out ColorArgb color) ? SvgPaint.FromColor(color, text) : null;
+        }
+
+        // currentColor stands for the color property, and for black, SVG's own fallback, when there is none that reads. The
+        //  color goes into the paint's text, rather than being read apart from it, because a gradient can have it for a stop
+        //  and WPF builds a gradient's brush from the text.
+        //  https://www.w3.org/TR/SVG11/color.html#ColorProperty
+        private static string ReplaceCurrentColor (string paintText, string? colorText)
+        {
+            return kCurrentColorCapture.Replace(paintText, _WriteColor);
+
+            string _WriteColor (Match _)
+            {
+                // Rounded up at the sixth place, so that a read which truncates to a byte and one which rounds both come back
+                //  to the same alpha
+                const double kAlphaPrecision = 1e6;
+                ColorArgb color = (colorText != null) && TryReadColor(colorText, out ColorArgb given) ? given : kBlack;
+                double alpha = Math.Ceiling((color.A / 255.0) * kAlphaPrecision) / kAlphaPrecision;
+                return Invariant($"rgba({color.R},{color.G},{color.B},{alpha:0.######})");
+            }
+        }
+
+        // SVG fills by nonzero unless the document asks for evenodd, and a value that does not read leaves that. Null leaves
+        //  it to the path data, for data that starts with XAML's F0 or F1. That is not svg, but WPF's SvgSerialization
+        //  wrote it for a nonzero geometry up to 2.4.1.
+        private static ePathFillRule? ReadFillRule (string? text, string pathText)
+        {
+            if (string.Equals(text, "evenodd", StringComparison.OrdinalIgnoreCase))
+            {
+                return ePathFillRule.EvenOdd;
+            }
+
+            bool isInPathData = (text == null) && pathText.TrimStart().StartsWith("F", StringComparison.OrdinalIgnoreCase);
+            return isInPathData ? null : ePathFillRule.Nonzero;
         }
 
         // rgb(r, g, b) and rgba(r, g, b, a) with a from 0 to 1, then hex with or without its #, then a color name. A
@@ -464,8 +504,9 @@ namespace AJut.UX
                 }
 
                 InheritedPaint paint = groupPaint.Under(ReadPaintProperties(element));
-                SvgPaint? fill = paint.Properties.TryGetValue("fill", out string? fillText) ? ReadPaint(fillText, allowGradient: false) : kDefaultFill;
-                SvgPaint? stroke = paint.Properties.TryGetValue("stroke", out string? strokeText) ? ReadPaint(strokeText, allowGradient: true) : null;
+                paint.Properties.TryGetValue("color", out string? colorText);
+                SvgPaint? fill = paint.Properties.TryGetValue("fill", out string? fillText) ? ReadPaint(fillText, colorText, allowGradient: false) : kDefaultFill;
+                SvgPaint? stroke = paint.Properties.TryGetValue("stroke", out string? strokeText) ? ReadPaint(strokeText, colorText, allowGradient: true) : null;
 
                 // A value that does not read leaves the default, rather than zeroing it
                 double strokeWidth = 1.0;
@@ -474,7 +515,17 @@ namespace AJut.UX
                     strokeWidth = parsedStrokeWidth;
                 }
 
-                return new SvgNode(element.Attributes["id"]?.Value, pathText, this.ReadTransformOf(element).Then(groupTransform), fill, stroke, strokeWidth, paint.Opacity);
+                paint.Properties.TryGetValue("fill-rule", out string? fillRuleText);
+                return new SvgNode(
+                    element.Attributes["id"]?.Value,
+                    pathText,
+                    this.ReadTransformOf(element).Then(groupTransform),
+                    fill,
+                    stroke,
+                    strokeWidth,
+                    paint.Opacity,
+                    ReadFillRule(fillRuleText, pathText)
+                );
             }
 
             // The path of a shape's outline, in path markup every toolkit's parser reads, or null for an element that is
@@ -599,9 +650,10 @@ namespace AJut.UX
             }
         }
 
-        // What a group passes down to what is inside it: its fill, stroke and stroke-width, under any an element or a
-        //  nearer group gives (inherit asks for the group's), and its opacity, which multiplies into each element's. SVG
-        //  draws a translucent group as a whole, so where its elements overlap this is a little lighter than SVG's.
+        // What a group passes down to what is inside it: its color, fill, fill-rule, stroke and stroke-width, under any an
+        //  element or a nearer group gives (inherit asks for the group's, and so does a color of currentColor), and its
+        //  opacity, which multiplies into each element's. SVG draws a translucent group as a whole, so where its elements
+        //  overlap this is a little lighter than SVG's.
         private sealed record InheritedPaint (IReadOnlyDictionary<string, string> Properties, double Opacity)
         {
             public static InheritedPaint None { get; } = new InheritedPaint(new Dictionary<string, string>(), 1.0);
@@ -611,7 +663,9 @@ namespace AJut.UX
                 var properties = new Dictionary<string, string>(this.Properties);
                 foreach (KeyValuePair<string, string> property in nearer)
                 {
-                    if ((property.Key != "opacity") && (property.Value != "inherit"))
+                    bool isInherited = (property.Value == "inherit")
+                        || ((property.Key == "color") && property.Value.Equals("currentColor", StringComparison.OrdinalIgnoreCase));
+                    if ((property.Key != "opacity") && !isInherited)
                     {
                         properties[property.Key] = property.Value;
                     }

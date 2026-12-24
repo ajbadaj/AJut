@@ -158,6 +158,73 @@ namespace AJut.UX.Tests
             Assert.IsNull(Node(document, "bare").Fill);
         }
 
+        [TestMethod]
+        public void ParseText_FillRule_IsNonzeroUnlessTheDocumentAsksForEvenOdd ()
+        {
+            Assert.AreEqual(ePathFillRule.Nonzero, _RuleOf(@"<path d=""M0,0 L1,1""/>"), "SVG's own default");
+            Assert.AreEqual(ePathFillRule.Nonzero, _RuleOf(@"<polygon points=""0,0 5,5 0,5""/>"), "A shape's too");
+            Assert.AreEqual(ePathFillRule.EvenOdd, _RuleOf(@"<path fill-rule=""evenodd"" d=""M0,0 L1,1""/>"));
+            Assert.AreEqual(ePathFillRule.EvenOdd, _RuleOf(@"<path style=""fill-rule:evenodd"" d=""M0,0 L1,1""/>"));
+            Assert.AreEqual(ePathFillRule.EvenOdd, _RuleOf(@"<path transform=""scale(2)"" fill-rule=""evenodd"" d=""M0,0 L1,1""/>"));
+            Assert.AreEqual(ePathFillRule.EvenOdd, _RuleOf(@"<g fill-rule=""evenodd""><path d=""M0,0 L1,1""/></g>"), "A group's reaches what is inside it");
+            Assert.AreEqual(ePathFillRule.Nonzero, _RuleOf(@"<g fill-rule=""evenodd""><path fill-rule=""nonzero"" d=""M0,0 L1,1""/></g>"));
+            Assert.AreEqual(ePathFillRule.Nonzero, _RuleOf(@"<path fill-rule=""sideways"" d=""M0,0 L1,1""/>"), "A value that does not read leaves the default");
+
+            static ePathFillRule _RuleOf (string element) => SvgParsing.ParseText($@"<svg id=""doc"" {kSvgNamespace}>{element}</svg>").DrawnNodes.Single().Path.FillRule;
+        }
+
+        // ===========[ currentColor ]===================================
+        // Most icon sets paint with it. It is the color property in force on what is drawn, and black, SVG's own fallback,
+        // when the document sets none.
+
+        [TestMethod]
+        public void ParseText_CurrentColor_IsBlackWhereTheDocumentSetsNoColor ()
+        {
+            ColorArgb black = ColorArgb.FromRgb(0, 0, 0);
+
+            SvgNode icon = Single(@"<path d=""M5 12h14""/>", @"viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""");
+            Assert.AreEqual<ColorArgb?>(black, icon.Stroke?.Color, "Set on the svg");
+            Assert.IsNull(icon.Fill, "Its fill of none stays none");
+
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<path fill=""currentColor"" d=""M0,0 L1,1""/>").Fill?.Color, "Set on the element");
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<g fill=""currentColor""><rect width=""1"" height=""1""/></g>").Fill?.Color, "Set on a group");
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<path style=""fill:none; stroke: currentColor"" d=""M0,0 L1,1""/>").Stroke?.Color, "Set in style");
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<path fill=""currentcolor"" d=""M0,0 L1,1""/>").Fill?.Color, "In lower case");
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<path stroke=""CURRENTCOLOR"" d=""M0,0 L1,1""/>").Stroke?.Color, "In upper case");
+            Assert.AreEqual<ColorArgb?>(black, Single(@"<path color=""nonsense"" fill=""currentColor"" d=""M0,0 L1,1""/>").Fill?.Color, "With a color that does not read");
+        }
+
+        [TestMethod]
+        public void ParseText_CurrentColor_IsTheColorTheDocumentSets ()
+        {
+            ColorArgb red = ColorArgb.FromRgb(255, 0, 0);
+            ColorArgb blue = ColorArgb.FromRgb(0, 0, 255);
+
+            Assert.AreEqual<ColorArgb?>(red, Single(@"<path color=""red"" fill=""currentColor"" d=""M0,0 L1,1""/>").Fill?.Color, "Set on the element");
+            Assert.AreEqual<ColorArgb?>(red, Single(@"<path stroke=""currentColor"" d=""M0,0 L1,1""/>", @"style=""color: #FF0000""").Stroke?.Color, "Set in the svg's style");
+            Assert.AreEqual<ColorArgb?>(blue, Single(@"<g color=""red"" fill=""currentColor""><path color=""blue"" d=""M0,0 L1,1""/></g>").Fill?.Color, "The color nearest what is drawn, not the one beside the fill");
+            Assert.AreEqual<ColorArgb?>(red, Single(@"<g color=""red""><path color=""currentColor"" fill=""currentColor"" d=""M0,0 L1,1""/></g>").Fill?.Color, "A color of currentColor is the one around it");
+            Assert.AreEqual<ColorArgb?>(new ColorArgb(128, 255, 0, 0), Single(@"<path color=""#80FF0000"" fill=""currentColor"" d=""M0,0 L1,1""/>").Fill?.Color, "Its alpha comes with it");
+            Assert.AreEqual<ColorArgb?>(ColorArgb.FromRgb(0, 0, 0), Single(@"<path color=""red"" d=""M0,0 L1,1""/>").Fill?.Color, "A color alone paints nothing: a path that names no fill is black");
+        }
+
+        [TestMethod]
+        public void ParseText_CurrentColorInAGradient_IsAStopOfThatColor ()
+        {
+            SvgPaint plain = Single(@"<path stroke=""linear-gradient(90deg, currentColor 0%, #0000FF 100%)"" d=""M0,0 L1,1""/>").Stroke;
+            Assert.AreEqual(eSvgPaintKind.Gradient, plain?.Kind);
+            CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 0 }, plain.Gradient.Stops[0].ARGB, "Black where the document sets no color");
+            CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, plain.Gradient.Stops[1].ARGB, "The other stop is left alone");
+
+            SvgPaint colored = Single(@"<path color=""red"" stroke=""radial-gradient(#0000FF, currentcolor 80%)"" d=""M0,0 L1,1""/>").Stroke;
+            CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 0 }, colored?.Gradient.Stops[1].ARGB, "The color the document sets");
+            Assert.AreEqual(0.8f, colored.Gradient.Stops[1].Offset, 1e-6f, "The stop keeps its place");
+
+            // WPF builds its brush from the text, so the text has to read as the same gradient by itself
+            Assert.IsTrue(AJutColorHelper.TryGetGradientFromString(colored.Text, out GradientBuilder fromText));
+            CollectionAssert.AreEqual(colored.Gradient.Stops[1].ARGB, fromText.Stops[1].ARGB);
+        }
+
         // ===========[ Shapes ]===================================
 
         [TestMethod]

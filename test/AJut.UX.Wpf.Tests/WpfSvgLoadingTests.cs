@@ -4,12 +4,15 @@ namespace AJut.UX.Tests
     using System.Globalization;
     using System.IO;
     using System.Linq;
+    using System.Runtime.CompilerServices;
     using System.Text;
     using System.Threading;
     using System.Windows;
     using System.Windows.Media;
+    using AJut.Storage;
     using AJut.Tree;
     using AJut.UX;
+    using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
@@ -21,6 +24,37 @@ namespace AJut.UX.Tests
     {
         private const double kTolerance = 1e-9;
         private const string kSvgNamespace = "xmlns=\"http://www.w3.org/2000/svg\"";
+
+        // Two squares in one path, both drawn the same way around, that cross at (7, 7)
+        private const string kOverlappingSquares = "M0,0 H10 V10 H0 Z M5,5 H15 V15 H5 Z";
+
+        // Written by the 2.4.1 package's WriteSvgTo, as it wrote them: a padded icon, a stroke under a scale, a gradient
+        //  stroke, a circle and curves in a group, and a nonzero geometry an app had made itself
+        private const string kSavedIcon = @"<?xml version=""1.0"" encoding=""utf-8"" standalone=""no""?>
+<svg id=""icon"" width=""24px"" height=""24px"" viewBox=""6 6 12 12"" version=""1.1"" xmlns=""http://www.w3.org/2000/svg"">
+  <path id=""r"" style=""fill:rgb(0,0,0);stroke-width:1px;"" d=""M6,6L18,6 18,18 6,18z"" />
+</svg>";
+        private const string kSavedScaledStroke = @"<?xml version=""1.0"" encoding=""utf-8"" standalone=""no""?>
+<svg id=""doc"" width=""NaNpx"" height=""NaNpx"" viewBox=""0 0 3 3"" version=""1.1"" xmlns=""http://www.w3.org/2000/svg"">
+  <g id=""wide"">
+    <path transform=""matrix(3 0 0 3 0 0)"" id=""a"" style=""fill:rgb(0,0,0);stroke:rgb(0,0,0);stroke-width:6px;"" d=""M0,0L1,1"" />
+  </g>
+</svg>";
+        private const string kSavedGradientStroke = @"<?xml version=""1.0"" encoding=""utf-8"" standalone=""no""?>
+<svg id=""doc"" width=""10px"" height=""10px"" viewBox=""0 0 10 10"" version=""1.1"" xmlns=""http://www.w3.org/2000/svg"">
+  <path id=""a"" style=""fill:none;stroke:linear-gradient(-90.00000deg, rgb(255,0,0) 0%, rgb(0,0,255) 100%);stroke-width:1px;"" d=""M0,0L10,10"" />
+</svg>";
+        private const string kSavedCurves = @"<?xml version=""1.0"" encoding=""utf-8"" standalone=""no""?>
+<svg id=""doc"" width=""24px"" height=""24px"" viewBox=""0 -2.5 24 26.5"" version=""1.1"" xmlns=""http://www.w3.org/2000/svg"">
+  <g id=""layer"">
+    <path id=""c"" style=""fill:rgba(255,0,0,0.501961);stroke-width:1px;opacity:0.5000"" d=""M0,12A12,12,0,1,0,24,12A12,12,0,1,0,0,12z"" />
+    <path id=""q"" style=""fill:rgb(0,0,0);stroke-width:1px;opacity:0.5000"" d=""M0,0Q5,5 10,0 15,-5 20,0C1,2 3,4 5,6 7,8 7,8 9,10A2,3,0,0,1,13,14z M1,1L4,1 4,4"" />
+  </g>
+</svg>";
+        private const string kSavedFillRulePrefix = @"<?xml version=""1.0"" encoding=""utf-8"" standalone=""no""?>
+<svg id=""doc"" width=""15px"" height=""15px"" viewBox=""0 0 15 15"" version=""1.1"" xmlns=""http://www.w3.org/2000/svg"">
+  <path id=""a"" style=""fill:rgb(255,0,0);"" d=""F1M0,0L10,0 10,10 0,10z M5,5L15,5 15,15 5,15z"" />
+</svg>";
 
         // ===========[ The tree ]===================================
 
@@ -103,6 +137,33 @@ namespace AJut.UX.Tests
                 SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><!-- made by hand --><path id=""a"" d=""M0,0 L1,1""/></svg>");
                 Assert.IsNotNull(source);
                 Assert.IsNotNull(Find(source, "a"));
+            });
+        }
+
+        [TestMethod]
+        public void LoadSvg_PathThatDoesNotParse_IsLeftOutAndTheRestLoads ()
+        {
+            StaTestThread.Run(() =>
+            {
+                foreach (string unreadable in new[] { "none", "M0,0 L5", "M0,0 X5,5" })
+                {
+                    SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""bad"" d=""{unreadable}""/><path id=""good"" d=""M0,0 L1,1""/></svg>");
+                    CollectionAssert.AreEqual(new[] { "good" }, source.Root.Children.Select(c => c.Id).ToArray(), $"d=\"{unreadable}\" draws nothing, and costs the drawing nothing else");
+                    Assert.IsNotNull(Find(source, "good").Data);
+                }
+            });
+        }
+
+        [TestMethod]
+        public void LoadSvg_Millimeters_Are96ToTheInchOnEveryDisplay ()
+        {
+            StaTestThread.Run(() =>
+            {
+                // WPF scales its units to the display itself, so this only fails on one that is scaled
+                SvgSource source = Load($@"<svg id=""doc"" width=""25.4mm"" height=""2.54cm"" viewBox=""0 0 10 10"" {kSvgNamespace}><rect id=""box"" width=""10"" height=""10""/></svg>");
+                Assert.AreEqual(96.0, source.Metadata.Width, kTolerance);
+                Assert.AreEqual(96.0, source.Metadata.Height, kTolerance);
+                AssertRect(new Rect(0, 0, 96, 96), Find(source, "box").Data.Bounds);
             });
         }
 
@@ -324,6 +385,26 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        public void LoadSvg_OverlappingPartsOfAPath_FillUnlessEvenOddIsAskedFor ()
+        {
+            StaTestThread.Run(() =>
+            {
+                Assert.IsTrue(_FillsWhereItOverlaps("", ""), "SVG's own default, nonzero");
+                Assert.IsTrue(_FillsWhereItOverlaps("", @"fill-rule=""nonzero"""));
+                Assert.IsFalse(_FillsWhereItOverlaps("", @"fill-rule=""evenodd"""));
+                Assert.IsFalse(_FillsWhereItOverlaps("", @"style=""fill-rule: evenodd"""));
+                Assert.IsFalse(_FillsWhereItOverlaps(@"fill-rule=""evenodd""", ""), "A group's reaches its paths");
+                Assert.IsTrue(_FillsWhereItOverlaps(@"fill-rule=""evenodd""", @"fill-rule=""nonzero"""), "The path's own wins");
+            });
+
+            static bool _FillsWhereItOverlaps (string groupAttributes, string pathAttributes)
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><g {groupAttributes}><path id=""a"" {pathAttributes} d=""{kOverlappingSquares}""/></g></svg>");
+                return Find(source, "a").Data.FillContains(new Point(7, 7));
+            }
+        }
+
         // ===========[ Shapes, viewBox and group paint ]===================================
 
         [TestMethod]
@@ -451,6 +532,306 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        public void WriteSvgTo_StrokeUnderAScale_KeepsItsWidthHoweverOftenItIsSaved ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><g transform=""scale(3)""><path id=""a"" stroke=""#000000"" stroke-width=""2"" d=""M0,0 L1,1""/></g></svg>");
+                Assert.AreEqual(6.0, Find(source, "a").StrokeWidth, kTolerance);
+                Assert.AreEqual(6.0, Find(RoundTrip(source), "a").StrokeWidth, 1e-6);
+                Assert.AreEqual(6.0, Find(RoundTrip(RoundTrip(source)), "a").StrokeWidth, 1e-6);
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_StrokeWidthOfZero_StaysZero ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" stroke=""#0000FF"" stroke-width=""0"" d=""M0,0 L10,10""/></svg>");
+                Assert.AreEqual(0.0, Find(RoundTrip(source), "a").StrokeWidth, kTolerance);
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_DrawingWithPadding_KeepsItsPadding ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource icon = Load($@"<svg id=""icon"" width=""24"" height=""24"" viewBox=""0 0 24 24"" {kSvgNamespace}><rect id=""r"" x=""6"" y=""6"" width=""12"" height=""12""/></svg>");
+                AssertRect(new Rect(6, 6, 12, 12), Find(RoundTrip(icon), "r").Data.Bounds);
+
+                SvgSource scaled = Load($@"<svg id=""icon"" width=""48"" height=""100"" viewBox=""0 0 24 24"" {kSvgNamespace}><rect id=""r"" x=""6"" y=""6"" width=""12"" height=""12""/></svg>");
+                AssertRect(new Rect(12, 38, 24, 24), Find(scaled, "r").Data.Bounds);
+                AssertRect(new Rect(12, 38, 24, 24), Find(RoundTrip(scaled), "r").Data.Bounds);
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_DrawingMissingAWidthOrHeight_StaysWhereItWas ()
+        {
+            StaTestThread.Run(() =>
+            {
+                foreach (string size in new[] { "", @"viewBox=""5 5 20 10""", @"width=""200"" viewBox=""0 0 20 10""", @"height=""30""" })
+                {
+                    SvgSource source = Load($@"<svg id=""doc"" {size} {kSvgNamespace}><rect id=""r"" x=""6"" y=""7"" width=""3"" height=""2""/></svg>");
+                    SvgSource readBack = RoundTrip(source);
+                    AssertRect(Find(source, "r").Data.Bounds, Find(readBack, "r").Data.Bounds, $"With [{size}]");
+                    Assert.AreEqual(source.Metadata.Width, readBack.Metadata.Width, $"With [{size}]");
+                    Assert.AreEqual(source.Metadata.Height, readBack.Metadata.Height, $"With [{size}]");
+                }
+
+                Assert.IsFalse(Written(Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" d=""M0,0 L1,1""/></svg>")).Contains("NaN"), "No size is written as none");
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_GradientStroke_KeepsItsDirectionCenterAndRadius ()
+        {
+            StaTestThread.Run(() =>
+            {
+                foreach (string angle in new[] { "0", "30", "90", "180", "225" })
+                {
+                    SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" stroke=""linear-gradient({angle}deg, #FF0000 0%, #0000FF 100%)"" d=""M0,0 L10,10""/></svg>");
+                    var before = (LinearGradientBrush)Find(source, "a").StrokeBrush;
+                    var after = (LinearGradientBrush)Find(RoundTrip(source), "a").StrokeBrush;
+                    AssertPoint(before.StartPoint, after.StartPoint);
+                    AssertPoint(before.EndPoint, after.EndPoint);
+                }
+
+                SvgSource radial = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" stroke=""radial-gradient(ellipse 30% 20% at 25% 75%, #FF0000 0%, #0000FF 100%)"" d=""M0,0 L10,10""/></svg>");
+                var readBack = (RadialGradientBrush)Find(RoundTrip(radial), "a").StrokeBrush;
+                AssertPoint(new Point(0.25, 0.75), readBack.GradientOrigin);
+                Assert.AreEqual(0.3, readBack.RadiusX, 1e-6);
+                Assert.AreEqual(0.2, readBack.RadiusY, 1e-6);
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_FillRule_ReadsBackTheSame ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""whole"" d=""{kOverlappingSquares}""/><path id=""cut"" fill-rule=""evenodd"" d=""{kOverlappingSquares}""/></svg>");
+                SvgSource readBack = RoundTrip(source);
+                Assert.IsTrue(Find(readBack, "whole").Data.FillContains(new Point(7, 7)));
+                Assert.IsFalse(Find(readBack, "cut").Data.FillContains(new Point(7, 7)));
+                Assert.IsFalse(Written(source).Contains("d=\"F"), "XAML's fill rule prefix is not svg path data");
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_NewFile_MakesIt ()
+        {
+            StaTestThread.Run(() => WithScratchFolder(folder =>
+            {
+                string path = Path.Combine(folder, "new.svg");
+                SvgSerialization.WriteSvgTo(Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" d=""M0,0 L1,1""/></svg>"), path);
+                Assert.IsNotNull(Find(SvgSerialization.LoadSvg(path), "a"));
+            }));
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_ExistingFile_IsReplacedWhole ()
+        {
+            StaTestThread.Run(() => WithScratchFolder(folder =>
+            {
+                string path = Path.Combine(folder, "drawing.svg");
+                File.WriteAllText(path, $@"<svg id=""doc"" {kSvgNamespace}><!-- {new string('x', 4000)} --><path id=""old"" d=""M0,0 L1,1""/></svg>");
+                SvgSerialization.WriteSvgTo(Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""new"" d=""M0,0 L1,1""/></svg>"), path);
+
+                SvgSource saved = SvgSerialization.LoadSvg(path);
+                Assert.IsNotNull(Find(saved, "new"));
+                Assert.IsNull(Find(saved, "old"));
+                Assert.AreEqual(1, Directory.GetFiles(folder).Length, "Nothing the save made on the way is left beside it");
+            }));
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_DrawingWithNoPaths_LeavesTheFileAsItWas ()
+        {
+            StaTestThread.Run(() => WithScratchFolder(folder =>
+            {
+                string path = Path.Combine(folder, "words.svg");
+                string words = $@"<svg id=""doc"" {kSvgNamespace}><text x=""1"" y=""2"">Only words</text></svg>";
+                File.WriteAllText(path, words);
+                SvgSource source = SvgSerialization.LoadSvg(path);
+
+                // Text is not kept in the tree, so a save of this one would lose it
+                Assert.ThrowsExactly<InvalidOperationException>(() => SvgSerialization.WriteSvgTo(source, path));
+                Assert.AreEqual(words, File.ReadAllText(path));
+                Assert.AreEqual(1, Directory.GetFiles(folder).Length);
+            }));
+        }
+
+        [TestMethod]
+        public void ConvertPathToSvg_Written_KeepsItsPath ()
+        {
+            StaTestThread.Run(() =>
+            {
+                foreach (Geometry data in new[] { Geometry.Parse("M0,0 L10,10 L0,10 Z"), new RectangleGeometry(new Rect(2, 3, 4, 5)) })
+                {
+                    var path = new System.Windows.Shapes.Path { Data = data, Fill = Brushes.Red };
+                    SvgTreeElement readBack = TreeTraversal<SvgTreeElement>.All(RoundTrip(SvgSerialization.ConvertPathToSvg(path)).Root).SingleOrDefault(e => e.Data != null);
+                    Assert.IsNotNull(readBack, $"A {data.GetType().Name} is written");
+                    AssertRect(data.Bounds, readBack.Data.Bounds);
+                    Assert.AreEqual(Colors.Red, SolidColorOf(readBack.FillBrush));
+                }
+            });
+        }
+
+        [TestMethod]
+        public void WriteSvgTo_TreeBuiltByHand_KeepsEveryPathWhereItsTransformsPutIt ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var root = new SvgTreeElement("root", new RectangleGeometry(new Rect(0, 0, 1, 1)), Brushes.Red, 0.0, null) { LocalTransform = new TranslateTransform(100, 0) };
+                var under = new SvgTreeElement("under", new RectangleGeometry(new Rect(0, 0, 2, 2)), Brushes.Red, 0.0, null) { LocalTransform = new ScaleTransform(2, 2) };
+                var group = new SvgTreeElement("group", new TranslateTransform(0, 50));
+                var inGroup = new SvgTreeElement("inGroup", new RectangleGeometry(new Rect(0, 0, 3, 3)), Brushes.Red, 0.0, null);
+                root.InsertChild(0, under);
+                root.InsertChild(1, group);
+                group.InsertChild(0, inGroup);
+
+                SvgSource readBack = RoundTrip(new SvgSource(root, new SvgMetadata("doc", 200, 200)));
+                AssertRect(new Rect(100, 0, 1, 1), Find(readBack, "root").Data.Bounds);
+                AssertRect(new Rect(100, 0, 4, 4), Find(readBack, "under").Data.Bounds);
+                AssertRect(new Rect(100, 50, 3, 3), Find(readBack, "inGroup").Data.Bounds);
+            });
+        }
+
+        // ===========[ Files the 2.4.1 package saved ]===================================
+
+        [TestMethod]
+        public void LoadSvg_FilesSavedByAnEarlierVersion_StillLoad ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource icon = Load(kSavedIcon);
+                Assert.AreEqual(24.0, icon.Metadata.Width, kTolerance);
+                AssertRect(new Rect(0, 0, 24, 24), Find(icon, "r").Data.Bounds);
+
+                // That version wrote the size of an svg that gave none as NaNpx
+                SvgSource scaled = Load(kSavedScaledStroke);
+                Assert.IsTrue(double.IsNaN(scaled.Metadata.Width));
+                AssertRect(new Rect(0, 0, 3, 3), Find(scaled, "a").Data.Bounds);
+                Assert.AreEqual(18.0, Find(scaled, "a").StrokeWidth, 1e-6);
+
+                SvgTreeElement gradient = Find(Load(kSavedGradientStroke), "a");
+                Assert.IsNull(gradient.FillBrush);
+                Assert.AreEqual(2, ((LinearGradientBrush)gradient.StrokeBrush).GradientStops.Count);
+
+                SvgSource curves = Load(kSavedCurves);
+                Assert.AreEqual(Color.FromArgb(0x80, 0xFF, 0, 0), SolidColorOf(Find(curves, "c").FillBrush));
+                Assert.AreEqual(0.5, Find(curves, "q").Opacity, kTolerance);
+
+                // XAML's fill rule prefix, which it wrote for a nonzero geometry an app had made itself
+                Assert.AreEqual(new Rect(0, 0, 15, 15), Find(Load(kSavedFillRulePrefix), "a").Data.Bounds);
+            });
+        }
+
+        // ===========[ Copies ]===================================
+
+        [TestMethod]
+        public void SvgSource_Clone_CopiesTheDrawing ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" width=""10"" {kSvgNamespace}><path id=""a"" opacity=""0.5"" fill=""#FF0000"" d=""M0,0 L1,1""/></svg>");
+                foreach (SvgSource copy in new[] { (SvgSource)source.Clone(), (SvgSource)source.CloneCurrentValue(), (SvgSource)source.GetAsFrozen(), (SvgSource)source.GetCurrentValueAsFrozen() })
+                {
+                    Assert.AreEqual(10.0, copy.Metadata.Width, kTolerance);
+                    SvgTreeElement copied = Find(copy, "a");
+                    Assert.AreEqual(0.5, copied.Opacity, kTolerance);
+                    Assert.IsNotNull(copied.Data);
+
+                    copied.FillBrush = Brushes.Blue;
+                    Assert.AreEqual(Colors.Red, SolidColorOf(Find(source, "a").FillBrush), "Recoloring the copy leaves the original alone");
+                }
+
+                Assert.IsNull(((SvgSource)new SvgSource().Clone()).Root, "One with nothing in it copies to another");
+            });
+        }
+
+        [TestMethod]
+        public void SvgTreeElement_Duplicate_KeepsOpacityAndTransform ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var group = new SvgTreeElement("group", new TranslateTransform(10, 0)) { Opacity = 0.5 };
+                group.InsertChild(0, new SvgTreeElement("a", Geometry.Parse("M0,0 L1,1"), Brushes.Red, 2.0, Brushes.Blue, 0.25));
+
+                SvgTreeElement copy = group.Duplicate();
+                Assert.AreEqual(0.5, copy.Opacity, kTolerance);
+                Assert.AreSame(group.LocalTransform, copy.LocalTransform);
+                Assert.AreEqual(0.25, copy.Children.Single().Opacity, kTolerance);
+            });
+        }
+
+        // ===========[ The Svg control ]===================================
+
+        [TestMethod]
+        public void Svg_ControlsLetGoOf_AreNotKeptByTheSourceTheyShared ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" d=""M0,0 L1,1""/></svg>");
+                // More than one control, since WPF itself keeps the only owner of a Freezable that isn't frozen (as it does a
+                //  Border's on a brush), and lets go of it once there is another
+                WeakReference[] items = _ShowAndLetGo(source, 10);
+                for (int pass = 0; pass < 2; ++pass)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                Assert.AreEqual(0, items.Count(i => i.IsAlive), "A source outlives the controls that show it, so it can't hold what they made");
+                GC.KeepAlive(source);
+            });
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference[] _ShowAndLetGo (SvgSource source, int controlCount)
+            {
+                return Enumerable.Range(0, controlCount).Select(_ => new WeakReference(new Svg { Source = source }.Items)).ToArray();
+            }
+        }
+
+        [TestMethod]
+        public void Svg_ItemsFollowTheSourcesElements ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" d=""M0,0 L1,1""/><path id=""b"" d=""M0,0 L1,1""/></svg>");
+                var svg = new Svg { Source = source };
+                CollectionAssert.AreEqual(new[] { "doc", "a", "b" }, svg.Items.Select(i => i.Id).ToArray());
+
+                var late = new SvgTreeElement("late", null);
+                source.Root.InsertChild(1, late);
+                late.InsertChild(0, new SvgTreeElement("under", null));
+                CollectionAssert.AreEqual(new[] { "doc", "a", "late", "under", "b" }, svg.Items.Select(i => i.Id).ToArray(), "One added later is followed as well");
+
+                source.Root.RemoveChild(late);
+                late.InsertChild(1, new SvgTreeElement("gone", null));
+                CollectionAssert.AreEqual(new[] { "doc", "a", "b" }, svg.Items.Select(i => i.Id).ToArray());
+            });
+        }
+
+        [TestMethod]
+        public void Svg_SourceChanged_LetsGoOfTheOldOne ()
+        {
+            StaTestThread.Run(() =>
+            {
+                SvgSource source = Load($@"<svg id=""doc"" {kSvgNamespace}><path id=""a"" d=""M0,0 L1,1""/></svg>");
+                var svg = new Svg { Source = source };
+                ObservableFlatTreeStore<SvgTreeElement> oldItems = svg.Items;
+                svg.Source = null;
+
+                source.Root.InsertChild(0, new SvgTreeElement("late", null));
+                Assert.AreEqual(0, oldItems.Count, "The items it showed no longer follow the source");
+            });
+        }
+
         // ===========[ Transforms ]===================================
 
         [TestMethod]
@@ -557,6 +938,53 @@ namespace AJut.UX.Tests
             });
         }
 
+        // ===========[ Transforms of a tree built by hand ]===================================
+
+        [TestMethod]
+        public void FinalTransform_NestedElements_AppliesTheInnerTransformFirst ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var outer = new SvgTreeElement("outer", new ScaleTransform(2, 2));
+                var inner = new SvgTreeElement("inner", new TranslateTransform(10, 0));
+                outer.InsertChild(0, inner);
+                AssertPoint(new Point(20, 0), inner.FinalTransform.Value.Transform(new Point(0, 0)));
+            });
+        }
+
+        [TestMethod]
+        public void FinalTransform_TransformOrParentChangedAfterItWasRead_IsWorkedOutAgain ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var outer = new SvgTreeElement("outer", new ScaleTransform(2, 2));
+                var middle = new SvgTreeElement("middle", null);
+                var inner = new SvgTreeElement("inner", new TranslateTransform(10, 0));
+                middle.InsertChild(0, inner);
+                AssertPoint(new Point(10, 0), _Origin(inner));
+
+                int timesTold = 0;
+                inner.PropertyChanged += (s, e) => timesTold += e.PropertyName == nameof(SvgTreeElement.FinalTransform) ? 1 : 0;
+
+                inner.LocalTransform = new TranslateTransform(5, 0);
+                AssertPoint(new Point(5, 0), _Origin(inner));
+                Assert.AreEqual(1, timesTold);
+
+                outer.InsertChild(0, middle);
+                AssertPoint(new Point(10, 0), _Origin(inner));
+                Assert.AreEqual(2, timesTold, "What is under a moved element moves with it");
+
+                outer.LocalTransform = new ScaleTransform(3, 3);
+                AssertPoint(new Point(15, 0), _Origin(inner));
+
+                outer.RemoveChild(middle);
+                middle.Parent = null;
+                AssertPoint(new Point(5, 0), _Origin(inner));
+            });
+
+            static Point _Origin (SvgTreeElement element) => element.FinalTransform.Value.Transform(new Point(0, 0));
+        }
+
         // ===========[ Helpers ]===================================
 
         private static SvgSource Load (string svgText)
@@ -571,6 +999,27 @@ namespace AJut.UX.Tests
             SvgSerialization.WriteSvgTo(source, written);
             written.Position = 0;
             return SvgSerialization.LoadSvg(written);
+        }
+
+        private static string Written (SvgSource source)
+        {
+            using var written = new MemoryStream();
+            SvgSerialization.WriteSvgTo(source, written);
+            return Encoding.UTF8.GetString(written.ToArray());
+        }
+
+        private static void WithScratchFolder (Action<string> body)
+        {
+            string folder = Path.Combine(AppContext.BaseDirectory, $"svg-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                body(folder);
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
 
         private static SvgTreeElement LoadPath (string style)
@@ -603,6 +1052,14 @@ namespace AJut.UX.Tests
         {
             Assert.AreEqual(expected.X, actual.X, 1e-6, $"x of {actual}");
             Assert.AreEqual(expected.Y, actual.Y, 1e-6, $"y of {actual}");
+        }
+
+        private static void AssertRect (Rect expected, Rect actual, string message = "")
+        {
+            Assert.AreEqual(expected.X, actual.X, 1e-6, $"x of {actual}, not {expected}. {message}");
+            Assert.AreEqual(expected.Y, actual.Y, 1e-6, $"y of {actual}, not {expected}. {message}");
+            Assert.AreEqual(expected.Width, actual.Width, 1e-6, $"Width of {actual}, not {expected}. {message}");
+            Assert.AreEqual(expected.Height, actual.Height, 1e-6, $"Height of {actual}, not {expected}. {message}");
         }
     }
 }

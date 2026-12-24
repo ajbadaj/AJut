@@ -1,7 +1,6 @@
 ﻿namespace AJut.UX
 {
     using System;
-    using System.Collections.Generic;
     using System.Globalization;
     using System.Linq;
     using System.Text;
@@ -11,6 +10,7 @@
     using System.Xml;
     using AJut.Storage;
     using AJut.Tree;
+    using AJut.UX.Helpers;
     using File = System.IO.File;
     using Stream = System.IO.Stream;
 
@@ -19,7 +19,8 @@
     /// </summary>
     public static class SvgSerialization
     {
-        private const double mm_per_inch = 25.4;
+        private const string kSvgNamespace = "http://www.w3.org/2000/svg";
+        private const string kXamlNonzeroPrefix = "F1";
 
         // ==================== [ Main Interface ] ========================
 
@@ -39,32 +40,19 @@
         /// </summary>
         public static SvgSource LoadSvg (Stream stream)
         {
-            return LoadSvg(stream, IntPtr.Zero);
+            // Lengths in mm and cm are read at 96 to the inch, never at the display's dpi: a WPF unit is 1/96 of an inch on
+            //  every display, and WPF scales it to the display's dpi itself, so reading at that dpi would scale it twice
+            SvgDocument document = SvgParsing.Parse(stream);
+            return document == null ? null : new SvgSource(ToTreeElement(document.Root), document.Metadata);
         }
 
         /// <summary>
-        /// Load an <see cref="SvgSource"/> from the given stream, providing hwnd for accurate calculation of dpi conversion for units specified in mm
+        /// Load an <see cref="SvgSource"/> from the given stream. The same as <see cref="LoadSvg(Stream)"/>: <paramref name="hwnd"/>
+        /// is not needed, since lengths in mm and cm come to the same number of WPF units on every display.
         /// </summary>
         public static SvgSource LoadSvg (Stream stream, IntPtr hwnd)
         {
-            // Note: This is a bit hacky
-            double dpiX = 96.0;
-            double dpiY = 96.0;
-            try
-            {
-                // Note: This is a bit hacky as we do not have access to an actual display yet. That means this will
-                //  be the default display's dpi I believe.
-                using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromHwnd(hwnd))
-                {
-                    dpiX = graphics.DpiX;
-                    dpiY = graphics.DpiY;
-                }
-            }
-            catch { }
-
-
-            SvgDocument document = SvgParsing.Parse(stream, dpiX, dpiY);
-            return document == null ? null : new SvgSource(ToTreeElement(document.Root), document.Metadata);
+            return LoadSvg(stream);
         }
 
         /// <summary>
@@ -77,142 +65,87 @@
         }
 
         /// <summary>
-        /// Write an <see cref="SvgSource"/> to the given file path
+        /// Write an <see cref="SvgSource"/> to the given file path, making the file or replacing the one there. A save that fails
+        /// leaves the file that was there as it was.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Nothing in <paramref name="source"/> has a path to write</exception>
         public static void WriteSvgTo (SvgSource source, string filePath)
         {
-            using (Stream file = File.Open(filePath, System.IO.FileMode.Truncate, System.IO.FileAccess.Write))
+            // The drawing goes to a new file beside the old one, which takes the old one's place only once it is whole.
+            //  Written over the old one, a save that failed part way would leave neither drawing.
+            string target = System.IO.Path.GetFullPath(filePath);
+            string replacement = $"{target}.{Guid.NewGuid():N}.tmp";
+            bool isWhole = false;
+            try
             {
-                WriteSvgTo(source, file);
+                using (Stream file = File.Create(replacement))
+                {
+                    WriteSvgTo(source, file);
+                }
+
+                isWhole = true;
+                if (File.Exists(target))
+                {
+                    // Unlike a move over it, this keeps the old file's attributes and permissions
+                    File.Replace(replacement, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.Move(replacement, target);
+                }
+            }
+            finally
+            {
+                // Windows can fail a replace with the old file already gone (ReplaceFile's ERROR_UNABLE_TO_MOVE_REPLACEMENT),
+                //  and then the new one is the only drawing left, so it stays
+                if (File.Exists(replacement) && (!isWhole || File.Exists(target)))
+                {
+                    File.Delete(replacement);
+                }
             }
         }
 
         /// <summary>
         /// Write an <see cref="SvgSource"/> to the given stream
         /// </summary>
+        /// <exception cref="InvalidOperationException">Nothing in <paramref name="source"/> has a path to write, and nothing was written</exception>
         public static void WriteSvgTo (SvgSource source, Stream stream)
         {
-            // Note: This is a bit hacky
-            double dpiX = 96.0;
-            double dpiY = 96.0;
-            try
+            if (!TreeTraversal<SvgTreeElement>.All(source.Root).Any(e => e.Data != null))
             {
-                // Note: This is a bit hacky as we do not have access to an actual display yet. That means this will
-                //  be the default display's dpi I believe.
-                using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromHwnd(IntPtr.Zero))
-                {
-                    dpiX = graphics.DpiX;
-                    dpiY = graphics.DpiY;
-                }
+                throw new InvalidOperationException("There is nothing to write: no element of this svg has a path");
             }
-            catch { }
 
             XmlDocument doc = new XmlDocument();
             doc.AppendChild(doc.CreateXmlDeclaration("1.0", Encoding.UTF8.EncodingName, "no"));
-            var svg = doc.CreateNode(XmlNodeType.Element, "svg", "http://www.w3.org/2000/svg");
+            var svg = doc.CreateNode(XmlNodeType.Element, "svg", kSvgNamespace);
             doc.AppendChild(svg);
 
-            _AddAttr(svg, "id", source.Metadata.Id);
-            int hor_mm_scaler = (int)Math.Round((source.Metadata.Width / dpiX) * mm_per_inch);
-            int ver_mm_scaler = (int)Math.Round((source.Metadata.Height / dpiY) * mm_per_inch);
+            AddAttribute(svg, "id", source.Metadata.Id);
 
-            // The viewbox is specified as a rect which acts as the coordinate space
-            var rects = TreeTraversal<SvgTreeElement>.All(source.Root).Where(e => e.Data != null).Select(e => e.Data.Bounds).ToList();
-            Rect rectCollector = rects.First();
-
-            foreach (var element in rects.Skip(1))
-            {
-                rectCollector = Rect.Union(rectCollector, element);
-            }
-
-
-            int width = (int)rectCollector.Width;
-            int height = (int)rectCollector.Height;
             // Every number is written culture-invariant: svg numbers use a period whatever culture the app runs in
-            _AddAttr(svg, "width", FormattableString.Invariant($"{source.Metadata.Width}px"));
-            _AddAttr(svg, "height", FormattableString.Invariant($"{source.Metadata.Height}px"));
-            _AddAttr(svg, "viewBox", FormattableString.Invariant($"{_RoundForViewbox(rectCollector.Left)} {_RoundForViewbox(rectCollector.Top)} {_RoundForViewbox(rectCollector.Width)} {_RoundForViewbox(rectCollector.Height)}"));
-            _AddAttr(svg, "version", "1.1");
+            AddAttribute(svg, "width", IsSize(source.Metadata.Width) ? FormattableString.Invariant($"{source.Metadata.Width}px") : null);
+            AddAttribute(svg, "height", IsSize(source.Metadata.Height) ? FormattableString.Invariant($"{source.Metadata.Height}px") : null);
 
-            double _RoundForViewbox (double _part) => Math.Round(_part, 6, MidpointRounding.ToZero);
-
-            var processingQueue = new Queue<SvgWriteElement>();
-            source.Root.Children.ForEach(c => processingQueue.Enqueue(new SvgWriteElement { Parent = svg, Element = c }));
-            while (processingQueue.Count > 0)
+            // The elements are already placed in the svg's own width and height, padding and all, so the viewBox is that size
+            //  from 0,0. The bounds of what is drawn would stretch the drawing over its padding.
+            if (TryGetDrawingSize(source.Metadata, out double drawingWidth, out double drawingHeight))
             {
-                var evalTarget = processingQueue.Dequeue();
-                XmlNode buildTargetNode;
-                Action writeLast = null;
-
-                // Path unique stuff
-                if (evalTarget.Element.Data != null)
-                {
-                    buildTargetNode = doc.CreateNode(XmlNodeType.Element, "path", "http://www.w3.org/2000/svg");
-                    writeLast = () => _AddAttr(buildTargetNode, "d", ((IFormattable)evalTarget.Element.Data).ToString(null, CultureInfo.InvariantCulture));
-
-                    // The data is written as the geometry's own figures, and a read puts a path's transforms (its own,
-                    //  its groups' and the viewBox's) on the geometry, so they go with it or the path comes back moved
-                    Transform geometryTransform = evalTarget.Element.Data.Transform;
-                    if ((geometryTransform != null) && !geometryTransform.Value.IsIdentity)
-                    {
-                        _AddAttr(buildTargetNode, "transform", TransformToJsString(geometryTransform));
-                    }
-                }
-                // Geom unique stuff
-                else
-                {
-                    buildTargetNode = doc.CreateNode(XmlNodeType.Element, "g", "http://www.w3.org/2000/svg");
-                    if (evalTarget.Element.LocalTransform != null && evalTarget.Element.LocalTransform != Transform.Identity)
-                    {
-                        writeLast = () => _AddAttr(buildTargetNode, "transform", TransformToJsString(evalTarget.Element.LocalTransform));
-                    }
-                }
-
-                _AddAttr(buildTargetNode, "id", evalTarget.Element.Id);
-
-                // Style
-                string fill = "";
-                if (BrushToJSString(evalTarget.Element.FillBrush) is string brushTxt)
-                {
-                    fill = $"fill:{brushTxt};";
-                }
-                else if (evalTarget.Element.Data != null)
-                {
-                    // SVG fills a path that names no fill black, so a path with none says so
-                    fill = "fill:none;";
-                }
-
-                string stroke = "";
-                if (BrushToJSString(evalTarget.Element.StrokeBrush) is string strokeTxt)
-                {
-                    stroke = $"stroke:{strokeTxt};";
-                }
-
-                string opacity = "";
-                if (evalTarget.Element.Opacity < 1.0)
-                {
-                    opacity = FormattableString.Invariant($"opacity:{evalTarget.Element.Opacity:0.0000}");
-                }
-
-                string strokeWidth = "";
-                if (evalTarget.Element.StrokeWidth > 0.0)
-                {
-                    strokeWidth = FormattableString.Invariant($"stroke-width:{evalTarget.Element.StrokeWidth}px;");
-                }
-
-                string style = $"{fill}{stroke}{strokeWidth}{opacity}";
-                if (style.IsNotNullOrEmpty())
-                {
-                    _AddAttr(buildTargetNode, "style", style);
-                }
-
-                writeLast?.Invoke();
-
-                evalTarget.Parent.AppendChild(buildTargetNode);
-                evalTarget.Element.Children.ForEach(c => processingQueue.Enqueue(new SvgWriteElement { Parent = buildTargetNode, Element = c }));
+                AddAttribute(svg, "viewBox", FormattableString.Invariant($"0 0 {drawingWidth} {drawingHeight}"));
             }
 
-            doc.AppendChild(svg);
+            AddAttribute(svg, "version", "1.1");
+
+            // The svg element stands for a root that only groups. A root with a path of its own (ConvertPathToSvg makes one)
+            //  is written inside it.
+            if (source.Root.Data != null)
+            {
+                WriteElement(svg, source.Root, String.Empty);
+            }
+            else
+            {
+                source.Root.Children.ForEach(c => WriteElement(svg, c, TransformToJsString(source.Root.LocalTransform)));
+            }
 
             XmlWriterSettings settings = new XmlWriterSettings
             {
@@ -225,22 +158,158 @@
             {
                 doc.Save(writer);
             }
-
-            // A value there is none of (a path the document gave no id) writes no attribute
-            void _AddAttr (XmlNode _target, string _key, object _value)
-            {
-                if (_value == null)
-                {
-                    return;
-                }
-
-                var _attr = doc.CreateAttribute(_key);
-                _attr.Value = _value.ToString();
-                _target.Attributes.Append(_attr);
-            }
         }
 
         // ==================== [ Helper Utilities ] ========================
+
+        // Writes an element and what is under it, depth first, which is the order it is drawn in. A path can't hold other
+        //  elements in svg, so what is under one goes beside it, after it, and outerTransform brings along the transforms of
+        //  parents that wrote no g to carry them.
+        private static void WriteElement (XmlNode target, SvgTreeElement element, string outerTransform)
+        {
+            string transform = JoinTransforms(outerTransform, TransformToJsString(element.LocalTransform));
+            if (element.Data == null)
+            {
+                XmlNode group = target.OwnerDocument.CreateNode(XmlNodeType.Element, "g", kSvgNamespace);
+                AddAttribute(group, "id", element.Id);
+                AddAttribute(group, "style", BuildStyle(element, null, element.StrokeWidth));
+                AddAttribute(group, "transform", transform);
+                target.AppendChild(group);
+                element.Children.ForEach(c => WriteElement(group, c, String.Empty));
+                return;
+            }
+
+            // A geometry of any kind as a path, since only a path's text is svg path data (a RectangleGeometry's is its
+            //  type's name). The text is its own figures, and a read puts a path's transforms (its own, its groups' and the
+            //  viewBox's) on the geometry, so they go with it or the path comes back moved.
+            PathGeometry geometry = PathGeometry.CreateFromGeometry(element.Data);
+            Matrix geometryMatrix = geometry.Transform?.Value ?? Matrix.Identity;
+            string geometryTransform = geometryMatrix.IsIdentity ? String.Empty : TransformToJsString(geometry.Transform);
+
+            // SVG scales a stroke along with its path. WPF does not scale one by its geometry's transform, so an element's
+            //  width is as it is drawn, and is written as it is before that transform scales it: the square root of how much
+            //  the transform scales an area, as SvgMatrix.AverageScale has it for a read.
+            double scale = Math.Sqrt(Math.Abs(geometryMatrix.Determinant));
+            double strokeWidth = scale > 0.0 ? element.StrokeWidth / scale : element.StrokeWidth;
+
+            // XAML starts path data with F1 for a nonzero fill, which svg does not have: it says so with fill-rule, and only
+            //  for evenodd, since nonzero is its default
+            string pathData = ((IFormattable)geometry).ToString(null, CultureInfo.InvariantCulture);
+            if (pathData.StartsWith(kXamlNonzeroPrefix, StringComparison.Ordinal))
+            {
+                pathData = pathData.Substring(kXamlNonzeroPrefix.Length);
+            }
+
+            XmlNode path = target.OwnerDocument.CreateNode(XmlNodeType.Element, "path", kSvgNamespace);
+            AddAttribute(path, "transform", JoinTransforms(transform, geometryTransform));
+            AddAttribute(path, "id", element.Id);
+            AddAttribute(path, "style", BuildStyle(element, geometry, strokeWidth));
+            AddAttribute(path, "d", pathData);
+            target.AppendChild(path);
+            element.Children.ForEach(c => WriteElement(target, c, transform));
+        }
+
+        // An element's paint, or null when it has none. geometry is null for a group.
+        private static string BuildStyle (SvgTreeElement element, PathGeometry geometry, double strokeWidth)
+        {
+            StringBuilder style = new StringBuilder();
+            if (BrushToJSString(element.FillBrush) is string fill)
+            {
+                style.Append($"fill:{fill};");
+            }
+            else if (geometry != null)
+            {
+                // SVG fills a path that names no fill black, so a path with none says so
+                style.Append("fill:none;");
+            }
+
+            if (geometry?.FillRule == FillRule.EvenOdd)
+            {
+                style.Append("fill-rule:evenodd;");
+            }
+
+            string stroke = BrushToJSString(element.StrokeBrush);
+            if (stroke != null)
+            {
+                style.Append($"stroke:{stroke};");
+            }
+
+            // SVG draws a stroke that names no width 1 wide, so a stroke of no width says so
+            if ((strokeWidth > 0.0) || ((geometry != null) && (stroke != null)))
+            {
+                style.Append(FormattableString.Invariant($"stroke-width:{strokeWidth}px;"));
+            }
+
+            if (element.Opacity < 1.0)
+            {
+                style.Append(FormattableString.Invariant($"opacity:{element.Opacity:0.0000}"));
+            }
+
+            return style.Length > 0 ? style.ToString() : null;
+        }
+
+        // The size the elements were placed in when the svg was read: its width and height, with the viewBox it was read with
+        //  standing in for either one it does not give, as in SvgParsing. False for an svg with neither, whose elements are
+        //  placed in no size at all.
+        private static bool TryGetDrawingSize (SvgMetadata metadata, out double width, out double height)
+        {
+            width = metadata.Width;
+            height = metadata.Height;
+            if (IsSize(width) && IsSize(height))
+            {
+                return true;
+            }
+
+            // The x and y of its corner, then its width and height
+            if (!metadata.TryGetArbitraryData("viewBox", out string viewBox)
+                || (viewBox.Split(new[] { ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries) is not { Length: 4 } box)
+                || !Double.TryParse(box[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double boxWidth)
+                || !Double.TryParse(box[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double boxHeight)
+                || !IsSize(boxWidth)
+                || !IsSize(boxHeight))
+            {
+                return false;
+            }
+
+            if (IsSize(width))
+            {
+                height = width * boxHeight / boxWidth;
+            }
+            else if (IsSize(height))
+            {
+                width = height * boxWidth / boxHeight;
+            }
+            else
+            {
+                width = boxWidth;
+                height = boxHeight;
+            }
+
+            return true;
+        }
+
+        // An svg that gives no size has a NaN one, and a Path that was never laid out has a size of 0
+        private static bool IsSize (double length) => Double.IsFinite(length) && (length > 0.0);
+
+        // Two transform lists as one, or null when there is nothing in either
+        private static string JoinTransforms (string outer, string inner)
+        {
+            string joined = $"{outer} {inner}".Trim();
+            return joined.Length > 0 ? joined : null;
+        }
+
+        // A value there is none of (a path the document gave no id, a group with no paint) writes no attribute
+        private static void AddAttribute (XmlNode target, string key, string value)
+        {
+            if (value == null)
+            {
+                return;
+            }
+
+            XmlAttribute attribute = target.OwnerDocument.CreateAttribute(key);
+            attribute.Value = value;
+            target.Attributes.Append(attribute);
+        }
 
         private static string BrushToJSString (this Brush brush)
         {
@@ -250,11 +319,10 @@
             }
             else if (brush is LinearGradientBrush lgb)
             {
+                // CSS measures a gradient's angle clockwise from straight up, and y runs down
                 StringBuilder sb = new StringBuilder();
-                Vector up = new Vector(0, 1);
-                Vector dir = (Vector)lgb.EndPoint - (Vector)lgb.StartPoint;
-                dir.Normalize();
-                double angle = Vector.AngleBetween(up, dir);
+                Vector dir = lgb.EndPoint - lgb.StartPoint;
+                double angle = Math.Atan2(dir.X, -dir.Y) * 180.0 / Math.PI;
 
                 _AppendWithGradientText(sb, "linear", FormattableString.Invariant($"{angle:0.00000}deg"), lgb.GradientStops);
                 return sb.ToString();
@@ -262,7 +330,11 @@
             else if (brush is RadialGradientBrush rgb)
             {
                 StringBuilder sb = new StringBuilder();
-                _AppendWithGradientText(sb, "radial", FormattableString.Invariant($"at {rgb.Center.X:0.000}px {rgb.Center.Y:0.000}px"), rgb.GradientStops);
+                // Its numbers are fractions of the drawn bounds, which CSS writes as percents. A read puts the center in
+                //  GradientOrigin (CoerceUtils), so that is the point written.
+                Point center = rgb.GradientOrigin;
+                string shape = FormattableString.Invariant($"ellipse {rgb.RadiusX * 100.0:0.####}% {rgb.RadiusY * 100.0:0.####}% at {center.X * 100.0:0.####}% {center.Y * 100.0:0.####}%");
+                _AppendWithGradientText(sb, "radial", shape, rgb.GradientStops);
                 return sb.ToString();
             }
 
@@ -339,7 +411,8 @@
 
         // The shared read, in WPF's types. WPF parses the path data itself, as it always has, and the transform goes
         //  on the geometry, never on the element, so the template, which also applies each element's FinalTransform,
-        //  does not apply it twice.
+        //  does not apply it twice. Null for a path WPF cannot read, which is left out as a path with no data is, so that one
+        //  bad path does not cost the drawing the rest.
         private static SvgTreeElement ToTreeElement (SvgNode node)
         {
             if (!node.IsDrawn)
@@ -347,14 +420,28 @@
                 var group = new SvgTreeElement(node.Id, null);
                 foreach (SvgNode child in node.Children)
                 {
-                    group.AddChild(ToTreeElement(child));
+                    if (ToTreeElement(child) is SvgTreeElement element)
+                    {
+                        group.AddChild(element);
+                    }
                 }
 
                 return group;
             }
 
-            PathGeometry geometry = new PathGeometry();
-            geometry.AddGeometry(Geometry.Parse(node.PathText));
+            // The shared read has the document's fill-rule on its own path. Adding a geometry to another brings its figures and
+            //  not its rule, so it is set here.
+            PathGeometry geometry = new PathGeometry { FillRule = node.Path?.FillRule == ePathFillRule.EvenOdd ? FillRule.EvenOdd : FillRule.Nonzero };
+            try
+            {
+                geometry.AddGeometry(Geometry.Parse(node.PathText));
+            }
+            catch (FormatException exc)
+            {
+                Logger.LogError($"[SVG] Left out a path that could not be read, with the id '{node.Id}'", exc);
+                return null;
+            }
+
             if (!node.Transform.IsIdentity)
             {
                 SvgMatrix m = node.Transform;
@@ -377,12 +464,6 @@
             }
 
             return new SolidColorBrush(Color.FromArgb(paint.Color.A, paint.Color.R, paint.Color.G, paint.Color.B));
-        }
-
-        private class SvgWriteElement
-        {
-            public XmlNode Parent { get; init; }
-            public SvgTreeElement Element { get; init; }
         }
     }
 }
