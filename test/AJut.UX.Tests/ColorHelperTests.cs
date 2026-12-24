@@ -170,6 +170,17 @@ namespace AJut.UX.Tests
             _DoAssertRadial("radial-gradient(circle at bottom right, #FF0000, #0000FF)", 1f, 1f, 0.5f, 0.5f);
             _DoAssertRadial("radial-gradient(circle at center, #FF0000, #0000FF)", 0.5f, 0.5f, 0.5f, 0.5f);
 
+            // Each side names its own axis, in either order, and center takes the one left
+            _DoAssertRadial("radial-gradient(circle at top right, #FF0000, #0000FF)", 1f, 0f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at right top, #FF0000, #0000FF)", 1f, 0f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at bottom left, #FF0000, #0000FF)", 0f, 1f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at top, #FF0000, #0000FF)", 0.5f, 0f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at left, #FF0000, #0000FF)", 0f, 0.5f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at center left, #FF0000, #0000FF)", 0f, 0.5f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at center bottom, #FF0000, #0000FF)", 0.5f, 1f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at 25% top, #FF0000, #0000FF)", 0.25f, 0f, 0.5f, 0.5f);
+            _DoAssertRadial("radial-gradient(circle at right 25%, #FF0000, #0000FF)", 1f, 0.25f, 0.5f, 0.5f);
+
             // Percentage center position
             _DoAssertRadial("radial-gradient(circle at 25% 75%, #FF0000, #0000FF)", 0.25f, 0.75f, 0.5f, 0.5f);
 

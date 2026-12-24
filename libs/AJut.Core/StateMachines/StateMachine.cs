@@ -46,6 +46,7 @@ namespace AJut.StateMachines
         private readonly int m_maxStepsPerSettle;
         private readonly long m_maxTickDelta;
         private readonly State[] m_settlePath;
+        private readonly Queue<StateChangedEventArgs> m_reportsToRaise;
         private readonly SynchronizationContext? m_ownerContext;
         private readonly int m_ownerThreadId;
         private State? m_currentState;
@@ -55,6 +56,7 @@ namespace AJut.StateMachines
         private int m_updateDepth;
         private bool m_isSettleRequested;
         private bool m_isSettling;
+        private bool m_isReporting;
         private int m_conditionStamp = kNoConditionStamp;
         private CancellationTokenSource? m_stateCancellation;
 
@@ -86,6 +88,10 @@ namespace AJut.StateMachines
             //  handful of steps, so a definition with a large MaxStepsPerSettle costs no more per machine than any other
             const int kSettlePathLength = 16;
             m_settlePath = new State[Math.Min(kSettlePathLength, m_maxStepsPerSettle)];
+
+            // Room for more reports than handlers writing back ever have waiting, so a settle has nothing to allocate
+            const int kRoomForWaitingReports = 4;
+            m_reportsToRaise = new Queue<StateChangedEventArgs>(kRoomForWaitingReports);
             m_ownerContext = ownerContext;
             m_ownerThreadId = Environment.CurrentManagedThreadId;
         }
@@ -104,7 +110,9 @@ namespace AJut.StateMachines
         /// Raised once per settle that leaves the machine in a different state than the one last reported, after every
         /// <see cref="StateEntered"/> and <see cref="StateExited"/> of that settle. <see cref="Start"/> always raises it,
         /// with a null <see cref="StateChangedEventArgs.From"/>. A settle that ends where it began raises nothing, even if
-        /// it passed through other states on the way.
+        /// it passed through other states on the way. When a handler writes and moves the machine again, the move is made at
+        /// once, and is reported after every handler has heard the report being raised, so all of them hear the changes in
+        /// the order they happened.
         /// </summary>
         public event EventHandler<StateChangedEventArgs>? StateChanged;
 
@@ -501,14 +509,34 @@ namespace AJut.StateMachines
         private void ReportIfMoved ()
         {
             State current = m_currentState!;
-            if (current == m_reportedState)
+            if (current != m_reportedState)
+            {
+                State? from = m_reportedState;
+                m_reportedState = current;
+                m_reportsToRaise.Enqueue(new StateChangedEventArgs(from, current, m_enteredBy));
+            }
+
+            // A handler that writes settles the machine from inside the report being raised. Raising that settle's report
+            //  right here would reach the handlers after the one writing before the report they are still waiting for, so it
+            //  waits its turn, and the loop already running raises it.
+            if (m_isReporting)
             {
                 return;
             }
 
-            State? from = m_reportedState;
-            m_reportedState = current;
-            this.StateChanged?.Invoke(this, new StateChangedEventArgs(from, current, m_enteredBy));
+            // A handler that throws leaves the reports behind it waiting, and the next settle raises them first
+            m_isReporting = true;
+            try
+            {
+                while (m_reportsToRaise.TryDequeue(out StateChangedEventArgs report))
+                {
+                    this.StateChanged?.Invoke(this, report);
+                }
+            }
+            finally
+            {
+                m_isReporting = false;
+            }
         }
 
         private void UseUpTriggersReadByLastCondition ()

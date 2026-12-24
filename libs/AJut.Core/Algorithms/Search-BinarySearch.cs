@@ -44,13 +44,18 @@
         {
             if (list.Count == 0)
             {
-                return 0;
+                return ~0;
             }
 
             if (list.Count == 1)
             {
                 int comparisonResult = compareTargetToItem(list[0]);
-                return comparisonResult <= 0 ? ~0 : ~1;
+                if (comparisonResult == 0)
+                {
+                    return 0;
+                }
+
+                return comparisonResult < 0 ? ~0 : ~1;
             }
 
             return BinarySearchXT_Helper(list, 0, list.Count - 1, list.Count / 2, compareTargetToItem);

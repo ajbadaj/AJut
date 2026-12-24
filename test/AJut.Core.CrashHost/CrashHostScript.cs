@@ -22,12 +22,31 @@ namespace AJut.Core.CrashHost
     }
 
     /// <summary>
-    /// What the crash host logs before it dies, shared with the tests so they know what to count.
+    /// What the crash host logs before it dies, and what it can be told to do instead, shared with the tests so they know what
+    /// to count.
     /// </summary>
     public static class CrashHostScript
     {
         public const int kBurstLineCount = 2000;
         public const int kTrailingLineCount = 200;
+
+        /// <summary>
+        /// First argument: print <see cref="kProcessIdPrefix"/> and the process id, then wait to be killed
+        /// </summary>
+        public const string kWaitCommand = "wait";
+
+        /// <summary>
+        /// First argument: print <see cref="kProcessIdPrefix"/> and the process id, then as many lines as the second argument
+        /// says on standard output and on standard error, both at once, then exit with 0
+        /// </summary>
+        public const string kPrintCommand = "print";
+
+        /// <summary>How long <see cref="kWaitCommand"/> waits before it exits by itself, so none is ever left behind</summary>
+        public const int kLongestWaitInMilliseconds = 180000;
+
+        public const string kProcessIdPrefix = "PID ";
+        public const string kOutputLine = "out";
+        public const string kErrorLine = "err";
 
         public const string kBurstTag = "[BURST]";
         public const string kErrorTag = "[ERROR-LINE]";

@@ -77,8 +77,7 @@
                         break;
                     }
 
-                    // To path in this way, we must gurantee that the children we get are indexable
-                    //  thus this will throw if they are not of IList
+                    // The path is built of indices, so children that are not a list are counted through to find one
                     var children = this.TraversalParameters.GetChildrenMethod.Invoke(parent);
                     if (children is IList listChild)
                     {
@@ -86,7 +85,7 @@
                     }
                     else
                     {
-                        treePath.Push(children.Count(_ => _ != target));
+                        treePath.Push(children.TakeWhile(child => child != target).Count());
                     }
 
                     target = parent;
@@ -220,10 +219,15 @@
                 return eNextTraversalMove.Quit;
             }
 
-            // Make sure we're allowed to run our action
-            if (!this.State.HasPendingEvalItems || (this.TraversalParameters.EnforcesLevelRestriction && !this.TraversalParameters.DepthLimits.Passes(next.DepthFromOrigin)))
+            // Make sure we're allowed to run our action. Going down through children, everything under a node past the deepest
+            //  level is past it too, so that is where to prune. A node above the levels asked for still leads to them, and in the
+            //  other directions the next node is only ever found from this one, so those are passed over instead.
+            if (this.TraversalParameters.EnforcesLevelRestriction && !this.TraversalParameters.DepthLimits.Passes(next.DepthFromOrigin))
             {
-                return eNextTraversalMove.PruneAndContinueSearching;
+                bool canPrune = (this.TraversalParameters.FlowDirection == eTraversalFlowDirection.ThroughChildren)
+                    && this.TraversalParameters.DepthLimits.IsPastDeepestLevel(next.DepthFromOrigin);
+
+                return canPrune ? eNextTraversalMove.PruneAndContinueSearching : eNextTraversalMove.SkipAndContinueSearching;
             }
 
             // Note: Evaluting type before predicate because some predicates are actually typed
@@ -449,7 +453,7 @@
                     {
                         if (targetChildStartIndex != -1)
                         {
-                            nextEvals.Add(new TreeEvalItem<TTreeNode>(child, new TreeNodePath(this.TargetPath)));
+                            nextEvals.Add(new TreeEvalItem<TTreeNode>(child, this.TargetPath.CopyAndSwapEndForSibling(sourceIndex)));
                         }
                         else
                         {
@@ -472,10 +476,10 @@
 
                 if (this.IsUniqueInIteration(child))
                 {
-                    // If we're already targeting a completed path, we don't want to add to it
+                    // If we're already targeting a completed path, we don't want to add to it, only to say which sibling this is
                     if (targetChildStartIndex != -1)
                     {
-                        nextEvals.Add(new TreeEvalItem<TTreeNode>(child, new TreeNodePath(this.TargetPath)));
+                        nextEvals.Add(new TreeEvalItem<TTreeNode>(child, this.TargetPath.CopyAndSwapEndForSibling(currentChildIndex)));
                     }
                     else
                     {
@@ -506,7 +510,7 @@
                 {
                     for (int childIndex = index + 1; childIndex < children.Count; ++childIndex)
                     {
-                        nextEvals.Add(new TreeEvalItem<TTreeNode>(children[childIndex], path.CopyAndAddToPath(index)));
+                        nextEvals.Add(new TreeEvalItem<TTreeNode>(children[childIndex], path.CopyAndAddToPath(childIndex)));
                     }
 
                     return;
@@ -644,6 +648,7 @@
                 // Iterate over the children, saving the current one into toVisit until we reach
                 //  the target, that will give us the sibling before target
                 TTreeNode toVisit = null;
+                int toVisitIndex = -1;
                 foreach (var child in m_traversalParameters.GetChildrenMethod(parent))
                 {
                     if (child == this.Target)
@@ -652,6 +657,7 @@
                     }
 
                     toVisit = child;
+                    ++toVisitIndex;
                 }
 
                 // If there are no siblings before target, then we need to move up to the parent
@@ -665,7 +671,7 @@
                     // If there was an adjacent sibling, then we need to get the last leaf node of it, that is the next
                     //  evaluation. When that item gets evaluated, it will go through this same process which will lead
                     //  to any of it's siblings, andtheir last leaf, etc. etc. giving us a depth first search backwards
-                    nextEval = this.GetLastLeaf(toVisit, this.CurrentDepthFromOrigin, new TreeNodePath(this.TargetPath));
+                    nextEval = this.GetLastLeaf(toVisit, this.CurrentDepthFromOrigin, this.TargetPath.CopyAndSwapEndForSibling(toVisitIndex));
                 }
             }
 

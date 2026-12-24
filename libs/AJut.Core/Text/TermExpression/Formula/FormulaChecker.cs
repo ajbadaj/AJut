@@ -28,6 +28,7 @@ namespace AJut.Text
         private readonly int m_maxDepth;
         private readonly int m_baseDepth;
         private readonly string m_functionName;
+        private readonly TermFunctions.CheckBudget m_budget;
         private readonly List<eTermKind> m_slotKinds = new List<eTermKind>();
         private readonly Dictionary<string, int> m_slotByName;
         private readonly HashSet<string> m_parameterNames;
@@ -41,7 +42,7 @@ namespace AJut.Text
         private TermError m_error;
         private TermError m_innerError;
         private string m_chain;
-        private bool m_failedOnDepth;
+        private bool m_failedOnLimit;
 
         // ===========[ Setup/Construction/Teardown ]==========================
 
@@ -52,7 +53,8 @@ namespace AJut.Text
             bool ignoreNameCase,
             int maxDepth,
             int baseDepth,
-            string functionName
+            string functionName,
+            TermFunctions.CheckBudget budget
         )
         {
             m_text = text;
@@ -62,6 +64,7 @@ namespace AJut.Text
             m_maxDepth = maxDepth;
             m_baseDepth = baseDepth;
             m_functionName = functionName;
+            m_budget = budget;
 
             StringComparer comparer = ignoreNameCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
             m_slotByName = new Dictionary<string, int>(comparer);
@@ -86,7 +89,8 @@ namespace AJut.Text
                 options.IgnoreNameCase,
                 options.MaxDepthOrDefault,
                 0,
-                null
+                null,
+                new TermFunctions.CheckBudget()
             );
             return checker.CheckStatements(statements, wants);
         }
@@ -105,7 +109,8 @@ namespace AJut.Text
                 options.IgnoreNameCase,
                 options.MaxDepthOrDefault,
                 0,
-                null
+                null,
+                new TermFunctions.CheckBudget()
             );
             return checker.CheckStatements(new List<FormulaSyntax> { template }, eTermKind.String);
         }
@@ -119,7 +124,8 @@ namespace AJut.Text
             TermFunctions.Entry entry,
             eTermKind[] argumentKinds,
             int baseDepth,
-            int maxDepth
+            int maxDepth,
+            TermFunctions.CheckBudget budget
         )
         {
             var checker = new FormulaChecker(
@@ -129,7 +135,8 @@ namespace AJut.Text
                 functions.IgnoresNameCase,
                 maxDepth,
                 baseDepth,
-                entry.Name
+                entry.Name,
+                budget
             );
             for (int index = 0; index < argumentKinds.Length; ++index)
             {
@@ -793,6 +800,7 @@ namespace AJut.Text
                 kinds,
                 m_baseDepth + m_depth + 1,
                 m_maxDepth,
+                m_budget,
                 out CheckedFormula failure
             );
             if (body == null)
@@ -974,7 +982,7 @@ namespace AJut.Text
                 return null;
             }
 
-            m_failedOnDepth |= failure.FailedOnDepth;
+            m_failedOnLimit |= failure.FailedOnLimit;
             m_chain = $"inside {functionName}, {failure.Chain}";
             m_innerError = failure.InnerError;
             return this.Fail(call.Start, $"{this.CallText(call)} at {At(call.Start)}: {m_chain}");
@@ -986,7 +994,7 @@ namespace AJut.Text
                 m_error,
                 m_innerError,
                 m_chain ?? FormulaMessages.LowerFirst(m_error.Message),
-                m_failedOnDepth
+                m_failedOnLimit
             );
         }
 
@@ -995,7 +1003,7 @@ namespace AJut.Text
             ++m_depth;
             if (m_baseDepth + m_depth > m_maxDepth)
             {
-                m_failedOnDepth = true;
+                m_failedOnLimit = true;
                 string how = m_baseDepth > 0 ? "Nesting and functions calling functions go" : "This nests";
                 this.Fail(index, $"{how} more than {m_maxDepth} deep at {At(index)}.");
                 return false;
@@ -1237,14 +1245,14 @@ namespace AJut.Text
             };
         }
 
-        public static CheckedFormula Failed (TermError error, TermError innerError, string chain, bool failedOnDepth)
+        public static CheckedFormula Failed (TermError error, TermError innerError, string chain, bool failedOnLimit)
         {
             return new CheckedFormula
             {
                 Error = error,
                 InnerError = innerError ?? (error.FunctionName != null ? error : null),
                 Chain = chain,
-                FailedOnDepth = failedOnDepth,
+                FailedOnLimit = failedOnLimit,
             };
         }
 
@@ -1281,9 +1289,10 @@ namespace AJut.Text
         public string Chain { get; private init; }
 
         /// <summary>
-        /// Whether it failed only because of how deep it was called, which says nothing about a call from somewhere shallower
+        /// Whether it failed only because of how deep it was called, or how many function bodies its parse led to, which says
+        /// nothing about a call from somewhere shallower or from another text
         /// </summary>
-        public bool FailedOnDepth { get; private init; }
+        public bool FailedOnLimit { get; private init; }
 
         public IReadOnlyList<TermError> Errors => this.InnerError == null || ReferenceEquals(this.InnerError, this.Error)
             ? new[] { this.Error }

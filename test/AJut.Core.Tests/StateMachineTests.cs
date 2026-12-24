@@ -404,6 +404,39 @@ namespace AJut.Core.UnitTests
             }
         }
 
+        // ------ Reporting
+        [TestMethod]
+        public void StateChanged_AHandlerThatWrites_StillReportsEveryChangeInOrderToTheRest ()
+        {
+            var def = new StateMachineDefinition();
+            StateParameter<int> step = def.AddParameter("Step", 0);
+            State a = def.AddState("A");
+            State b = def.AddState("B");
+            State c = def.AddState("C");
+            a.AddTransition(b, m => m.Get(step) == 1);
+            b.AddTransition(c, m => m.Get(step) == 2);
+
+            var machine = new StateMachine(def);
+            machine.Start();
+            State stateAfterTheWrite = null;
+            machine.StateChanged += _MoveOnFromB;
+            var recorder = new Recorder(machine);
+
+            machine.Set(step, 1);
+
+            Assert.AreEqual(c, stateAfterTheWrite, "A write from a handler takes effect at once");
+            CollectionAssert.AreEqual(new[] { "changed:A -> B", "changed:B -> C" }, recorder.Changes);
+
+            void _MoveOnFromB (object sender, StateChangedEventArgs e)
+            {
+                if (e.To == b)
+                {
+                    machine.Set(step, 2);
+                    stateAfterTheWrite = machine.CurrentState;
+                }
+            }
+        }
+
         // ------ Starting, forcing and cancellation
         [TestMethod]
         public void Start_EntersTheStartStateWithTheValuesAlreadySet_AndReportsWhereItRests ()

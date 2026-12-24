@@ -453,5 +453,16 @@ namespace AJut.Core.UnitTests.TypeManagement
             Assert.AreEqual(eMemberInheritanceOrdering.DerivedFirst, TypeMetadataExtensionRegistrar.DefaultMemberOrdering,
                 "ClearAll is a registration-level reset and must not change the program-level DefaultMemberOrdering preference");
         }
+
+        [TestMethod]
+        public void TypeMetadataExtensionRegistrar_TypeAttribute_IsReadFromTheTypeItself ()
+        {
+            TypeMetadataExtensionRegistrar.For<TypeMetadataExtensionRegistrarTests>().AddAttribute(new DisplayNameAttribute("Outer"));
+            TypeMetadataExtensionRegistrar.For<ExternalType>().AddAttribute(new DisplayNameAttribute("Nested"));
+
+            Assert.AreEqual("Outer", TypeMetadataExtensionRegistrar.GetAttribute<DisplayNameAttribute>(typeof(TypeMetadataExtensionRegistrarTests))?.DisplayName);
+            Assert.AreEqual("Nested", TypeMetadataExtensionRegistrar.GetAttribute<DisplayNameAttribute>(typeof(ExternalType))?.DisplayName);
+            Assert.IsFalse(TypeMetadataExtensionRegistrar.HasAttribute<DisplayNameAttribute>(typeof(Derived)), "A nested type must not read what its outer type was given");
+        }
     }
 }

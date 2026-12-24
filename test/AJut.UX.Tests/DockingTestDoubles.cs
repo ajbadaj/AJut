@@ -69,6 +69,7 @@ namespace AJut.UX.Tests
     public class VetoingFakeDockPanel : FakeDockPanel
     {
         public bool AllowClose { get; set; }
+        public int TimesAsked { get; private set; }
 
         public void HookVeto ()
         {
@@ -78,6 +79,7 @@ namespace AJut.UX.Tests
 
         private void OnCanClose (object sender, IsReadyToCloseEventArgs e)
         {
+            ++this.TimesAsked;
             e.IsReadyToClose = this.AllowClose;
         }
     }

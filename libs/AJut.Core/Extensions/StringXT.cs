@@ -318,10 +318,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test)
         {
-            int nResult = source.Reverse().IndexOf(test);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse());
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -333,10 +331,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test, StringComparison comparison)
         {
-            int nResult = source.Reverse().IndexOf(test, comparison);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse(), comparison);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -348,10 +344,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test, int nStart)
         {
-            int nResult = source.Reverse().IndexOf(test, source.Length - nStart);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse(), source.Length - nStart);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -364,10 +358,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test, int nStart, StringComparison comparison)
         {
-            int nResult = source.Reverse().IndexOf(test, source.Length - nStart, comparison);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse(), source.Length - nStart, comparison);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -380,10 +372,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test, int nStart, int nCount)
         {
-            int nResult = source.Reverse().IndexOf(test, source.Length - nStart, nCount);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse(), source.Length - nStart, nCount);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -397,10 +387,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOf(this string source, string test, int nStart, int nCount, StringComparison comparison)
         {
-            int nResult = source.Reverse().IndexOf(test, source.Length - nStart, nCount, comparison);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOf(test.Reverse(), source.Length - nStart, nCount, comparison);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -413,10 +401,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance (while searching back to front), or if not found, -1</returns>
         public static int ReverseIndexOfByInd(this string source, string test, int startIndex, int endIndex)
         {
-            int nResult = source.Reverse().IndexOfByInd(test, startIndex, endIndex);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOfByInd(test.Reverse(), startIndex, endIndex);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -430,10 +416,8 @@
         /// <returns>The index of the first occurrence of the specified test string in this instance, or if not found, -1</returns>
         public static int ReverseIndexOfByInd(this string source, string test, int startIndex, int endIndex, StringComparison comparison)
         {
-            int nResult = source.Reverse().IndexOfByInd(test, startIndex, endIndex, comparison);
-            if (nResult == -1)
-                return -1;
-            return source.Length - nResult - 1;
+            int nResult = source.Reverse().IndexOfByInd(test.Reverse(), startIndex, endIndex, comparison);
+            return UnreverseIndex(source, test, nResult);
         }
 
         /// <summary>
@@ -626,15 +610,19 @@
                 case 'o':
                 case 'U':
                 case 'u':
-                case 'Y':
-                case 'y':
-                    return string.Format("{0}{1}{2}", startWithUpperCase ? "A" : "a", concatWith, eval);
-                default:
                     return string.Format("{0}{1}{2}", startWithUpperCase ? "An" : "an", concatWith, eval);
+                default:
+                    return string.Format("{0}{1}{2}", startWithUpperCase ? "A" : "a", concatWith, eval);
             }
         }
 
 
+
+        // Where a match in the reversed text starts, read forwards. The start of the match is the last of it reached going back.
+        private static int UnreverseIndex(string source, string test, int reversedIndex)
+        {
+            return reversedIndex == -1 ? -1 : source.Length - reversedIndex - test.Length;
+        }
 
         internal static string StringShortenerWorkhorse(this string source, int maxLength, bool isPath, eStringShortening shortenWhere, string removedCharactersIndicator)
         {
@@ -654,10 +642,11 @@
                         }
                         else
                         {
-                            int halfIndicatorLength = removedCharactersIndicator.Length / 2;
-                            int leftMiddle = (maxLength / 2) - halfIndicatorLength;
-                            int rightMiddle = (maxLength / 2) + (removedCharactersIndicator.Length - halfIndicatorLength);
-                            return string.Format("{0}{1}{2}", source.Substring(0, leftMiddle), removedCharactersIndicator, source.Substring(rightMiddle));
+                            // The indicator takes its length out of the limit, and the two ends share what is left
+                            int keptLength = Math.Max(0, maxLength - removedCharactersIndicator.Length);
+                            int rightLength = keptLength / 2;
+                            int leftLength = keptLength - rightLength;
+                            return string.Format("{0}{1}{2}", source.Substring(0, leftLength), removedCharactersIndicator, source.Substring(source.Length - rightLength));
                         }
                     }
                 case eStringShortening.TakeFromEnd:

@@ -7,7 +7,8 @@ namespace AJut.Core.CrashHost
 
     /// <summary>
     /// Logs the <see cref="CrashHostScript"/> lines into a fresh log file, then dies the way it was told to.
-    /// Args: {<see cref="eCrashHostDeath"/>} {<see cref="eLogFlushMode"/>} {log directory} [<see cref="CrashHostScript.kStallArg"/>]
+    /// Args: {<see cref="eCrashHostDeath"/>} {<see cref="eLogFlushMode"/>} {log directory} [<see cref="CrashHostScript.kStallArg"/>].
+    /// For the process runner tests, it waits or prints instead: see <see cref="CrashHostScript.kWaitCommand"/> and <see cref="CrashHostScript.kPrintCommand"/>.
     /// </summary>
     internal static class Program
     {
@@ -15,6 +16,19 @@ namespace AJut.Core.CrashHost
 
         private static int Main (string[] args)
         {
+            switch (args[0])
+            {
+                case CrashHostScript.kWaitCommand:
+                    PrintProcessId();
+                    Thread.Sleep(CrashHostScript.kLongestWaitInMilliseconds);
+                    return 0;
+
+                case CrashHostScript.kPrintCommand:
+                    PrintProcessId();
+                    PrintLines(Int32.Parse(args[1]));
+                    return 0;
+            }
+
             CrashHostNatives.SuppressCrashDialogs();
 
             eCrashHostDeath death = Enum.Parse<eCrashHostDeath>(args[0]);
@@ -67,6 +81,28 @@ namespace AJut.Core.CrashHost
             for (int index = 0; index < CrashHostScript.kStalledLineCount; ++index)
             {
                 Logger.LogInfo($"{CrashHostScript.kStalledTag} {index}");
+            }
+        }
+
+        private static void PrintProcessId () => Console.WriteLine(CrashHostScript.kProcessIdPrefix + Environment.ProcessId);
+
+        private static void PrintLines (int lineCount)
+        {
+            var errors = new Thread(_PrintErrors);
+            errors.Start();
+            for (int index = 0; index < lineCount; ++index)
+            {
+                Console.Out.WriteLine(CrashHostScript.kOutputLine);
+            }
+
+            errors.Join();
+
+            void _PrintErrors ()
+            {
+                for (int index = 0; index < lineCount; ++index)
+                {
+                    Console.Error.WriteLine(CrashHostScript.kErrorLine);
+                }
             }
         }
 

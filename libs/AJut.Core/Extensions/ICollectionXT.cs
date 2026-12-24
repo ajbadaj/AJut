@@ -137,7 +137,7 @@
                     if (matcherFunc(thisItem, otherItem))
                     {
                         This.RemoveAt(nThisInd);
-                        continue;
+                        break;
                     }
                 }
             }

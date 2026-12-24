@@ -745,6 +745,50 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
+        public void TermFormula_Parse_FunctionsThatDoubleTheirKindsAtEveryCall_AreRefused ()
+        {
+            // Each function calls the next twice, the second time with one more argument made a fraction, so the last one is
+            //  called with 2 to the 12th sets of kinds
+            const int kFunctionCount = 12;
+            string[] parameters = Enumerable.Range(0, kFunctionCount).Select(index => $"p{index}").ToArray();
+            string[] asGiven = parameters.Select(name => $"${name}").ToArray();
+            var sources = new List<TermFunctionSource> { new TermFunctionSource($"f{kFunctionCount}", parameters, "$p0") };
+            for (int index = 0; index < kFunctionCount; ++index)
+            {
+                string[] oneFraction = asGiven.ToArray();
+                oneFraction[index] += " + 0.5";
+                string next = $"f{index + 1}";
+                sources.Add(new TermFunctionSource($"f{index}", parameters, $"{next}({String.Join(", ", asGiven)}) + {next}({String.Join(", ", oneFraction)})"));
+            }
+
+            TermDeclarations declarations = new TermDeclarations(MustParseFunctions(sources.ToArray()));
+            string wholeNumbers = String.Join(", ", Enumerable.Repeat("1", kFunctionCount));
+
+            // Asked twice, since an editor parses again on every key
+            AssertRefused(TermExpression.ParseFormula($"f0({wholeNumbers})", declarations), 0, "too many kinds of arguments");
+            AssertRefused(TermExpression.ParseFormula($"f0({wholeNumbers})", declarations), 0, "too many kinds of arguments");
+
+            Assert.IsTrue(TermExpression.ParseFormula($"f{kFunctionCount - 2}({wholeNumbers})", declarations), "A call within the limit still parses");
+        }
+
+        [TestMethod]
+        public void TermFormula_Evaluate_JoinStopsAtTheWorkLimitWithoutBuildingItsText ()
+        {
+            TermDeclarations declarations = new TermDeclarations().StringList("lines");
+            TermFormula formula = MustParse("join($lines)", declarations);
+            string line = new string('x', 10_000);
+            TermValues values = declarations.CreateValues().Set("lines", Enumerable.Repeat(line, 500).ToArray());
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            TermEvaluation evaluated = formula.Evaluate(values, new TermEvaluateOptions { MaxWork = 20_000 });
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.IsFalse(evaluated);
+            const long kAFewLinesWorth = 1_000_000;
+            Assert.IsTrue(allocated < kAFewLinesWorth, $"The refused join allocated {allocated:N0} bytes");
+        }
+
+        [TestMethod]
         public void TermFormula_HostileText_NeverThrows ()
         {
             TermFunctions functions = MustParseFunctions(new TermFunctionSource("f", ["x"], "$x"));

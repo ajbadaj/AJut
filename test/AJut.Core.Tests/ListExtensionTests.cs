@@ -1,6 +1,8 @@
 ﻿namespace AJut.Core.UnitTests
 {
+    using System;
     using System.Collections.Generic;
+    using System.Collections.ObjectModel;
     using System.Linq;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -242,6 +244,39 @@
 
             CollectionAssert.AreEqual(new[] { 1, 3 }, target, $"Expected 1, 3 but the collection holds: {string.Join(", ", target)}");
             CollectionAssert.AreEqual(new[] { 2, 4 }, callbackRanFor);
+        }
+
+        [TestMethod]
+        [DataRow("1,2,3", "3,1,2")]
+        [DataRow("1,2,3,4", "4,3,2,1")]
+        [DataRow("1,2,3", "2,5,1")]
+        [DataRow("1,1,2", "1,2")]
+        [DataRow("1,2", "2,2,1")]
+        [DataRow("1,2,3", "")]
+        [DataRow("", "1,2")]
+        public void ListXT_ResetTo_EndsWithExactlyTheOtherListsItems (string before, string wanted)
+        {
+            IList<string> list = new ObservableCollection<string>(_Split(before));
+            list.ResetTo(_Split(wanted));
+            Assert.AreEqual(wanted, String.Join(",", list));
+
+            static string[] _Split (string items) => items.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        [TestMethod]
+        public void ListXT_ResetTo_WithNullItems_MatchesTheOtherList ()
+        {
+            IList<string> list = new List<string> { null, "a", "b" };
+            list.ResetTo(new[] { "b", null, "a" });
+            CollectionAssert.AreEqual(new[] { "b", null, "a" }, list.ToArray());
+        }
+
+        [TestMethod]
+        public void ListXT_RemoveAny_AnItemMatchedTwice_TakesOnlyThatItem ()
+        {
+            IList<int> list = new List<int> { 1, 2, 3 };
+            list.RemoveAny(new[] { 2, 2 }, (item, other) => item == other);
+            Assert.AreEqual("1,3", String.Join(",", list));
         }
     }
 }

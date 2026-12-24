@@ -325,17 +325,18 @@ namespace AJut.TypeManagement
         private static IEnumerable<TAttr> _GetRegisteredAttributes<TAttr> (MemberInfo member)
             where TAttr : Attribute
         {
-            if (!g_extensions.TryGetValue(member.DeclaringType, out TypeMetadataExtension ext))
+            // A type's own attributes are registered under the type itself. Its declaring type is null, or for a nested type
+            //  the one it is nested in, which is another type's registration.
+            if (member is Type type)
             {
-                return Enumerable.Empty<TAttr>();
+                return g_extensions.TryGetValue(type, out TypeMetadataExtension typeExt)
+                    ? typeExt.GetTypeAttributes<TAttr>()
+                    : Enumerable.Empty<TAttr>();
             }
 
-            if (member is TypeInfo)
-            {
-                return ext.GetTypeAttributes<TAttr>();
-            }
-
-            return ext.GetMemberAttributes<TAttr>(member.Name);
+            return g_extensions.TryGetValue(member.DeclaringType, out TypeMetadataExtension ext)
+                ? ext.GetMemberAttributes<TAttr>(member.Name)
+                : Enumerable.Empty<TAttr>();
         }
     }
 }

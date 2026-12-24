@@ -938,12 +938,19 @@ namespace AJut.UX.Docking
                     return false;
                 }
 
+                // Ask before anything is hidden, so a veto leaves the tearoff as it was. Each panel is asked only once, since
+                // it may prompt the user when asked. One that hides instead isn't closing, so it has no say.
+                if (!root.CheckAllCanClose(adapter => !adapter.HideDontClose))
+                {
+                    return false;
+                }
+
                 // Route HideDontClose panels through RemoveOrHidePanel so they become hidden (not destroyed) and the
                 // UISyncVM toggle state stays correct. Mark this window as closing silently first so AfterPanelHidden
                 // won't try to re-close it when the last hideable panel is removed.
                 m_windowsToCloseSilently.Add(window);
 
-                // Snapshot the view model subtree NOW: RequestCloseAllAndClear below dismantles the tree (children get
+                // Snapshot the view model subtree NOW: ForceCloseAllAndClear below dismantles the tree (children get
                 // detached, Parent nulled), so every zone must be captured up front to sever its Manager/Parent
                 // afterward. A walk from root would only reach the root by then.
                 List<DockZoneViewModel> closingZoneVMs = TreeTraversal<DockZoneViewModel>.All(root).ToList();
@@ -955,12 +962,8 @@ namespace AJut.UX.Docking
                     this.UISyncVM.CloseOrHidePanel(adapter);
                 }
 
-                // Close remaining (non-hideable) panels normally
-                Result<List<DockingContentAdapterModel>> closeResult = root.RequestCloseAllAndClear();
-                if (closeResult.HasErrors)
-                {
-                    return false;
-                }
+                // Close the remaining (non-hideable) panels, which have all agreed to it
+                root.ForceCloseAllAndClear();
 
                 // Drop the tearoff's root zone(s) from the registry too. Without this a closed tearoff's zone (and
                 // everything referenced through it) stays rooted by the manager for its whole life, growing the
@@ -972,7 +975,7 @@ namespace AJut.UX.Docking
 
                 // Terminal teardown of the (now dismantled) view model subtree captured above. Each zone is childless
                 // at this point, so Teardown just severs its Manager/Parent/UI; the content was already closed and
-                // disposed by RequestCloseAllAndClear.
+                // disposed by ForceCloseAllAndClear.
                 foreach (DockZoneViewModel vm in closingZoneVMs)
                 {
                     vm.Teardown();

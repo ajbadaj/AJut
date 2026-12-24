@@ -404,22 +404,25 @@ namespace AJut.UX.Helpers
                     return;
                 }
 
-                string[] tokens = pos.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                float[] vals = new float[2];
+                // A side says which axis it is on, so "top right" and "right top" are the same place. A percentage or a
+                //  center doesn't, so those take the axes the sides leave, x before y.
+                float? sideX = null;
+                float? sideY = null;
+                var eitherAxis = new Queue<float>();
                 int filled = 0;
-                foreach (string tok in tokens)
+                foreach (string tok in pos.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     if (filled >= 2) { break; }
-                    if (tok.Equals("center", StringComparison.OrdinalIgnoreCase)) { vals[filled++] = 0.5f; }
-                    else if (tok.Equals("left", StringComparison.OrdinalIgnoreCase) ||
-                             tok.Equals("top", StringComparison.OrdinalIgnoreCase)) { vals[filled++] = 0f; }
-                    else if (tok.Equals("right", StringComparison.OrdinalIgnoreCase) ||
-                             tok.Equals("bottom", StringComparison.OrdinalIgnoreCase)) { vals[filled++] = 1f; }
-                    else if (_TryParsePercentage(tok, out float v)) { vals[filled++] = v; }
+                    if (tok.Equals("left", StringComparison.OrdinalIgnoreCase)) { sideX = 0f; ++filled; }
+                    else if (tok.Equals("right", StringComparison.OrdinalIgnoreCase)) { sideX = 1f; ++filled; }
+                    else if (tok.Equals("top", StringComparison.OrdinalIgnoreCase)) { sideY = 0f; ++filled; }
+                    else if (tok.Equals("bottom", StringComparison.OrdinalIgnoreCase)) { sideY = 1f; ++filled; }
+                    else if (tok.Equals("center", StringComparison.OrdinalIgnoreCase)) { eitherAxis.Enqueue(0.5f); ++filled; }
+                    else if (_TryParsePercentage(tok, out float v)) { eitherAxis.Enqueue(v); ++filled; }
                 }
 
-                if (filled >= 1) { x = vals[0]; }
-                if (filled >= 2) { y = vals[1]; }
+                x = sideX ?? (eitherAxis.TryDequeue(out float leftForX) ? leftForX : x);
+                y = sideY ?? (eitherAxis.TryDequeue(out float leftForY) ? leftForY : y);
             }
 
             // Parses a CSS percentage string ("50%") into a normalized [0,1] float.

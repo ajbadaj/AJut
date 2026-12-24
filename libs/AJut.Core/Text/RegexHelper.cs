@@ -52,7 +52,8 @@
                 //  isn't expecting to have to worry about such things. That's the reason for not just passing it in.
                 string pattern = patternArgs.IsNullOrEmpty() ? patternFormat : String.Format(patternFormat, patternArgs);
 
-                Regex r = new Regex(pattern, RegexOptions.Multiline);
+                // Lines have always matched on their own here, whatever options were given, and callers' patterns count on it
+                Regex r = new Regex(pattern, options | RegexOptions.Multiline);
                 return r.Match(input, startIndex, length == EntireLength ? input.Length - startIndex : length);
             }
             catch

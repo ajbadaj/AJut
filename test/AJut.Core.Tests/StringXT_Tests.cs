@@ -2,6 +2,8 @@
 {
     using System;
     using System.Linq;
+    using System.Text.RegularExpressions;
+    using AJut.Text;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     [TestClass]
@@ -96,5 +98,78 @@
             Assert.AreEqual('T', found[6]);
         }
 
+        [TestMethod]
+        [DataRow("apple", "an apple")]
+        [DataRow("Umbrella", "an Umbrella")]
+        [DataRow("dog", "a dog")]
+        [DataRow("yellow dog", "a yellow dog")]
+        public void Extensions_PrefixWithAorAn_UsesAnBeforeAVowel (string source, string expected)
+        {
+            Assert.AreEqual(expected, source.PrefixWithAorAn(false));
+            Assert.AreEqual("A" + expected.Substring(1), source.PrefixWithAorAn(true));
+        }
+
+        [TestMethod]
+        public void Extensions_Shorten_TakingFromTheMiddle_KeepsBothEndsWithinTheLimit ()
+        {
+            const string kAlphabet = "abcdefghijklmnopqrstuvwxyz";
+            Assert.AreEqual("abcd...xyz", kAlphabet.Shorten(10, eStringShortening.TakeFromMiddle));
+            Assert.AreEqual("abcd...wxyz", kAlphabet.Shorten(11, eStringShortening.TakeFromMiddle));
+        }
+
+        [TestMethod]
+        public void Extensions_ReverseIndexOf_FindsTheLastPlaceTheTextStarts ()
+        {
+            const string kTwice = "abcabc";
+            Assert.AreEqual(3, kTwice.ReverseIndexOf("abc"));
+            Assert.AreEqual(3, kTwice.ReverseIndexOf("ABC", StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual(-1, kTwice.ReverseIndexOf("cba"));
+
+            // From a start, only what comes before it is searched
+            Assert.AreEqual(0, kTwice.ReverseIndexOf("abc", 5));
+            Assert.AreEqual(0, kTwice.ReverseIndexOf("ABC", 5, StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual(3, kTwice.ReverseIndexOf("abc", 6, 3));
+            Assert.AreEqual(-1, kTwice.ReverseIndexOf("abc", 5, 3));
+            Assert.AreEqual(3, kTwice.ReverseIndexOf("ABC", 6, 3, StringComparison.OrdinalIgnoreCase));
+
+            // By index, the range counts back from the end
+            Assert.AreEqual(3, kTwice.ReverseIndexOfByInd("abc", 0, 2));
+            Assert.AreEqual(0, kTwice.ReverseIndexOfByInd("ABC", 1, 5, StringComparison.OrdinalIgnoreCase));
+        }
+
+        [TestMethod]
+        public void Extensions_ReverseIndexOf_OneCharacter_FindsItsLastPlace ()
+        {
+            Assert.AreEqual(5, "abcabc".ReverseIndexOf("c"));
+            Assert.AreEqual(1, "abcabc".ReverseIndexOf("b", 4));
+            Assert.AreEqual(-1, "abcabc".ReverseIndexOf("d"));
+        }
+
+        [TestMethod]
+        [DataRow(1, "1st")]
+        [DataRow(2, "2nd")]
+        [DataRow(3, "3rd")]
+        [DataRow(4, "4th")]
+        [DataRow(11, "11th")]
+        [DataRow(12, "12th")]
+        [DataRow(13, "13th")]
+        [DataRow(21, "21st")]
+        [DataRow(111, "111th")]
+        [DataRow(122, "122nd")]
+        [DataRow(-11, "-11th")]
+        [DataRow(-1, "-1st")]
+        public void ReadabilityHelpersEn_NumberToSuffixedString_KnowsTheTeens (int number, string expected)
+        {
+            Assert.AreEqual(expected, ReadabilityHelpersEn.NumberToSuffixedString(number));
+        }
+
+        [TestMethod]
+        public void RegexHelper_Match_UsesTheOptionsItIsGiven ()
+        {
+            Assert.IsTrue(RegexHelper.Match("Hello", RegexOptions.IgnoreCase, "^hello$").Success);
+
+            // Lines still match on their own whatever is asked for
+            Assert.IsTrue(RegexHelper.Match("first\nSecond", RegexOptions.IgnoreCase, "^second$").Success);
+        }
     }
 }

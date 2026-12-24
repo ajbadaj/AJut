@@ -37,7 +37,7 @@ namespace AJut
 
         private bool IsMatch (string message)
         {
-            if (string.IsNullOrEmpty(SearchText))
+            if (message == null || string.IsNullOrEmpty(SearchText))
             {
                 return false;
             }
