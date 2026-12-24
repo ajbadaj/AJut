@@ -32,7 +32,6 @@ namespace AJut.UX.Controls
         private const double kBorderThickness = 1.0;
         private const double kFocusedBottomThickness = 2.0;
 
-        private NSTrackingArea m_trackingArea;
         private bool m_isPointerOver;
         private string m_placeholderText;
 
@@ -52,6 +51,14 @@ namespace AJut.UX.Controls
             this.Cell.Scrollable = true;
             this.Cell.Wraps = false;
             this.UsesSingleLineMode = true;
+
+            // One area for the field's life, kept in step with its visible rect by AppKit, as ManagedButton's is
+            this.AddTrackingArea(new NSTrackingArea(
+                CGRect.Empty,
+                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
+                this,
+                null
+            ));
         }
 
         /// <summary>
@@ -99,23 +106,6 @@ namespace AJut.UX.Controls
         public bool IsEditing => this.CurrentEditor != null;
 
         // ===========[ Public Interface Methods ]==============================
-        public override void UpdateTrackingAreas ()
-        {
-            base.UpdateTrackingAreas();
-            if (m_trackingArea != null)
-            {
-                this.RemoveTrackingArea(m_trackingArea);
-            }
-
-            m_trackingArea = new NSTrackingArea(
-                CGRect.Empty,
-                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
-                this,
-                null
-            );
-            this.AddTrackingArea(m_trackingArea);
-        }
-
         public override void MouseEntered (NSEvent theEvent)
         {
             base.MouseEntered(theEvent);
