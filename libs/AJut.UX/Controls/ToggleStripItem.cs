@@ -94,6 +94,7 @@ namespace AJut.UX.Controls
                 {
                     // Deselect rejected - raise PropertyChanged to revert the view's toggle
                     this.RaisePropertyChanged(nameof(IsSelected));
+                    m_list.HandlePickedWhileLit(this);
                     return;
                 }
 
@@ -107,6 +108,10 @@ namespace AJut.UX.Controls
                     {
                         m_list?.HandleWasDeselected(this);
                     }
+                }
+                else if (value)
+                {
+                    m_list?.HandlePickedWhileLit(this);
                 }
             }
         }
@@ -285,6 +290,12 @@ namespace AJut.UX.Controls
         void HandleWasSelected (ToggleStripItem newlySelected);
 
         void HandleWasDeselected (ToggleStripItem deselected);
+
+        /// <summary>
+        /// Called when an item that is already lit is picked: a click whose deselect is refused, or a select. That only changes
+        /// something when the strip lit the item in place of a selection it is waiting for.
+        /// </summary>
+        void HandlePickedWhileLit (ToggleStripItem lit);
 
         int IndexOf (ToggleStripItem item);
 

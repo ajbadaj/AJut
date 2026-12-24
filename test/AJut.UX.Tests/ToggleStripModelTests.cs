@@ -561,6 +561,253 @@ namespace AJut.UX.Tests
             Assert.IsTrue(items[0].IsSelected, "The last selected item cannot be deselected");
         }
 
+        // ===========[ A source cleared and refilled ]===================================
+        [TestMethod]
+        public void Refill_WithTheUsersPickAddedLast_SelectsIt_AndReportsNoOtherItem ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B", "C" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[2].IsSelected = true;
+            host.Changes.Clear();
+
+            Refill(source, "A", "B", "C");
+
+            CollectionAssert.AreEqual(new[] { "C" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { null, "C" }, SelectedItemsReported(host), "Emptying the source, then the pick coming back");
+            Assert.IsFalse(host.Changes.Any(change => change.IsUserChange));
+        }
+
+        [TestMethod]
+        public void Refill_WithoutTheUsersPick_LightsTheFirstItem_AndReportsItOnlyOncePicked ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B", "C" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[1].IsSelected = true;
+            host.Changes.Clear();
+
+            Refill(source, "A", "C");
+
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items), "A strip that needs a selection shows one");
+            CollectionAssert.AreEqual(new object?[] { null }, SelectedItemsReported(host), "The user never picked A");
+            Assert.IsNull(follow.Items.SelectedItem);
+
+            // What a click does to a lit item
+            follow.Items[0].IsSelected = false;
+
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { null, "A" }, SelectedItemsReported(host), "Clicking the lit item picks it");
+            Assert.IsTrue(host.Changes[1].IsUserChange);
+            Assert.AreEqual(0, host.Changes[1].PreviousSelection.Count);
+
+            follow.Items[0].IsSelected = false;
+            Assert.AreEqual(2, host.Changes.Count, "Once picked, deselecting it is refused as usual");
+        }
+
+        [TestMethod]
+        public void FirstFill_WithNothingChosen_ReportsTheFirstItem ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string>();
+            using SourceFollower follow = Follow(host, source);
+
+            source.Add("A");
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { "A" }, SelectedItemsReported(host));
+            Assert.IsFalse(host.Changes[0].IsUserChange);
+        }
+
+        [TestMethod]
+        public void Refill_InMultiSelect_BringsEverySelectedItemBack_AsOneChange ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            var source = new ObservableCollection<string> { "A", "B", "C", "D" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[3].IsSelected = true;
+            follow.Items[1].IsSelected = true;
+            follow.Items[0].IsSelected = false;
+            host.Changes.Clear();
+
+            Refill(source, "A", "B", "C", "D");
+
+            CollectionAssert.AreEqual(new[] { "B", "D" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { null, "B" }, SelectedItemsReported(host), "The selected item is the one picked last");
+            CollectionAssert.AreEqual(new[] { "B", "D" }, host.Changes[1].CurrentSelection);
+            Assert.AreEqual(0, host.Changes[1].PreviousSelection.Count);
+        }
+
+        [TestMethod]
+        public void Refill_WhenNoSelectionIsAllowed_LightsOnlyWhatWasPicked ()
+        {
+            var host = new TestHost { AllowNoSelection = true };
+            var source = new ObservableCollection<string> { "A", "B" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[1].IsSelected = true;
+
+            Refill(source, "A");
+            Assert.AreEqual(0, LitNames(follow.Items).Length);
+
+            source.Add("B");
+            CollectionAssert.AreEqual(new[] { "B" }, LitNames(follow.Items));
+        }
+
+        [TestMethod]
+        public void Refill_PickingAnotherItemBeforeTheOldPickReturns_KeepsTheNewPick ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B", "C" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[1].IsSelected = true;
+            Refill(source, "A", "C");
+            host.Changes.Clear();
+
+            follow.Items[1].IsSelected = true;
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "C" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { "C" }, SelectedItemsReported(host));
+        }
+
+        [TestMethod]
+        public void Refill_AfterTheSelectionWasClearedFromCode_StartsFromTheFirstItem ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[1].IsSelected = true;
+            source.Clear();
+            follow.Items.SelectOnly(null);
+            host.Changes.Clear();
+
+            source.Add("A");
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { "A" }, SelectedItemsReported(host));
+        }
+
+        [TestMethod]
+        public void SelectData_BeforeItsItem_SelectsItOnceItIsAdded_AndReportsNoOtherItem ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string>();
+            using SourceFollower follow = Follow(host, source);
+
+            Assert.IsFalse(follow.Items.SelectData("B"), "No item has it yet");
+            source.Add("A");
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "B" }, LitNames(follow.Items));
+            CollectionAssert.AreEqual(new object?[] { "B" }, SelectedItemsReported(host));
+        }
+
+        [TestMethod]
+        public void SelectData_BeforeTheItemsSource_SelectsItOnceTheItemsArrive ()
+        {
+            var host = new TestHost();
+            var items = new ToggleStripItemCollection(host);
+
+            items.SelectData("B");
+            items.ResetFromSource(new[] { "A", "B" }, previousSelection: null);
+
+            CollectionAssert.AreEqual(new[] { "B" }, LitNames(items));
+            CollectionAssert.AreEqual(new object?[] { "B" }, SelectedItemsReported(host));
+        }
+
+        [TestMethod]
+        public void SelectData_WithNoItemForIt_LeavesTheSelection_UntilItsItemIsAdded ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A" };
+            using SourceFollower follow = Follow(host, source);
+            host.Changes.Clear();
+
+            follow.Items.SelectData("B");
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+            Assert.AreEqual(0, host.Changes.Count);
+
+            source.Add("B");
+            CollectionAssert.AreEqual(new[] { "B" }, LitNames(follow.Items));
+            Assert.AreEqual(1, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "A" }, host.Changes[0].PreviousSelection);
+        }
+
+        [TestMethod]
+        public void SelectData_ThenSelectingNothing_BeforeItsItem_ForgetsIt ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items.SelectData("B");
+            host.Changes.Clear();
+
+            follow.Items.SelectOnly(null);
+            source.Add("B");
+
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+            Assert.AreEqual("A", follow.Items.SelectedItem);
+            Assert.AreEqual(0, host.Changes.Count);
+        }
+
+        [TestMethod]
+        public void FollowSelectionList_BeforeItemsAddedOneAtATime_SelectsEveryItemItNames_AsOneChange ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            var source = new ObservableCollection<string>();
+            using SourceFollower follow = Follow(host, source);
+            follow.Items.FollowSelectionList(new List<object> { "B", "C" });
+
+            source.Add("A");
+            source.Add("B");
+            source.Add("C");
+
+            CollectionAssert.AreEqual(new[] { "B", "C" }, LitNames(follow.Items));
+            Assert.AreEqual(1, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "B", "C" }, host.Changes[0].CurrentSelection);
+        }
+
+        // ===========[ The same source shown again ]===================================
+        [TestMethod]
+        public void ResetFromSource_TheSameSource_WithTheSameSelection_ReportsNothing ()
+        {
+            var host = new TestHost { AllowMultiSelect = true };
+            var source = new[] { "A", "B", "C" };
+            var items = new ToggleStripItemCollection(host);
+            items.ResetFromSource(source, previousSelection: null);
+            items[2].IsSelected = true;
+            items[1].IsSelected = true;
+            items[0].IsSelected = false;
+            host.Changes.Clear();
+            items.FollowSelectionList(new List<object> { "B", "C" });
+
+            items.ResetFromSource(source, items.SelectedItem);
+
+            Assert.AreEqual(0, host.Changes.Count, "A strip that catches up as it enters a window has not changed its selection");
+            CollectionAssert.AreEqual(new[] { "B", "C" }, LitNames(items));
+            Assert.AreEqual("B", items.SelectedItem, "Still the one picked last");
+        }
+
+        [TestMethod]
+        public void ResetFromSource_TheSameSource_StillWithoutTheUsersPick_ReportsNoOtherItem ()
+        {
+            var host = new TestHost();
+            var source = new ObservableCollection<string> { "A", "B" };
+            using SourceFollower follow = Follow(host, source);
+            follow.Items[1].IsSelected = true;
+            Refill(source, "A");
+            host.Changes.Clear();
+
+            follow.Items.ResetFromSource(source, previousSelection: null);
+            Assert.AreEqual(0, host.Changes.Count);
+            CollectionAssert.AreEqual(new[] { "A" }, LitNames(follow.Items));
+
+            source.Add("B");
+            CollectionAssert.AreEqual(new[] { "B" }, LitNames(follow.Items));
+        }
+
         // ===========[ Order and naming ]===================================
         [TestMethod]
         public void OrderFlags_FollowInsertions ()
@@ -901,6 +1148,19 @@ namespace AJut.UX.Tests
             items.FollowSelectionList(list);
             return new WeakReference(items);
         }
+
+        // The usual refresh of an observable source: cleared, then filled again one item at a time
+        private static void Refill (ObservableCollection<string> source, params string[] data)
+        {
+            source.Clear();
+            foreach (string item in data)
+            {
+                source.Add(item);
+            }
+        }
+
+        // What a two way binding to the strip's selected item would have written, in order
+        private static List<object?> SelectedItemsReported (TestHost host) => host.Changes.Select(change => change.SelectedItem).ToList();
 
         // Items that follow an observable source, the way a strip wires its ItemsSource, until the follower is disposed.
         private static SourceFollower Follow (TestHost host, ObservableCollection<string> source)

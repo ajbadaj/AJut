@@ -5,11 +5,13 @@ namespace AJut.UX.Tests
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
+    using System.ComponentModel;
     using System.Linq;
     using System.Runtime.CompilerServices;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
+    using System.Windows.Data;
     using System.Windows.Media;
     using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -292,6 +294,51 @@ namespace AJut.UX.Tests
                 SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
                 Assert.AreEqual(0, outcome.Selected.Length, "Nothing is left selected; " + outcome.Describe());
                 Assert.AreEqual(0, outcome.SelectedItems.Length);
+            });
+        }
+
+        // ===========[ A source cleared and refilled under a bound model ]=====
+        [TestMethod]
+        public void WpfToggleStrip_SourceRefilled_TheBoundModelKeepsTheUsersPick_AndHearsNoOtherItem ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var source = new ObservableCollection<string> { "A", "B", "C" };
+                var model = new ChoiceModel();
+                ToggleStrip strip = MakeStrip(source);
+                strip.SetBinding(ToggleStrip.SelectedItemProperty, new Binding(nameof(ChoiceModel.Choice)) { Source = model, Mode = BindingMode.TwoWay });
+                strip.Items[2].IsSelected = true;
+                model.Written.Clear();
+
+                source.Clear();
+                source.Add("A");
+                source.Add("B");
+                source.Add("C");
+
+                Assert.AreEqual("C", model.Choice);
+                Assert.IsTrue(strip.Items[2].IsSelected);
+                CollectionAssert.IsSubsetOf(model.Written, new[] { null, "C" }, "Emptied, then the pick again, and never another item");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_ModelBoundBeforeTheSourceFills_KeepsItsValue ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var source = new ObservableCollection<string>();
+                var model = new ChoiceModel { Choice = "B" };
+                ToggleStrip strip = MakeStrip(source);
+                strip.SetBinding(ToggleStrip.SelectedItemProperty, new Binding(nameof(ChoiceModel.Choice)) { Source = model, Mode = BindingMode.TwoWay });
+                model.Written.Clear();
+
+                source.Add("A");
+                source.Add("B");
+
+                Assert.IsTrue(strip.Items[1].IsSelected);
+                Assert.IsFalse(strip.Items[0].IsSelected);
+                Assert.AreEqual("B", model.Choice);
+                CollectionAssert.IsSubsetOf(model.Written, new[] { "B" });
             });
         }
 
@@ -975,6 +1022,27 @@ namespace AJut.UX.Tests
             BottomRight = 4,
             BottomLeft = 8,
             All = TopLeft | TopRight | BottomRight | BottomLeft,
+        }
+
+        /// <summary>A bound view model, with every value written to its Choice</summary>
+        private sealed class ChoiceModel : INotifyPropertyChanged
+        {
+            private string m_choice;
+
+            public event PropertyChangedEventHandler PropertyChanged;
+
+            public List<string> Written { get; } = new List<string>();
+
+            public string Choice
+            {
+                get => m_choice;
+                set
+                {
+                    m_choice = value;
+                    this.Written.Add(value);
+                    this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.Choice)));
+                }
+            }
         }
 
         /// <summary>

@@ -72,6 +72,11 @@ namespace AJut.UX.Controls
         private ThemedAdapter? m_themedAdapter;
         private Type? m_enumType;
         private Enum[] m_values = Array.Empty<Enum>();
+
+        // Whether the Spinner lists an empty row before the options. A Spinner with any rows always sits on one of them and
+        //  reports it when it first lays out, so while SelectedItem is none of the options it needs a row that stands for
+        //  no option to sit on: on the first option, that report would read as the user picking it.
+        private bool m_hasEmptyRow;
         private object? m_selectedItem;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -112,7 +117,10 @@ namespace AJut.UX.Controls
         public event EventHandler<EventArgs<object?>>? SelectedItemChanged;
 
         // ===========[ Properties ]===================================
-        /// <summary>The selected enum value. Its type picks the options; a value the options leave out shows no selection.</summary>
+        /// <summary>
+        /// The selected enum value. Its type picks the options; a value the options leave out, or null, shows no selection,
+        /// and is kept until an option is picked.
+        /// </summary>
         public object? SelectedItem
         {
             get => m_selectedItem;
@@ -124,30 +132,15 @@ namespace AJut.UX.Controls
                 }
 
                 m_selectedItem = value;
-                if (value is Enum enumValue)
-                {
-                    if (enumValue.GetType() != m_enumType)
-                    {
-                        this.RebuildOptions(enumValue);
-                    }
-
-                    int index = Array.IndexOf(m_values, enumValue);
-                    if ((index >= 0) && (m_spinner.SelectedItemPosition != index))
-                    {
-                        m_spinner.SetSelection(index, false);
-                    }
-
-                    if (m_themedAdapter != null)
-                    {
-                        m_themedAdapter.SelectedPosition = index;
-                    }
-                }
-
+                this.ShowSelectedItem();
                 this.SelectedItemChanged?.Invoke(this, new EventArgs<object?>(value));
             }
         }
 
-        /// <summary>The values offered, in order.</summary>
+        /// <summary>
+        /// The values offered, in order. The Spinner lists one empty row more, before them, while <see cref="SelectedItem"/>
+        /// is none of them.
+        /// </summary>
         public IReadOnlyList<Enum> Options => m_values;
 
         /// <summary>Whether it takes taps; passed on to the Spinner, which a ViewGroup's own Enabled does not reach.</summary>
@@ -300,6 +293,43 @@ namespace AJut.UX.Controls
 
         private static Android.Graphics.Color ResolveColor (Context context, string key) => ThemeColors.Resolve(context, kThemedColors[key]).ToAndroidColor();
 
+        private void ShowSelectedItem ()
+        {
+            // 1. The options, when the value is of a new enum type
+            bool isNewType = false;
+            if ((m_selectedItem is Enum enumValue) && (enumValue.GetType() != m_enumType))
+            {
+                this.RebuildOptions(enumValue);
+                isNewType = true;
+            }
+
+            if (m_enumType == null)
+            {
+                return;
+            }
+
+            // 2. The rows, with the empty one only while there is no option to sit on
+            int index = m_selectedItem is Enum selected ? Array.IndexOf(m_values, selected) : -1;
+            bool needsEmptyRow = index < 0;
+            if (isNewType || (m_hasEmptyRow != needsEmptyRow))
+            {
+                m_hasEmptyRow = needsEmptyRow;
+                this.RebuildRows();
+            }
+
+            // 3. The row to sit on
+            int position = needsEmptyRow ? 0 : index;
+            if (m_spinner.SelectedItemPosition != position)
+            {
+                m_spinner.SetSelection(position, false);
+            }
+
+            if (m_themedAdapter != null)
+            {
+                m_themedAdapter.SelectedPosition = index;
+            }
+        }
+
         // Takes a value rather than its Type so it stays clean under trimming without a suppression: the trim analyzer
         //  treats GetType() on a value typed Enum as keeping the public fields GetSelectableValues reads, which holds
         //  because the trimmer keeps every field of an enum type it keeps. EnumToggleStrip.RebuildItems has the longer story.
@@ -307,7 +337,16 @@ namespace AJut.UX.Controls
         {
             m_enumType = valueOfTheNewType.GetType();
             m_values = EnumSelectionOptions.GetSelectableValues(valueOfTheNewType.GetType()).ToArray();
+        }
+
+        private void RebuildRows ()
+        {
             List<string> names = m_values.Select(EnumSelectionOptions.GetDisplayName).ToList();
+            if (m_hasEmptyRow)
+            {
+                names.Insert(0, string.Empty);
+            }
+
             m_themedAdapter = ThemeColors.IsThemeLoaded ? new ThemedAdapter(this.Context!, names) : null;
             ArrayAdapter<string> adapter = m_themedAdapter ?? new ArrayAdapter<string>(this.Context!, Android.Resource.Layout.SimpleSpinnerItem, names);
             adapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);
@@ -315,12 +354,13 @@ namespace AJut.UX.Controls
         }
 
         // The Spinner reports a selection whenever it lays out a new one, including the one set from code, so only a
-        // value that differs from SelectedItem is a pick.
+        // value that differs from SelectedItem is a pick. The empty row stands for no option, so it is never one.
         private void OnSpinnerItemSelected (object? sender, AdapterView.ItemSelectedEventArgs e)
         {
-            if ((e.Position >= 0) && (e.Position < m_values.Length))
+            int index = m_hasEmptyRow ? e.Position - 1 : e.Position;
+            if ((index >= 0) && (index < m_values.Length))
             {
-                this.SelectedItem = m_values[e.Position];
+                this.SelectedItem = m_values[index];
             }
         }
 
