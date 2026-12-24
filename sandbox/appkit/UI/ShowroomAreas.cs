@@ -82,6 +82,7 @@ namespace AJutShowRoomAppKit.UI
                 "UX Utils",
                 "The code-side helpers: layout, theming lookups and color math.",
                 "On WinUI3 and WPF: Converters and Code Helpers. On WPF: Attached Properties.",
+                new ShowroomPageEntry("Tray Icon", CreateTrayIconPage),
                 new ShowroomPageEntry("WindowManager", CreateWindowManagerPage)
             ),
             new ShowroomArea(
@@ -122,6 +123,7 @@ namespace AJutShowRoomAppKit.UI
         private static NSView CreateBumpStackPage () => new Controls.BumpStackPage();
         private static NSView CreatePathSelectionControlPage () => new Controls.PathSelectionControlPage();
         private static NSView CreateDateTimeEditIngressControlPage () => new Controls.DateTimeEditIngressControlPage();
+        private static NSView CreateTrayIconPage () => new Utilities.TrayIconPage();
         private static NSView CreateWindowManagerPage () => new Utilities.WindowManagerPage();
         private static NSView CreateLeakProbePage () => new Diagnostics.LeakProbePage();
         private static NSView CreateThemeTesterPage () => new Diagnostics.ThemeTesterPage();
