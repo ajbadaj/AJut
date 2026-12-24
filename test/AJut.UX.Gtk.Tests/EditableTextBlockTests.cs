@@ -357,6 +357,63 @@ namespace AJut.UX.Tests
             GtkTestThread.WaitUntil(() => m_control.Text == "ABc", "the caret stayed where it was");
         }
 
+        [TestMethod]
+        public void SourceRewritesEachKeystroke_EscapePutsBackTheTextFromBeforeTheEdit ()
+        {
+            var model = new EditableTextSampleModel { Name = kStart };
+            BindingSet bindings = GtkTestThread.Run(() => new BindingSet());
+            this.Show(control => bindings.BindText(control, model, nameof(model.Name), () => model.Name, value => model.Name = value.ToUpperInvariant()));
+            HiddenKeyboard.Focus(m_control);
+            HiddenKeyboard.Tap("Return");
+            this.WaitForEdit(true);
+            Type("ab");
+            GtkTestThread.WaitUntil(() => m_control.Text == "AB", "the source's own form of it shows");
+            HiddenKeyboard.Tap("Escape");
+            this.WaitForEdit(false);
+            Assert.AreEqual(kStart.ToUpperInvariant(), model.Name);
+            GtkTestThread.Run(bindings.Dispose);
+        }
+
+        [TestMethod]
+        [DataRow("rewritten", DisplayName = "The source rewrites the text a moment later")]
+        [DataRow("bound again", DisplayName = "Bound to the same item again")]
+        [DataRow("cleared between", DisplayName = "Bound to the same item again, after nothing was shown")]
+        [DataRow("set", DisplayName = "Its text set from code a moment later")]
+        public void SameItemHeardFromWhileTyping_EscapePutsBackTheTextFromBeforeTheEdit (string how)
+        {
+            var model = new EditableTextSampleModel { Name = kStart };
+            BindingSet bindings = GtkTestThread.Run(() => new BindingSet());
+            this.Show(control => bindings.BindText(control, model, nameof(model.Name), () => model.Name, value => model.Name = value));
+            this.StartTyping("x");
+            GtkTestThread.Run(() =>
+            {
+                if (how == "set")
+                {
+                    m_control.Text = "X";
+                    return;
+                }
+
+                model.Name = "X";
+                if (how != "rewritten")
+                {
+                    bindings.Dispose();
+                    if (how == "cleared between")
+                    {
+                        m_control.Text = String.Empty;
+                    }
+
+                    bindings = new BindingSet();
+                    bindings.BindText(m_control, model, nameof(model.Name), () => model.Name, value => model.Name = value);
+                }
+
+                Assert.AreEqual("X", m_control.Text);
+            });
+            HiddenKeyboard.Tap("Escape");
+            this.WaitForEdit(false);
+            Assert.AreEqual(kStart, model.Name);
+            GtkTestThread.Run(bindings.Dispose);
+        }
+
         // ===========[ Empty ]===================================
         [TestMethod]
         public void Empty_SaysSo_OnTheLabelAndBehindTheField ()

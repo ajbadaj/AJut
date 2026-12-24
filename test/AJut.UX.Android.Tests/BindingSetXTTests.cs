@@ -222,6 +222,55 @@ namespace AJut.UX.Tests
             void _OnSpinnerReported (object? sender, AdapterView.ItemSelectedEventArgs e) => shown.TrySetResult();
         }
 
+        // Items are often loaded after the binding is made, and Android selects the first one as they arrive
+        [TestMethod]
+        public Task BindSelectedPosition_Spinner_AdapterSetAfterTheBinding_ShowsTheModelsPosition () => this.CheckItemsArrivingLate(isAdapterThere: false, modelPosition: 2, shownPosition: 2);
+
+        [TestMethod]
+        public Task BindSelectedPosition_Spinner_AdapterFilledAfterTheBinding_ShowsTheModelsPosition () => this.CheckItemsArrivingLate(isAdapterThere: true, modelPosition: 2, shownPosition: 2);
+
+        [TestMethod]
+        public Task BindSelectedPosition_Spinner_AdapterSetAfterTheBinding_LeavesAModelWithNoPositionAlone () => this.CheckItemsArrivingLate(isAdapterThere: false, modelPosition: -1, shownPosition: 0);
+
+        // ===========[ Helper Methods ]===================================
+        private async Task CheckItemsArrivingLate (bool isAdapterThere, int modelPosition, int shownPosition)
+        {
+            m_model.Index = modelPosition;
+            var items = new ArrayAdapter<string>(TestHost.RequiredContext, Android.Resource.Layout.SimpleSpinnerItem);
+            var spinner = new Spinner(TestHost.RequiredContext);
+            if (isAdapterThere)
+            {
+                spinner.Adapter = items;
+            }
+
+            m_bindings.BindSelectedPosition(spinner, m_model, nameof(Model.Index), () => m_model.Index, v => m_model.Index = v);
+            using IDisposable attached = TestHost.Attach(spinner);
+            var reported = new TaskCompletionSource();
+            spinner.ItemSelected += _OnSpinnerReported;
+
+            foreach (string item in new[] { "Low", "Medium", "High" })
+            {
+                items.Add(item);
+            }
+
+            if (!isAdapterThere)
+            {
+                spinner.Adapter = items;
+            }
+
+            await reported.Task;
+            Assert.AreEqual(modelPosition, m_model.Index);
+            Assert.AreEqual(shownPosition, spinner.SelectedItemPosition);
+
+            reported = new TaskCompletionSource();
+            spinner.SetSelection(1);
+            await reported.Task;
+            Assert.AreEqual(1, m_model.Index, "A pick still reaches the model");
+            spinner.ItemSelected -= _OnSpinnerReported;
+
+            void _OnSpinnerReported (object? sender, AdapterView.ItemSelectedEventArgs e) => reported.TrySetResult();
+        }
+
         // ===========[ Subclasses/structs ]===================================
         private sealed class Model : INotifyPropertyChanged
         {
