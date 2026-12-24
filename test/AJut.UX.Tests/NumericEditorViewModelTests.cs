@@ -1,5 +1,7 @@
 namespace AJut.UX.Tests
 {
+    using System;
+    using System.Globalization;
     using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -125,6 +127,104 @@ namespace AJut.UX.Tests
             vm.Nudge(positive: true, 0.5);
 
             Assert.AreEqual(5.5f, vm.SourceValue);
+        }
+
+        // ===[ Nudging at the limits of the value's own type ]===
+
+        [TestMethod]
+        [DataRow(sbyte.MaxValue)]
+        [DataRow(byte.MaxValue)]
+        [DataRow(short.MaxValue)]
+        [DataRow(ushort.MaxValue)]
+        [DataRow(int.MaxValue)]
+        [DataRow(uint.MaxValue)]
+        [DataRow(long.MaxValue)]
+        [DataRow(ulong.MaxValue)]
+        public void NEVM_IntegerNudgeUp_AtTheTypesMaximum_StaysThere (object maximum)
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), maximum);
+
+            vm.Nudge(positive: true, 1.0);
+
+            Assert.AreEqual(maximum, vm.SourceValue);
+            Assert.AreEqual(maximum.ToString(), vm.Text);
+            Assert.IsTrue(vm.IsAtMaximum);
+        }
+
+        [TestMethod]
+        [DataRow(sbyte.MinValue)]
+        [DataRow(byte.MinValue)]
+        [DataRow(short.MinValue)]
+        [DataRow(ushort.MinValue)]
+        [DataRow(int.MinValue)]
+        [DataRow(uint.MinValue)]
+        [DataRow(long.MinValue)]
+        [DataRow(ulong.MinValue)]
+        public void NEVM_IntegerNudgeDown_AtTheTypesMinimum_StaysThere (object minimum)
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), minimum);
+
+            vm.Nudge(positive: false, 1.0);
+
+            Assert.AreEqual(minimum, vm.SourceValue);
+            Assert.AreEqual(minimum.ToString(), vm.Text);
+            Assert.IsTrue(vm.IsAtMinimum);
+        }
+
+        [TestMethod]
+        [DataRow(int.MaxValue - 2, true, 5.0, int.MaxValue, DisplayName = "int, up past its maximum")]
+        [DataRow(int.MinValue + 2, false, 5.0, int.MinValue, DisplayName = "int, down past its minimum")]
+        [DataRow(uint.MaxValue - 2u, true, 5.0, uint.MaxValue, DisplayName = "uint, up past its maximum")]
+        [DataRow(2u, false, 5.0, 0u, DisplayName = "uint, down past zero")]
+        [DataRow(long.MaxValue - 2L, true, 5.0, long.MaxValue, DisplayName = "long, up past its maximum")]
+        [DataRow(long.MinValue + 2L, false, 5.0, long.MinValue, DisplayName = "long, down past its minimum")]
+        [DataRow(ulong.MaxValue - 2ul, true, 5.0, ulong.MaxValue, DisplayName = "ulong, up past its maximum")]
+        [DataRow(2ul, false, 5.0, 0ul, DisplayName = "ulong, down past zero")]
+        [DataRow(5, true, double.PositiveInfinity, int.MaxValue, DisplayName = "int, up by infinity")]
+        public void NEVM_IntegerNudge_JumpingPastTheTypesLimit_StopsAtIt (object value, bool positive, double nudge, object expectedLimit)
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), value);
+
+            vm.Nudge(positive, nudge);
+
+            Assert.AreEqual(expectedLimit, vm.SourceValue);
+            Assert.AreEqual(expectedLimit.ToString(), vm.Text);
+        }
+
+        [TestMethod]
+        [DataRow((sbyte)-100, 200.0, (sbyte)100, DisplayName = "sbyte")]
+        [DataRow(-2_000_000_000, 3_000_000_000.0, 1_000_000_000, DisplayName = "int")]
+        public void NEVM_IntegerNudge_AStepLargerThanTheTypesMaximum_IsTakenWhole (object value, double nudge, object expectedValue)
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), value);
+
+            vm.Nudge(positive: true, nudge);
+
+            Assert.AreEqual(expectedValue, vm.SourceValue);
+        }
+
+        [TestMethod]
+        public void NEVM_LongNudge_PastWhatADoubleHoldsExactly_KeepsEveryDigit ()
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), 9_007_199_254_740_993L);
+
+            vm.Nudge(positive: true, 9_007_199_254_740_992.0);
+
+            Assert.AreEqual(18_014_398_509_481_985L, vm.SourceValue);
+        }
+
+        [TestMethod]
+        public void NEVM_DecimalNudge_AtTheTypesLimits_StaysThere ()
+        {
+            var atMaximum = new NumericEditorViewModel(new TestSettings(), decimal.MaxValue);
+            atMaximum.Nudge(positive: true, 1.0);
+            Assert.AreEqual(decimal.MaxValue, atMaximum.SourceValue);
+            Assert.IsTrue(atMaximum.IsAtMaximum);
+
+            var atMinimum = new NumericEditorViewModel(new TestSettings(), decimal.MinValue);
+            atMinimum.Nudge(positive: false, 1.0);
+            Assert.AreEqual(decimal.MinValue, atMinimum.SourceValue);
+            Assert.IsTrue(atMinimum.IsAtMinimum);
         }
 
         // ===[ Types and bounds, pinned ahead of the move off dynamic ]===
@@ -267,6 +367,138 @@ namespace AJut.UX.Tests
             Assert.AreEqual(10, vm.SourceValue);
             Assert.AreEqual("10", vm.Text);
             Assert.IsFalse(vm.IsTextInErrorState);
+        }
+
+        // ===[ Numbers whose text is not plain digits and a period ]===
+
+        [TestMethod]
+        [DataRow("", -1, 0.0, 0.00001, 0.00001, DisplayName = "A number that shows with an exponent")]
+        [DataRow("de-DE", -1, 0.5, 0.25, 0.75, DisplayName = "A comma for the decimal point")]
+        [DataRow("", 2, 0.5, 0.125, 0.62, DisplayName = "Past the allowed places, which are still cut")]
+        public void NEVM_Nudge_LandsOnTheNumberItSteppedTo (string cultureName, int decimalPlacesAllowed, double value, double nudge, double expectedValue)
+        {
+            RunInCulture(cultureName, () =>
+            {
+                var vm = new NumericEditorViewModel(new TestSettings { DecimalPlacesAllowed = decimalPlacesAllowed }, value);
+
+                vm.Nudge(positive: true, nudge);
+
+                Assert.AreEqual(expectedValue, vm.SourceValue);
+                Assert.AreEqual(expectedValue.ToString(), vm.Text);
+            });
+        }
+
+        [TestMethod]
+        [DataRow("", -1, 0.00001, 0.00001, DisplayName = "No places limit, a number that shows with an exponent")]
+        [DataRow("de-DE", -1, 0.75, 0.75, DisplayName = "No places limit, a comma for the decimal point")]
+        [DataRow("de-DE", 1, 0.75, 0.7, DisplayName = "Cut, a comma for the decimal point")]
+        public void NEVM_TryCapTextToMaxDecimalPlaces_CutsTheNumberTheTextShows (string cultureName, int decimalPlacesAllowed, double value, double expectedValue)
+        {
+            RunInCulture(cultureName, () =>
+            {
+                var vm = new NumericEditorViewModel(new TestSettings { DecimalPlacesAllowed = decimalPlacesAllowed }, value);
+
+                Assert.IsTrue(vm.TryCapTextToMaxDecimalPlaces());
+
+                Assert.AreEqual(expectedValue, vm.SourceValue);
+                Assert.AreEqual(expectedValue.ToString(), vm.Text);
+            });
+        }
+
+        [TestMethod]
+        public void NEVM_TryCapTextToMaxDecimalPlaces_TypedWithNoLeadingZero_CutsTheSame ()
+        {
+            var vm = new NumericEditorViewModel(new TestSettings { DecimalPlacesAllowed = 2 }, 5.0);
+            vm.Text = ".567";
+
+            Assert.IsTrue(vm.TryCapTextToMaxDecimalPlaces());
+
+            Assert.AreEqual(0.56, vm.SourceValue);
+            Assert.AreEqual(0.56.ToString(), vm.Text);
+        }
+
+        [TestMethod]
+        public void NEVM_TryCapTextToMaxDecimalPlaces_TextWithNoNumberInIt_IsLeftAlone ()
+        {
+            var vm = new NumericEditorViewModel(new TestSettings { DecimalPlacesAllowed = 2 }, 5.0);
+            vm.Text = "abc";
+
+            Assert.IsFalse(vm.TryCapTextToMaxDecimalPlaces());
+
+            Assert.AreEqual("abc", vm.Text);
+            Assert.AreEqual(5.0, vm.SourceValue);
+        }
+
+        // ===[ Nudging a float or double by a step that has no exact binary form ]===
+
+        [TestMethod]
+        [DataRow(true, 2, DisplayName = "Up, 2 places allowed")]
+        [DataRow(false, 2, DisplayName = "Down, 2 places allowed")]
+        [DataRow(true, -1, DisplayName = "Up, no places limit")]
+        [DataRow(false, -1, DisplayName = "Down, no places limit")]
+        public void NEVM_Nudge_ADoubleRepeatedly_LandsOnEveryStep (bool positive, int decimalPlacesAllowed)
+        {
+            const int kStepsAcrossTheRange = 20;
+            var settings = new TestSettings { DecimalPlacesAllowed = decimalPlacesAllowed, Minimum = 0.0, Maximum = 1.0 };
+            var vm = new NumericEditorViewModel(settings, positive ? 0.0 : 1.0);
+
+            for (int step = 1; step <= kStepsAcrossTheRange; ++step)
+            {
+                vm.Nudge(positive, 0.05);
+
+                int stepsUpFromZero = positive ? step : kStepsAcrossTheRange - step;
+                double expectedValue = (double)(0.05m * stepsUpFromZero);
+                Assert.AreEqual(expectedValue, vm.SourceValue, $"Step {step}");
+                Assert.AreEqual(expectedValue.ToString(), vm.Text, $"Step {step}");
+            }
+        }
+
+        [TestMethod]
+        public void NEVM_Nudge_AFloatRepeatedly_LandsOnTheLastStep ()
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), 0.0f);
+
+            for (int step = 0; step < 10; ++step)
+            {
+                vm.Nudge(positive: true, 0.1);
+            }
+
+            Assert.AreEqual(1.0f, vm.SourceValue);
+            Assert.AreEqual("1", vm.Text);
+        }
+
+        [TestMethod]
+        [DataRow(1E+30, 1E+29, 1E+30 + 1E+29, DisplayName = "Too large for a decimal")]
+        [DataRow(6E+28, 6E+28, 6E+28 + 6E+28, DisplayName = "A sum too large for a decimal")]
+        [DataRow(1E-30, 1E-30, 1E-30 + 1E-30, DisplayName = "Too small for a decimal")]
+        [DataRow(1.2345678901234567E-20, 1E-20, 1.2345678901234567E-20 + 1E-20, DisplayName = "More digits than a decimal keeps this far down")]
+        [DataRow(double.PositiveInfinity, 1.0, double.MaxValue, DisplayName = "Infinity, which caps at the largest double")]
+        [DataRow(double.NaN, 1.0, double.NaN, DisplayName = "Not a number")]
+        [DataRow(-0.1, 0.1, 0.0, DisplayName = "Up to zero, which has no sign")]
+        public void NEVM_Nudge_ADoublePastWhatADecimalHolds_KeepsWorking (double value, double nudge, double expectedValue)
+        {
+            var vm = new NumericEditorViewModel(new TestSettings(), value);
+
+            vm.Nudge(positive: true, nudge);
+
+            Assert.AreEqual(expectedValue, vm.SourceValue);
+            Assert.AreEqual(expectedValue.ToString(), vm.Text);
+        }
+
+        // ===[ Helpers ]==========================================================
+
+        private static void RunInCulture (string cultureName, Action body)
+        {
+            CultureInfo previousCulture = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            try
+            {
+                body();
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
         }
 
         // ===[ Test settings ]====================================================

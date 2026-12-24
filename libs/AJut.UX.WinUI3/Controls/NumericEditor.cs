@@ -121,14 +121,14 @@ namespace AJut.UX.Controls
         }
 
         // Minimum / Maximum (±∞ sentinels = unconstrained).
-        public static readonly DependencyProperty MinimumProperty = DPUtils.Register(_ => _.Minimum, double.NegativeInfinity);
+        public static readonly DependencyProperty MinimumProperty = DPUtils.Register(_ => _.Minimum, double.NegativeInfinity, (d, e) => d.OnBoundChanged());
         public double Minimum
         {
             get => (double)this.GetValue(MinimumProperty);
             set => this.SetValue(MinimumProperty, value);
         }
 
-        public static readonly DependencyProperty MaximumProperty = DPUtils.Register(_ => _.Maximum, double.PositiveInfinity);
+        public static readonly DependencyProperty MaximumProperty = DPUtils.Register(_ => _.Maximum, double.PositiveInfinity, (d, e) => d.OnBoundChanged());
         public double Maximum
         {
             get => (double)this.GetValue(MaximumProperty);
@@ -394,6 +394,16 @@ namespace AJut.UX.Controls
         private void OnValueChanged (object newValue)
         {
             m_controller.OnValueChanged(newValue);
+        }
+
+        // Bindings deliver Value, Minimum and Maximum in no set order, so a Value can arrive and be shown capped to the bound of
+        //  the object shown before it. Reading Value again caps it to its own. Before any Value there is nothing to cap.
+        private void OnBoundChanged ()
+        {
+            if (m_controller.Value != null)
+            {
+                m_controller.OnValueChanged(this.Value);
+            }
         }
 
         // ===========[ Helpers ]=================================================

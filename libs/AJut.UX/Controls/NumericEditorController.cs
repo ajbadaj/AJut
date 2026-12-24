@@ -44,6 +44,12 @@ namespace AJut.UX.Controls
         //  nudged since. An enforced type set after the text parses this text again, see OnEnforcedTypeChanged.
         private string? m_valueText;
 
+        // Whether the host's own Value is something other than the number shown, and what it is: a number past a bound that
+        //  only shows capped, or null for a Value that is unset or is text with no number in it. Showing a value is not an
+        //  edit of it, so nothing is written over it until the user edits or nudges.
+        private bool m_isHostValueUnshown;
+        private object? m_unshownHostValue;
+
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type? m_enforcedType;
 
@@ -95,9 +101,14 @@ namespace AJut.UX.Controls
         /// Call from the host's Value change. Rebuilds the view model so the type is detected again from the new value
         /// (a null value is treated as 0.0), or kept in the enforced type when there is one, then shows its text and
         /// error state. A value that changes type on the way in is written back as the number it became: text (a XAML
-        /// literal such as Value="42") as the number it parsed to, and a number of another type as the enforced type.
-        /// Ignored while the controller is writing the Value itself.
+        /// literal such as Value="42") as the number it parsed to, and a number of another type as the enforced type. A
+        /// value past a bound shows capped, but the cap is not written back: only an edit or a nudge does that. Ignored
+        /// while the controller is writing the Value itself.
         /// </summary>
+        /// <remarks>
+        /// Call it again with the same Value when a bound changes, so a value that was capped to the old bound is capped to
+        /// the new one instead.
+        /// </remarks>
         public void OnValueChanged (object? newValue)
         {
             if (m_isPushing)
@@ -105,10 +116,19 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            m_valueText = newValue as string;
+            // The number that text became, given again, is still that text
+            bool isTheNumberTheTextBecame = (m_valueText != null) && (newValue != null) && Equals(newValue, m_viewModel?.GivenValue);
+            if (!isTheNumberTheTextBecame)
+            {
+                m_valueText = newValue as string;
+            }
+
             m_viewModel = new NumericEditorViewModel(m_host, newValue ?? 0.0, m_enforcedType);
-            bool changedType = (newValue != null) && (newValue.GetType() != m_viewModel.SourceValue.GetType());
-            this.Push(m_viewModel, showText: true, showValue: changedType);
+            object? hostValue = (newValue == null) ? null : m_viewModel.GivenValue;
+            this.NoteHostValue(hostValue);
+
+            bool changedType = (newValue != null) && (hostValue != null) && (newValue.GetType() != hostValue.GetType());
+            this.Push(m_viewModel.Text, changedType ? hostValue : null);
             this.RefreshErrorState();
         }
 
@@ -128,26 +148,32 @@ namespace AJut.UX.Controls
             }
 
             // Text with no enforced type parses as a float, and converting that float to a wider type keeps its
-            //  rounding (2.71828f is 2.718280076980591 as a double). So text is parsed again as the new type. Text that
-            //  doesn't parse as it ("2.5" for an int) converts the number it became instead, as any other value does.
-            object previousValue = m_viewModel.SourceValue;
-            object newSourceValue = previousValue;
-            if ((m_valueText != null)
-                && (m_enforcedType != null)
-                && NumericConversion.TryParseString(m_valueText, m_enforcedType, out object reparsedValue))
+            //  rounding (2.71828f is 2.718280076980591 as a double). So text is parsed again as the new type, as if it had
+            //  just arrived.
+            if ((m_valueText != null) && (m_enforcedType != null))
             {
-                newSourceValue = reparsedValue;
+                this.OnValueChanged(m_valueText);
+                return;
             }
 
-            m_viewModel = new NumericEditorViewModel(m_host, newSourceValue, m_enforcedType);
-            this.Push(m_viewModel, showText: true, showValue: !Equals(previousValue, m_viewModel.SourceValue));
+            bool hasNoHostNumber = m_isHostValueUnshown && (m_unshownHostValue == null);
+            object previousValue = (m_isHostValueUnshown ? m_unshownHostValue : null) ?? m_viewModel.SourceValue;
+            m_viewModel = new NumericEditorViewModel(m_host, previousValue, m_enforcedType);
+            object newValue = m_viewModel.GivenValue;
+            bool isNewValue = !Equals(previousValue, newValue);
+            if (isNewValue || !hasNoHostNumber)
+            {
+                this.NoteHostValue(newValue);
+            }
+
+            this.Push(m_viewModel.Text, isNewValue ? newValue : null);
             this.RefreshErrorState();
         }
 
         /// <summary>
         /// Call from the host's text field change. Routes the text through the view model (parse, cap, keep the type)
         /// and writes the resulting value back. An edit that arrives before any Value starts from 0.0. Ignored while
-        /// the controller is writing the text itself.
+        /// the controller is writing the text itself, and when the text is what the controller already has.
         /// </summary>
         public void OnTextEdited (string? text)
         {
@@ -156,19 +182,38 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            // WinUI3 raises TextChanged after the text write that caused it has returned, too late for the guard above, so
+            //  that echo arrives looking like an edit. It is told apart by its text: every real edit changes the text the
+            //  controller last wrote or was last given. Taken for an edit, the echo of a value shown capped to a bound would
+            //  write the cap over the host's own number.
+            string newText = text ?? string.Empty;
+            if (newText == m_viewModel?.Text)
+            {
+                return;
+            }
+
             m_valueText = null;
             m_viewModel ??= new NumericEditorViewModel(m_host, 0.0, m_enforcedType);
-            m_viewModel.Text = text ?? string.Empty;
-            this.Push(m_viewModel, showText: false, showValue: true);
+            m_viewModel.Text = newText;
+
+            // Refused text (a lone minus, on the way to a number) has not edited the value yet
+            if (m_viewModel.TryParseString(newText, out object _))
+            {
+                m_isHostValueUnshown = false;
+            }
+
+            this.Push(text: null, m_isHostValueUnshown ? null : m_viewModel.SourceValue);
             this.RefreshErrorState();
         }
 
         /// <summary>
-        /// Call when an edit ends: Enter, or focus leaving the field. Under
-        /// <see cref="eOutOfBoundsResponse.FixOnCommit"/> the text snaps to the clamped value (5500 against a max of
-        /// 10 becomes 10); under <see cref="eOutOfBoundsResponse.ErrorAndToolTip"/> the out of bounds text stays,
-        /// still flagged. Calling it twice in a row (an Enter, then the focus loss that follows) is harmless: the
-        /// second call writes the same text and value again.
+        /// Call when an edit ends: Enter, or focus leaving the field. A typed value is cut to the allowed decimal places,
+        /// and the text is rewritten as what the value holds (0.8565 at 2 places becomes 0.85). Out of bounds text
+        /// follows the response: under <see cref="eOutOfBoundsResponse.FixOnCommit"/> it snaps to the clamped value (5500
+        /// against a max of 10 becomes 10); under <see cref="eOutOfBoundsResponse.ErrorAndToolTip"/> it stays, still
+        /// flagged. Calling it twice in a row (an Enter, then the focus loss that follows) is harmless: the second call
+        /// writes the same text and value again. With nothing typed, a Value shown capped to a bound, or one that is unset, is
+        /// left as the host has it.
         /// </summary>
         public void Commit ()
         {
@@ -178,7 +223,7 @@ namespace AJut.UX.Controls
             }
 
             m_viewModel.CommitEdit();
-            this.Push(m_viewModel, showText: true, showValue: true);
+            this.Push(m_viewModel.Text, m_isHostValueUnshown ? null : m_viewModel.SourceValue);
             this.RefreshErrorState();
         }
 
@@ -192,7 +237,8 @@ namespace AJut.UX.Controls
             m_valueText = null;
             m_viewModel ??= new NumericEditorViewModel(m_host, 0.0, m_enforcedType);
             m_viewModel.Nudge(positive, amount);
-            this.Push(m_viewModel, showText: true, showValue: true);
+            m_isHostValueUnshown = false;
+            this.Push(m_viewModel.Text, m_viewModel.SourceValue);
             this.RefreshErrorState();
         }
 
@@ -204,7 +250,7 @@ namespace AJut.UX.Controls
         {
             if (m_viewModel != null)
             {
-                this.Push(m_viewModel, showText: true, showValue: false);
+                this.Push(m_viewModel.Text, value: null);
             }
 
             this.RefreshErrorState();
@@ -222,19 +268,27 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
-        private void Push (NumericEditorViewModel viewModel, bool showText, bool showValue)
+        /// <summary>Records what the host holds as its Value, null for nothing, against what the view model shows for it.</summary>
+        private void NoteHostValue (object? hostValue)
+        {
+            m_isHostValueUnshown = !Equals(hostValue, m_viewModel?.SourceValue);
+            m_unshownHostValue = m_isHostValueUnshown ? hostValue : null;
+        }
+
+        /// <summary>Writes the text and the value to the host, each left alone when it is null.</summary>
+        private void Push (string? text, object? value)
         {
             m_isPushing = true;
             try
             {
-                if (showText)
+                if (text != null)
                 {
-                    m_host.ShowText(viewModel.Text);
+                    m_host.ShowText(text);
                 }
 
-                if (showValue)
+                if (value != null)
                 {
-                    m_host.ShowValue(viewModel.SourceValue);
+                    m_host.ShowValue(value);
                 }
             }
             finally
