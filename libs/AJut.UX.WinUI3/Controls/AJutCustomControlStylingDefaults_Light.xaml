@@ -26,11 +26,11 @@
 
     <!-- ===========[ DockTearoffContainerPanel ]============================= -->
     <!-- The bar and its text are WinUI's WindowCaptionBackground and WindowCaptionForeground. The close button's fills
-         are AJut's own: a white tint that lifts it from the bar, and the dark theme's red at half strength, so that same
+         are the tint WinUI gives a caption button under the pointer, and the dark theme's red at half strength, so that same
          black still reads as its glyph. -->
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarBackground"           Color="#33000000"/>
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarForeground"           Color="#FF000000"/>
-    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="#40FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="#33000000"/>
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground" Color="#80CC3333"/>
 
     <!-- ===========[ GeometryButton ]====================================== -->
