@@ -13,6 +13,14 @@
         public static string NumberToSuffixedString(int number)
         {
             string stringNumber = number.ToString();
+
+            // 11, 12 and 13 of every hundred don't go by their last digit
+            int lastTwoDigits = Math.Abs(number % 100);
+            if ((lastTwoDigits >= 11) && (lastTwoDigits <= 13))
+            {
+                return $"{stringNumber}th";
+            }
+
             switch (stringNumber[stringNumber.Length - 1])
             {
                 case '1': return $"{stringNumber}st";

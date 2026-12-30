@@ -929,6 +929,7 @@ namespace AJut.Text
             {
                 string separator = arguments.Length > 1 ? arguments[1].AsString : ", ";
                 var output = new StringBuilder();
+                int chargedLength = 0;
                 TermValue[] items = arguments[0].Items;
                 for (int itemIndex = 0; itemIndex < items.Length; ++itemIndex)
                 {
@@ -938,9 +939,17 @@ namespace AJut.Text
                     }
 
                     items[itemIndex].PrintTo(output);
+
+                    // Charged as it grows, so a long list stops at the limit rather than after all its text is built
+                    if (!context.Charge(output.Length - chargedLength, this.Index))
+                    {
+                        return default;
+                    }
+
+                    chargedLength = output.Length;
                 }
 
-                return context.Charge(output.Length, this.Index) ? TermValue.String(output.ToString()) : default;
+                return TermValue.String(output.ToString());
             }
 
             // trunc, floor, ceil, round, round to places, fixed, label, and number: each works on one item, and item by item

@@ -153,17 +153,31 @@
                 }
             }
 
-            // Insert items so that This matches otherList
+            // Put each item in its place so that This matches otherList: one that is further along moves up, and one that isn't
+            //  there yet is inserted
+            EqualityComparer<T> comparer = EqualityComparer<T>.Default;
             for (int index = 0; index < otherList.Count; ++index)
             {
-                if (index >= This.Count)
+                T wanted = otherList[index];
+                int foundAt = This.FirstIndexMatching(index, item => comparer.Equals(item, wanted));
+                if (foundAt == index)
                 {
-                    This.Add(otherList[index]);
+                    continue;
                 }
-                else if (!This[index].Equals(otherList[index]))
+
+                if (foundAt != -1)
                 {
-                    This.Insert(index, otherList[index]);
+                    wanted = This[foundAt];
+                    This.RemoveAt(foundAt);
                 }
+
+                This.Insert(index, wanted);
+            }
+
+            // What is left past the end is extra copies of items otherList holds fewer of
+            while (This.Count > otherList.Count)
+            {
+                This.RemoveAt(This.Count - 1);
             }
         }
 

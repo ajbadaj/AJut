@@ -249,13 +249,15 @@ namespace AJut.Text
 
         /// <summary>
         /// The body of <paramref name="entry"/> checked for <paramref name="argumentKinds"/>, from a call that puts the body at
-        /// <paramref name="baseDepth"/>, or null with the reason when it doesn't check.
+        /// <paramref name="baseDepth"/>, or null with the reason when it doesn't check. Every body the text being parsed leads
+        /// to counts toward the one <paramref name="budget"/>.
         /// </summary>
         internal FormulaFunctionBody Specialize (
             Entry entry,
             eTermKind[] argumentKinds,
             int baseDepth,
             int maxDepth,
+            CheckBudget budget,
             out CheckedFormula failure
         )
         {
@@ -289,13 +291,35 @@ namespace AJut.Text
                     return known.Body;
                 }
 
-                CheckedFormula checkedBody = FormulaChecker.CheckFunctionBody(this, entry, argumentKinds, baseDepth, maxDepth);
+                if (!budget.TrySpend())
+                {
+                    // What this parse added goes with it. Kept, each try of the same text would add as many again, until one
+                    //  got through and all of them were held.
+                    foreach (string addedKey in budget.AddedKeys)
+                    {
+                        m_specializations.Remove(addedKey);
+                    }
+
+                    failure = BudgetFailure();
+                    return null;
+                }
+
+                CheckedFormula checkedBody = FormulaChecker.CheckFunctionBody(
+                    this,
+                    entry,
+                    argumentKinds,
+                    baseDepth,
+                    maxDepth,
+                    budget
+                );
                 if (!checkedBody.IsSuccess)
                 {
-                    // Failing only on depth says nothing about a call from somewhere shallower, so that isn't remembered
-                    if (!checkedBody.FailedOnDepth)
+                    // Failing only on a limit says nothing about a call from somewhere shallower, or from a text that leads to
+                    //  fewer bodies, so that isn't remembered
+                    if (!checkedBody.FailedOnLimit)
                     {
                         m_specializations.Add(key, new Specialization(null, checkedBody));
+                        budget.AddedKeys.Add(key);
                     }
 
                     failure = checkedBody;
@@ -310,6 +334,7 @@ namespace AJut.Text
                     checkedBody.Height
                 );
                 m_specializations.Add(key, new Specialization(body, null));
+                budget.AddedKeys.Add(key);
                 return body;
             }
         }
@@ -369,7 +394,18 @@ namespace AJut.Text
                 new TermError(message, 0),
                 null,
                 FormulaMessages.LowerFirst(message),
-                failedOnDepth: true
+                failedOnLimit: true
+            );
+        }
+
+        private static CheckedFormula BudgetFailure ()
+        {
+            string message = $"Functions calling functions use too many kinds of arguments, more than {CheckBudget.kMostBodies} in all.";
+            return CheckedFormula.Failed(
+                new TermError(message, 0),
+                null,
+                FormulaMessages.LowerFirst(message),
+                failedOnLimit: true
             );
         }
 
@@ -518,6 +554,38 @@ namespace AJut.Text
         internal readonly record struct Call (Entry Callee, int Index);
 
         private sealed record Specialization (FormulaFunctionBody Body, CheckedFormula Failure);
+
+        /// <summary>
+        /// How many function bodies one parse may still check for a new set of argument kinds, and the ones it has added.
+        /// </summary>
+        /// <remarks>
+        /// A function that calls the next one twice, once with an argument made a fraction, doubles the sets of kinds the next
+        /// one is called with. A couple dozen of those in a row is millions of bodies to check, all before the evaluation's
+        /// work limit has a say, so what an author types could hang the parse without this.
+        /// </remarks>
+        internal sealed class CheckBudget
+        {
+            /// <summary>
+            /// Far past what a real table leads to, since each function is called with a few sets of kinds at most, and few
+            /// enough that checking them all still feels instant
+            /// </summary>
+            public const int kMostBodies = 1000;
+
+            private int m_bodiesLeft = kMostBodies;
+
+            public List<string> AddedKeys { get; } = new List<string>();
+
+            public bool TrySpend ()
+            {
+                if (m_bodiesLeft == 0)
+                {
+                    return false;
+                }
+
+                --m_bodiesLeft;
+                return true;
+            }
+        }
 
         /// <summary>
         /// Checks the names in one body and finds its calls, before any kinds are known.

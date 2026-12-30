@@ -221,6 +221,16 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
+        [DataRow("HH 'h' mm")]
+        [DataRow("HH \"h\" mm")]
+        [DataRow("HH\\hmm")]
+        public void UsesTwelveHourClock_AnHWrittenAsText_IsNotTheHour (string shortTimePattern)
+        {
+            // French (Canada) writes its short time as "HH 'h' mm"
+            Assert.IsFalse(TimeOfDayRules.UsesTwelveHourClock(CultureWithShortTime(shortTimePattern)));
+        }
+
+        [TestMethod]
         public void UsesTwelveHourClock_AChosenClockWinsOverTheCultures ()
         {
             CultureInfo german = CultureInfo.GetCultureInfo("de-DE");

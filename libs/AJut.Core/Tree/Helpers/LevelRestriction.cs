@@ -98,10 +98,20 @@
         /// </summary>
         public bool EnforcesDepthLimits ()
         {
-            return this.RequiredLevel != -1
-                    && this.LevelSearchMin != -1
-                    && this.LevelSearchMax != -1
-                    && this.AllowsExitingStartDepth == false;
+            bool hasAnyLimit = (this.RequiredLevel != kAllowResultsAtAnyDepth)
+                || (this.LevelSearchMin != kAllowResultsAtAnyDepth)
+                || (this.LevelSearchMax != kAllowResultsAtAnyDepth);
+
+            return hasAnyLimit && !this.AllowsExitingStartDepth;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="testLevel"/> is past the deepest level that can pass, so nothing under it can pass either
+        /// </summary>
+        internal bool IsPastDeepestLevel (int testLevel)
+        {
+            int deepest = (this.RequiredLevel != kAllowResultsAtAnyDepth) ? this.RequiredLevel : this.LevelSearchMax;
+            return (deepest != kAllowResultsAtAnyDepth) && (testLevel > deepest);
         }
     }
 

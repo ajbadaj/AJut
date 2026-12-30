@@ -1,6 +1,7 @@
 ﻿namespace AJut.Storage
 {
     using System;
+    using System.Collections;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
@@ -31,28 +32,39 @@
         /// <summary>
         /// Replaces the cached elements with the list stored in the active layer. The active layer decides, not whether a baseline
         /// is set: a baseline under a higher override is not what this property reads (AJU-37). When the active layer holds no
-        /// list of <typeparamref name="TElement"/>, the cache is left as it is.
+        /// list of <typeparamref name="TElement"/>, or of a type derived from it, the cache is left as it is.
         /// </summary>
         private void ReloadElementsFromActiveLayer ()
         {
-            List<TElement> listTracker = null;
+            IList storedList = null;
             bool foundList = this.IsActiveLayerBaseline
-                ? this.ODAM.TryGetBaselineValue(this.PropertyName, out listTracker)
-                : (this.ActiveLayerIndex >= 0 && this.ODAM.TryGetOverrideValue(this.ActiveLayerIndex, this.PropertyName, out listTracker));
+                ? this.ODAM.TryGetBaselineValue(this.PropertyName, out storedList)
+                : (this.ActiveLayerIndex >= 0 && this.ODAM.TryGetOverrideValue(this.ActiveLayerIndex, this.PropertyName, out storedList));
 
-            if (foundList)
+            // A list access of a derived type may have made the list, as a list of that type
+            if (foundList && IsStoreEditedList(storedList) && storedList is IEnumerable<TElement> elements)
             {
                 // TODO: It would be nice to take a more surgical approach
                 m_currentListCache.Clear();
-                m_currentListCache.AddEach(listTracker);
+                m_currentListCache.AddEach(elements);
             }
         }
+
+        private static bool IsStoreEditedList (IList storedList) => storedList != null && Stratabase.IsStoreEditedListType(storedList.GetType());
 
         private void OnLayerListElementsChanged (object sender, StratabaseListElementsChangedEventArgs e)
         {
             if (e.PropertyName != this.PropertyName)
             {
                 return;
+            }
+
+            // A first add makes the list straight in the layer's storage, without a whole value being set, so this is the only word
+            //  of the property becoming set
+            this.IsSet = true;
+            if (e.IsBaseline)
+            {
+                this.IsBaselineSet = true;
             }
 
             // Becoming active reloads the cache from the layer, which already holds this change, so it is not applied again
@@ -99,6 +111,11 @@
             if (this.ActiveLayerIndex != kUnsetLayerIndex)
             {
                 this.ReloadElementsFromActiveLayer();
+            }
+            else
+            {
+                // No layer holds the property any more, whether its last value was cleared or everything was
+                m_currentListCache.Clear();
             }
         }
 
@@ -207,7 +224,11 @@
 
         public bool RemoveElementFromBaselineList (TElement element)
         {
-            return this.RemoveElementFromBaselineListByIndex(m_currentListCache.IndexOf(element));
+            // Looked up in the baseline's own list: the cache is the active layer's list, and an index into one is not an index
+            //  into the other
+            return this.ODAM.TryGetBaselineValue(this.PropertyName, out IList storedList)
+                && IsStoreEditedList(storedList)
+                && this.RemoveElementFromBaselineListByIndex(storedList.IndexOf(element));
         }
 
         public bool RemoveElementFromBaselineListByIndex (int elementIndex)
@@ -221,7 +242,10 @@
         }
         public bool RemoveElementFromOverrideLayerList (int layer, TElement element)
         {
-            return this.RemoveElementFromOverrideLayerListByIndex(layer, m_currentListCache.IndexOf(element));
+            // Looked up in the named layer's own list, for the same reason as the baseline's
+            return this.ODAM.TryGetOverrideValue(layer, this.PropertyName, out IList storedList)
+                && IsStoreEditedList(storedList)
+                && this.RemoveElementFromOverrideLayerListByIndex(layer, storedList.IndexOf(element));
         }
 
         public bool RemoveElementFromOverrideLayerListByIndex (int layer, int elementIndex)
@@ -280,12 +304,5 @@
         public TElement GetElementAt (int elementIndex) => m_currentListCache[elementIndex];
 
         public ReadOnlyObservableCollection<TElement> Elements { get; }
-
-        // =========================[ Base Override Impls ]===================================
-        protected override void OnClearAllTriggered ()
-        {
-            base.OnClearAllTriggered();
-            m_currentListCache.Clear();
-        }
     }
 }

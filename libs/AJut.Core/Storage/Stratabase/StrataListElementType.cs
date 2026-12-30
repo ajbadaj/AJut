@@ -7,7 +7,7 @@ namespace AJut.Storage
     using System.Diagnostics.CodeAnalysis;
     using AJut.TypeManagement;
 
-    // The element types Stratabase makes lists of, each one able to make its own List<T> and list access.
+    // The element types Stratabase makes lists of, each one able to make its own List<T>.
     //
     // Stratabase stores a list as a List<T> of its element type and reads it back as one, but it often only has the
     //  element type as a Type: a List<int> property found by reflection, the first element's GetType(), or the type a
@@ -78,9 +78,6 @@ namespace AJut.Storage
         /// <summary>A List of this element type holding <paramref name="elements"/>, as a list property's baseline</summary>
         public abstract IList CreateBaselineStorage (object[] elements);
 
-        /// <summary>A <see cref="StrataPropertyListAccess{TElement}"/> of this element type for the given object and property</summary>
-        public abstract IDisposable CreateListAccess (Stratabase stratabase, Guid id, string propertyName);
-
         // ===========[ Helper Methods ]========================================
         [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reached for a value type only where dynamic code is supported (For() checks first); a reference type's ElementType<T> runs on the shared code an ahead of time build compiles for every reference type.")]
         private static StrataListElementType MakeFromType (Type elementType)
@@ -94,7 +91,6 @@ namespace AJut.Storage
         {
             public override IList CreateList () => new List<TElement>();
             public override IList CreateBaselineStorage (object[] elements) => (IList)StrataPropertyListAccess<TElement>.GenerateStorageForBaselineListAccess(elements);
-            public override IDisposable CreateListAccess (Stratabase stratabase, Guid id, string propertyName) => stratabase.GenerateListPropertyAccess<TElement>(id, propertyName);
         }
     }
 }

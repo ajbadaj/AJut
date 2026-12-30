@@ -216,7 +216,7 @@ namespace AJut.Tree
                 DepthLimits = depthLimits
             });
 
-            return FinalizeAndReturnIter(iter, includeSelf, predicate);
+            return FinalizeAndReturnIter(iter, includeSelf);
         }
 
         /// <summary>
@@ -268,7 +268,7 @@ namespace AJut.Tree
             }
 
             var iter = CreateIterator(start, traversalParams);
-            return FinalizeAndReturnIter(iter, includeSelf, traversalParams.Predicate);
+            return FinalizeAndReturnIter(iter, includeSelf);
         }
 
         public static TreeIter<TTreeNode> IteratorAt (TTreeNode root, TreeNodePath nodePath, Predicate<TTreeNode> predicate = null, eTraversalFlowDirection flowDirection = DefaultTraversalFlowDirection, eTraversalStrategy strategy = DefaultTraversalStrategy, bool includeSelf = true, LevelRestriction depthLimits = null, GetTreeNodeChildren<TTreeNode> getChildrenMethodOverride = null, GetTreeNodeParent<TTreeNode> getParentMethodOverride = null)
@@ -280,7 +280,7 @@ namespace AJut.Tree
             };
 
             var iter = TreeIter<TTreeNode>.CreateIteratorAtNodePath(root, nodePath, traversalParams);
-            return FinalizeAndReturnIter(iter, includeSelf, traversalParams.Predicate, start: false);
+            return FinalizeAndReturnIter(iter, includeSelf, start: false);
         }
 
         public static TTreeNode GetFirstChildWhichPasses (TTreeNode start, Predicate<TTreeNode> predicate, eTraversalFlowDirection flowDirection = DefaultTraversalFlowDirection, eTraversalStrategy strategy = DefaultTraversalStrategy, bool includeSelf = true, LevelRestriction depthLimits = null, GetTreeNodeChildren<TTreeNode> getChildrenMethodOverride = null, GetTreeNodeParent<TTreeNode> getParentMethodOverride = null)
@@ -476,14 +476,20 @@ namespace AJut.Tree
         // -----------[ Private Utilities  ]----------------
         // -------------------------------------------------
 
-        private static TreeIter<TTreeNode> FinalizeAndReturnIter (TreeIter<TTreeNode> iter, bool includeSelf, Predicate<TTreeNode> predicate, bool start = true)
+        private static TreeIter<TTreeNode> FinalizeAndReturnIter (TreeIter<TTreeNode> iter, bool includeSelf, bool start = true)
         {
             if (iter == TreeIter<TTreeNode>.End)
             {
                 return iter;
             }
 
-            if (includeSelf && predicate != null && predicate(iter.Node))
+            // The type comes before the predicate, as it does for every node after this one, since a typed predicate can only
+            //  be asked about its own type
+            TreeTraversalParameters<TTreeNode> parameters = iter.TraversalParameters;
+            if (includeSelf
+                && parameters.HasPredicate
+                && (!parameters.RequiresTypeMatching || parameters.TypeMatching.Evaluate(iter.Node.GetType()))
+                && parameters.Predicate(iter.Node))
             {
                 return iter;
             }
@@ -550,7 +556,7 @@ namespace AJut.Tree
         /// <returns>The iterator that was created</returns>
         public TreeIter<TTreeNode> CreateIterator (TTreeNode startNode = null, eTraversalFlowDirection flowDirection = TreeTraversal<TTreeNode>.DefaultTraversalFlowDirection, eTraversalStrategy strategy = TreeTraversal<TTreeNode>.DefaultTraversalStrategy)
         {
-            return TreeTraversal<TTreeNode>.CreateIterator(this.Root, startNode, flowDirection, strategy, this.GetChildrenOverride, this.GetParentOverride);
+            return TreeTraversal<TTreeNode>.CreateIterator(this.Root, startNode ?? this.Root, flowDirection, strategy, this.GetChildrenOverride, this.GetParentOverride);
         }
 
         /// <summary>

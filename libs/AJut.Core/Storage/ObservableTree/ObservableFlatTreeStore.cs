@@ -289,6 +289,7 @@
             foreach (TNode child in this.EnumerateSubtreeForFlatList(node))
             {
                 this.Items.Insert(index++, this.Observe(child));
+                addedNodes.Add(child);
             }
 
             this.NodesAdded?.Invoke(this, new EventArgs<List<TNode>>(addedNodes));

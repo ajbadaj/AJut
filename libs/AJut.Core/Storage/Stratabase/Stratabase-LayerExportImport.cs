@@ -309,6 +309,10 @@ namespace AJut.Storage
             return value;
         }
 
-        private static bool IsStoreEditedListType (Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>);
+        /// <summary>
+        /// A <see cref="List{T}"/>, the one kind of list the store makes, and adds to and removes from in place. An array is an
+        /// <see cref="IList"/> too, but it is stored as one value like any other.
+        /// </summary>
+        internal static bool IsStoreEditedListType (Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>);
     }
 }

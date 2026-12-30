@@ -66,6 +66,53 @@
         }
 
         [TestMethod]
+        public void ReflectionXT_EnsureSubObjectPath_MakesEveryNullAlongThePath ()
+        {
+            var test = new PathRoot();
+            Assert.AreEqual(0, test.GetComplexPropertyValue<int>("Child.Leaf.Value", ensureSubObjectPath: true));
+            Assert.IsNotNull(test.Child?.Leaf);
+
+            // Each overload that takes ensureSubObjectPath acts on it
+            test = new PathRoot();
+            Assert.AreEqual(0, test.GetComplexPropertyValue<int>("Child.Leaf.Value", null, ensureSubObjectPath: true));
+            Assert.IsNotNull(test.Child?.Leaf);
+
+            test = new PathRoot();
+            Assert.AreEqual(0, test.GetComplexPropertyValue("Child.Leaf.Value", ensureSubObjectPath: true));
+            Assert.IsNotNull(test.Child?.Leaf);
+        }
+
+        [TestMethod]
+        public void ReflectionXT_SetComplexPropertyPathWorks_WithAStructBelowAClass ()
+        {
+            var test = new PathRoot { Child = new PathChild() };
+
+            Assert.IsTrue(test.SetPropertyByComplexPath("Child.Struct.Test", 3));
+            Assert.AreEqual(3, test.Child.Struct.Test);
+
+            Assert.IsTrue(test.SetPropertyByComplexPath("Child.Nested.Inner.Test", 4));
+            Assert.AreEqual(4, test.Child.Nested.Inner.Test);
+        }
+
+        [TestMethod]
+        public void ReflectionXT_GetPropertyWorks_ReadsPastAnIndex ()
+        {
+            var test = new PathRoot
+            {
+                Children =
+                {
+                    new PathChild { Name = "first" },
+                    new PathChild { Name = "second", Leaves = { new SimpleSetTest { Value = 1 }, new SimpleSetTest { Value = 2 } } },
+                },
+                Grid = { new List<int> { 1, 2 }, new List<int> { 3, 4 } },
+            };
+
+            Assert.AreEqual("second", test.GetComplexPropertyValue<string>("Children[1].Name"));
+            Assert.AreEqual(2, test.GetComplexPropertyValue<int>("Children[1].Leaves[1].Value"));
+            Assert.AreEqual(3, test.GetComplexPropertyValue<int>("Grid[1][0]"));
+        }
+
+        [TestMethod]
         public void ReflectionXT_GetPropertyWorks_InvalidPropertyPathReturnsNull ()
         {
             Assert.AreEqual(null, (new object()).GetComplexPropertyValue<SimpleContainer>("Fake.SupaFake", null));
@@ -237,6 +284,27 @@
     public class ThingWithStruct
     { 
         public StructyThing Test2 { get; set; } = new StructyThing { Test = 8 };
+    }
+
+    public struct NestingStructyThing
+    {
+        public StructyThing Inner { get; set; }
+    }
+
+    public class PathRoot
+    {
+        public PathChild Child { get; set; }
+        public List<PathChild> Children { get; } = new List<PathChild>();
+        public List<List<int>> Grid { get; } = new List<List<int>>();
+    }
+
+    public class PathChild
+    {
+        public string Name { get; set; }
+        public StructyThing Struct { get; set; }
+        public NestingStructyThing Nested { get; set; }
+        public SimpleSetTest Leaf { get; set; }
+        public List<SimpleSetTest> Leaves { get; } = new List<SimpleSetTest>();
     }
 
     public class ThingWithList

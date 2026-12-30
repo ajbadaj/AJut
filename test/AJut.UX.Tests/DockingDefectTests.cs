@@ -394,6 +394,34 @@ namespace AJut.UX.Tests
             Assert.AreEqual(1, manager.HookLog.Count(e => e == $"stop tracking {tearoff}"), "The window is let go of once");
         }
 
+        [TestMethod]
+        public void DockDefect_VetoedTearoffClose_LeavesItsHideablePanelsShown ()
+        {
+            var manager = new TestDockingManager();
+            manager.RegisterRoot();
+            var hideable = manager.BuildNewDisplayElement<FakeDockPanel>();
+            hideable.DockingAdapter.HideDontClose = true;
+            var vetoing = manager.BuildNewDisplayElement<VetoingFakeDockPanel>();
+            vetoing.HookVeto();
+            manager.CreateTearoffForPanel(hideable.DockingAdapter, 0, 0, 10, 10);
+            DockZoneViewModel zone = hideable.DockingAdapter.Location;
+            zone.AddDockedContent(vetoing);
+            FakeDockWindow tearoff = manager.TearoffHosting(hideable.DockingAdapter);
+
+            Assert.IsFalse(manager.UserClosesTearoff(tearoff));
+
+            Assert.AreSame(zone, hideable.DockingAdapter.Location, "A close that did not happen must not hide anything");
+            Assert.AreSame(zone, vetoing.DockingAdapter.Location);
+            Assert.AreEqual(1, vetoing.TimesAsked);
+
+            vetoing.AllowClose = true;
+            Assert.IsTrue(manager.UserClosesTearoff(tearoff));
+
+            Assert.IsNull(hideable.DockingAdapter.Location);
+            Assert.IsNull(vetoing.DockingAdapter.Location);
+            Assert.AreEqual(2, vetoing.TimesAsked, "Each close asks a panel once, since it may prompt when asked");
+        }
+
         // Something other than the docking manager can close a tearoff before it does: a window manager that closes the
         //  root's children along with the root, or code that closes the window itself. A window that has closed can't be
         //  detached from or closed again.

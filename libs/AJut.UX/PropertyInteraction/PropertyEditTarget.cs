@@ -26,6 +26,7 @@ namespace AJut.UX.PropertyInteraction
         private Func<object, object> m_coerceValue;
         private object m_defaultValue;
         private bool m_hasDefaultValue;
+        private IPropertyGridTypeAliasing? m_aliasing;
         private PropertyEditTarget m_elevatedChildTarget;
         private INotifyPropertyChanged m_elevatedSubObject;
         private INotifyPropertyChanged m_editValueINPC;
@@ -275,6 +276,7 @@ namespace AJut.UX.PropertyInteraction
                 if (this.SetAndRaiseIfChanged(ref m_editValue, coerced))
                 {
                     m_setValue(coerced);
+                    wasCoerced |= this.TakeTheValueTheSourceKept(coerced);
                     this.UpdateIsAtDefaultValue();
                     this.RaisePropertyChanged(SourceCommittedPropertyName);
                 }
@@ -568,6 +570,7 @@ namespace AJut.UX.PropertyInteraction
                     Editor = editorKey,
                     EditContext = editContext,
                     AdditionalEvalTargets = aliases,
+                    m_aliasing = aliasing,
                     // [PGMemberOrder] wins; fall back to core [MemberOrder] so properties positioned
                     // with [MemberOrder] share one ordering axis with [PGMemberOrder] buttons.
                     MemberSortOrder = TypeMetadataExtensionRegistrar.GetAttribute<PGMemberOrderAttribute>(prop)?.Order
@@ -1086,6 +1089,35 @@ namespace AJut.UX.PropertyInteraction
                 target.m_defaultValue = prop.PropertyType.IsValueType ? Activator.CreateInstance(prop.PropertyType) : null;
                 target.m_hasDefaultValue = true;
             }
+
+            // An aliased row holds its value in the alias type, so a default in the property's own type is converted the same
+            //  way, or the row would never match it, and a reset would hand the setter a type it can't convert back
+            if (target.m_aliasing != null && prop.PropertyType.IsInstanceOfType(target.m_defaultValue))
+            {
+                target.m_defaultValue = target.m_aliasing.ConvertToAlias(target.m_defaultValue);
+            }
+        }
+
+        /// <summary>
+        /// A source's setter can keep something other than what it was given (a clamped number, trimmed text). One that raises
+        /// PropertyChanged for it is read again then, but one that ends where it began has nothing to raise, so the row asks.
+        /// Only values and text are compared, since a setter that keeps its own copy of an object hasn't changed the edit.
+        /// </summary>
+        private bool TakeTheValueTheSourceKept (object written)
+        {
+            object kept = m_getValue?.Invoke();
+            if (kept is not (null or string or ValueType) || written is not (null or string or ValueType))
+            {
+                return false;
+            }
+
+            // An editor can write a type the property converts, and that is no change
+            if (Equals(kept, kept == null ? written : CoerceValueType(written, kept.GetType())))
+            {
+                return false;
+            }
+
+            return this.SetAndRaiseIfChanged(ref m_editValue, kept, nameof(EditValue));
         }
 
         private static object CoerceValueType(object value, Type targetType)

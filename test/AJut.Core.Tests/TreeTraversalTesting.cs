@@ -1,5 +1,6 @@
 ﻿namespace AJut.Core.UnitTests
 {
+    using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Diagnostics;
@@ -501,6 +502,132 @@
             Assert.AreEqual(0, TreeTraversal<TestTreePart>.CountAllDescendants(a_a));
             Assert.AreEqual(6, TreeTraversal<TestTreePart>.CountAllDescendants(root_a));
             Assert.AreEqual(3, TreeTraversal<TestTreePart>.CountAllDescendants(root_c));
+        }
+
+        [TestMethod]
+        public void TreeTraversal_StartOfAnotherType_IsNotHandedToATypedPredicate ()
+        {
+            DerivedTreePart found = TreeTraversal<TestTreePart>.GetFirstChildOfType<DerivedTreePart>(root, part => part.Value == "a.a");
+            Assert.AreSame(a_a, found);
+        }
+
+        [TestMethod]
+        public void TreeTraversal_StartOfADerivedType_IsSkippedWhenTheTypeMustBeExact ()
+        {
+            var start = new DerivedTreePart("start");
+            var child = new TestTreePart(start, "child");
+
+            TestTreePart found = TreeTraversal<TestTreePart>.GetFirstChildOfType<TestTreePart>(start, _ => true, canTypeBeAncestor: false);
+            Assert.AreSame(child, found);
+        }
+
+        // Depth is counted so that the root's own children are at 0
+        [TestMethod]
+        [DataRow(-1, 0, 0, "a, b, c")]
+        [DataRow(-1, 0, 1, "a, a.a, a.b, a.c, b, c, c.a")]
+        [DataRow(-1, 1, 1, "a.a, a.b, a.c, c.a")]
+        [DataRow(-1, 2, -1, "a.b.a, a.b.b, a.b.c, c.a.a, c.a.b")]
+        [DataRow(-1, -1, 0, "a, b, c")]
+        [DataRow(1, 1, 1, "a.a, a.b, a.c, c.a")]
+        [DataRow(2, -1, -1, "a.b.a, a.b.b, a.b.c, c.a.a, c.a.b")]
+        public void TreeTraversal_DepthLimits_KeepOnlyTheLevelsAskedFor (int required, int min, int max, string expected)
+        {
+            var limits = new LevelRestriction { RequiredLevel = required, LevelSearchMin = min, LevelSearchMax = max };
+            TreeIter<TestTreePart> iter = TreeTraversal<TestTreePart>.IterateOverAllNodesWhichPass(root, _ => true, strategy: eTraversalStrategy.DepthFirst, includeSelf: false, depthLimits: limits);
+            Assert.AreEqual(expected, String.Join(", ", Walk(iter).Select(part => part.Value)));
+        }
+
+        [TestMethod]
+        public void TreeTraversal_DepthLimits_GoingUp_PassOverTheLevelsBelow ()
+        {
+            TestTreePart found = TreeTraversal<TestTreePart>.GetFirstParentWhichPasses(a_b_c, _ => true, includeSelf: false, depthLimits: new LevelRestriction(0));
+            Assert.AreSame(root_a, found);
+        }
+
+        [TestMethod]
+        public void TreeTraversal_DepthLimits_GoingBackwards_PassOverTheLevelsBelow ()
+        {
+            TreeIter<TestTreePart> iter = TreeTraversal<TestTreePart>.IterateOverAllNodesWhichPass(
+                root,
+                end,
+                _ => true,
+                eTraversalFlowDirection.ReversedThroughChildren,
+                eTraversalStrategy.DepthFirst,
+                includeSelf: false,
+                depthLimits: new LevelRestriction(0, 0)
+            );
+            Assert.AreEqual("c, b, a", String.Join(", ", Walk(iter).Select(part => part.Value)));
+        }
+
+        [TestMethod]
+        public void TreeTraverser_CreateIterator_WithNoStart_StartsAtTheRoot ()
+        {
+            Assert.AreSame(root, m_tree.CreateIterator().Node);
+        }
+
+        [TestMethod]
+        [DataRow(eTraversalFlowDirection.ThroughChildren, eTraversalStrategy.DepthFirst)]
+        [DataRow(eTraversalFlowDirection.ThroughChildren, eTraversalStrategy.BreadthFirst)]
+        [DataRow(eTraversalFlowDirection.ReversedThroughChildren, eTraversalStrategy.DepthFirst)]
+        [DataRow(eTraversalFlowDirection.ReversedThroughChildren, eTraversalStrategy.BreadthFirst)]
+        [DataRow(eTraversalFlowDirection.ThroughParents, eTraversalStrategy.DepthFirst)]
+        public void TreeIter_NodePath_LeadsToItsNodeAtEveryStep (eTraversalFlowDirection direction, eTraversalStrategy strategy)
+        {
+            foreach (TestTreePart start in new[] { root, root_b, a_b_b, end })
+            {
+                AssertPathsLeadToTheirNodes(TreeTraversal<TestTreePart>.CreateIterator(root, start, direction, strategy));
+            }
+        }
+
+        [TestMethod]
+        public void TreeIter_NodePath_ChildrenThatAreNotAList_LeadsToItsNode ()
+        {
+            AssertPathsLeadToTheirNodes(TreeTraversal<TestTreePart>.CreateIterator(root, a_b_b, getChildrenMethodOverride: _ChildrenOneByOne));
+
+            static IEnumerable<TestTreePart> _ChildrenOneByOne (TestTreePart part) => part.Children.Select(child => child);
+        }
+
+        [TestMethod]
+        public void TreeIter_NodePath_PastTheEndOfTheStartsOwnSubTree_LeadsToItsNode ()
+        {
+            var parameters = new TreeTraversalParameters<TestTreePart>(root, eTraversalFlowDirection.ThroughChildren, eTraversalStrategy.DepthFirst)
+            {
+                DepthLimits = new LevelRestriction { AllowsExitingStartDepth = true },
+            };
+            AssertPathsLeadToTheirNodes(TreeTraversal<TestTreePart>.CreateIterator(a_a, parameters));
+        }
+
+        [TestMethod]
+        public void TreeIter_NodePath_StartingAtAPath_LeadsToItsNode ()
+        {
+            AssertPathsLeadToTheirNodes(TreeTraversal<TestTreePart>.IteratorAt(root, new TreeNodePath(0, 0)));
+        }
+
+        private static IEnumerable<TestTreePart> Walk (TreeIter<TestTreePart> iter)
+        {
+            while (iter != TreeIter<TestTreePart>.End)
+            {
+                yield return iter.Node;
+                ++iter;
+            }
+        }
+
+        private void AssertPathsLeadToTheirNodes (TreeIter<TestTreePart> iter)
+        {
+            string start = iter.Node.Value;
+            var wrong = new List<string>();
+            while (iter != TreeIter<TestTreePart>.End)
+            {
+                TestTreePart ledTo = TreeTraversal<TestTreePart>.NodeAt(root, iter.NodePath);
+                if (ledTo != iter.Node)
+                {
+                    wrong.Add($"{iter.Node.Value} has {iter.NodePath}, which is {ledTo?.Value ?? "nothing"}");
+                }
+
+                ++iter;
+            }
+
+            Assert.AreEqual("", String.Join("; ", wrong), $"Walking from {start}");
         }
     }
 }

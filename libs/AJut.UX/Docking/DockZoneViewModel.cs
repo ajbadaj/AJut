@@ -270,6 +270,27 @@ namespace AJut.UX.Docking
         }
 
         /// <summary>
+        /// Asks every docked panel that <paramref name="isClosing"/> picks whether it can close, closing none of them. Stops at
+        /// the first that can't.
+        /// </summary>
+        internal bool CheckAllCanClose (Predicate<DockingContentAdapterModel> isClosing)
+        {
+            this.IsActivelyAttemptingClose = true;
+            try
+            {
+                List<DockingContentAdapterModel> closing = TreeTraversal<DockZoneViewModel>.All(this)
+                    .SelectMany(z => z.DockedContent)
+                    .Where(content => isClosing(content))
+                    .ToList();
+                return closing.TrueForAll(content => content.CheckCanClose());
+            }
+            finally
+            {
+                this.IsActivelyAttemptingClose = false;
+            }
+        }
+
+        /// <summary>
         /// Recursively (leaf-up) closes all docked content then clears. Does not ask permission - use
         /// <see cref="RequestCloseAllAndClear"/> to check first.
         /// </summary>

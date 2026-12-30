@@ -68,6 +68,17 @@ namespace AJut.Core.UnitTests
         }
 
         [TestMethod]
+        [DataRow(eLogSearch.Contains)]
+        [DataRow(eLogSearch.StartsWith)]
+        [DataRow(eLogSearch.EndsWith)]
+        [DataRow(eLogSearch.Regex)]
+        public void TextMatch_ANullMessage_MatchesNothing (eLogSearch searchType)
+        {
+            var c = new LogTextMatchCriteria { SearchText = "foo", SearchType = searchType };
+            Assert.IsFalse(c.Evaluate(null, false));
+        }
+
+        [TestMethod]
         public void TextMatch_CaseInsensitive_ByDefault ()
         {
             var c = new LogTextMatchCriteria { SearchText = "TRIGGER", SearchType = eLogSearch.Contains };

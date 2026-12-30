@@ -86,6 +86,45 @@ namespace AJut.UX.Tests
         public string PlainProperty { get; set; }
     }
 
+    /// <summary>Model whose lengths of time are edited as text, in seconds, through [PGTypeAlias].</summary>
+    public class AliasedModel
+    {
+        [PGTypeAlias(typeof(SecondsAsText))]
+        public TimeSpan Length { get; set; }
+
+        [PGTypeAlias(typeof(SecondsAsText))]
+        [PGOverrideDefault(nameof(GetDefaultTimeout))]
+        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
+
+        private static TimeSpan GetDefaultTimeout () => TimeSpan.FromSeconds(30);
+
+        public class SecondsAsText : PropertyGridTypeAliasing<TimeSpan, string>
+        {
+            public override string ConvertToAlias (TimeSpan sourceValue) => ((int)sourceValue.TotalSeconds).ToString();
+            public override TimeSpan ConvertFromAlias (string aliasValue) => TimeSpan.FromSeconds(Int32.Parse(aliasValue));
+        }
+    }
+
+    /// <summary>Model whose setters keep something other than what they are given, and raise nothing about it.</summary>
+    public class ClampingModel
+    {
+        public const int kLoudest = 100;
+        private int m_volume;
+        private string m_title;
+
+        public int Volume
+        {
+            get => m_volume;
+            set => m_volume = Math.Min(value, kLoudest);
+        }
+
+        public string Title
+        {
+            get => m_title;
+            set => m_title = value?.Trim();
+        }
+    }
+
     /// <summary>Model with a nullable property.</summary>
     public class NullableModel
     {
@@ -735,6 +774,46 @@ namespace AJut.UX.Tests
             Assert.IsTrue(modified.IsAtDefaultValue);
             Assert.AreEqual(10, modified.EditValue);
             Assert.AreEqual(10, model.Modified, "ResetToDefault should push the value back to the source");
+        }
+
+        [TestMethod]
+        public void PET_TypeAlias_DefaultIsInTheAliasType ()
+        {
+            var model = new AliasedModel();
+            var targets = PropertyEditTarget.GenerateForPropertiesOf(model).ToList();
+            SetupAll(targets);
+
+            PropertyEditTarget length = Find(targets, nameof(AliasedModel.Length));
+            Assert.IsTrue(length.IsAtDefaultValue, "A length of 0 is the default, though the row shows it as text");
+            length.EditValue = "12";
+            Assert.IsFalse(length.IsAtDefaultValue);
+            length.ResetToDefault();
+            Assert.AreEqual("0", length.EditValue);
+            Assert.AreEqual(TimeSpan.Zero, model.Length);
+
+            PropertyEditTarget timeout = Find(targets, nameof(AliasedModel.Timeout));
+            Assert.IsTrue(timeout.IsAtDefaultValue, "A default method answers in the property's own type");
+        }
+
+        [TestMethod]
+        public void PET_SourceThatClampsAValue_ShowsTheValueItKept ()
+        {
+            var model = new ClampingModel();
+            var targets = PropertyEditTarget.GenerateForPropertiesOf(model).ToList();
+            SetupAll(targets);
+
+            PropertyEditTarget volume = Find(targets, nameof(ClampingModel.Volume));
+            volume.EditValue = 500;
+            Assert.AreEqual(ClampingModel.kLoudest, model.Volume);
+            Assert.AreEqual(ClampingModel.kLoudest, volume.EditValue);
+
+            // Again, now that the source has nothing to change
+            volume.EditValue = 700;
+            Assert.AreEqual(ClampingModel.kLoudest, volume.EditValue);
+
+            PropertyEditTarget title = Find(targets, nameof(ClampingModel.Title));
+            title.EditValue = " Padded ";
+            Assert.AreEqual("Padded", title.EditValue);
         }
 
         [TestMethod]

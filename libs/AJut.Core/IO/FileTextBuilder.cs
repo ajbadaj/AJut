@@ -67,13 +67,20 @@
             return m_builder.ToString();
         }
 
+        /// <summary>
+        /// Writes the output text to a stream, where the stream currently is.
+        /// </summary>
+        /// <param name="stream">The stream to write to</param>
+        /// <param name="offset">How many bytes of the encoded text to skip, everything after them is written</param>
+        /// <param name="encoding">The encoding to write the text in, UTF-8 when null</param>
+        /// <returns><c>true</c> if the text was written, <c>false</c> (with the exception logged) if it wasn't</returns>
         public bool OutputTo(Stream stream, int offset = 0, Encoding encoding = null)
         {
             try
             {
                 encoding ??= Encoding.UTF8;
                 var outputBytes = encoding.GetBytes(this.CompileText());
-                stream.Write(outputBytes, offset, outputBytes.Length);
+                stream.Write(outputBytes, offset, outputBytes.Length - offset);
                 return true;
             }
             catch(Exception exc)
@@ -83,15 +90,30 @@
             }
         }
 
+        /// <summary>
+        /// Writes the output text to a file as its whole contents, making the file (and its directory) if there isn't one.
+        /// </summary>
+        /// <param name="filePath">The file to write to</param>
+        /// <param name="forceWritable">Clear the file's readonly flag first, rather than fail on it</param>
+        /// <returns><c>true</c> if the file now holds the output text, <c>false</c> if it could not be opened or written</returns>
         public bool OutputToFile(string filePath, bool forceWritable = false)
         {
-            FileStream stream;
-            if (FileHelpers.TryOpenForWrite(filePath, forceWritable, out stream))
+            if (!FileHelpers.TryOpenForWrite(filePath, forceWritable, out FileStream stream))
             {
-                this.OutputTo(stream);
+                return false;
             }
 
-            return false;
+            using (stream)
+            {
+                if (!this.OutputTo(stream))
+                {
+                    return false;
+                }
+
+                // The file was opened with its old text in place, so cut off whatever of it is past the new text
+                stream.SetLength(stream.Position);
+                return true;
+            }
         }
 
         public override string ToString()

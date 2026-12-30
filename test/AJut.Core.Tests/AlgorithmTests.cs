@@ -96,5 +96,20 @@
             Assert.AreEqual(4, numbers.BinarySearchXT(7));
         }
 
+        [TestMethod]
+        public void Algo_BinarySearch_OneItem_IsFoundOrSaysWhereItWouldGo ()
+        {
+            int[] numbers = new[] { 5 };
+
+            Assert.AreEqual(0, numbers.BinarySearchXT(5));
+            Assert.AreEqual(~0, numbers.BinarySearchXT(4));
+            Assert.AreEqual(~1, numbers.BinarySearchXT(6));
+        }
+
+        [TestMethod]
+        public void Algo_BinarySearch_NoItems_IsNotFound ()
+        {
+            Assert.AreEqual(~0, Array.Empty<int>().BinarySearchXT(5));
+        }
     }
 }

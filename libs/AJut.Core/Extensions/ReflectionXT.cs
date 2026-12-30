@@ -106,7 +106,7 @@
                     valuePart = propertyPart.StockWithInstanceIn(item);
                 }
 
-                return GetComplexProperty(valuePart, propertyPath.Substring(separatorIndex + 1), out childTarget);
+                return GetComplexProperty(valuePart, propertyPath.Substring(separatorIndex + 1), out childTarget, ensureSubObjectPath);
             }
         }
 
@@ -137,7 +137,7 @@
         [RequiresUnreferencedCode(kPropertyPathMessage)]
         public static T GetComplexPropertyValue<T> (this object item, string propertyPath, object[] index, bool ensureSubObjectPath)
         {
-            object value = GetComplexPropertyValue(item, propertyPath, index);
+            object value = GetComplexPropertyValue(item, propertyPath, index, ensureSubObjectPath);
             if (value == null)
             {
                 return default;
@@ -154,7 +154,7 @@
         [RequiresUnreferencedCode(kPropertyPathMessage)]
         public static object GetComplexPropertyValue (this object item, string propertyPath, bool ensureSubObjectPath)
         {
-            return item.GetComplexPropertyValue(propertyPath, null);
+            return item.GetComplexPropertyValue(propertyPath, null, ensureSubObjectPath);
         }
 
         [RequiresUnreferencedCode(kPropertyPathMessage)]
@@ -178,7 +178,6 @@
                 if (childItem is IList childList && _DoBracketEvaluation(out int childItemElementIndex, out int bracketTextEndIndex))
                 {
                     item = childList[childItemElementIndex];
-                    openBracketTextIndex = propertyPath.IndexOf('[', openBracketTextIndex + 1);
 
                     // The bracket was the last thing, return the item
                     if (bracketTextEndIndex + 1 >= propertyPath.Length)
@@ -186,8 +185,10 @@
                         return item;
                     }
 
-                    // Reduce the property path to be what comes after the bracket
-                    propertyPath = propertyPath.Substring(bracketTextEndIndex + 1);
+                    // Reduce the property path to be what comes after the bracket, and after the dot when a member follows it. The
+                    //  next bracket is looked for in what is left, since that is what its index is used on.
+                    propertyPath = propertyPath.Substring(bracketTextEndIndex + 1).TrimStart('.');
+                    openBracketTextIndex = propertyPath.IndexOf('[');
                 }
                 else
                 {
@@ -246,16 +247,17 @@
                 prop.SetValue(target, value);
             }
 
-            while (target?.GetType().IsValueType ?? false)
+            // A struct target is a boxed copy, so the changed copy has to be set back onto whatever holds it. If that is a struct
+            //  too, then setting it there comes back through here and sets that one onto its own holder, and so on up to a class.
+            if (target?.GetType().IsValueType ?? false)
             {
-                propertyPath = ReduceComplexPath(propertyPath);
-                if (propertyPath == null)
+                string holderPath = ReduceComplexPath(propertyPath);
+                if (holderPath != null)
                 {
-                    break;
+                    source.SetPropertyByComplexPath(holderPath, target);
                 }
-
-                source.SetPropertyByComplexPath(propertyPath, target);
             }
+
             return true;
         }
 

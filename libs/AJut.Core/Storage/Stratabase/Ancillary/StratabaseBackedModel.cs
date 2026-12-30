@@ -223,6 +223,7 @@
                 m_owner = owner;
                 m_accessWraper = new ListProperty<TStrataElementValue>(owner, propertyName);
                 m_adapter = new StrataListPropertyAdapter<TStrataElementValue, TAdaptedElementValue>(m_accessWraper.Access, factory);
+                m_accessWraper.ValueChanged += this.AccessWrapper_OnValueChanged;
 
                 m_owner.OnNewPropertyGenerated(this);
             }
@@ -236,15 +237,16 @@
 
             protected virtual void OnValueChanged () { }
 
-            private void Access_OnValueChanged (object sender, EventArgs e)
+            private void AccessWrapper_OnValueChanged (object sender, EventArgs e)
             {
-                m_owner.RaisePropertyChanged(Access.PropertyName);
+                // The wrapped list property has already raised the owner's PropertyChanged for this change
                 this.ValueChanged?.Invoke(this, EventArgs.Empty);
                 this.OnValueChanged();
             }
 
             public void Dispose ()
             {
+                m_accessWraper.ValueChanged -= this.AccessWrapper_OnValueChanged;
                 m_adapter.Dispose();
             }
         }

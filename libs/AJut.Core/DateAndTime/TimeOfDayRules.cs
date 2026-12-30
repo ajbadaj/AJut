@@ -27,9 +27,14 @@ namespace AJut.DateAndTime
         /// <summary>Whether <paramref name="culture"/> writes its short time on a twelve hour clock (3:05 PM) rather than a twenty four hour one (15:05)</summary>
         public static bool UsesTwelveHourClock (CultureInfo culture)
         {
-            // In a .NET time format, 'h' is the hour on a twelve hour clock and 'H' on a twenty four hour one
+            // In a .NET time format, 'h' is the hour on a twelve hour clock and 'H' on a twenty four hour one. An h can also be
+            //  text the culture writes beside the hour, as French (Canada)'s "HH 'h' mm" has it, and that says nothing.
             const char kTwelveHourClockHour = 'h';
-            return culture.DateTimeFormat.ShortTimePattern.IndexOf(kTwelveHourClockHour) != -1;
+            bool hasTwelveHourClockHour = false;
+            ForEachSpecifierRun(culture.DateTimeFormat.ShortTimePattern, null, _OnSpecifierRun);
+            return hasTwelveHourClockHour;
+
+            void _OnSpecifierRun (char specifier, int runLength) => hasTwelveHourClockHour |= (specifier == kTwelveHourClockHour);
         }
 
         /// <summary>
@@ -229,9 +234,9 @@ namespace AJut.DateAndTime
             }
         }
 
-        // Copies the quoted and escaped literals of a custom pattern into the builder, and hands every other run of one
-        //  character ("HH", ":", "mm", " ", "tt") to onSpecifierRun to write as it likes
-        private static void ForEachSpecifierRun (string pattern, StringBuilder literals, Action<char, int> onSpecifierRun)
+        // Copies the quoted and escaped literals of a custom pattern into the builder, when there is one, and hands every
+        //  other run of one character ("HH", ":", "mm", " ", "tt") to onSpecifierRun to write as it likes
+        private static void ForEachSpecifierRun (string pattern, StringBuilder? literals, Action<char, int> onSpecifierRun)
         {
             int index = 0;
             while (index < pattern.Length)
@@ -241,13 +246,13 @@ namespace AJut.DateAndTime
                 {
                     int close = pattern.IndexOf(current, index + 1);
                     int end = (close == -1) ? pattern.Length : close + 1;
-                    literals.Append(pattern, index, end - index);
+                    literals?.Append(pattern, index, end - index);
                     index = end;
                 }
                 else if (current == '\\')
                 {
                     int end = Math.Min(index + 2, pattern.Length);
-                    literals.Append(pattern, index, end - index);
+                    literals?.Append(pattern, index, end - index);
                     index = end;
                 }
                 else
