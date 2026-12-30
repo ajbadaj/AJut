@@ -1,5 +1,6 @@
 namespace AJut.UX.Docking
 {
+    using System;
     using System.Collections.Generic;
     using System.Linq;
 
@@ -126,7 +127,18 @@ namespace AJut.UX.Docking
                 int currentIndex = m_zone.DockedContent.IndexOf(m_panel);
                 if ((currentIndex != m_tabIndex) && (m_tabIndex < m_zone.DockedContent.Count))
                 {
+                    // The move is a remove and an insert. Tab headers that keep a selection of their own (WPF's) pick
+                    //  another tab when the selected one is removed, and are only told of a selected index that changes, so
+                    //  picking the one about to be set here would leave them on the wrong tab. So it moves while another
+                    //  tab is selected (the one to end on, unless that is the tab moving), and the index follows that tab
+                    //  when the insert shifts it.
+                    int otherIndex = m_selectedIndex < m_tabIndex ? m_selectedIndex : Math.Max(0, m_selectedIndex - 1);
+                    m_zone.SelectedIndex = otherIndex;
                     m_zone.SwapDockedContentOrder(currentIndex, m_tabIndex);
+                    if (m_tabIndex <= otherIndex)
+                    {
+                        m_zone.SelectedIndex = otherIndex + 1;
+                    }
                 }
 
                 if (m_selectedIndex < m_zone.DockedContent.Count)
@@ -144,6 +156,19 @@ namespace AJut.UX.Docking
                 && (m_splitSizes != null)
                 && (split.Children.Count == m_splitSizes.Count))
             {
+                // A zone control that rebuilds its split for the drop sizes it again, once that settles, by what its children
+                //  pass along. Without the old sizes there too, that would undo the ones set here.
+                bool isHorizontal = split.Orientation == eDockOrientation.Horizontal;
+                DockZoneSize whole = split.UI?.RenderSize ?? DockZoneSize.Empty;
+                for (int index = 0; index < m_splitSizes.Count; ++index)
+                {
+                    double length = m_splitSizes[index];
+                    split.Children[index].StorePassAlongUISize(isHorizontal
+                        ? new DockZoneSize(length, whole.Height)
+                        : new DockZoneSize(whole.Width, length)
+                    );
+                }
+
                 split.UI?.SetTargetSizeAsync(new List<double>(m_splitSizes));
             }
         }

@@ -118,8 +118,72 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        public void WpfDockLayout_SaveToNoPath_ReportsThatItSavedNothing ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var zone = new DockZone();
+                var window = new Window { Content = zone };
+                DockingManager manager = MakeManagerWithOnePanel(window, zone);
+
+                Assert.IsFalse(manager.SaveDockLayoutToFile(null), "A save with nowhere to go reports that it saved nothing, as it does on the other stacks");
+                manager.Dispose();
+            });
+        }
+
+        [TestMethod]
+        public void WpfDockLayout_Save_KeepsTheLayoutItReplacesAsABackup ()
+        {
+            StaTestThread.Run(() =>
+            {
+                string path = TempLayoutPath();
+                try
+                {
+                    var zone = new DockZone();
+                    var window = new Window { Content = zone };
+                    DockingManager manager = MakeManagerWithOnePanel(window, zone);
+                    Assert.IsTrue(manager.SaveDockLayoutToFile(path));
+                    string first = File.ReadAllText(path);
+
+                    manager.DockNewPanel<FakeDockPanel>(zone.ViewModel);
+                    Assert.IsTrue(manager.SaveDockLayoutToFile(path));
+
+                    Assert.IsTrue(File.Exists(path + ".bak"), "A save keeps the layout it replaces");
+                    Assert.AreEqual(first, File.ReadAllText(path + ".bak"));
+                    manager.Dispose();
+                }
+                finally
+                {
+                    File.Delete(path);
+                    File.Delete(path + ".bak");
+                }
+            });
+        }
+
+        // A panel can be hidden while its zone's control is being rebuilt, when the zone has no control
+        [TestMethod]
+        public void WpfDocking_HidingAPanelWhoseZoneHasNoControl_HidesIt ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var zone = new DockZone();
+                var window = new Window { Content = zone };
+                DockingManager manager = MakeManagerWithOnePanel(window, zone);
+                DockZoneViewModel zoneModel = zone.ViewModel;
+                DockingContentAdapterModel panel = zoneModel.DockedContent[0];
+                panel.HideDontClose = true;
+                zoneModel.UI = null;
+
+                manager.RemoveOrHidePanel(panel);
+
+                Assert.AreEqual(0, zoneModel.DockedContent.Count);
+                manager.Dispose();
+            });
+        }
+
         // ===========[ Helpers ]===============================================
-        private static DockingManager MakeManagerWithOnePanel (Window window, DockZone rootZone)
+        private static DockingManager MakeManagerWithOnePanel(Window window, DockZone rootZone)
         {
             var manager = new DockingManager(window, "wpf-dock-layout-tests", TempLayoutPath());
             manager.RegisterDisplayFactory<FakeDockPanel>();

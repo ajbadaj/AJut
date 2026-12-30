@@ -879,6 +879,7 @@ namespace AJut.UX.Docking
         protected override Result<Window> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
         {
             Window window = null;
+            DockZone newDockZone = null;
             try
             {
                 window = this.CreateNewTearoffWindowHandler();
@@ -892,7 +893,7 @@ namespace AJut.UX.Docking
                 this.MakeOwnedByRootWindow(window);
                 this.ApplyTaskbarEntry(window);
 
-                var newDockZone = new DockZone { ViewModel = rootZone };
+                newDockZone = new DockZone { ViewModel = rootZone };
                 var panel = new DockTearoffContainerPanel
                 {
                     DockZoneContent = newDockZone,
@@ -944,6 +945,13 @@ namespace AJut.UX.Docking
             }
             catch (Exception exc)
             {
+                // The zone outlives this window, so the control made to show it here lets go of it, and of its panel, which
+                // can't be shown anywhere else until it does
+                if (newDockZone != null)
+                {
+                    newDockZone.ViewModel = null;
+                }
+
                 if (window != null)
                 {
                     this.DetachTearoffSubscriptions(window);

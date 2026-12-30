@@ -1,6 +1,7 @@
 ﻿namespace AJut.UX.Docking
 {
     using AJut.Storage;
+    using AJut.Text.AJson;
     using AJut.Tree;
     using AJut.UX.AttachedProperties;
     using AJut.UX.Controls;
@@ -25,7 +26,7 @@
     //   - Window.Closing (cancelable) for tearoff close interception
     //   - The WindowManager that tracks tearoffs and routes commands back to their sources
     //   - RunDragSearch, the managed MenuItem and auto-save on zone size changes
-    //   - WPF's own layout file (DockingSerialization), and where a hidden panel re-shows from
+    //   - WPF's own layout file (DockingSerialization)
     /// <summary>
     /// The centralized manager for a single docking experience
     /// </summary>
@@ -487,20 +488,15 @@
                     // Ensure no bugs will inadvertently cause a break
                     if (engagedWidget.InsertionZone?.ViewModel != null)
                     {
-                        // Do the drop
-                        engagedWidget.InsertionZone.ViewModel.DropAddSiblingIntoDock(sourceDockZone.ViewModel, engagedWidget.Direction);
-
-                        // If it's a docking tearoff window and this was the last thing, close it. Unlike the shared
-                        //  drop commit, which always closes the drag source, a source tearoff holding more than one
-                        //  zone stays open here (AJU-103).
-                        if (DockWindowConfig.GetIsDockingTearoffWindow(dragSourceWindow))
-                        {
-                            int numZones = dragSourceWindow.GetVisualChildren().OfType<DockZone>().Count();
-                            if ((numZones == 0) || (numZones == 1))
-                            {
-                                this.SilentlyForceCloseTearoffWindow(dragSourceWindow);
-                            }
-                        }
+                        // The target's window is found before the drop restructures the zone tree
+                        Window dropTargetWindow = this.GetWindowForZone(engagedWidget.InsertionZone);
+                        this.CommitDrop(
+                            engagedWidget.InsertionZone.ViewModel,
+                            sourceDockZone.ViewModel,
+                            engagedWidget.Direction,
+                            dragSourceWindow,
+                            dropTargetWindow
+                        );
                     }
                 }
             }
@@ -634,43 +630,6 @@
             => this.DoGroupTearoffCore(sourceZone, new DockWindowBounds(newWindowOrigin.X, newWindowOrigin.Y, newTearoffWindowSize.Width, newTearoffWindowSize.Height));
 
         /// <summary>
-        /// Captures where a panel was hidden from, so it can be re-shown there. A panel hidden from the root window re-shows
-        /// in a tearoff of its zone's size at the root window's position.
-        /// </summary>
-        public override HiddenPanelPlatformState CaptureHideState (DockingContentAdapterModel adapter)
-        {
-            // The shared version keeps nothing for a panel hidden from the root window, so it re-shows in a default sized
-            //  tearoff at the root window's position. WPF keeps the size of the zone it was hidden from. Where a hidden
-            //  panel should come back, ideally the spot it was hidden from, is still open (AJU-96), so WPF keeps its own
-            //  until then.
-            DockZone dockZoneUI = adapter.Location?.UI as DockZone;
-            Window hostWindow = dockZoneUI != null ? Window.GetWindow(dockZoneUI) : null;
-            bool wasInTearoff = hostWindow != null && DockWindowConfig.GetIsDockingTearoffWindow(hostWindow);
-
-            if (!wasInTearoff)
-            {
-                return new HiddenPanelPlatformState
-                {
-                    WasInTearoff = true,
-                    NextDisplayLocationX = -1,
-                    NextDisplayLocationY = -1,
-                    NextDisplayWidth = dockZoneUI.ActualWidth,
-                    NextDisplayHeight = dockZoneUI.ActualHeight,
-                };
-            }
-
-            return new HiddenPanelPlatformState
-            {
-                WasInTearoff = true,
-                NextDisplayLocationX = hostWindow.Left,
-                NextDisplayLocationY = hostWindow.Top,
-                NextDisplayWidth = hostWindow.Width,
-                NextDisplayHeight = hostWindow.Height,
-                TearoffWindowRef = hostWindow,
-            };
-        }
-
-        /// <summary>
         /// Adds an element whose command bindings every tearoff window made from here on gets too, so a command raised in a
         /// tearoff still reaches it
         /// </summary>
@@ -731,6 +690,7 @@
         protected override Result<Window> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
         {
             Window window = null;
+            DockZone newRoot = null;
             try
             {
                 window = this.CreateNewTearoffWindowHandler();
@@ -749,7 +709,7 @@
                 DockWindowConfig.SetDockingTearoffWindowRootZone(window, rootZone);
                 this.Windows.Track(window);
 
-                DockZone newRoot = new DockZone() { ViewModel = rootZone };
+                newRoot = new DockZone() { ViewModel = rootZone };
                 window.Content = newRoot;
                 window.WindowStartupLocation = WindowStartupLocation.Manual;
                 window.Left = bounds.X;
@@ -773,6 +733,12 @@
                     this.DetachTearoffSubscriptions(window);
                     this.Windows.StopTracking(window);
                     window.Close();
+                }
+
+                // The zone outlives this window, so the control made to show it here lets go of it
+                if (newRoot != null)
+                {
+                    newRoot.ViewModel = null;
                 }
 
                 Logger.LogError("Window tearoff failed!", exc);
@@ -851,7 +817,7 @@
                 Ancillary = this.BuildWpfTearoffLayouts().ToArray(),
             };
 
-            return DockingSerialization.WriteFile(filePath, state);
+            return WriteLayoutJson(filePath, JsonHelper.BuildJsonForObject(state));
         }
 
         // ===========[ Internal Helpers ]======================================
@@ -949,13 +915,15 @@
             try
             {
                 this.ClearForLoadingFromState();
-                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts)
+
+                // Every group that still has a root zone goes first, so one that doesn't finds which are left
+                foreach (KeyValuePair<string, DockZoneSerializationData> rootLayout in rootLayouts.OrderBy(layout => this.GetRootZoneForGroup(layout.Key) == null))
                 {
                     DockZoneViewModel zone = this.GetRootZoneForGroup(rootLayout.Key);
                     if (zone == null)
                     {
                         Logger.LogError($"Dock Loading Error: No zone for group id '{rootLayout.Key}' found, possibly one of that name used to be registered but now is not - falling back to default to avoid data loss.");
-                        zone = defaultLoadZone;
+                        zone = this.GetFallbackRootZone() ?? defaultLoadZone;
                     }
 
                     this.ApplyZoneLayout(zone, rootLayout.Value);
@@ -964,11 +932,17 @@
                 // A file with no Ancillary entry has no tearoffs, as the shared layout file reads it
                 foreach (DockingSerialization.WindowStorageData ancillaryWindowData in state.Ancillary ?? Array.Empty<DockingSerialization.WindowStorageData>())
                 {
+                    if (ancillaryWindowData?.State == null)
+                    {
+                        Logger.LogError("Dock Loading Error: A tearoff in the layout has no zones - skipped");
+                        continue;
+                    }
+
                     var zone = new DockZoneViewModel(this);
                     this.ApplyZoneLayout(zone, ancillaryWindowData.State);
 
                     var bounds = new DockWindowBounds(ancillaryWindowData.WindowLocation.X, ancillaryWindowData.WindowLocation.Y, ancillaryWindowData.WindowSize.Width, ancillaryWindowData.WindowSize.Height);
-                    Result<Window> windowResult = this.CreateAndStockTearoffWindow(zone, bounds);
+                    Result<Window> windowResult = this.CreateTearoffWindow(zone, bounds);
                     if (windowResult.HasErrors)
                     {
                         Logger.LogError("Dock Loading Error: Failed to intepret ancillary window state for docking");

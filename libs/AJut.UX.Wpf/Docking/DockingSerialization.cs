@@ -16,30 +16,6 @@ namespace AJut.UX.Docking
     internal static class DockingSerialization
     {
         // ===========[ Public Interface Methods ]==============================
-        /// <summary>Writes <paramref name="state"/> to <paramref name="filePath"/>, creating its folder; false (and logged) when it can't be written</summary>
-        public static bool WriteFile (string filePath, SerializationInfo state)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(filePath));
-
-            var json = JsonHelper.BuildJsonForObject(state);
-            if (json.HasErrors)
-            {
-                Logger.LogError(json.GetErrorReport());
-                return false;
-            }
-
-            try
-            {
-                File.WriteAllText(filePath, json.ToString());
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError($"Failed to write to '{filePath ?? "<null>"}', exception encountered.", ex);
-                return false;
-            }
-        }
-
         /// <summary>Reads a layout file, or gives null (and logs why) when the path is invalid or the file can't be read</summary>
         public static SerializationInfo ReadFile (string filePath)
         {

@@ -5,6 +5,7 @@ namespace AJutShowRoomWinUI.UI.Samples
     using AJut.UX.Docking;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Markup;
 
     // ===========[ ShowRoomPanelState - DockZone save/load state bag ]===============
     [TypeId("ShowRoomPanelState")]
@@ -25,6 +26,8 @@ namespace AJutShowRoomWinUI.UI.Samples
         private TextBlock m_labelBlock;
         private TextBox m_valueBox;
         private CheckBox m_blockCloseCheckBox;
+        private TextBox m_titleBox;
+        private CheckBox m_templatedTitleCheckBox;
 
         // ===========[ Construction ]=============================================
         public ShowRoomPanel()
@@ -70,6 +73,7 @@ namespace AJutShowRoomWinUI.UI.Samples
         public virtual void Setup(DockingContentAdapterModel adapter)
         {
             this.DockingAdapter = adapter;
+            adapter.TooltipContent = "Type in the panel's Title box to rename it";
             adapter.CanClose -= this.DockingAdapter_OnCanClose;
             adapter.CanClose += this.DockingAdapter_OnCanClose;
         }
@@ -102,6 +106,30 @@ namespace AJutShowRoomWinUI.UI.Samples
             if (m_blockCloseCheckBox?.IsChecked == true)
             {
                 e.IsReadyToClose = false;
+            }
+        }
+
+        // The panel's title changes as it is typed, in its header, its tab and its tear-off's title
+        private void TitleBox_OnTextChanged (object sender, TextChangedEventArgs e)
+        {
+            if (this.DockingAdapter != null && !string.IsNullOrEmpty(m_titleBox.Text))
+            {
+                this.DockingAdapter.TitleContent = m_titleBox.Text;
+            }
+        }
+
+        private void TemplatedTitle_OnClick (object sender, RoutedEventArgs e)
+        {
+            const string kTitleTemplate = @"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"">
+    <StackPanel Orientation=""Horizontal"" Spacing=""4"">
+        <Ellipse Width=""8"" Height=""8"" Fill=""OrangeRed"" VerticalAlignment=""Center""/>
+        <TextBlock Text=""{Binding}"" FontWeight=""Bold""/>
+    </StackPanel>
+</DataTemplate>";
+
+            if (this.DockingAdapter != null)
+            {
+                this.DockingAdapter.TitleTemplate = m_templatedTitleCheckBox.IsChecked == true ? XamlReader.Load(kTitleTemplate) : null;
             }
         }
 
@@ -158,6 +186,25 @@ namespace AJutShowRoomWinUI.UI.Samples
             panel.Children.Add(m_labelBlock);
             panel.Children.Add(m_valueBox);
             panel.Children.Add(m_blockCloseCheckBox);
+
+            m_titleBox = new TextBox
+            {
+                PlaceholderText = "Title",
+                MaxLength = 60,
+                Width = 140,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 4),
+            };
+            m_titleBox.TextChanged += this.TitleBox_OnTextChanged;
+            panel.Children.Add(m_titleBox);
+
+            m_templatedTitleCheckBox = new CheckBox
+            {
+                Content = "Title with a template",
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            m_templatedTitleCheckBox.Click += this.TemplatedTitle_OnClick;
+            panel.Children.Add(m_templatedTitleCheckBox);
             this.Content = panel;
         }
     }

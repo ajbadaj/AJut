@@ -34,6 +34,7 @@
 	<ItemGroup>
 		<!-- The docking test doubles are AJut.UX's, shared rather than copied -->
 		<Compile Include="..\AJut.UX.Tests\DockingTestDoubles.cs" Link="DockingTestDoubles.cs" />
+		<Compile Include="..\AJut.UX.Tests\FaultyDockPanel.cs" Link="FaultyDockPanel.cs" />
 	</ItemGroup>
 	<ItemGroup>
 		<!-- The fixture lives once, beside the shared reader's tests -->

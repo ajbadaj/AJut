@@ -881,6 +881,7 @@ namespace AJut.UX.Tests
             finally
             {
                 File.Delete(persistentPath);
+                File.Delete(persistentPath + ".bak");
                 File.Delete(fallbackPath);
             }
         }

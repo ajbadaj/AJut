@@ -180,6 +180,25 @@ namespace AJut.UX.Docking
             this.Closed?.Invoke(this, new ClosedEventArgs { IsForForcedClose = isForForcedClose });
         }
 
+        /// <summary>
+        /// Closes for good a panel a layout load has no use for, so it lets go of whatever it took: one that threw partway
+        /// through loading, say. If it throws as it closes, which one left in that state may well do, that is logged and the
+        /// load goes on.
+        /// </summary>
+        internal void CloseDuringLoad ()
+        {
+            try
+            {
+                this.InternalClose(true);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"Docking: '{this.Display?.GetType().Name}' threw as a layout load closed it", ex);
+            }
+
+            this.Dispose();
+        }
+
         internal void SetNewLocation (DockZoneViewModel dockZone)
         {
             if (this.Location != null)
