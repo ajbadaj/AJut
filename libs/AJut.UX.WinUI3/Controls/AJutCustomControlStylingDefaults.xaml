@@ -66,10 +66,8 @@
     <SolidColorBrush x:Key="AJut_DockDropInsertionDriverWidget_GlyphEngagedBrush"      Color="#133954"/>
 
     <!-- ===========[ DockTearoffContainerPanel ]============================= -->
-    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarBackground"              Color="#FF1A1A1A"/>
-    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_TitleBarForeground"              Color="#FFF0F0F0"/>
-    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"      Color="#40FFFFFF"/>
-    <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground"    Color="#CC3333"/>
+    <!-- The title bar and its close button are light in light and dark in dark, so they are per theme, in the _Dark, _Light
+         and _HighContrast files. AJutThemeMapAliasing.xaml redirects them to the AJut palette. -->
 
     <!-- ===========[ PropertyGridItemRow ]================================== -->
     <!-- Property label foreground (default: muted gray matching WinUI3 secondary text) -->

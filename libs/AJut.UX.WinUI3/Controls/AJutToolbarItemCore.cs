@@ -229,13 +229,15 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// While the item is small with its label hidden (an icon in its place) or shrunk (a label-only item), its label is
-        /// its tooltip; its label is always its automation name. Either is left alone when the app gave its own.
+        /// its tooltip; its label is always its automation name. Either is left alone when the app gave its own: a value, or
+        /// a binding, even while the binding has nothing to give, since setting the label over a binding removes it.
         /// </summary>
         public void UpdateLabelStandIns (bool isSmall, string label)
         {
             // 1. The tooltip: the label while it is hidden or shrunk, and nothing of ours otherwise
             object currentToolTip = ToolTipService.GetToolTip(m_item);
-            if (currentToolTip == null || ReferenceEquals(currentToolTip, m_appliedToolTip))
+            if (m_item.GetBindingExpression(ToolTipService.ToolTipProperty) == null
+                && (currentToolTip == null || ReferenceEquals(currentToolTip, m_appliedToolTip)))
             {
                 bool isLabelHidden = isSmall && !string.IsNullOrEmpty(label);
                 if (isLabelHidden)
@@ -252,7 +254,8 @@ namespace AJut.UX.Controls
 
             // 2. The automation name: the label, since the template's content is hidden from automation
             string currentName = AutomationProperties.GetName(m_item);
-            if (string.IsNullOrEmpty(currentName) || ReferenceEquals(currentName, m_appliedAutomationName))
+            if (m_item.GetBindingExpression(AutomationProperties.NameProperty) == null
+                && (string.IsNullOrEmpty(currentName) || ReferenceEquals(currentName, m_appliedAutomationName)))
             {
                 m_appliedAutomationName = label;
                 if (string.IsNullOrEmpty(label))

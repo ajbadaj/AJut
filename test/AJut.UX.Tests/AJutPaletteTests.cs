@@ -141,8 +141,8 @@ namespace AJut.UX.Tests
             "ScrollBarPanningThumbBackground", "ScrollBarPanningThumbBackgroundDisabled",
 
             // Caption buttons: TitleBarCaptionButton (ThemedWindowRootControl's full screen buttons) and the tearoff
-            // window's close button
-            "WindowCaptionBackground", "WindowCaptionForeground", "WindowCaptionButtonBackgroundPointerOver",
+            // window's close button, and the glyph colors ThemedWindowRootControl gives the system's own caption buttons
+            "WindowCaptionBackground", "WindowCaptionForeground", "WindowCaptionButtonBackground", "WindowCaptionButtonBackgroundPointerOver",
             "WindowCaptionButtonBackgroundPressed", "WindowCaptionButtonStrokePressed", "TitleBarCaptionButtonInactiveForegroundColor",
 
         ];
@@ -291,7 +291,7 @@ namespace AJut.UX.Tests
             "AccentFillColorDefaultBrush", "ControlFillColorInputActiveBrush", "ControlFillColorSecondaryBrush", "SubtleFillColorSecondaryBrush",
             "DefaultTextForegroundThemeBrush", "ExpanderBorderBrush", "TabViewBackground",
             "TitleBarForegroundBrush", "TitleBarDeactivatedForegroundBrush",
-            "WindowCaptionButtonBackground", "WindowCaptionButtonStrokePointerOver", "WindowCaptionForegroundDisabled",
+            "WindowCaptionButtonStrokePointerOver", "WindowCaptionForegroundDisabled",
         ];
 
         // Stock keys the AJut theme maps on purpose although nothing in the Windows App SDK 1.8 reads them: the window
@@ -357,7 +357,8 @@ namespace AJut.UX.Tests
         // contrast brushes do. With the AJut theme loaded, AJutThemeMapAliasing.xaml defines the AJut keys they fill.
         private static readonly string[] kWinUI3UnthemedHighContrastKeys =
         [
-            "SystemColorButtonTextColor", "SystemColorGrayTextColor", "SystemColorHighlightColor", "SystemColorHighlightTextColor",
+            "SystemColorButtonFaceColor", "SystemColorButtonTextColor", "SystemColorGrayTextColor", "SystemColorHighlightColor",
+            "SystemColorHighlightTextColor",
         ];
 
         // ===========[ Values ]===================================

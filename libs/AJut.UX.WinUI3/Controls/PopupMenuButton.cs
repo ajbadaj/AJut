@@ -1,8 +1,10 @@
 namespace AJut.UX.Controls
 {
     using System;
+    using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
+    using System.Linq;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Controls.Primitives;
@@ -26,8 +28,13 @@ namespace AJut.UX.Controls
     /// </remarks>
     public class PopupMenuButton : AJutToggleButton
     {
-        private MenuFlyout m_flyout;
+        private readonly MenuFlyout m_flyout = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
         private bool m_blockReentrancy;
+
+        // The entries taken out of the menu while it is on screen, which it may still be holding on to
+        private readonly HashSet<MenuFlyoutItemBase> m_takenFromOpenMenu = new HashSet<MenuFlyoutItemBase>();
+        private bool m_hasOpened;
+        private bool m_isRefillOwed;
 
         // The brush last copied from BorderBrush onto NormalBorderBrush, so a NormalBorderBrush set directly since (any
         //  other value) is told apart from the copy and left alone
@@ -41,9 +48,10 @@ namespace AJut.UX.Controls
 
             // Its own collection and properties, so all of them live exactly as long as the button and need no unsubscribe
             this.MenuItems.CollectionChanged += this.MenuItems_OnCollectionChanged;
+            m_flyout.Opened += this.Flyout_OnOpened;
+            m_flyout.Closed += this.Flyout_OnClosed;
             this.RegisterPropertyChangedCallback(IsCheckedProperty, this.OnIsCheckedChanged);
             this.RegisterPropertyChangedCallback(BorderBrushProperty, this.OnBorderBrushChanged);
-            this.RebuildFlyout();
         }
 
         // ===========[ Events ]===================================
@@ -111,17 +119,62 @@ namespace AJut.UX.Controls
 
         private void Flyout_OnOpened (object sender, object e)
         {
+            m_hasOpened = true;
             this.SyncOpenState(true);
             this.FlyoutOpened?.Invoke(this, EventArgs.Empty);
         }
 
         private void Flyout_OnClosed (object sender, object e)
         {
+            m_hasOpened = false;
+            m_takenFromOpenMenu.Clear();
             this.SyncOpenState(false);
             this.FlyoutClosed?.Invoke(this, EventArgs.Empty);
         }
 
-        private void MenuItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e) => this.RebuildFlyout();
+        // The one flyout follows MenuItems change by change, so an open menu shows an entry being added, removed or replaced,
+        //  and stays open.
+        //
+        // An element has one parent at a time, and a menu on screen holds on to an entry for a moment after it is taken out of
+        //  Items: putting it back too soon throws "Element is already the child of another element". So when an open menu is
+        //  asked to take back an entry it just gave up (a move, or a sort), it closes, and is filled again as it next opens.
+        private void MenuItems_OnCollectionChanged (object sender, NotifyCollectionChangedEventArgs e)
+        {
+            // 1. What left goes at once, so it is free to go in another menu
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                this.EmptyFlyout();
+            }
+            else if (e.OldItems != null)
+            {
+                foreach (MenuFlyoutItemBase item in e.OldItems)
+                {
+                    this.RemoveFlyoutItem(item);
+                }
+            }
+
+            // 2. What came in goes to its place, unless the menu may still be holding it
+            if (e.NewItems == null)
+            {
+                return;
+            }
+
+            if (!m_isRefillOwed && this.IsFlyoutOnScreen && e.NewItems.Cast<MenuFlyoutItemBase>().Any(m_takenFromOpenMenu.Contains))
+            {
+                m_isRefillOwed = true;
+                this.CloseFlyout();
+            }
+
+            if (m_isRefillOwed)
+            {
+                return;
+            }
+
+            for (int added = 0; added < e.NewItems.Count; ++added)
+            {
+                this.InsertFlyoutItem(e.NewStartingIndex + added, (MenuFlyoutItemBase)e.NewItems[added]);
+            }
+        }
 
         private void MenuItem_OnClick (object sender, RoutedEventArgs e) => this.CloseFlyout();
 
@@ -158,6 +211,9 @@ namespace AJut.UX.Controls
         /// <summary>The menu's items, in order</summary>
         public ObservableCollection<MenuFlyoutItemBase> MenuItems { get; }
 
+        // The flyout says it is open before it raises Opened, and may say it is not before it raises Closed
+        private bool IsFlyoutOnScreen => m_flyout.IsOpen || m_hasOpened;
+
         // ===========[ Helper Methods ]===================================
         private void SyncOpenState (bool isOpen)
         {
@@ -183,51 +239,55 @@ namespace AJut.UX.Controls
             }
 
             this.FlyoutOpening?.Invoke(this, EventArgs.Empty);
+            if (m_isRefillOwed)
+            {
+                m_isRefillOwed = false;
+                this.EmptyFlyout();
+                foreach (MenuFlyoutItemBase item in this.MenuItems)
+                {
+                    this.InsertFlyoutItem(m_flyout.Items.Count, item);
+                }
+            }
+
             m_flyout.ShowAt(this);
         }
 
         private void CloseFlyout () => m_flyout.Hide();
 
-        // The items outlive each flyout made for them, so every rebuild unhooks the items the last flyout held (a removed
-        //  item included) and empties it, before the new flyout takes the current items. Without that each rebuild left
-        //  another Click handler on every item that stayed, and the old flyout kept holding them.
-        private void RebuildFlyout ()
+        private void InsertFlyoutItem (int index, MenuFlyoutItemBase item)
         {
-            if (m_flyout != null)
+            m_flyout.Items.Insert(index, item);
+
+            // A leaf item closes the menu when it is clicked
+            if (item is MenuFlyoutItem flyoutItem)
             {
-                m_flyout.Opened -= this.Flyout_OnOpened;
-                m_flyout.Closed -= this.Flyout_OnClosed;
-                this.DetachFlyoutItems();
-            }
-
-            m_flyout = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
-            m_flyout.Opened += this.Flyout_OnOpened;
-            m_flyout.Closed += this.Flyout_OnClosed;
-
-            foreach (MenuFlyoutItemBase item in this.MenuItems)
-            {
-                m_flyout.Items.Add(item);
-
-                // A leaf item closes the menu when it is clicked
-                if (item is MenuFlyoutItem flyoutItem)
-                {
-                    flyoutItem.Click -= this.MenuItem_OnClick;
-                    flyoutItem.Click += this.MenuItem_OnClick;
-                }
+                flyoutItem.Click -= this.MenuItem_OnClick;
+                flyoutItem.Click += this.MenuItem_OnClick;
             }
         }
 
-        private void DetachFlyoutItems ()
+        private void EmptyFlyout ()
         {
-            foreach (MenuFlyoutItemBase item in m_flyout.Items)
+            foreach (MenuFlyoutItemBase item in m_flyout.Items.ToList())
             {
-                if (item is MenuFlyoutItem flyoutItem)
-                {
-                    flyoutItem.Click -= this.MenuItem_OnClick;
-                }
+                this.RemoveFlyoutItem(item);
+            }
+        }
+
+        // An item outlives its place in the menu, so it is unhooked as it leaves
+        private void RemoveFlyoutItem (MenuFlyoutItemBase item)
+        {
+            if (item is MenuFlyoutItem flyoutItem)
+            {
+                flyoutItem.Click -= this.MenuItem_OnClick;
             }
 
-            m_flyout.Items.Clear();
+            if (this.IsFlyoutOnScreen)
+            {
+                m_takenFromOpenMenu.Add(item);
+            }
+
+            m_flyout.Items.Remove(item);
         }
     }
 }

@@ -81,7 +81,7 @@ namespace AJut.UX
                 var offset = (Vector)Mouse.PrimaryDevice.GetPosition(window) - startOffset;
                 window.Left += offset.X;
                 window.Top += offset.Y;
-                onMove();
+                onMove?.Invoke();
             }
         }
 

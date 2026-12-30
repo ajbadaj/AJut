@@ -113,11 +113,19 @@
 
         /// <summary>
         /// Closes the current display, pops thes tack, and generates (if needed) the display down one in the stack 
-        /// and shows that. This operation fails if the display is the last in the stack.
+        /// and shows that. This operation fails if the display is the last in the stack, or is already closing: a display can
+        /// take its time to close (see <see cref="StackNavAdapter.AsyncClosingHandler"/>), and is only asked once.
         /// </summary>
         public async Task<bool> PopDisplay ()
         {
+            // Asked of the display, not kept here: one that is closing may put up another to ask whether it should, and that one
+            //  has to be able to go back
             StackNavAdapter oldShownControl = this.StackTopDisplayAdapter;
+            if (m_hiddenElementStack.Count == 0 || oldShownControl.IsClosing)
+            {
+                return false;
+            }
+
             if (await oldShownControl.Close())
             {
                 StackElementStorage newElementToShow = m_hiddenElementStack.Pop();
@@ -145,14 +153,14 @@
             }
 
             this.StackTopDisplayAdapter.OnDrawerOpening();
-            this.IsDrawerOpen = true;
 
+            // Before it opens, so the display already finds the drawer held when it hears that it did
             if (forceStayOpen)
             {
                 this.CanCloseDrawer = false;
             }
 
-            this.StackTopDisplayAdapter.OnDrawerOpened();
+            this.IsDrawerOpen = true;
         }
 
         /// <summary>
@@ -170,7 +178,6 @@
             if (this.CanCloseDrawer)
             {
                 this.IsDrawerOpen = false;
-                this.StackTopDisplayAdapter.OnDrawerClosed();
                 return true;
             }
 

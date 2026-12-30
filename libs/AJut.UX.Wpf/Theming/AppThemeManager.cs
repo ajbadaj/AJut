@@ -34,6 +34,7 @@
 
         // The theme whose colors are loaded now. The resolver decides which theme is in effect; this is what has been applied.
         private eAppTheme m_currentTheme;
+        private bool m_isCurrentThemeLoaded = true;
 
         // The touch overlays, loaded the first time each is needed, and the one laid over the theme colors now, if any
         private readonly Uri m_lightTouchOverlayUri;
@@ -70,7 +71,6 @@
 
             // The starting choice is whichever theme's colors the app already has loaded, dark when it is neither
             eAppThemeConfiguration startingConfiguration;
-            bool isStartingThemeLoaded = true;
             ResourceDictionary currentThemeColors = m_targetApplication.Resources.MergedDictionaries[m_themeColorsInsertionIndex];
             if (currentThemeColors.Source == lightThemeXamlUri)
             {
@@ -88,7 +88,7 @@
             {
                 m_darkThemeColors = m_darkThemeLoader();
                 startingConfiguration = eAppThemeConfiguration.Dark;
-                isStartingThemeLoaded = false;
+                m_isCurrentThemeLoaded = false;
             }
 
             m_osSource = new RegistryThemeSource();
@@ -96,7 +96,7 @@
             m_resolver.ThemeChanged += this.OnResolverThemeChanged;
             m_resolver.PropertyChanged += this.OnResolverPropertyChanged;
 
-            if (!isStartingThemeLoaded)
+            if (!m_isCurrentThemeLoaded)
             {
                 this.AlterApplicationTheme(eAppTheme.Dark);
             }
@@ -188,7 +188,7 @@
 
         private void AlterApplicationTheme (eAppTheme theme)
         {
-            if (theme == m_currentTheme)
+            if (m_isCurrentThemeLoaded && theme == m_currentTheme)
             {
                 Logger.LogInfo($"Request to change theme to {theme} ignored, theme is already {theme}");
                 return;
@@ -198,6 +198,7 @@
             m_targetApplication.Resources.MergedDictionaries.RemoveAt(m_themeColorsInsertionIndex);
             m_targetApplication.Resources.MergedDictionaries.Insert(m_themeColorsInsertionIndex, theme == eAppTheme.Dark ? _GetDarkThemeColors() : _GetLightThemeColors());
             m_currentTheme = theme;
+            m_isCurrentThemeLoaded = true;
             this.ApplyTouchOverlay();
             this.RaisePropertiesChanged(nameof(CurrentTheme));
 

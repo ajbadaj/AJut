@@ -7,10 +7,14 @@ namespace AJut.UX
     /// <summary>
     /// The core mouse buttons that have first party support in windows (Primary, Secondary, and Middle)
     /// </summary>
+    /// <remarks>
+    /// Somebody who swaps their mouse buttons presses the physical right one as their primary, and Windows has already swapped
+    /// the two by the time an app hears of a press. So WPF's <see cref="MouseButton.Left"/> is the primary button for everybody.
+    /// </remarks>
     public enum eCoreMouseButton 
     {
         /// <summary>
-        /// The Primary mouse button - typically the left mouse button, but sometimes the right if swapped.
+        /// The Primary mouse button - the physical left button, or the right one if swapped. Either way WPF calls it <see cref="MouseButton.Left"/>.
         /// </summary>
         Primary,
 
@@ -20,7 +24,7 @@ namespace AJut.UX
         Middle,
 
         /// <summary>
-        /// The Secondary mouse button - typically the right mouse button, but sometimes the left if swapped.
+        /// The Secondary mouse button - the physical right button, or the left one if swapped. Either way WPF calls it <see cref="MouseButton.Right"/>.
         /// </summary>
         Secondary,
     }
@@ -30,55 +34,51 @@ namespace AJut.UX
     /// </summary>
     public static class MouseXT
     {
-        public static MouseButton PrimaryButton => SystemParameters.SwapButtons ? MouseButton.Right : MouseButton.Left;
-        public static MouseButton SecondaryButton => SystemParameters.SwapButtons ? MouseButton.Left : MouseButton.Right;
+        public static MouseButton PrimaryButton => MouseButton.Left;
+        public static MouseButton SecondaryButton => MouseButton.Right;
 
         /// <summary>
-        /// Gets the event's button state for the primary mouse button. Typically primary is left, but windows allows a swap for left handed people so it may sometimes be the right.
+        /// Gets the event's button state for the primary mouse button (see <see cref="eCoreMouseButton.Primary"/>)
         /// </summary>
         public static MouseButtonState GetPrimaryButtonState (this MouseButtonEventArgs e)
         {
-            return SystemParameters.SwapButtons ? e.RightButton : e.LeftButton;
+            return e.LeftButton;
         }
 
         /// <summary>
-        /// Indicates if the event's <see cref="MouseButtonEventArgs.ChangedButton"/> is the primary mouse button. Typically primary is left, but windows allows a swap for left handed people so it may sometimes be the right.
+        /// Indicates if the event's <see cref="MouseButtonEventArgs.ChangedButton"/> is the primary mouse button (see <see cref="eCoreMouseButton.Primary"/>)
         /// </summary>
         public static bool IsTargetPrimary (this MouseButtonEventArgs e)
         {
-            return e.ChangedButton == (SystemParameters.SwapButtons ? MouseButton.Right : MouseButton.Left);
+            return e.ChangedButton == PrimaryButton;
         }
 
         /// <summary>
-        /// Indicates if the event's <see cref="MouseButtonEventArgs.ChangedButton"/> is the secondary mouse button. Typically secondary is the right button, but windows allows a swap for left handed people so it may sometimes be the left)
+        /// Indicates if the event's <see cref="MouseButtonEventArgs.ChangedButton"/> is the secondary mouse button (see <see cref="eCoreMouseButton.Secondary"/>)
         /// </summary>
         public static bool IsTargetSecondary (this MouseButtonEventArgs e)
         {
-            return e.ChangedButton == (SystemParameters.SwapButtons ? MouseButton.Left : MouseButton.Right);
+            return e.ChangedButton == SecondaryButton;
         }
 
         /// <summary>
-        /// Gets the button state for the primary mouse button of the given mouse (typically primary is left, but windows allows a swap for left handed people so it may sometimes be the right.
+        /// Gets the button state for the primary mouse button of the given mouse (see <see cref="eCoreMouseButton.Primary"/>)
         /// </summary>
         public static MouseButtonState GetPrimaryButtonState (this MouseDevice mouse)
         {
-            return SystemParameters.SwapButtons
-                ? mouse.RightButton
-                : mouse.LeftButton;
+            return mouse.LeftButton;
         }
 
         /// <summary>
-        /// Gets the button state for the secondary mouse button of the given mouse. Typically secondary is right, but windows allows a swap for left handed people so it may sometimes be the left.
+        /// Gets the button state for the secondary mouse button of the given mouse (see <see cref="eCoreMouseButton.Secondary"/>)
         /// </summary>
         public static MouseButtonState GetSecondaryButtonState (this MouseDevice mouse)
         {
-            return SystemParameters.SwapButtons
-                ? mouse.LeftButton
-                : mouse.RightButton;
+            return mouse.RightButton;
         }
 
         /// <summary>
-        /// Gets the button state for the primary mouse button of the <see cref="Mouse.PrimaryDevice"/> mouse device. Typically primary is left, but windows allows a swap for left handed people so it may sometimes be the right.
+        /// Gets the button state for the primary mouse button of the <see cref="Mouse.PrimaryDevice"/> mouse device (see <see cref="eCoreMouseButton.Primary"/>)
         /// </summary>
         public static MouseButtonState GetPrimaryButtonState ()
         {
@@ -86,7 +86,7 @@ namespace AJut.UX
         }
 
         /// <summary>
-        /// Gets the button state for the secondary mouse button of the <see cref="Mouse.PrimaryDevice"/> mouse device. Typically secondary is right, but windows allows a swap for left handed people so it may sometimes be the left.
+        /// Gets the button state for the secondary mouse button of the <see cref="Mouse.PrimaryDevice"/> mouse device (see <see cref="eCoreMouseButton.Secondary"/>)
         /// </summary>
         public static MouseButtonState GetSecondaryButtonState ()
         {
@@ -101,10 +101,10 @@ namespace AJut.UX
             switch (button)
             {
                 case eCoreMouseButton.Primary:
-                    return GetPrimaryButtonState();
-                
+                    return mouse.GetPrimaryButtonState();
+
                 case eCoreMouseButton.Secondary:
-                    return GetPrimaryButtonState();
+                    return mouse.GetSecondaryButtonState();
 
                 case eCoreMouseButton.Middle:
                     return mouse.MiddleButton;

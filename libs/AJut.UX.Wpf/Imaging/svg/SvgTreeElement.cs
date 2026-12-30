@@ -1,7 +1,6 @@
 ﻿namespace AJut.UX
 {
     using System;
-    using System.Collections.Generic;
     using System.Windows.Media;
     using AJut.Storage;
     using AJut.Tree;
@@ -35,9 +34,13 @@
             this.InvalidateFinalTransform();
         }
 
+        /// <summary>
+        /// A copy of this element and everything under it. The copy shares this one's geometry, brushes, and transforms: giving
+        /// an element of the copy another one leaves this element alone.
+        /// </summary>
         public SvgTreeElement Duplicate ()
         {
-            var duplicate = new SvgTreeElement(m_id, this.Data, m_fillBrush, m_strokeWidth, m_strokeBrush);
+            var duplicate = new SvgTreeElement(m_id, this.Data, m_fillBrush, m_strokeWidth, m_strokeBrush, m_opacity) { LocalTransform = m_localTransform };
             foreach (var child in this.Children)
             {
                 duplicate.AddChild(child.Duplicate());
@@ -73,7 +76,13 @@
         public Transform LocalTransform
         {
             get => m_localTransform;
-            set => this.SetAndRaiseIfChanged(ref m_localTransform, value);
+            set
+            {
+                if (this.SetAndRaiseIfChanged(ref m_localTransform, value))
+                {
+                    this.InvalidateFinalTransform();
+                }
+            }
         }
 
         /// <summary>
@@ -116,29 +125,33 @@
             set => this.SetAndRaiseIfChanged(ref m_strokeBrush, value);
         }
 
+        protected override void OnParentChanged (SvgTreeElement oldParent, SvgTreeElement newParent)
+        {
+            base.OnParentChanged(oldParent, newParent);
+            this.InvalidateFinalTransform();
+        }
+
+        // Every element under this one has this one's transform in its own final transform, so they are invalidated with it
         private void InvalidateFinalTransform ()
         {
             m_finalTransformStorage = new Lazy<Transform>(_CalculateCurrentTransform);
             this.RaisePropertyChanged(nameof(FinalTransform));
+            foreach (SvgTreeElement child in this.Children)
+            {
+                child.InvalidateFinalTransform();
+            }
 
+            // A TransformGroup applies its first child first, so the element's own transform goes in first and the root's last
             Transform _CalculateCurrentTransform ()
             {
-                Stack<Transform> transformStack = new Stack<Transform>();
-                SvgTreeElement node = this;
-                while (node != null)
+                TransformGroup final = new TransformGroup();
+                final.Children.Add(Transform.Identity);
+                for (SvgTreeElement node = this; node != null; node = node.Parent)
                 {
                     if (node.LocalTransform != null)
                     {
-                        transformStack.Push(node.LocalTransform);
+                        final.Children.Add(node.LocalTransform);
                     }
-                    node = node.Parent;
-                }
-
-                TransformGroup final = new TransformGroup();
-                final.Children.Add(Transform.Identity);
-                while (transformStack.Count > 0)
-                {
-                    final.Children.Add(transformStack.Pop());
                 }
 
                 return final;

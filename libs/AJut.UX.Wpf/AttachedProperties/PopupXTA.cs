@@ -67,11 +67,31 @@
                     return true;
                 }
 
-                current = LogicalTreeHelper.GetParent(current)
-                    ?? (((current is Visual) || (current is Visual3D)) ? VisualTreeHelper.GetParent(current) : null);
+                current = GetLogicalThenVisualParent(current);
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// The element at the top of the tree <paramref name="target"/> is in, which every click in that tree passes
+        /// through, a click in one of its popups included
+        /// </summary>
+        internal static UIElement FindRootAbove (Popup target)
+        {
+            UIElement root = target;
+            for (DependencyObject current = target; current != null; current = GetLogicalThenVisualParent(current))
+            {
+                root = (current as UIElement) ?? root;
+            }
+
+            return root;
+        }
+
+        private static DependencyObject GetLogicalThenVisualParent (DependencyObject element)
+        {
+            return LogicalTreeHelper.GetParent(element)
+                ?? (((element is Visual) || (element is Visual3D)) ? VisualTreeHelper.GetParent(element) : null);
         }
 
         private class ClickAwayWatcher : IDisposable
@@ -114,7 +134,10 @@
 
             private void OnTargetOpened (object sender, EventArgs e)
             {
-                m_mouseUpWatcher = Window.GetWindow(m_target);
+                // There is no Window where another toolkit hosts the WPF content (a WinForms ElementHost, an add-in, a bare
+                //  HwndSource), and the root of that content hears the same clicks a Window would. A click on the rest of the
+                //  host never reaches WPF, so it leaves the popup open.
+                m_mouseUpWatcher = Window.GetWindow(m_target) ?? FindRootAbove(m_target);
                 m_mouseUpWatcher.PreviewMouseUp -= this.OnTargetMouseUp;
                 m_mouseUpWatcher.PreviewMouseUp += this.OnTargetMouseUp;
             }

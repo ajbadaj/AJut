@@ -288,7 +288,25 @@
             this.Shown?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Whether the display was asked to close and hasn't answered yet
+        /// </summary>
+        internal bool IsClosing { get; private set; }
+
         internal async Task<bool> Close ()
+        {
+            this.IsClosing = true;
+            try
+            {
+                return await this.AskToCloseAndClose();
+            }
+            finally
+            {
+                this.IsClosing = false;
+            }
+        }
+
+        private async Task<bool> AskToCloseAndClose ()
         {
             var attemptingClose = new StackNavAttemptingDisplayCloseEventArgs();
             this.Closing?.Invoke(this, attemptingClose);

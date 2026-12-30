@@ -62,7 +62,7 @@ namespace AJut.UX.Controls
         public FlatTreeListControl ()
         {
             this.Items = new ItemsStorageContainer(this);
-            this.SelectedItems = new ObservableCollection<IObservableTreeNode>();
+            this.SelectedItems = new SelectedNodeCollection(this);
             this.SelectedItems.CollectionChanged += this.SelectedItems_OnCollectionChanged;
 
             // Sync RowSpacingThickness with the default RowSpacing value since the
@@ -448,6 +448,7 @@ namespace AJut.UX.Controls
                 this.PART_ListBoxDisplay.PreviewMouseLeftButtonDown -= this.ListBox_OnPreviewMouseLeftButtonDown;
                 this.PART_ListBoxDisplay.PreviewMouseMove -= this.ListBox_OnPreviewMouseMove;
                 this.PART_ListBoxDisplay.PreviewMouseLeftButtonUp -= this.ListBox_OnPreviewMouseLeftButtonUp;
+                this.PART_ListBoxDisplay.LostMouseCapture -= this.ListBox_OnLostMouseCapture;
             }
 
             this.PART_ListBoxDisplay = (ListBox)this.GetTemplateChild(nameof(PART_ListBoxDisplay));
@@ -464,6 +465,7 @@ namespace AJut.UX.Controls
                 this.PART_ListBoxDisplay.PreviewMouseLeftButtonDown += this.ListBox_OnPreviewMouseLeftButtonDown;
                 this.PART_ListBoxDisplay.PreviewMouseMove += this.ListBox_OnPreviewMouseMove;
                 this.PART_ListBoxDisplay.PreviewMouseLeftButtonUp += this.ListBox_OnPreviewMouseLeftButtonUp;
+                this.PART_ListBoxDisplay.LostMouseCapture += this.ListBox_OnLostMouseCapture;
             }
         }
 
@@ -728,13 +730,37 @@ namespace AJut.UX.Controls
                 // Was selected and collapsed - restore visual selection
                 if (this.PART_ListBoxDisplay != null && !this.PART_ListBoxDisplay.SelectedItems.Contains(item))
                 {
-                    this.PART_ListBoxDisplay.SelectedItems.Add(item);
+                    this.SetIsSelectedInListBox(item, true);
                 }
             }
             else
             {
                 // Selected but not yet tracked
                 this.SelectedItems.Add(item.Source);
+            }
+        }
+
+        // A ListBox that selects singly throws for any change to its SelectedItems, and takes its selection through SelectedItem
+        private void SetIsSelectedInListBox (FlatTreeItem item, bool isSelected)
+        {
+            if (this.PART_ListBoxDisplay.SelectionMode == SelectionMode.Single)
+            {
+                if (isSelected)
+                {
+                    this.PART_ListBoxDisplay.SelectedItem = item;
+                }
+                else if (this.PART_ListBoxDisplay.SelectedItem == item)
+                {
+                    this.PART_ListBoxDisplay.SelectedItem = null;
+                }
+            }
+            else if (isSelected)
+            {
+                this.PART_ListBoxDisplay.SelectedItems.Add(item);
+            }
+            else
+            {
+                this.PART_ListBoxDisplay.SelectedItems.Remove(item);
             }
         }
 
@@ -796,7 +822,7 @@ namespace AJut.UX.Controls
                     }
                     else
                     {
-                        this.PART_ListBoxDisplay.SelectedItems.Remove(item);
+                        this.SetIsSelectedInListBox(item, false);
                     }
 
                     this.SelectedItems.Remove(item.Source);
@@ -877,7 +903,9 @@ namespace AJut.UX.Controls
                 {
                     return this.PART_ListBoxDisplay.ItemContainerGenerator.ItemFromContainer(container) as FlatTreeItem;
                 }
-                current = VisualTreeHelper.GetParent(current);
+
+                // Text is not a Visual: a click on a Run in a TextBlock comes from the Run, whose parent is a logical one
+                current = current.GetVisualParent() ?? current.GetLogicalParent();
             }
             return null;
         }
@@ -899,7 +927,7 @@ namespace AJut.UX.Controls
                     foreach (FlatTreeItem item in removed.Select(this.StorageItemForNode).Where(i => i != null))
                     {
                         item.IsSelected = false;
-                        this.PART_ListBoxDisplay.SelectedItems.Remove(item);
+                        this.SetIsSelectedInListBox(item, false);
                     }
                 }
 
@@ -910,7 +938,7 @@ namespace AJut.UX.Controls
                     foreach (FlatTreeItem item in added.Select(this.StorageItemForNode).Where(i => i != null))
                     {
                         item.IsSelected = true;
-                        this.PART_ListBoxDisplay.SelectedItems.Add(item);
+                        this.SetIsSelectedInListBox(item, true);
                     }
                 }
 
@@ -1012,6 +1040,17 @@ namespace AJut.UX.Controls
             }
 
             m_isDragPending = false;
+        }
+
+        // Another window taking over mid-drag (a dialog, alt+tab) takes the mouse with it, so the release that ends the drag
+        // never comes, and the overlay left up would keep every later click from the rows. Starting a drag takes the mouse
+        // from the row that was pressed, whose own loss bubbles up through here, so only the list's own counts.
+        private void ListBox_OnLostMouseCapture (object sender, MouseEventArgs e)
+        {
+            if (m_isDragging && e.OriginalSource == this.PART_ListBoxDisplay)
+            {
+                this.CancelDrag_Wpf();
+            }
         }
 
         private void BeginDragDropItemMove ()
@@ -1285,15 +1324,17 @@ namespace AJut.UX.Controls
 
         private void CompleteDrag_Wpf ()
         {
-            if (m_dragItems != null && m_currentDropTarget != null && m_currentDropTarget.IsValid)
+            // Kept here, since a handler that opens a dialog loses the mouse capture, which clears the drag's own
+            FlatTreeDropTarget dropTarget = m_currentDropTarget;
+            if (m_dragItems != null && dropTarget != null && dropTarget.IsValid)
             {
                 IObservableTreeNode[] sourceNodes = m_dragItems.Select(i => i.Source).ToArray();
-                var args = new FlatTreeReorderEventArgs(sourceNodes, m_currentDropTarget.TargetParent, m_currentDropTarget.InsertIndex);
+                var args = new FlatTreeReorderEventArgs(sourceNodes, dropTarget.TargetParent, dropTarget.InsertIndex);
                 this.DragDropReorderRequested?.Invoke(this, args);
 
                 if (!args.Cancel)
                 {
-                    FlatTreeDragDropManager.ExecuteReorder(sourceNodes, m_currentDropTarget);
+                    FlatTreeDragDropManager.ExecuteReorder(sourceNodes, dropTarget);
                 }
             }
 
@@ -1442,6 +1483,31 @@ namespace AJut.UX.Controls
                 item.IsSelectedChanged -= m_owner.Item_IsSelectedChanged;
                 m_owner.OnItemRemoved(item);
                 base.OnDisregard(item);
+            }
+        }
+
+        // SelectedItems. While the tree selects singly it holds one node at most: one added takes the place of the one there,
+        // as a single Replace. Dropping the old one after the fact, from the collection's own CollectionChanged, would throw as
+        // soon as the app listens to the collection too.
+        private sealed class SelectedNodeCollection : ObservableCollection<IObservableTreeNode>
+        {
+            private readonly FlatTreeListControl m_owner;
+
+            public SelectedNodeCollection (FlatTreeListControl owner)
+            {
+                m_owner = owner;
+            }
+
+            protected override void InsertItem (int index, IObservableTreeNode item)
+            {
+                if (m_owner.SelectionMode != SelectionMode.Single || this.Count == 0)
+                {
+                    base.InsertItem(index, item);
+                }
+                else if (this[0] != item)
+                {
+                    this.SetItem(0, item);
+                }
             }
         }
     }

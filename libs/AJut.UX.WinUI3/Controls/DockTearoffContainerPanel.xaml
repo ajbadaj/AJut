@@ -8,8 +8,8 @@
                  maximize/restore button + close button),
          row 1 = the DockZone.
 
-         All visual brush properties reference flat ThemeResource keys defined in
-         AJutCustomControlStylingDefaults.xaml (Generic.xaml). AJutThemeMapAliasing.xaml
+         The title bar's brushes reference ThemeResource keys, whose unthemed defaults are per theme,
+         in AJutCustomControlStylingDefaults_Dark, _Light and _HighContrast (Generic.xaml). AJutThemeMapAliasing.xaml
          (merged flat into AllControlThemeOverrides.xaml / App.Resources) overrides them
          with AJut-themed values when the theme is loaded.
 
@@ -172,7 +172,7 @@
                                                             <VisualStateGroup x:Name="CommonStates">
                                                                 <VisualState x:Name="Normal">
                                                                     <VisualState.Setters>
-                                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource WindowCaptionBackground}"/>
+                                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource WindowCaptionButtonBackground}"/>
                                                                         <Setter Target="Presenter.Foreground" Value="{ThemeResource WindowCaptionForeground}"/>
                                                                     </VisualState.Setters>
                                                                 </VisualState>
@@ -190,7 +190,7 @@
                                                                 </VisualState>
                                                                 <VisualState x:Name="Inactive">
                                                                     <VisualState.Setters>
-                                                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource TitleBarCaptionButtonInactiveForegroundColor}"/>
+                                                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource AJut_TitleBarCaptionButton_InactiveForeground}"/>
                                                                     </VisualState.Setters>
                                                                 </VisualState>
                                                             </VisualStateGroup>

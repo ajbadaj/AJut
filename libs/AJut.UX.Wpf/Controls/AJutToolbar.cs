@@ -52,6 +52,10 @@ namespace AJut.UX.Controls
         //  each copies, while it is built
         private readonly Dictionary<MenuItem, FrameworkElement> m_overflowEntryItems = new Dictionary<MenuItem, FrameworkElement>();
         private readonly Dictionary<MenuItem, MenuItem> m_copiedMenuItems = new Dictionary<MenuItem, MenuItem>();
+
+        // Of those drop downs' submenus, the copies that hold data with the submenu each copies, and the last click passed on
+        private readonly Dictionary<MenuItem, MenuItem> m_copiedDataSubmenus = new Dictionary<MenuItem, MenuItem>();
+        private RoutedEventArgs m_passedOnClick;
         private Size m_overflowButtonSize;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -101,6 +105,25 @@ namespace AJut.UX.Controls
             {
                 PickDropDownMenuItem(original);
             }
+        }
+
+        // An entry a submenu made from data has no original to pick: it runs the Command its style gives it by itself, and
+        //  its Click bubbles to its submenu, which is where an app hears it. So the click is raised on the submenu's
+        //  original, still with the picked entry, whose Header and DataContext are the data, as its OriginalSource. It
+        //  bubbles on from there, so a submenu further out leaves it alone. (Its Source is the submenu, not the entry:
+        //  raising an event always sets it to the element it is raised on.)
+        private void CopiedDataSubmenu_OnClick (object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(e, m_passedOnClick)
+                || (e.OriginalSource is not MenuItem picked)
+                || m_copiedMenuItems.ContainsKey(picked)
+                || !m_copiedDataSubmenus.TryGetValue((MenuItem)sender, out MenuItem original))
+            {
+                return;
+            }
+
+            m_passedOnClick = e;
+            original.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, picked));
         }
 
         // ===========[ Dependency Properties ]===================================
@@ -685,8 +708,15 @@ namespace AJut.UX.Controls
                 copy.Click -= this.CopiedMenuItem_OnClick;
             }
 
+            foreach (MenuItem copy in m_copiedDataSubmenus.Keys)
+            {
+                copy.Click -= this.CopiedDataSubmenu_OnClick;
+            }
+
             m_overflowEntryItems.Clear();
             m_copiedMenuItems.Clear();
+            m_copiedDataSubmenus.Clear();
+            m_passedOnClick = null;
             this.PART_OverflowButton.MenuItems.Clear();
             foreach (Control entry in this.BuildOverflowMenu())
             {
@@ -722,11 +752,20 @@ namespace AJut.UX.Controls
 
         // A hidden drop down's submenu holds copies of its items, never the items themselves: a menu item sits in one menu
         //  at a time, and the drop down's own menu still holds them. Copies are made fresh each time the menu opens, and
-        //  picking one picks the item it copies, so the drop down's items never leave its own menu.
-        private void AddMenuItemCopies (ItemCollection target, IEnumerable<Control> originals)
+        //  picking one picks the item it copies, so the drop down's items never leave its own menu. An item the app does
+        //  not show there (Visibility) is left out here too.
+        //
+        // A submenu's items can also be data, from its ItemsSource or put in Items directly. Data can be in any number of
+        //  menus, so it goes in as it is, and the submenu makes its entries the way the original does.
+        private void AddMenuItemCopies (ItemCollection target, IEnumerable<object> originals)
         {
-            foreach (Control original in originals)
+            foreach (object original in originals)
             {
+                if (original is UIElement { Visibility: not Visibility.Visible })
+                {
+                    continue;
+                }
+
                 switch (original)
                 {
                     case Separator:
@@ -735,7 +774,12 @@ namespace AJut.UX.Controls
 
                     case MenuItem originalItem when originalItem.HasItems:
                         var submenuCopy = new MenuItem { Header = CopyMenuHeader(originalItem), Icon = CopyMenuIcon(originalItem.Icon), IsEnabled = originalItem.IsEnabled };
-                        this.AddMenuItemCopies(submenuCopy.Items, originalItem.Items.OfType<Control>());
+                        if (originalItem.Items.Cast<object>().Any(item => item is not Visual))
+                        {
+                            this.MakeEntriesLike(originalItem, submenuCopy);
+                        }
+
+                        this.AddMenuItemCopies(submenuCopy.Items, originalItem.Items.Cast<object>());
                         target.Add(submenuCopy);
                         break;
 
@@ -753,8 +797,37 @@ namespace AJut.UX.Controls
                         copy.Click += this.CopiedMenuItem_OnClick;
                         target.Add(copy);
                         break;
+
+                    // Any other element sits in one place at a time, and the drop down's own menu has it
+                    case Visual:
+                        break;
+
+                    default:
+                        target.Add(original);
+                        break;
                 }
             }
+        }
+
+        // Has a submenu's copy make its entries from data the way the original does: the look, and the Command or anything
+        //  else an ItemContainerStyle sets, which binds from the item or from the submenu's DataContext. Only for a submenu
+        //  holding data, since the style would reach the copies of menu items as well, and a Command it set on one would run
+        //  beside the original's. A click on one of those entries is passed on (CopiedDataSubmenu_OnClick).
+        private void MakeEntriesLike (MenuItem original, MenuItem copy)
+        {
+            copy.DataContext = original.DataContext;
+            copy.DisplayMemberPath = original.DisplayMemberPath;
+            copy.ItemTemplate = original.ItemTemplate;
+            copy.ItemTemplateSelector = original.ItemTemplateSelector;
+            copy.ItemStringFormat = original.ItemStringFormat;
+            copy.ItemContainerStyle = original.ItemContainerStyle;
+            copy.ItemContainerStyleSelector = original.ItemContainerStyleSelector;
+            copy.UsesItemContainerTemplate = original.UsesItemContainerTemplate;
+            copy.ItemContainerTemplateSelector = original.ItemContainerTemplateSelector;
+
+            m_copiedDataSubmenus[copy] = original;
+            copy.Click -= this.CopiedDataSubmenu_OnClick;
+            copy.Click += this.CopiedDataSubmenu_OnClick;
         }
 
         // A menu item raises Click only from inside the framework, so a pick goes through the original's own automation

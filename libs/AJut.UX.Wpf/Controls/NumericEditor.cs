@@ -501,7 +501,7 @@ namespace AJut.UX.Controls
 
             object oldValue = m_textEditPreviousData;
             m_textEditPreviousData = this.Value;
-            if (!this.Value.Equals(oldValue))
+            if (!Equals(this.Value, oldValue))
             {
                 this.UserEditComplete?.Invoke(this, new UserEditAppliedEventArgs(oldValue, this.Value));
                 return true;

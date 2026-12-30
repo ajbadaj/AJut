@@ -56,6 +56,10 @@
         public static DispatcherTimer GetFrameUpdateTimer (DependencyObject obj) => (DispatcherTimer)obj.GetValue(FrameUpdateTimerProperty);
         internal static void SetFrameUpdateTimer (DependencyObject obj, DispatcherTimer value) => obj.SetValue(FrameUpdateTimerPropertyKey, value);
 
+        private static readonly DependencyProperty HasLeftTheScreenProperty = APUtils.Register(GetHasLeftTheScreen, SetHasLeftTheScreen);
+        private static bool GetHasLeftTheScreen (DependencyObject obj) => (bool)obj.GetValue(HasLeftTheScreenProperty);
+        private static void SetHasLeftTheScreen (DependencyObject obj, bool value) => obj.SetValue(HasLeftTheScreenProperty, value);
+
         // =============[ Private Update Handlers ]================
         private static async void HandlePathChanged (DependencyObject d, DependencyPropertyChangedEventArgs<Uri> e)
         {
@@ -64,6 +68,7 @@
                 ClearGifInfo(d);
             }
 
+            WatchForLeavingTheScreen(d, e.HasNewValue);
             if (!e.HasNewValue)
             {
                 return;
@@ -93,8 +98,7 @@
                 }
 
                 SetCurrentFrameIndex(d, 0);
-                ResetTimer(d);
-
+                ResetTimer(d, start: GetIsPlaying(d));
             }
             catch (Exception exception)
             {
@@ -131,6 +135,45 @@
                 SetCurrentFrameIndex(d, GetCurrentFrameIndex(d) + 1);
                 ResetTimer(d, start: true);
             }
+        }
+
+        // A running timer is held by the dispatcher, and holds the element through its tick, so one left running keeps an element
+        //  nobody can see alive for good. It runs only while the element is loaded, or hasn't been yet.
+        private static void WatchForLeavingTheScreen (DependencyObject d, bool watch)
+        {
+            if (!(d is FrameworkElement element))
+            {
+                return;
+            }
+
+            element.Loaded -= HandleElementLoaded;
+            element.Unloaded -= HandleElementUnloaded;
+            if (watch)
+            {
+                element.Loaded += HandleElementLoaded;
+                element.Unloaded += HandleElementUnloaded;
+            }
+            else
+            {
+                SetHasLeftTheScreen(element, false);
+            }
+        }
+
+        private static void HandleElementLoaded (object sender, RoutedEventArgs e)
+        {
+            var element = (FrameworkElement)sender;
+            SetHasLeftTheScreen(element, false);
+            if (GetIsPlaying(element))
+            {
+                ResetTimer(element, start: true);
+            }
+        }
+
+        private static void HandleElementUnloaded (object sender, RoutedEventArgs e)
+        {
+            var element = (FrameworkElement)sender;
+            SetHasLeftTheScreen(element, true);
+            GetFrameUpdateTimer(element)?.Stop();
         }
 
         private static void HandleCurrentFrameIndexChanged (DependencyObject d, DependencyPropertyChangedEventArgs<int> e)
@@ -221,7 +264,7 @@
                 currentTimer.Interval = newInterval;
             }
 
-            if (start)
+            if (start && !GetHasLeftTheScreen(d))
             {
                 currentTimer.Start();
             }
@@ -259,6 +302,8 @@
     public class GifFrame
     {
         private const int kFrameDelayProperty = 20736;
+        private const int kFrameDelayUnitMS = 10;
+        private const int kFallbackDelayMS = 100;
 
         public BitmapImage ImageSource { get; set; }
         public int DelayToNextMS { get; set; }
@@ -267,14 +312,12 @@
         public GifFrame (GifInfoCache info, ImageStorage image, int frameIndex)
         {
             this.ImageSource = ImageUtils.GetImageSourceFrom(image);
-            this.DelayToNextMS = BitConverter.ToInt32(image.GetPropertyItem(kFrameDelayProperty).Value, frameIndex) * 10;
-            if (this.DelayToNextMS == 0 && info.Frames.Count > 0)
+
+            // The property holds every frame's delay, one int after another. A frame with none takes the first frame's.
+            this.DelayToNextMS = BitConverter.ToInt32(image.GetPropertyItem(kFrameDelayProperty).Value, frameIndex * sizeof(int)) * kFrameDelayUnitMS;
+            if (this.DelayToNextMS == 0)
             {
-                this.DelayToNextMS = info.Frames[0].DelayToNextMS;
-            }
-            else
-            {
-                this.DelayToNextMS = 100;
+                this.DelayToNextMS = info.Frames.Count > 0 ? info.Frames[0].DelayToNextMS : kFallbackDelayMS;
             }
 
             this.FrameIndex = frameIndex;

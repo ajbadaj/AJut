@@ -100,7 +100,7 @@ namespace AJut.UX.AttachedProperties
                 if (tracker != null)
                 {
                     tracker.Dispose();
-                    SetFullscreenInspectorAttachment(window, null);
+                    SetWindowMaxFixerInspectorAttachment(window, null);
                 }
             }
         }
@@ -267,6 +267,13 @@ namespace AJut.UX.AttachedProperties
 
             private void OnTargetStateChanged (object sender, EventArgs e)
             {
+                // A fullscreen window is a maximized one, so minimizing it and bringing it back leaves it fullscreen. Only going
+                //  to its normal size ends that.
+                if (this.Target.WindowState != WindowState.Normal)
+                {
+                    return;
+                }
+
                 this.Target.Closed -= OnTargetClosed;
                 this.Target.StateChanged -= OnTargetStateChanged;
                 SetIsFullscreen(this.Target, false);

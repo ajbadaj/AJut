@@ -36,6 +36,7 @@ namespace AJut.UX.Docking
 
         // ===========[ Fields ]===============================================
         private readonly WindowManager m_windowManager = new();
+        private readonly DockTearoffScaling m_tearoffScaling;
         private MenuBarItem m_managedMenuBarItem;
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
         private string m_fixedTearoffWindowTitle = string.Empty;
@@ -53,6 +54,7 @@ namespace AJut.UX.Docking
             eDockingAutoSaveMethod autoSaveMethod = eDockingAutoSaveMethod.None)
             : base(rootWindow, uniqueId, persistentStorageFilePath, autoSaveMethod)
         {
+            m_tearoffScaling = new DockTearoffScaling(() => this.GetDisplayScale(this.RootWindow), DisplayScaleFuncs.GetScaleAt);
             this.CreateNewTearoffWindowHandler = () => new Window();
             this.ShowTearoffWindowHandler = w => w.Activate();
 
@@ -506,25 +508,20 @@ namespace AJut.UX.Docking
                 return;
             }
 
-            DockTearoffPlacement placement = DockDragRules.PlaceTearoff(
+            Window hostWindow = this.GetWindowForZone(zone);
+            DockTearoffScaling.DragPlacement placement = m_tearoffScaling.PlaceDrag(
                 ((IDockZoneUI)zone).RenderSize,
                 ToDockPoint(pressScreenPos ?? new Point(pt.X, pt.Y)),
                 cursorWindowOffset.HasValue ? ToDockPoint(cursorWindowOffset.Value) : null,
-                this.GetDisplayScale()
+                this.GetDisplayScale(hostWindow)
             );
 
             // A tearoff's own root zone moves its existing window, so a canceled drag has nowhere to go back to and
             // only stops. Anything else is torn out of a zone tree, and goes back there on cancel.
-            Window hostWindow = this.GetWindowForZone(zone);
             bool isExistingTearoffRoot = (hostWindow != this.RootWindow) && (this.GetRootDockZoneForWindow(hostWindow) == zone);
             DockDragOrigin origin = isExistingTearoffRoot ? null : DockDragOrigin.ForZone(zone.ViewModel);
 
-            var tearoffResult = this.DoGroupTearoff(
-                zone.ViewModel,
-                new Point(placement.Origin.X, placement.Origin.Y),
-                new Size(placement.Width, placement.Height)
-            );
-
+            Result<Window> tearoffResult = this.DoGroupTearoffCore(zone.ViewModel, placement.CreationBounds);
             if (!tearoffResult)
             {
                 return;
@@ -556,20 +553,15 @@ namespace AJut.UX.Docking
                 return;
             }
 
-            DockTearoffPlacement placement = DockDragRules.PlaceTearoff(
+            DockTearoffScaling.DragPlacement placement = m_tearoffScaling.PlaceDrag(
                 element.DockingAdapter.Location?.UI?.RenderSize ?? DockDragRules.kFallbackPanelSize,
                 ToDockPoint(pressScreenPos ?? new Point(pt.X, pt.Y)),
                 cursorWindowOffset.HasValue ? ToDockPoint(cursorWindowOffset.Value) : null,
-                this.GetDisplayScale()
+                this.GetDisplayScale(element.DockingAdapter.Location?.UI is DockZone hostZone ? this.GetWindowForZone(hostZone) : this.RootWindow)
             );
 
             DockDragOrigin origin = DockDragOrigin.ForPanel(element.DockingAdapter);
-            var tearoffResult = this.DoTearoff(
-                element,
-                new Point(placement.Origin.X, placement.Origin.Y),
-                new Size(placement.Width, placement.Height)
-            );
-
+            Result<Window> tearoffResult = this.DoTearoffCore(element, placement.CreationBounds);
             if (!tearoffResult)
             {
                 return;
@@ -617,7 +609,7 @@ namespace AJut.UX.Docking
 
             // Resolve the cursor-in-window offset once; fall back to the centered title bar default.
             double resolvedOffsetX = cursorWindowOffset.HasValue ? cursorWindowOffset.Value.X : -1;
-            double resolvedOffsetY = cursorWindowOffset.HasValue ? cursorWindowOffset.Value.Y : DockDragRules.kDefaultCursorOffsetY * this.GetDisplayScale();
+            double resolvedOffsetY = cursorWindowOffset.HasValue ? cursorWindowOffset.Value.Y : DockDragRules.kDefaultCursorOffsetY * this.GetDisplayScale(dragSourceWindow);
 
             this.IsZoneDragDropUnderway = true;
             try
@@ -799,12 +791,10 @@ namespace AJut.UX.Docking
         // A tearoff is created at a zone's logical size and CreateAndStockTearoffWindow scales it by the DPI into the
         // physical pixels AppWindow places windows in. Placement bounds (from AppWindow, layout files and hidden panels)
         // are already physical, so their size comes back down by the same scale first, or every load and re-show would
-        // grow the window by it. The position is physical on both sides and stays as it is.
-        protected override DockWindowBounds ToTearoffCreationBounds (DockWindowBounds placementBounds)
-        {
-            double dpiScale = (this.RootWindow.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
-            return new DockWindowBounds(placementBounds.X, placementBounds.Y, placementBounds.Width / dpiScale, placementBounds.Height / dpiScale);
-        }
+        // grow the window by it. The position is physical on both sides and stays as it is. The scale is the one of the
+        // display the tearoff goes on, which can differ from the root window's.
+        protected override DockWindowBounds ToTearoffCreationBounds (DockWindowBounds placementBounds) => m_tearoffScaling.ToCreationBounds(placementBounds);
+
         protected override bool IsWindowTracked (Window window) => m_windowManager.Contains(window);
 
         // Waits for the dispatcher's next pass at low priority, after the work already queued, so a burst of changes saves
@@ -825,6 +815,14 @@ namespace AJut.UX.Docking
         // tearoff draws its own title bar (the OS one is off), so that takes the same title
         protected override void ApplyTearoffWindowTitle (Window window, IReadOnlyList<DockingContentAdapterModel> panels)
         {
+            // A panel can be renamed after the root window has closed and before the tearoffs close behind it. The root's title
+            //  can't be read by then (a closed window throws), and a tearoff about to close needs no new title. AppWindow is
+            //  null once a window has closed, and is safe to ask for.
+            if (this.RootWindow.AppWindow == null)
+            {
+                return;
+            }
+
             string title = DockTearoffWindowTitle.Pick(
                 this.TearoffWindowTitleStyle,
                 panels,
@@ -923,13 +921,11 @@ namespace AJut.UX.Docking
 
                 // RenderSize (the source of size) is in effective/logical pixels, but
                 // AppWindow.Resize operates in raw/physical pixels. Scale by DPI.
-                double dpiScale = (this.RootWindow.Content as FrameworkElement)
-                    ?.XamlRoot?.RasterizationScale ?? 1.0;
-
-                appWindow.Resize(new Windows.Graphics.SizeInt32(
-                    (int)(bounds.Width * dpiScale),
-                    (int)(bounds.Height * dpiScale)));
-                appWindow.Move(new Windows.Graphics.PointInt32((int)bounds.X, (int)bounds.Y));
+                // Moved first: a window that moves to a display of another scale is told to resize, to look the same size
+                // there (WM_DPICHANGED), which would undo a size given before the move.
+                DockWindowBounds pixelBounds = m_tearoffScaling.ToPixelBounds(bounds);
+                appWindow.Move(new Windows.Graphics.PointInt32((int)pixelBounds.X, (int)pixelBounds.Y));
+                appWindow.Resize(new Windows.Graphics.SizeInt32((int)pixelBounds.Width, (int)pixelBounds.Height));
                 appWindow.Closing += this.TearoffWindowAppWindow_EXTERNAL_OnClosing;
                 window.Activated += this.OnTearoffWindowActivated;
                 window.Closed += this.OnTearoffWindowClosed;
@@ -1137,10 +1133,13 @@ namespace AJut.UX.Docking
             }
         }
 
-        // Physical pixels per XAML unit on the root window's display: what AppWindow and GetCursorPos
-        // measure in, against what XAML sizes and pointer points measure in
-        private double GetDisplayScale()
-            => (this.RootWindow.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
+        // Physical pixels per XAML unit on the window's display: what AppWindow and GetCursorPos measure
+        // in, against what XAML sizes and pointer points in that window measure in. The root window's
+        // stands in for a window that shows nothing yet.
+        private double GetDisplayScale(Window window)
+            => (window?.Content as FrameworkElement)?.XamlRoot?.RasterizationScale
+                ?? (this.RootWindow.Content as FrameworkElement)?.XamlRoot?.RasterizationScale
+                ?? 1.0;
 
         private static DockPoint ToDockPoint(Point point) => new DockPoint(point.X, point.Y);
 
@@ -1163,7 +1162,7 @@ namespace AJut.UX.Docking
                 // wider than the restored window, so use a fixed modest offset instead. Both are in
                 // XAML units, and the cursor and AppWindow are in physical pixels.
                 const double kRestoredOffsetX = 40.0;
-                double displayScale = this.GetDisplayScale();
+                double displayScale = this.GetDisplayScale(sourceWindow);
                 var screenOffset = new Point(kRestoredOffsetX * displayScale, localPressPt.Y * displayScale);
                 if (User32WindowFuncs.GetCursorPos(out var cursorPt))
                 {
@@ -1485,6 +1484,32 @@ namespace AJut.UX.Docking
 
             [StructLayout(LayoutKind.Sequential)]
             internal struct POINT { public int X; public int Y; }
+        }
+
+        private static class DisplayScaleFuncs
+        {
+            private const uint kMonitorDefaultToNearest = 2;
+            private const int kMdtEffectiveDpi = 0;
+            private const double kUnscaledDpi = 96.0;
+
+            /// <summary>Pixels per XAML unit on the display at a screen position (or the nearest one to it), or null when Windows can't say</summary>
+            internal static double? GetScaleAt (DockPoint screenPosition)
+            {
+                var point = new User32WindowFuncs.POINT { X = (int)screenPosition.X, Y = (int)screenPosition.Y };
+                nint monitor = MonitorFromPoint(point, kMonitorDefaultToNearest);
+                if ((monitor == 0) || (GetDpiForMonitor(monitor, kMdtEffectiveDpi, out uint dpiX, out _) != 0) || (dpiX == 0))
+                {
+                    return null;
+                }
+
+                return dpiX / kUnscaledDpi;
+            }
+
+            [DllImport("user32.dll")]
+            private static extern nint MonitorFromPoint (User32WindowFuncs.POINT pt, uint dwFlags);
+
+            [DllImport("shcore.dll")]
+            private static extern int GetDpiForMonitor (nint hmonitor, int dpiType, out uint dpiX, out uint dpiY);
         }
     }
 }

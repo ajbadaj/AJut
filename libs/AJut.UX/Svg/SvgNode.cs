@@ -36,6 +36,15 @@ namespace AJut.UX
         /// as the document writes it. Markup that does not parse leaves <see cref="Path"/> null and keeps the markup.
         /// </summary>
         public SvgNode (string? id, string pathText, SvgMatrix transform, SvgPaint? fill, SvgPaint? stroke, double strokeWidth, double opacity)
+            : this(id, pathText, transform, fill, stroke, strokeWidth, opacity, null)
+        {
+        }
+
+        /// <summary>
+        /// A drawn path filled by <paramref name="fillRule"/>, which svg gives beside the path data rather than in it. Null
+        /// leaves <see cref="Path"/> the rule its markup gives it.
+        /// </summary>
+        internal SvgNode (string? id, string pathText, SvgMatrix transform, SvgPaint? fill, SvgPaint? stroke, double strokeWidth, double opacity, ePathFillRule? fillRule)
         {
             this.Id = id;
             this.Children = Array.Empty<SvgNode>();
@@ -47,6 +56,11 @@ namespace AJut.UX
             this.Opacity = opacity;
             if (PathMarkup.TryParse(pathText, out PathMarkupData? data, out _))
             {
+                if ((fillRule is ePathFillRule rule) && (rule != data.FillRule))
+                {
+                    data = new PathMarkupData(rule, data.Commands);
+                }
+
                 this.Path = transform.Apply(data);
             }
         }
@@ -64,8 +78,8 @@ namespace AJut.UX
         public string? PathText { get; }
 
         /// <summary>
-        /// The path in the document's coordinates, with <see cref="Transform"/> applied. Null for a group, and for path
-        /// data <see cref="PathMarkup"/> cannot read.
+        /// The path in the document's coordinates, with <see cref="Transform"/> applied, and with the document's fill-rule.
+        /// Null for a group, and for path data <see cref="PathMarkup"/> cannot read.
         /// </summary>
         public PathMarkupData? Path { get; }
 

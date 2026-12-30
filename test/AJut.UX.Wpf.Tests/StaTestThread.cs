@@ -4,6 +4,7 @@ namespace AJut.UX.Tests
     using System.Collections.Concurrent;
     using System.Runtime.ExceptionServices;
     using System.Threading;
+    using System.Windows.Threading;
 
     /// <summary>
     /// Runs a test's WPF work on the one STA thread every WPF test shares, since WPF objects need one. Nothing it makes is shown.
@@ -45,6 +46,20 @@ namespace AJut.UX.Tests
             {
                 ExceptionDispatchInfo.Capture(failure).Throw();
             }
+        }
+
+        /// <summary>Runs what the calling thread's dispatcher has queued, so a control laid out in a test builds its rows the way a shown one would</summary>
+        public static void PumpDispatcher ()
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new DispatcherOperationCallback(EndFrame), frame);
+            Dispatcher.PushFrame(frame);
+        }
+
+        private static object EndFrame (object frame)
+        {
+            ((DispatcherFrame)frame).Continue = false;
+            return null;
         }
 
         private static Thread StartThread ()

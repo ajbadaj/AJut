@@ -5,6 +5,7 @@ namespace AJut.UX.Controls
     using AJut.UX;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Controls.Primitives;
     using Microsoft.UI.Xaml.Input;
     using Microsoft.UI.Xaml.Media;
     using Microsoft.UI.Xaml.Shapes;
@@ -671,12 +672,11 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            FlatTreeItem[] added = e.AddedItems.OfType<FlatTreeItem>().ToArray();
+            FlatTreeItem[] removed = e.RemovedItems.OfType<FlatTreeItem>().ToArray();
             m_blockingReentrancy = true;
             try
             {
-                FlatTreeItem[] added = e.AddedItems.OfType<FlatTreeItem>().ToArray();
-                FlatTreeItem[] removed = e.RemovedItems.OfType<FlatTreeItem>().ToArray();
-
                 if (this.SelectionMode == eFlatTreeSelectionMode.Single)
                 {
                     // In Single mode, always fully replace selection. After tree restructures
@@ -709,12 +709,15 @@ namespace AJut.UX.Controls
                 }
 
                 this.SelectedItem = this.PART_ListView.SelectedItem as FlatTreeItem;
-                this.FireSelectionChanged(added, removed);
             }
             finally
             {
                 m_blockingReentrancy = false;
             }
+
+            // Raised once the change is finished, as SetSelection does, so a handler can set SelectedItem to send the
+            //  selection elsewhere. While the block is up, that would change the property and nothing else.
+            this.FireSelectionChanged(added, removed);
         }
 
         private void ListView_OnDoubleTapped (object sender, DoubleTappedRoutedEventArgs e)
@@ -739,10 +742,44 @@ namespace AJut.UX.Controls
                 }
             }
 
-            if (tappedItem != null)
+            if (tappedItem != null && IsPressForTheRow(e.OriginalSource as DependencyObject))
             {
                 this.OnRowDoubleClicked(tappedItem);
             }
+        }
+
+        /// <summary>
+        /// Whether a press or double click that landed on <paramref name="source"/> is the row's, to drag or open it by. One
+        /// inside a button, an editor, or anything else in the row with its own use for a press or a drag (selecting text,
+        /// moving a slider) is left to that.
+        /// </summary>
+        internal static bool IsPressForTheRow (DependencyObject source)
+        {
+            for (DependencyObject current = source; current != null && current is not ListViewItem; current = VisualTreeHelper.GetParent(current))
+            {
+                // The editors of this library count whole, rims and all, not only the text boxes and buttons inside them
+                bool hasItsOwnUseForIt = current is IUserEditNotifier
+                    || current is NumericEditor
+                    || current is ButtonBase
+                    || current is TextBox
+                    || current is PasswordBox
+                    || current is RichEditBox
+                    || current is Slider
+                    || current is ScrollBar
+                    || current is Thumb
+                    || current is GridSplitter
+                    || current is ComboBox
+                    || current is ToggleSwitch
+                    || (current is TextBlock text && text.IsTextSelectionEnabled)
+                    || (current is RichTextBlock richText && richText.IsTextSelectionEnabled);
+
+                if (hasItsOwnUseForIt)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -1030,6 +1067,11 @@ namespace AJut.UX.Controls
 
             // Only start drag from left button
             if (!e.GetCurrentPoint(this.PART_ListView).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            if (!IsPressForTheRow(e.OriginalSource as DependencyObject))
             {
                 return;
             }

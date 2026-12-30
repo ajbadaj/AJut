@@ -4,6 +4,7 @@ namespace AJut.UX.Controls
     using System.Windows;
     using System.Windows.Automation;
     using System.Windows.Controls;
+    using System.Windows.Data;
     using System.Windows.Media;
     using AJut.UX.Theming;
 
@@ -254,13 +255,15 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// While the item is small with its label hidden (an icon in its place) or shrunk (a label-only item), its label is
-        /// its tooltip; its label is always its automation name. Either is left alone when the app gave its own.
+        /// its tooltip; its label is always its automation name. Either is left alone when the app gave its own: a value, or
+        /// a binding, even while the binding has nothing to give, since setting the label over a binding removes it.
         /// </summary>
         public void UpdateLabelStandIns (bool isSmall, string label)
         {
             // 1. The tooltip: the label while it is hidden or shrunk, and nothing of ours otherwise
             object currentToolTip = m_item.ToolTip;
-            if (currentToolTip == null || ReferenceEquals(currentToolTip, m_appliedToolTip))
+            if (!IsBound(m_item, FrameworkElement.ToolTipProperty)
+                && (currentToolTip == null || ReferenceEquals(currentToolTip, m_appliedToolTip)))
             {
                 bool isLabelHidden = isSmall && !string.IsNullOrEmpty(label);
                 if (isLabelHidden)
@@ -277,7 +280,8 @@ namespace AJut.UX.Controls
 
             // 2. The automation name: the label, since the template's icon is not text automation can read
             string currentName = AutomationProperties.GetName(m_item);
-            if (string.IsNullOrEmpty(currentName) || ReferenceEquals(currentName, m_appliedAutomationName))
+            if (!IsBound(m_item, AutomationProperties.NameProperty)
+                && (string.IsNullOrEmpty(currentName) || ReferenceEquals(currentName, m_appliedAutomationName)))
             {
                 m_appliedAutomationName = label;
                 if (string.IsNullOrEmpty(label))
@@ -298,6 +302,8 @@ namespace AJut.UX.Controls
         public static bool HasIcon (object icon) => icon is string text ? text.Length > 0 : icon != null;
 
         // ===========[ Helper Methods ]===================================
+        private static bool IsBound (Control item, DependencyProperty property) => BindingOperations.GetBindingExpressionBase(item, property) != null;
+
         // A label with no icon, made small: it shrinks its label rather than losing it
         private static bool IsShrunk (bool isSmall, object icon, string label) => isSmall && !HasIcon(icon) && !string.IsNullOrEmpty(label);
 

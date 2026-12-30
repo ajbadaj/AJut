@@ -4,9 +4,12 @@ namespace AJut.UX.Tests
     using System.Collections.Generic;
     using System.Linq;
     using System.Windows;
+    using System.Windows.Automation;
     using System.Windows.Automation.Peers;
     using System.Windows.Automation.Provider;
     using System.Windows.Controls;
+    using System.Windows.Controls.Primitives;
+    using System.Windows.Data;
     using System.Windows.Input;
     using System.Windows.Media;
     using System.Windows.Media.Imaging;
@@ -419,6 +422,95 @@ namespace AJut.UX.Tests
             });
         }
 
+        [TestMethod]
+        public void WpfBuildOverflowMenu_HiddenDropDownsSubmenuFilledByItemsSource_ListsItsItems ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var recent = new MenuItem { Header = "Recent", ItemsSource = new[] { "a.txt", "b.txt" }, ItemContainerStyle = new Style(typeof(MenuItem)) };
+                var dropDown = new AJutToolbarDropDownButton { Label = "File" };
+                dropDown.MenuItems.Add(recent);
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                var recentCopy = (MenuItem)((MenuItem)toolbar.BuildOverflowMenu().Single()).Items[0];
+
+                CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, recentCopy.Items);
+                Assert.AreSame(recent.ItemContainerStyle, recentCopy.ItemContainerStyle, "Each entry is made the way the drop down's own menu makes it");
+            });
+        }
+
+        [TestMethod]
+        public void WpfPickCopiedMenuItem_MadeFromItemsSource_ClicksItsSubmenusOriginalOnce ()
+        {
+            StaTestThread.Run(() =>
+            {
+                // An app hears which file was picked from its submenu's Click, which each entry's click bubbles to
+                var recent = new MenuItem { Header = "Recent", ItemsSource = new[] { "a.txt", "b.txt" } };
+                var file = new MenuItem { Header = "File" };
+                file.Items.Add(recent);
+                var clicks = new ClickCounter(recent);
+                var dropDown = new AJutToolbarDropDownButton { Label = "Menu" };
+                dropDown.MenuItems.Add(file);
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                var fileCopy = (MenuItem)((MenuItem)toolbar.BuildOverflowMenu().Single()).Items[0];
+                var recentCopy = (MenuItem)fileCopy.Items[0];
+                Assert.AreEqual(2, recentCopy.Items.Count);
+                MenuItem picked = MakeEntryFor(recentCopy, 1);
+
+                // Off the tree the entry is not in its submenu yet, so its click is raised where it bubbles to
+                recentCopy.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, picked));
+
+                Assert.AreEqual(1, clicks.Count);
+                Assert.AreEqual("b.txt", (clicks.LastSource as MenuItem)?.Header);
+            });
+        }
+
+        [TestMethod]
+        public void WpfBuildOverflowMenu_HiddenDropDownsCollapsedItems_AreLeftOut ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var more = new MenuItem { Header = "More" };
+                more.Items.Add(new MenuItem { Header = "Shown" });
+                more.Items.Add(new MenuItem { Header = "Collapsed", Visibility = Visibility.Collapsed });
+                var dropDown = new AJutToolbarDropDownButton { Label = "File" };
+                dropDown.MenuItems.Add(more);
+                dropDown.MenuItems.Add(new Separator { Visibility = Visibility.Collapsed });
+                dropDown.MenuItems.Add(new MenuItem { Header = "Admin", Visibility = Visibility.Collapsed });
+                AJutToolbar toolbar = BuildToolbar(dropDown);
+                LayOutButtons(toolbar, 0.0);
+
+                var submenu = (MenuItem)toolbar.BuildOverflowMenu().Single();
+
+                CollectionAssert.AreEqual(new[] { "submenu More [Shown]" }, DescribeMenu(submenu.Items.Cast<Control>().ToList()));
+            });
+        }
+
+        [TestMethod]
+        public void WpfToolbarItem_BoundToolTipAndNameNullWhenMadeSmall_StillFollowTheirBindings ()
+        {
+            StaTestThread.Run(() =>
+            {
+                // There is nothing to undo yet, so both are null as the bar runs out of room
+                var model = new UndoModel();
+                var undo = new AJutToolbarButton { Label = "Undo", Icon = "\uE7A7" };
+                undo.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(UndoModel.Description)) { Source = model });
+                undo.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UndoModel.Description)) { Source = model });
+                AJutToolbar toolbar = BuildToolbar(undo);
+
+                LayOutButtons(toolbar, kSmallLength);
+                Assert.IsTrue(undo.IsSmall);
+                undo.Label = "Undo last";
+                model.Description = "Undo typing";
+
+                Assert.AreEqual("Undo typing", undo.ToolTip);
+                Assert.AreEqual("Undo typing", AutomationProperties.GetName(undo));
+            });
+        }
+
         // ===========[ Helpers ]===================================
         private static AJutToolbar BuildToolbar (params FrameworkElement[] items)
         {
@@ -469,6 +561,18 @@ namespace AJut.UX.Tests
             ).ToArray();
         }
 
+        // The entry a menu makes for an item that is data, which it otherwise makes only as it opens
+        private static MenuItem MakeEntryFor (MenuItem submenu, int index)
+        {
+            IItemContainerGenerator generator = submenu.ItemContainerGenerator;
+            using (generator.StartAt(generator.GeneratorPositionFromIndex(index), GeneratorDirection.Forward, true))
+            {
+                var entry = (MenuItem)generator.GenerateNext();
+                generator.PrepareItemContainer(entry);
+                return entry;
+            }
+        }
+
         // A MenuItem raises Click and runs its Command after a dispatcher hop, once its menu has had the chance to close, so
         //  a pick is run through by running everything queued on this thread's dispatcher
         private static void Invoke (MenuItem item)
@@ -509,7 +613,13 @@ namespace AJut.UX.Tests
 
             public int Count { get; private set; }
 
-            private void OnClick (object sender, RoutedEventArgs e) => ++this.Count;
+            public object LastSource { get; private set; }
+
+            private void OnClick (object sender, RoutedEventArgs e)
+            {
+                ++this.Count;
+                this.LastSource = e.OriginalSource;
+            }
         }
 
         // The press comes in the way ButtonBase gives it, through IsPressed, which only a subclass can set
@@ -517,6 +627,16 @@ namespace AJut.UX.Tests
         {
             public void Hold () => this.IsPressed = true;
             public void LetGo () => this.IsPressed = false;
+        }
+
+        private sealed class UndoModel : NotifyPropertyChanged
+        {
+            private string m_description;
+            public string Description
+            {
+                get => m_description;
+                set => this.SetAndRaiseIfChanged(ref m_description, value);
+            }
         }
 
         private sealed class CountingCommand : ICommand

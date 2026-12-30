@@ -9,6 +9,7 @@
 
     public static class FrameworkElementXT
     {
+        private const int kUseImageSize = -1;
 
         /// <summary>
         /// Render the <see cref="FrameworkElement"/> to a png memory stream targeting output size in inches.
@@ -23,8 +24,8 @@
         /// <returns>The <see cref="MemoryStream"/> containing the png data (Could create an <see cref="Image"/> or file with it)</returns>
         public static MemoryStream RenderToPngInInches (this FrameworkElement This, double targetWidthInches = double.NaN, double targetHeightInches = double.NaN, PixelFormat? format = null)
         {
-            Size targetPx = GetSizeInInches(This, targetWidthInches, targetHeightInches);
-            return RenderToPng(This, (int)targetPx.Width, (int)targetPx.Height, format ?? PixelFormats.Default);
+            Size? targetPx = GetSizeInInches(This, targetWidthInches, targetHeightInches);
+            return RenderToPng(This, (int?)targetPx?.Width ?? kUseImageSize, (int?)targetPx?.Height ?? kUseImageSize, format ?? PixelFormats.Default);
         }
 
         /// <summary>
@@ -60,8 +61,8 @@
         /// </remarks>
         public static bool RenderToPngInInches (this FrameworkElement This, Stream stream, double targetWidthInches = double.NaN, double targetHeightInches = double.NaN, PixelFormat? format = null)
         {
-            Size targetPx = GetSizeInInches(This, targetWidthInches, targetHeightInches);
-            return DoRenderToPng(This, stream, (int)targetPx.Width, (int)targetPx.Height, format ?? PixelFormats.Default);
+            Size? targetPx = GetSizeInInches(This, targetWidthInches, targetHeightInches);
+            return DoRenderToPng(This, stream, (int?)targetPx?.Width ?? kUseImageSize, (int?)targetPx?.Height ?? kUseImageSize, format ?? PixelFormats.Default);
         }
         private static bool DoRenderToPng (this FrameworkElement This, Stream target, int targetWidthPx, int targetHeightPx, PixelFormat pixelFormat)
         {
@@ -71,19 +72,11 @@
                 var renderer = new RenderTargetBitmap((int)(This.ActualWidth * dpi.DpiScaleX), (int)(This.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, pixelFormat);
                 renderer.Render(This);
 
-                if (targetWidthPx == -1)
-                {
-                    targetWidthPx = (int)This.ActualWidth;
-                }
-                if (targetHeightPx == -1)
-                {
-                    targetHeightPx = (int)This.ActualHeight;
-                }
-
+                // The render already has the display's scale in it, so a size asked for is measured against its pixels
                 var bitmap = new TransformedBitmap(BitmapFrame.Create(renderer),
                     new ScaleTransform(
-                        targetWidthPx / This.ActualWidth,
-                        targetHeightPx / This.ActualHeight
+                        targetWidthPx == kUseImageSize ? 1.0 : (double)targetWidthPx / renderer.PixelWidth,
+                        targetHeightPx == kUseImageSize ? 1.0 : (double)targetHeightPx / renderer.PixelHeight
                     )
                 );
 
@@ -98,7 +91,8 @@
             return true;
         }
 
-        private static Size GetSizeInInches (FrameworkElement element, double targetWidthInches, double targetHeightInches)
+        /// <summary>The size asked for in pixels, or null when none was</summary>
+        private static Size? GetSizeInInches (FrameworkElement element, double targetWidthInches, double targetHeightInches)
         {
             if (double.IsNaN(targetWidthInches))
             {
@@ -125,13 +119,18 @@
                     Height = element.ActualHeight * (widthPx / element.ActualWidth),
                 };
             }
-
-            // Both...
-            return new Size
+            else
             {
-                Width = element.ActualWidth,
-                Height = element.ActualHeight,
-            };
+                DpiScale dpi = VisualTreeHelper.GetDpi(element);
+                return new Size
+                {
+                    Width = targetWidthInches * dpi.PixelsPerInchX,
+                    Height = targetHeightInches * dpi.PixelsPerInchY,
+                };
+            }
+
+            // Neither
+            return null;
         }
 
     }
