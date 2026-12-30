@@ -21,7 +21,7 @@ namespace AJut.Text.AJson.SourceGenerators
         public static readonly DiagnosticDescriptor UnsupportedPropertyType = new DiagnosticDescriptor(
             id: "AJSON002",
             title: "AJson optimized type has property of unsupported type",
-            messageFormat: "Property '{0}.{1}' has unsupported type '{2}' for source generation - apply [JsonRuntimeTypeEval] for polymorphic interfaces or [JsonIgnore] to skip",
+            messageFormat: "AJson can't tell which type to build for '{0}.{1}' from '{2}' - put [JsonRuntimeTypeEval] on it to save each value's type too, or [JsonIgnore] to leave it out",
             category: kCategory,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
@@ -95,7 +95,7 @@ namespace AJut.Text.AJson.SourceGenerators
         public static readonly DiagnosticDescriptor ClosedGenericNotGenerated = new DiagnosticDescriptor(
             id: "AJSON010",
             title: "AJson can't generate a serializer for a use of an optimized generic type",
-            messageFormat: "'{0}' is read and written by reflection, though its generic type is opted into AJson optimization: {1}",
+            messageFormat: "AJson generated no serializer for '{0}', so it is read and written by reflection - fix this, or ignore it if '{0}' is never saved: {1}",
             category: kCategory,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);

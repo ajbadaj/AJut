@@ -671,7 +671,7 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                         memberSymbol.Locations.FirstOrDefault(),
                         owningType.Name,
                         memberSymbol.Name,
-                        underlyingFqn));
+                        underlying.ToDisplayString()));
                 }
             }
 
