@@ -27,6 +27,8 @@
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\libs\AJut.UX\AJut.UX.csproj" />
+		<!-- For its log file that can be stalled -->
+		<ProjectReference Include="..\AJut.Core.CrashHost\AJut.Core.CrashHost.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<None Include="_TestData\*.layout" CopyToOutputDirectory="PreserveNewest" />

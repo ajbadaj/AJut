@@ -1,15 +1,18 @@
 namespace AJut.Core.CrashHost
 {
     using System;
+    using System.IO;
     using System.Threading;
     using AJut;
 
     /// <summary>
     /// Logs the <see cref="CrashHostScript"/> lines into a fresh log file, then dies the way it was told to.
-    /// Args: {<see cref="eCrashHostDeath"/>} {<see cref="eLogFlushMode"/>} {log directory}
+    /// Args: {<see cref="eCrashHostDeath"/>} {<see cref="eLogFlushMode"/>} {log directory} [<see cref="CrashHostScript.kStallArg"/>]
     /// </summary>
     internal static class Program
     {
+        private static StallableFileStream g_logFile;
+
         private static int Main (string[] args)
         {
             CrashHostNatives.SuppressCrashDialogs();
@@ -18,6 +21,13 @@ namespace AJut.Core.CrashHost
             Logger.ShouldLogToConsole = false;
             Logger.ShouldLogToTrace = false;
             Logger.FlushMode = Enum.Parse<eLogFlushMode>(args[1]);
+            Logger.WriteWaitLimit = Timeout.InfiniteTimeSpan;
+            bool shouldStall = args.Length > 3 && args[3] == CrashHostScript.kStallArg;
+            if (shouldStall)
+            {
+                Logger.LogFileOpener = OpenStallableLogFile;
+            }
+
             Logger.CreateAndStartWritingToLogFileIn(args[2]);
 
             for (int index = 0; index < CrashHostScript.kBurstLineCount; ++index)
@@ -34,10 +44,30 @@ namespace AJut.Core.CrashHost
 
             Logger.LogInfo(CrashHostScript.kLastTag);
 
-            Die(death);
+            if (shouldStall)
+            {
+                LogIntoAStall();
+            }
 
-            // Getting here means the death didn't take, which the tests read off the exit code
+            Die(death);
             return 0;
+        }
+
+        private static FileStream OpenStallableLogFile (string path)
+        {
+            g_logFile = new StallableFileStream(path);
+            return g_logFile;
+        }
+
+        private static void LogIntoAStall ()
+        {
+            // As short as it goes without being no wait at all, since every one of these lines is meant to be left behind
+            Logger.WriteWaitLimit = TimeSpan.FromMilliseconds(1);
+            g_logFile.Stall();
+            for (int index = 0; index < CrashHostScript.kStalledLineCount; ++index)
+            {
+                Logger.LogInfo($"{CrashHostScript.kStalledTag} {index}");
+            }
         }
 
         private static void Die (eCrashHostDeath death)

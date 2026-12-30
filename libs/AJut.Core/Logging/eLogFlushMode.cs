@@ -3,11 +3,16 @@ namespace AJut
     /// <summary>
     /// How far each log line is pushed before the log call returns. Set on <see cref="Logger.FlushMode"/>.
     /// </summary>
+    /// <remarks>
+    /// A log call only waits for this as long as <see cref="Logger.WriteWaitLimit"/> says to. When a write stalls for longer than
+    /// that, the lines logged until it clears are pushed as far as this, but after their log calls have returned.
+    /// </remarks>
     public enum eLogFlushMode
     {
         /// <summary>
-        /// Lines collect in the logger's in-process buffer and go out when it fills, or on <see cref="Logger.ForceFlushToFile"/>.
-        /// Cheapest, but whatever is still buffered is lost if the process dies.
+        /// Lines collect in the logger's in-process buffer and go out when it fills, on <see cref="Logger.ForceFlushToFile"/> or
+        /// <see cref="Logger.TryFlush"/>, or when the process exits normally. Cheapest, but whatever is still buffered is lost if
+        /// the process dies.
         /// </summary>
         Buffered,
 

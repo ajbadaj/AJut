@@ -171,6 +171,8 @@
          this package, directly or through AJut.UX. -->
     <ProjectReference Include="..\AJut.Core\AJut.Core.csproj" PrivateAssets="build;contentfiles" />
     <ProjectReference Include="..\AJut.UX\AJut.UX.csproj" PrivateAssets="build;contentfiles" />
+    <!-- Every UI library compiles this into itself, which keeps it out of the public surface of AJut.UX -->
+    <Compile Include="..\AJut.UX\AppSetup\CrashLogging.cs" Link="AppSetup\CrashLogging.cs" />
   </ItemGroup>
   <!-- The AJson source generator writes the serializers for this library's own [OptimizeAJson] types (WPF's docking layout -->
   <!-- file). An analyzer doesn't flow through a project reference, so without this they are read and written by reflection. -->

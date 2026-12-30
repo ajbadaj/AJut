@@ -110,6 +110,7 @@ namespace AJut.UX
             }
 
             g_blockReentrancy = true;
+            CrashLogging.Begin();
             try
             {
                 Logger.LogError($"Unhandled exception received: {e.ExceptionObject}");
@@ -123,6 +124,8 @@ namespace AJut.UX
             {
                 g_blockReentrancy = false;
             }
+
+            CrashLogging.End(e.IsTerminating ? CrashLogging.eOutcome.Ends : CrashLogging.eOutcome.Survived);
         }
 
         // Android's own hook sees an exception before the runtime tears the app down, and can stop that by marking it
@@ -135,6 +138,7 @@ namespace AJut.UX
             }
 
             g_blockReentrancy = true;
+            CrashLogging.Begin();
             try
             {
                 Logger.LogError($"Unhandled exception received: {e.Exception}");
@@ -151,6 +155,8 @@ namespace AJut.UX
             {
                 g_blockReentrancy = false;
             }
+
+            CrashLogging.End(e.Handled ? CrashLogging.eOutcome.Survived : CrashLogging.eOutcome.MightEnd);
         }
     }
 }

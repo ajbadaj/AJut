@@ -47,7 +47,7 @@
 
             // Static-event subs below are intentionally app-lifetime. The g_isSetup guard
             // prevents re-entry, and these handlers exist precisely to outlive everything
-            // else so an unhandled exception or process exit can still log. No -= path is
+            // else so an unhandled exception can still log. No -= path is
             // appropriate here - if you find yourself wanting one, add a real shutdown
             // method instead of unhooking these piecemeal.
             if (config.OnExceptionReceived != null)
@@ -71,16 +71,8 @@
                 }
             }
 
-            AppDomain.CurrentDomain.ProcessExit += _OnAppExit;
             g_isSetup = true;
 
-            void _OnAppExit(object? sender, EventArgs e)
-            {
-                if (Logger.IsEnabled)
-                {
-                    Logger.ForceFlushToFile();
-                }
-            }
             void _OnHandleException (object sender, System.UnhandledExceptionEventArgs e)
             {
                 if (g_blockReentrancy)
@@ -89,6 +81,7 @@
                 }
 
                 g_blockReentrancy = true;
+                CrashLogging.Begin();
                 try
                 {
                     Logger.LogError($"Unhandled exception received: {e.ExceptionObject}");
@@ -107,6 +100,8 @@
                 {
                     g_blockReentrancy = false;
                 }
+
+                CrashLogging.End(e.IsTerminating ? CrashLogging.eOutcome.Ends : CrashLogging.eOutcome.Survived);
             }
             void _AppOnUnhandledException (object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
             {
@@ -116,6 +111,7 @@
                 }
 
                 g_blockReentrancy = true;
+                CrashLogging.Begin();
                 try
                 {
                     Logger.LogError($"Unhandled exception received: {e.Exception}");
@@ -131,6 +127,8 @@
                 {
                     g_blockReentrancy = false;
                 }
+
+                CrashLogging.End(e.Handled ? CrashLogging.eOutcome.Survived : CrashLogging.eOutcome.MightEnd);
             }
         }
 
@@ -245,6 +243,7 @@
                     return result;
                 }
 
+                CrashLogging.Begin();
                 try
                 {
                     var message = DecodeExceptionInfo(exceptionPointersPtr);
@@ -255,6 +254,7 @@
                     Logger.LogError($"Native crash (failed to decode: {ex.Message})");
                 }
 
+                CrashLogging.End(CrashLogging.eOutcome.Ends);
                 return result;
             }
 
