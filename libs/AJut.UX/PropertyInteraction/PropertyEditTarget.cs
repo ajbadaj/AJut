@@ -1462,7 +1462,13 @@ namespace AJut.UX.PropertyInteraction
                     return null;
                 }
 
-                return JsonHelper.BuildObjectForJson(contextType, parsed);
+                object context = JsonHelper.BuildObjectForJson(contextType, parsed);
+                if (parsed.HasErrors)
+                {
+                    Logger.LogError($"PGEditContextBuilder: Part of the JSON for TypeId '{attr.TypeId}' could not be read: {parsed.GetErrorReport()}");
+                }
+
+                return context;
             }
             catch (Exception ex)
             {

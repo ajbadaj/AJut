@@ -160,6 +160,7 @@ namespace AJut.Text.AJson
         IEnumerator IEnumerable.GetEnumerator () => m_memberStorage.GetEnumerator();
 
         // ---------- Format helpers (plain in-memory mutation, no edit tracker in V2) ----------
+        // Json's null literal has no text to format, so the ones that format values pass it over
 
         public void FormatAllKeys (Formatter keyStringFormatter)
         {
@@ -174,7 +175,7 @@ namespace AJut.Text.AJson
         {
             foreach (JsonValue value in TreeTraversal<JsonValue>.All(this, includeSelf: false))
             {
-                if (value.IsValue)
+                if (value.IsValue && !value.IsNull)
                 {
                     value.StringValue = valueStringFormatter(value.StringValue);
                 }
@@ -189,7 +190,7 @@ namespace AJut.Text.AJson
                 {
                     ((JsonDocument)value).FormatAllKeys(stringFormatter);
                 }
-                else if (value.IsValue)
+                else if (value.IsValue && !value.IsNull)
                 {
                     value.StringValue = stringFormatter(value.StringValue);
                 }

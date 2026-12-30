@@ -121,6 +121,140 @@ namespace ConsumerNs { public class Unrelated { } }", "Driver_ForeignInternalCto
         }
 
         [TestMethod]
+        public void Generator_ReportsAJSON001_ForAParameterlessConstructorItCannotCall ()
+        {
+            // Generated code can't name a protected constructor, and the reflection path can't build with one either. A marked
+            //  constructor doesn't help, since a parameterless one that isn't private is chosen over it.
+            const string src = @"
+using AJut.Text.AJson;
+namespace TestNs
+{
+    [OptimizeAJson]
+    public class Guarded
+    {
+        protected Guarded () { }
+        public int Count { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class PrivateGuarded
+    {
+        private protected PrivateGuarded () { }
+        public int Count { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class GuardedAndMarked
+    {
+        protected GuardedAndMarked () { }
+        [AJsonConstructor] public GuardedAndMarked (int count) { Count = count; }
+        public int Count { get; }
+    }
+
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class GuardedAsSelf
+    {
+        protected GuardedAsSelf () { }
+        public int Value { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class ReachableInternal
+    {
+        internal ReachableInternal () { }
+        public int Count { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class ReachableProtectedInternal
+    {
+        protected internal ReachableProtectedInternal () { }
+        public int Count { get; set; }
+    }
+}";
+            CSharpCompilation compilation = TestCompilation.Build(src, "Driver_ProtectedParameterless");
+            GeneratorDriverRunResult result = CSharpGeneratorDriver.Create(new AJsonSourceGenerator()).RunGenerators(compilation).GetRunResult();
+
+            string[] ajson001 = result.Diagnostics.Where(d => d.Id == "AJSON001").Select(d => d.GetMessage()).ToArray();
+            string[] unreachable = { "Guarded", "PrivateGuarded", "GuardedAndMarked", "GuardedAsSelf" };
+            Assert.AreEqual(unreachable.Length, ajson001.Length, string.Join("\n", ajson001));
+            foreach (string name in unreachable)
+            {
+                Assert.IsTrue(ajson001.Any(m => m.Contains($"'{name}'")), $"{name}: {string.Join("\n", ajson001)}");
+            }
+
+            string[] compileErrors = compilation.AddSyntaxTrees(result.GeneratedTrees).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToArray();
+            Assert.AreEqual(0, compileErrors.Length, string.Join("\n", compileErrors));
+
+            System.Type guarded = FixtureAssemblies.LoadWithoutGenerator(src, "Driver_ProtectedParameterlessReflection").GetType("TestNs.Guarded", throwOnError: true)!;
+            Assert.ThrowsExactly<System.MissingMethodException>(() => JsonHelper.BuildObjectForJson(guarded, JsonHelper.ParseText("{ \"Count\": 1 }")));
+        }
+
+        [TestMethod]
+        public void Generator_ReportsAJSON001_ForAProtectedParameterlessConstructorInAReferencedAssembly ()
+        {
+            // Protected internal is out of reach too from another assembly
+            byte[] libraryImage = TestCompilation.EmitToImage(TestCompilation.Build(@"
+namespace ForeignNs
+{
+    public class Marker { }
+    public class Guarded { protected Guarded () { } }
+    public class GuardedInternal { protected internal GuardedInternal () { } }
+}", "Driver_ForeignProtectedParameterlessLibrary"));
+
+            CSharpCompilation consumer = TestCompilation.Build(@"
+using AJut.Text.AJson;
+[assembly: OptimizeAJson(typeof(ForeignNs.Marker))]
+namespace ConsumerNs { public class Unrelated { } }", "Driver_ForeignProtectedParameterlessConsumer", MetadataReference.CreateFromImage(libraryImage));
+
+            GeneratorDriverRunResult result = CSharpGeneratorDriver.Create(new AJsonSourceGenerator()).RunGenerators(consumer).GetRunResult();
+
+            string[] ajson001 = result.Diagnostics.Where(d => d.Id == "AJSON001").Select(d => d.GetMessage()).ToArray();
+            Assert.AreEqual(2, ajson001.Length, string.Join("\n", ajson001));
+            Assert.IsTrue(ajson001.Any(m => m.Contains("'Guarded'")));
+            Assert.IsTrue(ajson001.Any(m => m.Contains("'GuardedInternal'")));
+        }
+
+        [TestMethod]
+        public void Generator_DoesNotReportAJSON001_WhenAFriendAssemblyLetsItCallTheConstructor ()
+        {
+            byte[] libraryImage = TestCompilation.EmitToImage(TestCompilation.Build(@"
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""Driver_FriendConsumer"")]
+namespace ForeignNs
+{
+    public class Marker { }
+    public class GuardedInternal { protected internal GuardedInternal () { } }
+}", "Driver_FriendLibrary"));
+
+            CSharpCompilation consumer = TestCompilation.Build(@"
+using AJut.Text.AJson;
+[assembly: OptimizeAJson(typeof(ForeignNs.Marker))]
+namespace ConsumerNs { public class Unrelated { } }", "Driver_FriendConsumer", MetadataReference.CreateFromImage(libraryImage));
+
+            AssertGeneratesWithoutErrors(consumer);
+        }
+
+        [TestMethod]
+        public void Generator_DoesNotReportAJSON001_WhenNothingGeneratedCallsTheConstructor ()
+        {
+            // The one property's value is all that is written, and with no setter there is nothing to read it back into, so the
+            //  generated reader never builds the type
+            AssertGeneratesWithoutErrors(TestCompilation.Build(@"
+using AJut.Text.AJson;
+namespace TestNs
+{
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class WriteOnlyAsSelf
+    {
+        protected WriteOnlyAsSelf () { }
+        public int Value { get; }
+    }
+}", "Driver_WriteOnlyAsSelf"));
+        }
+
+        [TestMethod]
         public void Generator_ReportsAJSON001_ForPropertyAsSelfWithNoParameterlessConstructor ()
         {
             // [JsonPropertyAsSelf] builds the type around the one property's value with a parameterless constructor, so a
@@ -465,6 +599,22 @@ namespace TestNs
             Assert.AreEqual(2, generated.Length, string.Join(", ", generated.Select(g => g.HintName)));
             Assert.IsTrue(generated.Any(g => g.HintName.Contains("ReachableInternal")));
             Assert.IsTrue(generated.Any(g => g.HintName.Contains("ReachableProtectedInternal")));
+        }
+
+        /// <summary>
+        /// Checks that the generator reports no error for the compilation, and that what it emits compiles
+        /// </summary>
+        private static void AssertGeneratesWithoutErrors (CSharpCompilation compilation)
+        {
+            GeneratorDriverRunResult result = CSharpGeneratorDriver.Create(new AJsonSourceGenerator()).RunGenerators(compilation).GetRunResult();
+            string[] errors = compilation.AddSyntaxTrees(result.GeneratedTrees)
+                .GetDiagnostics()
+                .Concat(result.Diagnostics)
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.ToString())
+                .ToArray();
+            Assert.AreEqual(0, errors.Length, string.Join("\n", errors));
+            Assert.AreNotEqual(0, result.GeneratedTrees.Length, "nothing was generated, so this proves nothing");
         }
 
         private static GeneratorDriverRunResult RunGenerator (string source)

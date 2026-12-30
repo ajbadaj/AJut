@@ -2,6 +2,7 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using Microsoft.CodeAnalysis;
 
     /// <summary>
@@ -19,6 +20,14 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
         public static IEnumerable<INamedTypeSymbol> CollectPublicEnums (IAssemblySymbol assembly)
         {
             return WalkNamespace(assembly.GlobalNamespace, IsPublicEnum);
+        }
+
+        /// <summary>
+        /// The generic types in the assembly that carry [OptimizeAJson] themselves
+        /// </summary>
+        public static IEnumerable<INamedTypeSymbol> CollectOptedInGenerics (IAssemblySymbol assembly)
+        {
+            return WalkNamespace(assembly.GlobalNamespace, IsOptedInGeneric);
         }
 
         private static IEnumerable<INamedTypeSymbol> WalkNamespace (INamespaceSymbol ns, Func<INamedTypeSymbol, bool> filter)
@@ -83,7 +92,8 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
             {
                 return false;
             }
-            // Skip generic type definitions - we cannot emit a serializer for an unconstructed generic.
+            // Skip generic type definitions - we cannot emit a serializer for an unconstructed generic. The closed uses of one that
+            //  carries [OptimizeAJson] itself come from ClosedGenericCollector.
             if (type.IsGenericType && type.IsUnboundGenericType)
             {
                 return false;
@@ -93,6 +103,13 @@ namespace AJut.Text.AJson.SourceGenerators.Analysis
                 return false;
             }
             return HasEmittableContainingChain(type);
+        }
+
+        private static bool IsOptedInGeneric (INamedTypeSymbol type)
+        {
+            return type.IsGenericType
+                && (type.TypeKind == TypeKind.Class || type.TypeKind == TypeKind.Struct)
+                && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == AttributeNames.kOptimizeAJson);
         }
 
         private static bool IsPublicEnum (INamedTypeSymbol type)

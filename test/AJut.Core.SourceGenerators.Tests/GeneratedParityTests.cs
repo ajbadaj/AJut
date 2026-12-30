@@ -345,6 +345,419 @@ namespace ParityDictionaryNs
             AssertSameValue(reflectionRead, generatedRead, "$");
         }
 
+        private const string kGenericBaseFixture = @"
+using AJut.Text.AJson;
+namespace ParityGenericNs
+{
+    public class Box<T>
+    {
+        public T Value { get; init; }
+        public string Label { get; init; } = ""unset"";
+    }
+
+    [OptimizeAJson]
+    public class IntBox : Box<int> { public int Count { get; set; } }
+}";
+
+        [TestMethod]
+        public void Generated_InitOnlyFromAGenericBase_WritesAndReadsTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kGenericBaseFixture, "Parity_Generated_GenericBase");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kGenericBaseFixture, "Parity_Reflection_GenericBase");
+
+            object fromGenerated = _BuildBox(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+            object readBack = AssertSameJsonAndReadBack(fromGenerated, _BuildBox(reflection));
+
+            Assert.AreEqual(12, readBack.GetType().GetProperty("Value")!.GetValue(readBack));
+
+            static object _BuildBox (Assembly _fixture)
+            {
+                object box = Activator.CreateInstance(_fixture.GetType("ParityGenericNs.IntBox", throwOnError: true)!)!;
+                SetProperty(box, "Value", 12);
+                SetProperty(box, "Label", "labeled");
+                SetProperty(box, "Count", 2);
+                return box;
+            }
+        }
+
+        private const string kOmittedNullableFixture = @"
+using AJut.Text.AJson;
+namespace ParityNullableNs
+{
+    [OptimizeAJson]
+    public class Nullables
+    {
+        [JsonOmitIfDefault] public int? MaybeZero { get; set; }
+        [JsonOmitIfDefault] public bool? MaybeFalse { get; set; }
+        [JsonOmitIfDefault] public int? MaybeNull { get; set; }
+        [JsonOmitIfDefault(3)] public int? MaybeThree { get; set; }
+    }
+}";
+
+        [TestMethod]
+        public void Generated_OmittedNullables_WriteAndReadTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kOmittedNullableFixture, "Parity_Generated_Nullables");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kOmittedNullableFixture, "Parity_Reflection_Nullables");
+
+            object fromGenerated = _BuildNullables(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+
+            object readBack = AssertSameJsonAndReadBack(fromGenerated, _BuildNullables(reflection));
+            Assert.AreEqual(0, readBack.GetType().GetProperty("MaybeZero")!.GetValue(readBack), "zero is a value, not a missing one");
+            Assert.AreEqual(false, readBack.GetType().GetProperty("MaybeFalse")!.GetValue(readBack), "false is a value, not a missing one");
+
+            static object _BuildNullables (Assembly _fixture)
+            {
+                object nullables = Activator.CreateInstance(_fixture.GetType("ParityNullableNs.Nullables", throwOnError: true)!)!;
+                SetProperty(nullables, "MaybeZero", 0);
+                SetProperty(nullables, "MaybeFalse", false);
+                SetProperty(nullables, "MaybeNull", null);
+                SetProperty(nullables, "MaybeThree", 3);
+                return nullables;
+            }
+        }
+
+        // Every member here is one the reflection path has its own answer for, and generated code once failed to compile over: an
+        //  accessor only a derived class can call, a member the compiler wants set when the type is built, and a property declared
+        //  again over one whose type is nothing like it
+        private const string kUnreachableAccessorFixture = @"
+using AJut.Text.AJson;
+using System.Diagnostics.CodeAnalysis;
+namespace ParityAccessorNs
+{
+    [OptimizeAJson]
+    public class Guarded
+    {
+        public int Open { get; set; }
+        public int SetByDerived { get; protected set; } = 1;
+        public int SetByNear { get; private protected set; } = 2;
+        public int ReadByDerived { protected get; set; } = 4;
+        public static Guarded Make () => new Guarded { Open = 5, SetByDerived = 6, SetByNear = 7, ReadByDerived = 9 };
+    }
+
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class Lifted { public string Value { get; protected set; } public static Lifted Make () => new Lifted { Value = ""v"" }; }
+
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class LiftedInit { public string Value { get; protected init; } public static LiftedInit Make () => new LiftedInit { Value = ""v"" }; }
+
+    [OptimizeAJson]
+    public class InitGuarded
+    {
+        public int InitByDerived { get; protected init; } = 3;
+        public static InitGuarded Make () => new InitGuarded { InitByDerived = 8 };
+    }
+}";
+
+        [TestMethod]
+        public void Generated_AccessorsOnlyADerivedClassCanCall_AreLeftOut_AsReflectionLeavesThem ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kUnreachableAccessorFixture, "Parity_Generated_Accessors");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kUnreachableAccessorFixture, "Parity_Reflection_Accessors");
+
+            object fromGenerated = _Make(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+            object readBack = AssertSameJsonAndReadBack(fromGenerated, _Make(reflection));
+            Assert.AreEqual(5, readBack.GetType().GetProperty("Open")!.GetValue(readBack));
+            Assert.AreEqual(1, readBack.GetType().GetProperty("SetByDerived")!.GetValue(readBack), "not written, so it stays as it was built");
+
+            static object _Make (Assembly _fixture) => _fixture.GetType("ParityAccessorNs.Guarded", throwOnError: true)!.GetMethod("Make")!.Invoke(null, null)!;
+        }
+
+        [TestMethod]
+        [DataRow("Lifted", "\"v\"")]
+        [DataRow("LiftedInit", "\"v\"")]
+        public void Generated_PropertyAsSelf_WithASetterOnlyADerivedClassCanCall_ReadsAsReflectionReadsIt (string typeName, string text)
+        {
+            foreach (Assembly fixture in new[]
+            {
+                FixtureAssemblies.LoadWithGeneratedSerializers(kUnreachableAccessorFixture, $"Parity_Generated_AsSelf_{typeName}"),
+                FixtureAssemblies.LoadWithoutGenerator(kUnreachableAccessorFixture, $"Parity_Reflection_AsSelf_{typeName}"),
+            })
+            {
+                Type type = fixture.GetType($"ParityAccessorNs.{typeName}", throwOnError: true)!;
+                Json json = JsonHelper.BuildJsonForObject(type.GetMethod("Make")!.Invoke(null, null)!);
+                Assert.AreEqual(text, json.Data.ToString(JsonBuilderSettings.BuildMinifiedSettings()));
+                object read = JsonHelper.BuildObjectForJson(type, json);
+                Assert.AreEqual("v", type.GetProperty("Value")!.GetValue(read), fixture.GetName().Name);
+            }
+        }
+
+        [TestMethod]
+        public void Generated_AnInitAccessorOnlyADerivedClassCanCall_IsStillWrittenAndRead ()
+        {
+            // Reflection leaves this one out. Generated code has always reached it through an accessor, so text it wrote has the key.
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kUnreachableAccessorFixture, "Parity_Generated_ProtectedInit");
+            Type type = generated.GetType("ParityAccessorNs.InitGuarded", throwOnError: true)!;
+            Json json = JsonHelper.BuildJsonForObject(type.GetMethod("Make")!.Invoke(null, null)!);
+            object read = JsonHelper.BuildObjectForJson(type, json);
+            Assert.AreEqual(8, type.GetProperty("InitByDerived")!.GetValue(read), json.ToString());
+        }
+
+        private const string kRequiredFixture = @"
+using AJut.Text.AJson;
+using System.Diagnostics.CodeAnalysis;
+namespace ParityRequiredNs
+{
+    public class NamedBase { public required string Name { get; set; } }
+
+    [OptimizeAJson] public class Derived : NamedBase { public int Count { get; set; } }
+    [OptimizeAJson] public class WithField { public required int Count; public required string Label { get; init; } }
+    [OptimizeAJson] public struct Sized { public required int Width { get; set; } public int Height { get; set; } }
+    [OptimizeAJson] public struct SizedWithConstructor
+    {
+        public SizedWithConstructor () { this.Height = 9; }
+        public required int Width { get; set; }
+        public int Height { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class Routed
+    {
+        [AJsonConstructor] public Routed (int count) { this.Count = count; }
+        public int Count { get; }
+        public required string Label { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class SetsThemAll
+    {
+        [SetsRequiredMembers] public SetsThemAll () { this.Name = ""unset""; }
+        public required string Name { get; set; }
+    }
+
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class Lifted
+    {
+        public required string Value { get; set; }
+        public required int Other { get; set; }
+    }
+
+    [OptimizeAJson]
+    [JsonPropertyAsSelf(""Value"")]
+    public class LiftedInit
+    {
+        public required string Value { get; init; }
+        public required int Other { get; set; }
+    }
+
+    [OptimizeAJson]
+    public class Holder
+    {
+        public Derived Derived { get; set; }
+        public WithField WithField { get; set; }
+        public Sized Sized { get; set; }
+        public SizedWithConstructor SizedWithConstructor { get; set; }
+        public Routed Routed { get; set; }
+        public SetsThemAll SetsThemAll { get; set; }
+        public Lifted Lifted { get; set; }
+        public LiftedInit LiftedInit { get; set; }
+
+        public static Holder Make () => new Holder
+        {
+            Derived = new Derived { Name = ""d"", Count = 1 },
+            WithField = new WithField { Count = 2, Label = ""w"" },
+            Sized = new Sized { Width = 3, Height = 4 },
+            SizedWithConstructor = new SizedWithConstructor { Width = 5, Height = 6 },
+            Routed = new Routed (7) { Label = ""r"" },
+            SetsThemAll = new SetsThemAll { Name = ""s"" },
+            Lifted = new Lifted { Value = ""l"", Other = 8 },
+            LiftedInit = new LiftedInit { Value = ""i"", Other = 8 },
+        };
+    }
+}";
+
+        [TestMethod]
+        public void Generated_RequiredMembers_WriteAndReadTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kRequiredFixture, "Parity_Generated_Required");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kRequiredFixture, "Parity_Reflection_Required");
+
+            object fromGenerated = _Make(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+            AssertSameJsonAndReadBack(fromGenerated, _Make(reflection));
+
+            static object _Make (Assembly _fixture) => _fixture.GetType("ParityRequiredNs.Holder", throwOnError: true)!.GetMethod("Make")!.Invoke(null, null)!;
+        }
+
+        [TestMethod]
+        [DataRow("Derived")]
+        [DataRow("WithField")]
+        [DataRow("Sized")]
+        [DataRow("SizedWithConstructor")]
+        [DataRow("Routed")]
+        [DataRow("SetsThemAll")]
+        public void Generated_RequiredMembersMissingFromTheJson_ReadTheSameAsReflection (string typeName)
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kRequiredFixture, $"Parity_Generated_RequiredMissing_{typeName}");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kRequiredFixture, $"Parity_Reflection_RequiredMissing_{typeName}");
+            AssertSameValue(_Read(reflection), _Read(generated), "$");
+
+            object _Read (Assembly _fixture)
+            {
+                Json json = JsonHelper.ParseText("{ }");
+                object read = JsonHelper.BuildObjectForJson(_fixture.GetType($"ParityRequiredNs.{typeName}", throwOnError: true)!, json);
+                Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+                Assert.IsNotNull(read);
+                return read;
+            }
+        }
+
+        private const string kDeclaredAgainFixture = @"
+using AJut.Text.AJson;
+namespace ParityDeclaredAgainNs
+{
+    public class Base
+    {
+        [JsonOmitIfDefault] public int? Id { get; set; }
+        [JsonPropertyAlias(""base-size"")] public int? Size { get; set; }
+        public int same;
+    }
+
+    [OptimizeAJson]
+    public class Derived : Base
+    {
+        public new string Id { get; set; }
+        public new string Size { get; set; }
+        public new string same;
+        public static Derived Make ()
+        {
+            Derived made = new Derived { Id = ""x"", Size = ""big"", same = ""s"" };
+            ((Base)made).Id = 5;
+            ((Base)made).Size = 6;
+            ((Base)made).same = 7;
+            return made;
+        }
+        public string Describe () => $""{this.Id} {this.Size} {this.same} {((Base)this).Id} {((Base)this).Size} {((Base)this).same}"";
+    }
+}";
+
+        [TestMethod]
+        public void Generated_MembersDeclaredAgain_WriteAndReadTheSameAsReflection ()
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kDeclaredAgainFixture, "Parity_Generated_DeclaredAgain");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kDeclaredAgainFixture, "Parity_Reflection_DeclaredAgain");
+
+            object fromGenerated = _Make(generated);
+            Assert.IsTrue(AJsonGeneratedDispatch.TryGet(fromGenerated.GetType(), out _), "the generated fixture registered its serializer");
+            object fromReflection = _Make(reflection);
+
+            // Only the key the two share is written once. The base's under an alias of its own is a value of its own.
+            Assert.AreEqual(_Describe(_RoundTrip(fromReflection)), _Describe(_RoundTrip(fromGenerated)));
+            Assert.AreEqual("x big s  6 0", _Describe(_RoundTrip(fromGenerated)));
+
+            static object _Make (Assembly _fixture) => _fixture.GetType("ParityDeclaredAgainNs.Derived", throwOnError: true)!.GetMethod("Make")!.Invoke(null, null)!;
+            static object _Describe (object _instance) => _instance.GetType().GetMethod("Describe")!.Invoke(_instance, null)!;
+            static object _RoundTrip (object _source)
+            {
+                Json json = JsonHelper.ParseText(JsonHelper.BuildJsonForObject(_source).ToString());
+                object read = JsonHelper.BuildObjectForJson(_source.GetType(), json);
+                Assert.IsFalse(json.HasErrors, json.GetErrorReport());
+                Assert.AreEqual(4, ((JsonDocument)json.Data).Count, json.ToString());
+                return read;
+            }
+        }
+
+        private const string kDeclaredAgainShapesFixture = @"
+using AJut.Text.AJson;
+namespace ParityDeclaredAgainShapesNs
+{
+    public class Number { public int Id { get; set; } }
+    public class AliasedNumber { [JsonPropertyAlias(""number"")] public int Id { get; set; } }
+
+    // The constructor takes the derived one, and the base's own key is read into the base's
+    [OptimizeAJson]
+    public class TakenByConstructor : AliasedNumber
+    {
+        [AJsonConstructor] public TakenByConstructor (string id) { this.Id = id; }
+        public new string Id { get; }
+        public string Other { get; set; }
+        public static object Make () { TakenByConstructor made = new TakenByConstructor(""x"") { Other = ""o"" }; ((AliasedNumber)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id} {this.Other} {((AliasedNumber)this).Id}"";
+    }
+
+    // The derived one is the constructor's and has no setter, and it still takes the base's place. Length is worked out from it,
+    //  and is not written only because the reader could have set the base's.
+    [OptimizeAJson]
+    public class TakenInTheBasesPlace : Number
+    {
+        [AJsonConstructor] public TakenInTheBasesPlace (string id) { this.Id = id; }
+        public new string Id { get; }
+        public int Length => this.Id.Length;
+        public static object Make () { TakenInTheBasesPlace made = new TakenInTheBasesPlace(""x""); ((Number)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+
+    // The derived one is ignored, so the parameter of its name is the base's
+    [OptimizeAJson]
+    public class IgnoredInFront : Number
+    {
+        [AJsonConstructor] public IgnoredInFront (int id) { ((Number)this).Id = id; }
+        [JsonIgnore] public new string Id { get; set; }
+        public static object Make () => new IgnoredInFront(5) { Id = ""x"" };
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+
+    // Worked out from the base's, so it doesn't come back, and the base's is what is saved
+    [OptimizeAJson]
+    public class GetOnlyInFront : Number
+    {
+        public new string Id => ""#"" + base.Id;
+        public static object Make () { GetOnlyInFront made = new GetOnlyInFront(); ((Number)made).Id = 5; return made; }
+        public string Describe () => this.Id;
+    }
+
+    public class Text : Number { public new string Id { get; set; } }
+
+    [OptimizeAJson]
+    public class ThreeClasses : Text
+    {
+        public new double Id { get; set; }
+        public static object Make () { ThreeClasses made = new ThreeClasses { Id = 0.5 }; ((Text)made).Id = ""x""; ((Number)made).Id = 5; return made; }
+        public string Describe () => $""{this.Id == 0.5} {((Text)this).Id} {((Number)this).Id}"";
+    }
+
+    [OptimizeAJson]
+    public class SameType : Number
+    {
+        public new int Id { get; set; }
+        public static object Make () { SameType made = new SameType { Id = 3 }; ((Number)made).Id = 9; return made; }
+        public string Describe () => $""{this.Id} {((Number)this).Id}"";
+    }
+}";
+
+        [TestMethod]
+        [DataRow("TakenByConstructor", "Id,Other,number", "x o 5")]
+        [DataRow("TakenInTheBasesPlace", "Id", "x 0")]
+        [DataRow("IgnoredInFront", "Id", " 5")]
+        [DataRow("GetOnlyInFront", "Id", "#5")]
+        [DataRow("ThreeClasses", "Id", "True  0")]
+        [DataRow("SameType", "Id", "3 0")]
+        public void Generated_MembersDeclaredAgain_InEveryShape_AreSavedOnceLikeReflection (string typeName, string expectedKeys, string expectedRead)
+        {
+            Assembly generated = FixtureAssemblies.LoadWithGeneratedSerializers(kDeclaredAgainShapesFixture, $"Parity_Generated_DeclaredAgain_{typeName}");
+            Assembly reflection = FixtureAssemblies.LoadWithoutGenerator(kDeclaredAgainShapesFixture, $"Parity_Reflection_DeclaredAgain_{typeName}");
+            _AssertRoundTrip(reflection, "reflection");
+            _AssertRoundTrip(generated, "generated");
+
+            void _AssertRoundTrip (Assembly _fixture, string _path)
+            {
+                Type _type = _fixture.GetType($"ParityDeclaredAgainShapesNs.{typeName}", throwOnError: true)!;
+                Json _json = JsonHelper.ParseText(JsonHelper.BuildJsonForObject(_type.GetMethod("Make")!.Invoke(null, null)!).ToString());
+                string _keys = string.Join(",", ((JsonDocument)_json.Data).AllKeys().OrderBy(k => k, StringComparer.Ordinal));
+                Assert.AreEqual(expectedKeys, _keys, _path);
+
+                object _read = JsonHelper.BuildObjectForJson(_type, _json);
+                Assert.IsFalse(_json.HasErrors, $"{_path}: {_json.GetErrorReport()}");
+                Assert.AreEqual(expectedRead, _type.GetMethod("Describe")!.Invoke(_read, null), _path);
+            }
+        }
+
         // ===========================[ Helpers ]===========================
 
         /// <summary>

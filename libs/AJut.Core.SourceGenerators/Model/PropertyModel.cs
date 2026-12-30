@@ -14,6 +14,21 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public string Name { get; init; } = string.Empty;
 
         /// <summary>
+        /// Fully qualified name of the base class that declares the member, when a more derived one has another member of its name in front of it. The instance has to be cast to it to reach this one. Empty when the name alone reaches it.
+        /// </summary>
+        public string ReachedThroughTypeFullName { get; init; } = string.Empty;
+
+        /// <summary>
+        /// True when the more derived member in front of it is one of the type's members too, so anything that finds a member by its name (a constructor parameter, say) means that one.
+        /// </summary>
+        public bool IsBehindAnotherMember { get; init; }
+
+        /// <summary>
+        /// True when a more derived member of the same name and json key is saved in its place. It is never written or read, and is kept in the model only because the reader could have set it, which counts toward which get-only members are written.
+        /// </summary>
+        public bool IsReplacedByOneDeclaredAgain { get; init; }
+
+        /// <summary>
         /// JSON key the property serializes / deserializes under. Equals Name unless [JsonPropertyAlias] is present.
         /// </summary>
         public string JsonKey { get; init; } = string.Empty;
@@ -46,9 +61,14 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         public bool HasSetter { get; init; }
 
         /// <summary>
-        /// True if the setter is init-only, so the generated reader cannot assign it after construction and calls the setter through an UnsafeAccessor instead.
+        /// True if the generated reader cannot assign the property once the instance exists, and calls its setter through an UnsafeAccessor instead: the setter is init-only, or it is the one a [JsonPropertyAsSelf] type is read through and only a derived class can call it.
         /// </summary>
-        public bool IsInitOnly { get; init; }
+        public bool IsSetThroughAccessor { get; init; }
+
+        /// <summary>
+        /// True for a property set through an accessor that an object initializer in generated code can set all the same: init-only, with a setter it can reach.
+        /// </summary>
+        public bool CanBeSetInInitializer { get; init; }
 
         /// <summary>
         /// Fully qualified name of the type that declares the setter. For a property inherited from a base class that is the base, which is what an UnsafeAccessor for the setter has to target.
@@ -59,6 +79,12 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         /// Metadata name of the setter ("set_Name"), which an UnsafeAccessor looks the setter up by. Empty when there is no setter.
         /// </summary>
         public string SetterName { get; init; } = string.Empty;
+
+        /// <summary>
+        /// How to declare the UnsafeAccessor for a setter whose declaring type is generic. Null when it isn't, or when the
+        /// property isn't set through one.
+        /// </summary>
+        public GenericDeclarerModel GenericSetter { get; init; }
 
         /// <summary>
         /// True if the property has an accessible getter. Write code skips properties without one.
@@ -117,6 +143,11 @@ namespace AJut.Text.AJson.SourceGenerators.Model
         /// For [JsonRuntimeTypeEval] - the eTypeIdInfo flag literal to emit ("AJut.Text.AJson.eTypeIdInfo.Any" by default).
         /// </summary>
         public string RuntimeTypeEvalFlagLiteral { get; init; } = string.Empty;
+
+        /// <summary>
+        /// True for a field with a property of the same name in front of it, saved because the property doesn't come back by itself
+        /// </summary>
+        public bool IsBehindAProperty { get; init; }
 
         /// <summary>
         /// True when the member carries [JsonIncludeReadOnlyInWrite], so it is written even when it is get-only

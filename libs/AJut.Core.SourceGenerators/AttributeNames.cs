@@ -19,5 +19,10 @@ namespace AJut.Text.AJson.SourceGenerators
         public const string kIncludeReadOnlyInWrite = "AJut.Text.AJson.JsonIncludeReadOnlyInWriteAttribute";
 
         public const string kETypeIdInfo = "AJut.Text.AJson.eTypeIdInfo";
+
+        /// <summary>
+        /// .NET's own, on a constructor that sets every required member
+        /// </summary>
+        public const string kSetsRequiredMembers = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     }
 }

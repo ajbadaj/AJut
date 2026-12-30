@@ -18,9 +18,19 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
     internal static class SerializerEmitter
     {
         /// <summary>
-        /// Name of the emitted UnsafeAccessor for a constructor route whose constructor is not public
+        /// Name of the emitted UnsafeAccessor for a constructor generated code can't call with new
         /// </summary>
-        private const string kConstructorAccessor = "ConstructNonPublic";
+        private const string kConstructorAccessor = "Construct";
+
+        /// <summary>
+        /// Name of the method in the generic class emitted for a setter that a generic type declares
+        /// </summary>
+        private const string kGenericSetterMethod = "Set";
+
+        /// <summary>
+        /// Name of the method in the generic class emitted for a generic type's constructor
+        /// </summary>
+        private const string kGenericConstructorMethod = "Create";
 
         public static string Emit (SerializableTypeModel model)
         {
@@ -56,7 +66,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             EmitWriteMethod(cb, model);
             cb.AppendLine();
             EmitReadMethod(cb, model, slots);
-            EmitInitOnlyAccessors(cb, model, slots);
+            EmitSetterAccessors(cb, model, slots);
             EmitConstructorAccessor(cb, model);
 
             cb.CloseBrace();
@@ -92,12 +102,13 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             // A get-only member is written by default only when the reader can get it back, the same rule as the reflection
             //  path: a collection the reader fills, a value the constructor route takes, or anything on a type with nothing the
             //  reader can set or fill, and one marked [JsonIncludeReadOnlyInWrite] as well. Anything else get-only is written
-            //  only with UseReadonlyObjectProperties on.
-            bool readerSetsAnything = model.Properties.Any(p => p.HasSetter || p.IsGetOnlyCollection);
+            //  only with UseReadonlyObjectProperties on. A field saved for the property in front of it doesn't count as something
+            //  the reader sets, so whatever was written before those were saved still is.
+            bool readerSetsAnything = model.Properties.Any(p => !p.IsBehindAProperty && (p.HasSetter || p.IsGetOnlyCollection));
             for (int index = 0; index < model.Properties.Count; ++index)
             {
                 PropertyModel prop = model.Properties[index];
-                if (!prop.HasGetter)
+                if (!prop.HasGetter || prop.IsReplacedByOneDeclaredAgain)
                 {
                     continue;
                 }
@@ -107,7 +118,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     || prop.IsGetOnlyCollection
                     || prop.HasIncludeReadOnlyInWrite
                     || !readerSetsAnything
-                    || model.ConstructorParameters.Any(p => p.PropertyName == prop.Name);
+                    || FindConsumer(model, prop) != null;
                 if (isWrittenByDefault)
                 {
                     EmitPropertyWrite(cb, prop, includesField);
@@ -158,9 +169,11 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         private static void EmitPropertyWrite (CodeBuilder cb, PropertyModel prop, string includesField)
         {
             cb.AppendLine($"// {prop.Name} -> \"{prop.JsonKey}\"");
-            string accessor = $"obj.{prop.Name}";
+            string accessor = MemberAccess("obj", prop);
             bool needsNullCheck = !prop.IsValueType || prop.IsNullable;
-            bool needsOmitGuard = prop.HasOmitIfDefault && (prop.HasExplicitOmitDefault || prop.IsValueType);
+
+            // A nullable's default is null, which the null check already leaves out. Its zero or false is a value somebody set.
+            bool needsOmitGuard = prop.HasOmitIfDefault && (prop.HasExplicitOmitDefault || (prop.IsValueType && !prop.IsNullable));
 
             cb.OpenBrace();
 
@@ -244,6 +257,12 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             cb.OpenBrace();
             cb.AppendLine($"global::AJut.Text.AJson.JsonHelper.FillOutJsonBuilderForObject({accessor}, {WithReadOnlyIncludes("rteValueBuilder", prop, includesField)});");
             cb.CloseBrace();
+
+            // The value's type has no type id of the kinds asked for, so the value is written the way any member's is
+            cb.AppendLine("else");
+            cb.OpenBrace();
+            EmitWriteRecurse(cb, prop, accessor, includesField);
+            cb.CloseBrace();
         }
 
         /// <summary>
@@ -277,10 +296,13 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 PropertyModel asSelfProp = FindProperty(model, model.PropertyAsSelfName);
                 if (asSelfProp != null && asSelfProp.HasSetter && model.HasParameterlessConstructor)
                 {
-                    // An init-only inner property can only be set by an object initializer, so in that case the host is built after the inner value
-                    if (!asSelfProp.IsInitOnly)
+                    // An init-only inner property is set by an object initializer, so in that case the host is built after the
+                    //  inner value. One with required members isn't built with new, and has no initializer, so its setter is
+                    //  called through an accessor.
+                    bool isSetInInitializer = asSelfProp.CanBeSetInInitializer && !model.ConstructsThroughAccessor && !model.ConstructsAsDefault;
+                    if (!isSetInInitializer)
                     {
-                        cb.AppendLine($"{model.FullyQualifiedTypeName} elevatedHost = new {model.FullyQualifiedTypeName}();");
+                        cb.AppendLine($"{model.FullyQualifiedTypeName} elevatedHost = {ParameterlessConstruction(model)};");
                     }
                     cb.AppendLine("global::AJut.Text.AJson.JsonValue elevatedSource = value;");
                     cb.AppendLine("if (value is global::AJut.Text.AJson.JsonDocument legacyDoc)");
@@ -289,9 +311,14 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     cb.AppendLine("if (legacyMatch != null) { elevatedSource = legacyMatch; }");
                     cb.CloseBrace();
                     cb.AppendLine($"{asSelfProp.UnderlyingTypeFullName} elevatedInner = global::AJut.Text.AJson.AJsonGenerationSupport.ReadValue<{asSelfProp.UnderlyingTypeFullName}>(elevatedSource, settings, owner);");
-                    if (asSelfProp.IsInitOnly)
+                    if (isSetInInitializer)
                     {
                         cb.AppendLine($"{model.FullyQualifiedTypeName} elevatedHost = new {model.FullyQualifiedTypeName} {{ {model.PropertyAsSelfName} = elevatedInner }};");
+                    }
+                    else if (asSelfProp.IsSetThroughAccessor)
+                    {
+                        // Its slot is the only one a type like this has
+                        cb.AppendLine($"{SetterAccessorCall(asSelfProp, 0)}({AccessorTarget(model, "elevatedHost")}, elevatedInner);");
                     }
                     else
                     {
@@ -317,7 +344,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             //  local first, then builds the instance once (the constructor takes what it consumes) and sets the rest onto it. Any
             //  other type keeps the direct form: build first, then assign each property as its key is read. Either way a key the
             //  json does not have leaves its property as construction left it, initializer included, the same as the reflection path.
-            bool defersAssignments = model.HasConstructorRoute || slots.Any(s => s.Property.IsInitOnly);
+            bool defersAssignments = model.HasConstructorRoute || slots.Any(s => s.Property.IsSetThroughAccessor);
             if (defersAssignments)
             {
                 for (int index = 0; index < slots.Count; ++index)
@@ -360,7 +387,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 }
                 else
                 {
-                    EmitPropertyRead(cb, prop, prop.TypeFullName, $"result.{prop.Name}", null);
+                    EmitPropertyRead(cb, prop, prop.TypeFullName, MemberAccess("result", prop), null);
                 }
                 cb.AppendLine("break;");
                 cb.CloseBrace();
@@ -389,15 +416,28 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
         /// <summary>
         /// The json keys the generated reader reads, in model order, one per key (the first property that has it): every property
         /// the constructor route consumes, every other property with a setter, init-only included, and every get-only collection,
-        /// which is filled where it is
+        /// which is filled where it is. A [JsonPropertyAsSelf] type is read through its one property, and has only that.
         /// </summary>
         private static List<ReadSlot> CollectReadSlots (SerializableTypeModel model)
         {
+            if (!string.IsNullOrEmpty(model.PropertyAsSelfName))
+            {
+                PropertyModel asSelfProp = FindProperty(model, model.PropertyAsSelfName);
+                return asSelfProp == null || !asSelfProp.HasSetter
+                    ? new List<ReadSlot>()
+                    : new List<ReadSlot> { new ReadSlot(asSelfProp, asSelfProp.TypeFullName, isConsumed: false, isFill: false) };
+            }
+
             HashSet<string> emittedKeys = new HashSet<string>();
             List<ReadSlot> output = new List<ReadSlot>();
             foreach (PropertyModel prop in model.Properties)
             {
-                ConstructorParameterModel consumer = model.ConstructorParameters.FirstOrDefault(p => p.PropertyName == prop.Name);
+                if (prop.IsReplacedByOneDeclaredAgain)
+                {
+                    continue;
+                }
+
+                ConstructorParameterModel consumer = FindConsumer(model, prop);
                 bool isFill = (consumer == null) && prop.IsGetOnlyCollection;
                 if (consumer == null && !prop.HasSetter && !isFill)
                 {
@@ -463,15 +503,20 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             }
             else
             {
-                cb.AppendLine($"result = new {typeName}();");
+                cb.AppendLine($"result = {ParameterlessConstruction(model)};");
             }
             cb.CloseBrace();
+        }
+
+        private static string ParameterlessConstruction (SerializableTypeModel model)
+        {
+            return model.ConstructsAsDefault ? $"default({model.FullyQualifiedTypeName})" : $"{ConstructorCall(model)}()";
         }
 
         private static void EmitRouteConstruction (CodeBuilder cb, SerializableTypeModel model, List<ReadSlot> slots)
         {
             IReadOnlyList<ConstructorParameterModel> parameters = model.ConstructorParameters;
-            string construct = model.ConstructsThroughAccessor ? kConstructorAccessor : $"new {model.FullyQualifiedTypeName}";
+            string construct = ConstructorCall(model);
             if (parameters.Count == 0)
             {
                 cb.AppendLine($"result = {construct}();");
@@ -488,6 +533,18 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 }
             });
             cb.AppendLine(");");
+        }
+
+        private static string ConstructorCall (SerializableTypeModel model)
+        {
+            if (!model.ConstructsThroughAccessor)
+            {
+                return $"new {model.FullyQualifiedTypeName}";
+            }
+
+            return model.GenericConstructor == null
+                ? kConstructorAccessor
+                : $"{kConstructorAccessor}<{model.GenericConstructor.TypeArguments}>.{kGenericConstructorMethod}";
         }
 
         /// <summary>
@@ -515,21 +572,25 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                 EmitFill(cb, slot.Property, DeferredValue(index));
                 cb.CloseBrace();
             }
-            else if (slot.Property.IsInitOnly)
+            else if (slot.Property.IsSetThroughAccessor)
             {
-                string target = model.IsValueType ? "ref result" : "result";
-                cb.AppendLine($"if ({DeferredFound(index)}) {{ {InitOnlyAccessor(index)}({target}, {DeferredValue(index)}); }}");
+                cb.AppendLine($"if ({DeferredFound(index)}) {{ {SetterAccessorCall(slot.Property, index)}({AccessorTarget(model, "result")}, {DeferredValue(index)}); }}");
             }
             else
             {
-                cb.AppendLine($"if ({DeferredFound(index)}) {{ result.{slot.Property.Name} = {DeferredValue(index)}; }}");
+                cb.AppendLine($"if ({DeferredFound(index)}) {{ {MemberAccess("result", slot.Property)} = {DeferredValue(index)}; }}");
             }
         }
 
         /// <summary>
-        /// Emits an UnsafeAccessor for the setter of each init-only property the reader sets
+        /// The instance as a setter's UnsafeAccessor takes it: a struct by ref, so the setter writes into this one
         /// </summary>
-        private static void EmitInitOnlyAccessors (CodeBuilder cb, SerializableTypeModel model, List<ReadSlot> slots)
+        private static string AccessorTarget (SerializableTypeModel model, string instance) => model.IsValueType ? $"ref {instance}" : instance;
+
+        /// <summary>
+        /// Emits an UnsafeAccessor for the setter of each property the reader can't assign, init-only ones above all
+        /// </summary>
+        private static void EmitSetterAccessors (CodeBuilder cb, SerializableTypeModel model, List<ReadSlot> slots)
         {
             // Setting an init-only property once the instance exists, with UnsafeAccessor.
             //
@@ -551,47 +612,82 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             //
             // When it is wrong: it needs .NET 8, which AJut.Core already requires, so every consumer has it. It has been run on
             //  .NET 8, 9 and 10 against a class, a struct, a record's positional property and a property inherited from a base
-            //  class. A generic declaring type (a property inherited from Base<T>) has not been, and UnsafeAccessor's support for
-            //  generics only arrived in .NET 9, so that case may need another route.
+            //  class.
+            //
+            // A generic declaring type (a property inherited from Box<T>) needs another shape, which works from .NET 9 on. The
+            //  runtime matches the accessor against the setter as it is declared, set_Value(T), so one that takes a Box<int> and
+            //  an int is not found and throws a MissingMethodException when it is called. The accessor has to be written in type
+            //  parameters of its own, and they have to belong to the class around it, since T belongs to the class around the
+            //  setter: SetThrough0<T0> { Set(Box<T0> target, T0 value) }, called as SetThrough0<int>.Set(result, 12). The
+            //  parameters line up by position, and the constraints are repeated so that Box<T0> can be named.
             //
             // https://learn.microsoft.com/dotnet/api/system.runtime.compilerservices.unsafeaccessorattribute
             for (int index = 0; index < slots.Count; ++index)
             {
                 PropertyModel prop = slots[index].Property;
-                if (!prop.IsInitOnly)
+                if (!prop.IsSetThroughAccessor)
                 {
                     continue;
                 }
 
-                string target = model.IsValueType ? $"ref {prop.DeclaringTypeFullName} target" : $"{prop.DeclaringTypeFullName} target";
+                string byRef = model.IsValueType ? "ref " : string.Empty;
                 cb.AppendLine();
-                cb.AppendLine($"[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"{prop.SetterName}\")]");
-                cb.AppendLine($"private static extern void {InitOnlyAccessor(index)}({target}, {prop.TypeFullName} value);");
+                if (prop.GenericSetter == null)
+                {
+                    cb.AppendLine(SetterAccessorAttribute(prop));
+                    cb.AppendLine($"private static extern void {SetterAccessor(index)}({byRef}{prop.DeclaringTypeFullName} target, {prop.TypeFullName} value);");
+                    continue;
+                }
+
+                cb.AppendLine($"private static class {SetterAccessor(index)}<{prop.GenericSetter.TypeParameters}>{prop.GenericSetter.Constraints}");
+                cb.OpenBrace();
+                cb.AppendLine(SetterAccessorAttribute(prop));
+                cb.AppendLine($"public static extern void {kGenericSetterMethod}({byRef}{prop.GenericSetter.TypeFullName} target, {prop.GenericSetter.ValueTypeFullNames[0]} value);");
+                cb.CloseBrace();
             }
         }
 
+        private static string SetterAccessorAttribute (PropertyModel prop)
+        {
+            return $"[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"{prop.SetterName}\")]";
+        }
+
         /// <summary>
-        /// Emits an UnsafeAccessor for the constructor route's constructor, when it is not public
+        /// Emits an UnsafeAccessor for the constructor, when generated code can't call it with new
         /// </summary>
         private static void EmitConstructorAccessor (CodeBuilder cb, SerializableTypeModel model)
         {
-            // A marked constructor can have any accessibility. The reflection path calls it with ConstructorInfo.Invoke, which
+            // A constructor that leaves required members unset can't be called with new (TypeAnalyzer.Analyze says why), and a
+            //  marked constructor can have any accessibility. The reflection path calls it with ConstructorInfo.Invoke, which
             //  does not check, but generated code is plain C# and cannot name a private or protected constructor, nor a protected
             //  one of a type opted in from a referenced assembly. UnsafeAccessorKind.Constructor binds an extern static method to
             //  the type's constructor with the same parameter types, and calling it builds and returns a new instance, the same as
             //  new does, for a struct as well as a class. A private or internal constructor of a type in a referenced assembly
             //  never gets here: the compiler does not import those members, so the generator never sees one and AJSON001 reports
-            //  the type. EmitInitOnlyAccessors says what UnsafeAccessor is and where it stops being the right tool.
+            //  the type. EmitSetterAccessors says what UnsafeAccessor is and where it stops being the right tool.
             if (!model.ConstructsThroughAccessor)
             {
                 return;
             }
 
-            IReadOnlyList<ConstructorParameterModel> parameters = model.ConstructorParameters;
-            string signature = string.Join(", ", parameters.Select((p, index) => $"{p.TypeFullName} arg{index}"));
+            // A generic type's constructor is matched by how it is declared, as a setter is, so it goes in a generic class too
+            const string kAttribute = "[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]";
+            GenericDeclarerModel generic = model.GenericConstructor;
             cb.AppendLine();
-            cb.AppendLine("[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]");
-            cb.AppendLine($"private static extern {model.FullyQualifiedTypeName} {kConstructorAccessor}({signature});");
+            if (generic == null)
+            {
+                cb.AppendLine(kAttribute);
+                cb.AppendLine($"private static extern {model.FullyQualifiedTypeName} {kConstructorAccessor}({_Signature(model.ConstructorParameters.Select(p => p.TypeFullName))});");
+                return;
+            }
+
+            cb.AppendLine($"private static class {kConstructorAccessor}<{generic.TypeParameters}>{generic.Constraints}");
+            cb.OpenBrace();
+            cb.AppendLine(kAttribute);
+            cb.AppendLine($"public static extern {generic.TypeFullName} {kGenericConstructorMethod}({_Signature(generic.ValueTypeFullNames)});");
+            cb.CloseBrace();
+
+            static string _Signature (IEnumerable<string> _types) => string.Join(", ", _types.Select((t, index) => $"{t} arg{index}"));
         }
 
         /// <summary>
@@ -602,16 +698,46 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             // A dictionary is filled in typed code, the way EmitWriteDictionary writes one
             if (prop.Kind == ePropertyKind.Dictionary)
             {
-                cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyDictionary<{prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>(result.{prop.Name}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
+                cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyDictionary<{prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>({MemberAccess("result", prop)}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
                 return;
             }
 
-            cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyCollection(result.{prop.Name}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
+            cb.AppendLine($"global::AJut.Text.AJson.AJsonGenerationSupport.FillGetOnlyCollection({MemberAccess("result", prop)}, \"{Escape(prop.JsonKey)}\", {valueExpression}, settings, owner);");
         }
 
         private static string DeferredValue (int index) => $"deferredValue{index}";
         private static string DeferredFound (int index) => $"deferredFound{index}";
-        private static string InitOnlyAccessor (int index) => $"SetInitOnly{index}";
+        private static string SetterAccessor (int index) => $"SetThrough{index}";
+
+        /// <summary>
+        /// What the reader calls to set a property it can't assign: the accessor, or the one inside its generic class
+        /// </summary>
+        private static string SetterAccessorCall (PropertyModel prop, int index)
+        {
+            return prop.GenericSetter == null
+                ? SetterAccessor(index)
+                : $"{SetterAccessor(index)}<{prop.GenericSetter.TypeArguments}>.{kGenericSetterMethod}";
+        }
+
+        /// <summary>
+        /// The member on <paramref name="instance"/>, cast to the base class that declares it when a more derived one has another
+        /// member of its name in front of it
+        /// </summary>
+        private static string MemberAccess (string instance, PropertyModel prop)
+        {
+            return prop.ReachedThroughTypeFullName.Length == 0
+                ? $"{instance}.{prop.Name}"
+                : $"(({prop.ReachedThroughTypeFullName}){instance}).{prop.Name}";
+        }
+
+        /// <summary>
+        /// The constructor parameter that takes the member's value, or null when none does. A parameter is matched by name, so it
+        /// never takes the value of a member with another of its name in front of it.
+        /// </summary>
+        private static ConstructorParameterModel FindConsumer (SerializableTypeModel model, PropertyModel prop)
+        {
+            return prop.IsBehindAnotherMember ? null : model.ConstructorParameters.FirstOrDefault(p => p.PropertyName == prop.Name);
+        }
 
         private static PropertyModel FindProperty (SerializableTypeModel model, string name)
         {
@@ -635,9 +761,14 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
             string markFound = foundFlag == null ? string.Empty : $" {foundFlag} = true;";
             switch (prop.Kind)
             {
+                // Written with a type id, or plain when its type had none, which is then read as the member's own type
                 case ePropertyKind.RuntimeTypeEval:
-                    cb.AppendLine($"global::System.Object rteRead = global::AJut.Text.AJson.AJsonGenerationSupport.ReadRuntimeTypeEvalProperty(kvp.Value, settings, owner);");
+                    cb.AppendLine("if (kvp.Value is global::AJut.Text.AJson.JsonDocument rteDoc && rteDoc.ContainsKey(global::AJut.Text.AJson.JsonDocument.kTypeIndicator))");
+                    cb.OpenBrace();
+                    cb.AppendLine($"global::System.Object rteRead = global::AJut.Text.AJson.AJsonGenerationSupport.ReadRuntimeTypeEvalProperty<{readType}>(kvp.Value, settings, owner);");
                     cb.AppendLine($"if (rteRead != null) {{ {assignTo} = ({readType})rteRead;{markFound} }}");
+                    cb.CloseBrace();
+                    cb.AppendLine($"else if (global::AJut.Text.AJson.AJsonGenerationSupport.TryReadValue<{readType}>(kvp.Value, settings, owner, out {readType} readValue)) {{ {assignTo} = readValue;{markFound} }}");
                     break;
 
                 // Read as the property's own type, unwrapped from Nullable, which converts to the property on assignment. A
@@ -652,15 +783,10 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
                     cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadDictionary<{prop.DictionaryTypeToBuildFullName}, {prop.DictionaryKeyTypeFullName}, {prop.DictionaryValueTypeFullName}>(kvp.Value, settings, owner);{markFound}");
                     break;
 
+                // Set only when it could be read, so an unreadable value leaves its property as construction left it, the same as a
+                //  key that isn't there and the same as the reflection path
                 default:
-                    if (prop.IsNullable)
-                    {
-                        cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadValue<{readType}>(kvp.Value, settings, owner);{markFound}");
-                    }
-                    else
-                    {
-                        cb.AppendLine($"{assignTo} = global::AJut.Text.AJson.AJsonGenerationSupport.ReadValue<{readType}>(kvp.Value, settings, owner);{markFound}");
-                    }
+                    cb.AppendLine($"if (global::AJut.Text.AJson.AJsonGenerationSupport.TryReadValue<{readType}>(kvp.Value, settings, owner, out {readType} readValue)) {{ {assignTo} = readValue;{markFound} }}");
                     break;
             }
         }
@@ -690,7 +816,7 @@ namespace AJut.Text.AJson.SourceGenerators.Emit
 
         // ===========================[ Subclasses/structs ]===========================
         /// <summary>
-        /// One json key the generated reader reads. Its position in the list names its locals and its init-only accessor.
+        /// One json key the generated reader reads. Its position in the list names its locals and its setter's accessor.
         /// </summary>
         private sealed class ReadSlot
         {

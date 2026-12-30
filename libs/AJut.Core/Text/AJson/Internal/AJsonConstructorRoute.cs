@@ -254,16 +254,21 @@ namespace AJut.Text.AJson
                 && value is JsonDocument wrapper
                 && wrapper.TryGetValue(JsonDocument.kTypeIndicator, out string runtimeTypeId)
                 && wrapper.ValueFor(JsonDocument.kRuntimeTypeEvalValue) is JsonValue wrappedValue
-                && JsonHelper.TryGetTypeForTypeId(runtimeTypeId, out Type runtimeType))
+                && JsonHelper.TryGetTypeNamedFor(parameter.Type, runtimeTypeId, settings, out Type runtimeType))
             {
-                object built = JsonHelper.BuildObjectForJson(runtimeType, wrappedValue, settings, owner);
-                if (built != null)
+                if (!JsonHelper.TryBuildObjectForJson(runtimeType, wrappedValue, settings, owner, out object unwrapped))
                 {
-                    return built;
+                    return parameter.MissingValue;
+                }
+
+                if (unwrapped != null)
+                {
+                    return unwrapped;
                 }
             }
 
-            return JsonHelper.BuildObjectForJson(parameter.Type, value, settings, owner);
+            // A value that can't be read is the same as one that isn't there
+            return JsonHelper.TryBuildObjectForJson(parameter.Type, value, settings, owner, out object built) ? built : parameter.MissingValue;
         }
 
         /// <summary>
@@ -325,25 +330,32 @@ namespace AJut.Text.AJson
 
         /// <summary>
         /// The property or field a constructor parameter fills: the same name, preferring an exact match over one that differs only
-        /// by case
+        /// by case. Of a member and the one a derived class declares again in front of it, that is the derived one, whichever
+        /// comes first in member order.
         /// </summary>
         private static JsonHelper.DataMember FindMatchingMember (JsonHelper.DataMember[] members, string parameterName)
         {
+            JsonHelper.DataMember exactMatch = null;
             JsonHelper.DataMember caseInsensitiveMatch = null;
             foreach (JsonHelper.DataMember member in members)
             {
                 if (member.Info.Name == parameterName)
                 {
-                    return member;
+                    exactMatch = _IsBetter(member, exactMatch) ? member : exactMatch;
                 }
-
-                if (caseInsensitiveMatch == null && string.Equals(member.Info.Name, parameterName, StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(member.Info.Name, parameterName, StringComparison.OrdinalIgnoreCase))
                 {
-                    caseInsensitiveMatch = member;
+                    caseInsensitiveMatch = _IsBetter(member, caseInsensitiveMatch) ? member : caseInsensitiveMatch;
                 }
             }
 
-            return caseInsensitiveMatch;
+            return exactMatch ?? caseInsensitiveMatch;
+
+            static bool _IsBetter (JsonHelper.DataMember _member, JsonHelper.DataMember _found)
+            {
+                return _found == null
+                    || (_member.Info.Name == _found.Info.Name && _member.Info.DeclaringType.IsSubclassOf(_found.Info.DeclaringType));
+            }
         }
 
         // ===========================[ Subclasses/structs ]===========================
