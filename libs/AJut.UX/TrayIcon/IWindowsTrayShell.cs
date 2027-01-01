@@ -1,6 +1,7 @@
 namespace AJut.UX
 {
     using System.Collections.Generic;
+    using AJut.UX.Helpers;
 
     /// <summary>
     /// The Windows calls a <see cref="WindowsTrayIconBase"/> makes, so its rules can be tested with nothing put in the real
@@ -29,6 +30,11 @@ namespace AJut.UX
         nint LoadAppIcon (int size);
         void DestroyIcon (nint icon);
 
+        /// <summary>
+        /// An HICON of <paramref name="icon"/> at <paramref name="size"/> with a badge over it, or 0. The caller destroys both.
+        /// </summary>
+        nint CreateBadgedIcon (nint icon, int size, WindowsTrayBadge badge);
+
         /// <summary>NIM_ADD</summary>
         bool Add (in WindowsTrayIconEntry entry);
 
@@ -49,6 +55,12 @@ namespace AJut.UX
 
     /// <summary>A message to the hidden window. True when it was handled, and Windows' own handling is to be skipped.</summary>
     internal delegate bool WindowsTrayMessageHandler (uint message, nint wParam, nint lParam);
+
+    /// <summary>A badge to draw over an icon</summary>
+    /// <param name="Text">The count, as the badge reads</param>
+    /// <param name="Color">The badge</param>
+    /// <param name="TextColor">The count on it</param>
+    internal readonly record struct WindowsTrayBadge (string Text, ColorArgb Color, ColorArgb TextColor);
 
     /// <summary>One icon in the notification area, as Shell_NotifyIcon takes it</summary>
     /// <param name="Window">The window its messages go to. With <paramref name="Id"/>, this is what tells it from every other icon.</param>

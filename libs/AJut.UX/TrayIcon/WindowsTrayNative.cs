@@ -52,6 +52,13 @@ namespace AJut.UX
         public const uint kMonitorDefaultToPrimary = 1;
         public const int kMdtEffectiveDpi = 0;
         public const int kIdiApplication = 32512;
+        public const uint kDiMask = 0x0001;
+        public const uint kDiNormal = 0x0003;
+
+        // ===========[ Text ]==================================================
+        public const int kTransparent = 1;
+        public const int kFwBold = 700;
+        public const uint kAntialiasedQuality = 4;
 
         /// <summary>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, a pseudo handle</summary>
         public static readonly nint kDpiAwarenessContextPerMonitorAwareV2 = -4;
@@ -124,6 +131,10 @@ namespace AJut.UX
         public static partial bool DestroyIcon (nint icon);
 
         [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool DrawIconEx (nint deviceContext, int x, int y, nint icon, int width, int height, uint step, nint flickerFreeBrush, uint flags);
+
+        [LibraryImport("user32.dll")]
         public static partial nint LoadIconW (nint instance, nint iconId);
 
         [LibraryImport("user32.dll")]
@@ -138,6 +149,33 @@ namespace AJut.UX
 
         [LibraryImport("gdi32.dll")]
         public static partial nint CreateDIBSection (nint deviceContext, in BITMAPINFOHEADER header, uint usage, out nint bits, nint section, uint offset);
+
+        [LibraryImport("gdi32.dll")]
+        public static partial nint CreateCompatibleDC (nint deviceContext);
+
+        [LibraryImport("gdi32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool DeleteDC (nint deviceContext);
+
+        [LibraryImport("gdi32.dll")]
+        public static partial nint SelectObject (nint deviceContext, nint gdiObject);
+
+        [LibraryImport("gdi32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool GdiFlush ();
+
+        [LibraryImport("gdi32.dll")]
+        public static partial uint SetTextColor (nint deviceContext, uint color);
+
+        [LibraryImport("gdi32.dll")]
+        public static partial int SetBkMode (nint deviceContext, int mode);
+
+        [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool TextOutW (nint deviceContext, int x, int y, string text, int length);
+
+        [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+        public static partial nint CreateFontW (int height, int width, int escapement, int orientation, int weight, uint italic, uint underline, uint strikeOut, uint charSet, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string faceName);
 
         [LibraryImport("gdi32.dll")]
         public static partial nint CreateBitmap (int width, int height, uint planes, uint bitsPerPixel, in byte bits);

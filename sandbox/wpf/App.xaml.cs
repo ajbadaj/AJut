@@ -23,6 +23,7 @@ namespace TheAJutShowRoom
         private ResourceDictionary m_controlThemes;
         private ResourceDictionary m_themesAreOff;
         private bool m_useThemes = true;
+        private bool m_showMinimizeToTrayButton;
 
         // ==================[ Construction ]========================
         static App ()
@@ -120,6 +121,20 @@ namespace TheAJutShowRoom
                 this.ResetThemeUsage();
                 App.SaveConfig();
                 this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UseThemes)));
+            }
+        }
+
+        /// <summary>Whether the main window's button strip has its minimize to tray button, which the tray icon page turns on</summary>
+        public bool ShowMinimizeToTrayButton
+        {
+            get => m_showMinimizeToTrayButton;
+            set
+            {
+                if (m_showMinimizeToTrayButton != value)
+                {
+                    m_showMinimizeToTrayButton = value;
+                    this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowMinimizeToTrayButton)));
+                }
             }
         }
 

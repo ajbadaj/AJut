@@ -24,10 +24,33 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="Minimizing this window to the tray" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Text="A window that is minimized to the tray leaves the screen and the taskbar, and the app keeps running. Click the icon to bring it back, or pick Quit in the icon's menu to end the app. Each of these shows the icon first. Hide the icon and the button is disabled until it is shown again, since there would be nothing to bring the window back with."/>
+                        <CheckBox x:Name="CloseToTrayCheck" Content="Closing this window minimizes it to the tray (the X, Alt+F4, and Close in the taskbar)" Margin="0,5,0,0" Click="TrayCheck_OnClick"/>
+                        <CheckBox x:Name="TrayButtonCheck" Content="Show the minimize to tray button beside Minimize" Margin="0,5,0,0" Click="TrayCheck_OnClick"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <ajut:AJutButton Content="Minimize to the tray now" Click="MinimizeToTrayNow_OnClick"/>
+                            <ajut:AJutButton Content="Open a tool window, to go with it" Margin="5,0,0,0" Click="OpenToolWindow_OnClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Count badge" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Text="A small count over the icon, whichever image it has. More than 9 reads 9+."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <ajut:AJutButton Content="Count one more" Click="CountOneMore_OnClick"/>
+                            <ajut:AJutButton Content="Clear the count" Margin="5,0,0,0" Click="ClearCount_OnClick"/>
+                            <ajut:AJutButton Content="Blue or red" Margin="5,0,0,0" Click="OtherColor_OnClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Image and tooltip" Margin="0,0,0,10">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <ajut:AJutButton Content="Count one more" Click="CountOneMore_OnClick"/>
+                            <ajut:AJutButton Content="Use a drawn image" Click="DrawnImage_OnClick"/>
                             <ajut:AJutButton Content="Back to the app's icon" Margin="5,0,0,0" Click="AppIcon_OnClick"/>
                         </StackPanel>
                         <DockPanel Margin="0,5,0,0" MaxWidth="400" HorizontalAlignment="Left">

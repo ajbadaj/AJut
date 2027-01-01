@@ -3,8 +3,10 @@ namespace AJut.UX
     using System;
     using System.Collections.Generic;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
     using AppKit;
     using CoreGraphics;
+    using Foundation;
     using ObjCRuntime;
 
     // ===========[ TrayIcon ]===================================================
@@ -37,6 +39,7 @@ namespace AJut.UX
 
         private NSStatusItem m_statusItem;
         private NSImage m_nativeImage;
+        private eTrayBadgePlacement m_badgePlacement;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         protected override void OnDispose ()
@@ -50,6 +53,11 @@ namespace AJut.UX
         /// The icon as an NSImage, which is used rather than <see cref="TrayIconBase.SetImage"/>'s while it is set, at the size
         /// it says it is. An image with Template set is drawn in the menu bar's own color, light or dark. Null by default.
         /// </summary>
+        /// <remarks>
+        /// Most menu bar icons are templates, and one has to be drawn for the purpose: a simple shape about 18 points tall, of
+        /// which only the outline counts. The app's own icon can't be made into one, since a Mac app icon is a picture on a
+        /// rounded tile, and its outline is the tile's.
+        /// </remarks>
         public NSImage NativeImage
         {
             get => m_nativeImage;
@@ -58,6 +66,24 @@ namespace AJut.UX
                 this.ThrowIfUnusable();
                 m_nativeImage = value;
                 this.OnImageChanged();
+            }
+        }
+
+        /// <summary>
+        /// Where <see cref="TrayIconBase.BadgeCount"/> shows: in a badge over the icon, the default, or as text beside it. An
+        /// image with Template set stays a template beside text, and under a badge is drawn in the menu bar's color by AJut.
+        /// </summary>
+        public eTrayBadgePlacement BadgePlacement
+        {
+            get => m_badgePlacement;
+            set
+            {
+                this.ThrowIfUnusable();
+                if (m_badgePlacement != value)
+                {
+                    m_badgePlacement = value;
+                    this.OnImageChanged();
+                }
             }
         }
 
@@ -95,7 +121,15 @@ namespace AJut.UX
         {
             if (m_statusItem != null)
             {
-                m_statusItem.Button.Image = m_nativeImage ?? MakeImage(this.Images) ?? MakeAppIcon();
+                NSImage image = m_nativeImage ?? MakeImage(this.Images) ?? MakeAppIcon();
+                bool isBeside = m_badgePlacement == eTrayBadgePlacement.BesideIcon;
+                bool hasBadge = this.BadgeText.Length > 0;
+                NSStatusBarButton button = m_statusItem.Button;
+                button.Image = (hasBadge && !isBeside)
+                    ? AddBadge(image, this.BadgeText, this.BadgeColor?.ToNSColor() ?? NSColor.SystemRed, this.BadgeTextColor.ToNSColor())
+                    : image;
+                button.Title = isBeside ? this.BadgeText : String.Empty;
+                button.ImagePosition = (hasBadge && isBeside) ? NSCellImagePosition.ImageLeading : NSCellImagePosition.ImageOnly;
             }
         }
 
@@ -198,6 +232,61 @@ namespace AJut.UX
             var appIcon = (NSImage)NSApplication.SharedApplication.ApplicationIconImage.Copy();
             appIcon.Size = FitToMenuBar((double)appIcon.Size.Width, (double)appIcon.Size.Height);
             return appIcon;
+        }
+
+        // The image with a badge in its top right corner, where the Dock puts one. Handed to AppKit as a drawing rather than as
+        //  pixels, so it is sharp at any scale, and drawn for a light menu bar or a dark one as the menu bar is.
+        private static NSImage AddBadge (NSImage image, string badgeText, NSColor color, NSColor textColor)
+        {
+            // In points, on an icon kMenuBarIconHeight tall
+            const double kBadgeHeight = 10.0;
+            const double kFontSize = 8.5;
+            const double kTextPadding = 2.0;
+
+            // The image is cleared this far around the badge, so the two stay apart on any menu bar
+            const double kGap = 1.0;
+
+            // One narrower than it is tall gets room on its right, or the badge would cover most of it
+            CGSize imageSize = image.Size;
+            var size = new CGSize(Math.Max((double)imageSize.Width, kMenuBarIconHeight), imageSize.Height);
+            var text = new NSAttributedString(
+                badgeText,
+                new NSStringAttributes { Font = NSFont.BoldSystemFontOfSize((nfloat)kFontSize), ForegroundColor = textColor }
+            );
+            CGSize textSize = text.Size;
+            double width = Math.Min(Math.Max(kBadgeHeight, (double)textSize.Width + (2.0 * kTextPadding)), (double)size.Width);
+            var badge = new CGRect(size.Width - width, size.Height - kBadgeHeight, width, kBadgeHeight);
+            return NSImage.ImageWithSize(size, false, _Draw);
+
+            bool _Draw (CGRect bounds)
+            {
+                // In a layer of its own, so that tinting and clearing only touch the image and not what is behind it
+                CGContext context = NSGraphicsContext.CurrentContext.CGContext;
+                context.BeginTransparencyLayer();
+                image.Draw(new CGRect(CGPoint.Empty, imageSize));
+
+                // A template has no color of its own, and with a badge on it the whole can't be a template any more
+                if (image.Template)
+                {
+                    NSColor.Label.Set();
+                    NSGraphics.RectFill(bounds, NSCompositingOperation.SourceAtop);
+                }
+
+                context.SetBlendMode(CGBlendMode.Clear);
+                FillPill(badge.Inset((nfloat)(-kGap), (nfloat)(-kGap)));
+                context.SetBlendMode(CGBlendMode.Normal);
+                color.Set();
+                FillPill(badge);
+                text.DrawAtPoint(new CGPoint(badge.GetMidX() - (textSize.Width / 2), badge.GetMidY() - (textSize.Height / 2)));
+                context.EndTransparencyLayer();
+                return true;
+            }
+        }
+
+        private static void FillPill (CGRect rect)
+        {
+            nfloat radius = rect.Height / 2;
+            NSBezierPath.FromRoundedRect(rect, radius, radius).Fill();
         }
 
         private static CGSize FitToMenuBar (double width, double height)

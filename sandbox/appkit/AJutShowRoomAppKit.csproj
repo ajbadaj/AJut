@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- The penguin the WPF showroom's Svg page draws, the same file, so the two can be held side by side -->
     <BundleResource Include="..\wpf\Images\PenguinExample.svg" Link="PenguinExample.svg" />
+    <!-- The same penguin as one shape, for the tray icon page's template image -->
+    <BundleResource Include="MenuBarPenguin.svg" />
   </ItemGroup>
 
 </Project>

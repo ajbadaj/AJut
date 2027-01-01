@@ -3,8 +3,10 @@ namespace AJut.UX
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Globalization;
     using System.Threading;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
 
     // ===========[ TrayIconBase ]===============================================
     // An icon in the Windows notification area, or in the Mac's menu bar. Each stack that has one has a TrayIcon class
@@ -27,6 +29,8 @@ namespace AJut.UX
         private readonly int m_ownerThreadId = Environment.CurrentManagedThreadId;
         private TrayIconImage[] m_images = Array.Empty<TrayIconImage>();
         private string m_toolTip = String.Empty;
+        private int m_badgeCount;
+        private ColorArgb? m_badgeColor;
         private bool m_isShown;
 
         // ===========[ Setup/Construction/Teardown ]===========================
@@ -98,12 +102,83 @@ namespace AJut.UX
         }
 
         /// <summary>
+        /// A count in a small badge over the icon, such as how many messages are unread. Zero, the default, has no badge, and
+        /// any more than 9 reads "9+". It is drawn over whichever image the icon has.
+        /// </summary>
+        public int BadgeCount
+        {
+            get => m_badgeCount;
+            set
+            {
+                this.ThrowIfUnusable();
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                string before = this.BadgeText;
+                m_badgeCount = value;
+                if (this.BadgeText != before)
+                {
+                    this.OnImageChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The color of the badge, or null, the default, for red. The count on it is white, or black on a color too light to
+        /// read white on.
+        /// </summary>
+        public ColorArgb? BadgeColor
+        {
+            get => m_badgeColor;
+            set
+            {
+                this.ThrowIfUnusable();
+                if (m_badgeColor != value)
+                {
+                    m_badgeColor = value;
+                    if (m_badgeCount > 0)
+                    {
+                        this.OnImageChanged();
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// The icon's menu, shown as the system's own menu, and read each time it opens. With nothing in it no menu opens,
         /// and <see cref="MenuRequested"/> is still raised. On Windows the items' icons are not shown.
         /// </summary>
         public ObservableCollection<PopupMenuItem> MenuItems { get; } = new ObservableCollection<PopupMenuItem>();
 
         protected bool IsDisposed { get; private set; }
+
+        /// <summary>The color of the count on the badge, which goes by <see cref="BadgeColor"/></summary>
+        protected ColorArgb BadgeTextColor
+        {
+            get
+            {
+                // The least contrast that large or bold text reads at
+                // https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
+                const double kLeastContrast = 3.0;
+                ColorArgb white = ColorArgb.FromRgb(Byte.MaxValue, Byte.MaxValue, Byte.MaxValue);
+                return ((m_badgeColor == null) || (AJutColorHelper.GetContrastRatio(white, m_badgeColor.Value) >= kLeastContrast))
+                    ? white
+                    : ColorArgb.FromRgb(0, 0, 0);
+            }
+        }
+
+        /// <summary>What the badge reads, or empty for no badge</summary>
+        protected string BadgeText
+        {
+            get
+            {
+                const int kHighestCountShown = 9;
+                if (m_badgeCount == 0)
+                {
+                    return String.Empty;
+                }
+
+                return (m_badgeCount > kHighestCountShown) ? $"{kHighestCountShown}+" : m_badgeCount.ToString(CultureInfo.InvariantCulture);
+            }
+        }
 
         /// <summary>The image at each size it was given in; empty for the app's own icon</summary>
         protected IReadOnlyList<TrayIconImage> Images => m_images;
@@ -159,7 +234,7 @@ namespace AJut.UX
         /// <summary>The tooltip changed. Called whether the icon is shown or not.</summary>
         protected abstract void OnToolTipChanged ();
 
-        /// <summary>The image changed. Called whether the icon is shown or not.</summary>
+        /// <summary>The image, or the badge over it, changed. Called whether the icon is shown or not.</summary>
         protected abstract void OnImageChanged ();
 
         /// <summary>Takes the icon out of the tray if it is in, and lets go of everything. Called once.</summary>

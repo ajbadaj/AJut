@@ -309,7 +309,23 @@ namespace AJut.UX
 
             TrayIconImage? image = TrayIconImage.ChooseFor(this.Images, size);
             nint icon = (image != null) ? m_shell.CreateIcon(image) : IntPtr.Zero;
-            this.ReplaceIcon((icon != IntPtr.Zero) ? icon : m_shell.LoadAppIcon(size));
+            if (icon == IntPtr.Zero)
+            {
+                icon = m_shell.LoadAppIcon(size);
+            }
+
+            if (this.BadgeText.Length > 0)
+            {
+                var badge = new WindowsTrayBadge(this.BadgeText, this.BadgeColor ?? TrayBadge.kDefaultColor, this.BadgeTextColor);
+                nint badged = m_shell.CreateBadgedIcon(icon, size, badge);
+                if (badged != IntPtr.Zero)
+                {
+                    m_shell.DestroyIcon(icon);
+                    icon = badged;
+                }
+            }
+
+            this.ReplaceIcon(icon);
             m_iconSize = size;
         }
 

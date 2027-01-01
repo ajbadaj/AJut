@@ -246,6 +246,7 @@ namespace AJut.UX.Tests
             public int GetIconSize () => m_real.GetIconSize();
             public nint CreateIcon (TrayIconImage image) => m_real.CreateIcon(image);
             public nint LoadAppIcon (int size) => m_real.LoadAppIcon(size);
+            public nint CreateBadgedIcon (nint icon, int size, WindowsTrayBadge badge) => m_real.CreateBadgedIcon(icon, size, badge);
             public void DestroyIcon (nint icon) => m_real.DestroyIcon(icon);
 
             public bool Add (in WindowsTrayIconEntry entry) => this.Take("Add", entry);

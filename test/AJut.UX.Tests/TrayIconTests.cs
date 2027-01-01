@@ -7,6 +7,7 @@ namespace AJut.UX.Tests
     using System.Runtime.Versioning;
     using System.Threading;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     /// <summary>
@@ -239,6 +240,111 @@ namespace AJut.UX.Tests
             icon.SetImage();
 
             Assert.AreEqual(1, shell.AppIconLoads);
+        }
+
+        [TestMethod]
+        [DataRow(1, "1")]
+        [DataRow(9, "9")]
+        [DataRow(10, "9+")]
+        public void BadgeCount_IsDrawnOverTheIcon_AndZeroTakesItOff (int count, string expected)
+        {
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell);
+            icon.Show();
+            Assert.AreEqual(0, shell.Badges.Count);
+
+            icon.BadgeCount = count;
+            CollectionAssert.AreEqual(new[] { expected }, shell.Badges);
+            CollectionAssert.AreEqual(new[] { shell.LastEntry.Icon }, shell.LiveIcons, "The icon under the badge is let go of");
+
+            icon.BadgeCount = 0;
+            Assert.AreEqual(1, shell.Badges.Count);
+            CollectionAssert.AreEqual(new[] { shell.LastEntry.Icon }, shell.LiveIcons);
+        }
+
+        [TestMethod]
+        public void BadgeCount_StaysOnANewImage_AndANewSize ()
+        {
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell) { BadgeCount = 3 };
+            icon.Show();
+            icon.SetImage(Image(16));
+            shell.IconSize = 32;
+            shell.Send(StandInShell.kTaskbarCreated);
+
+            CollectionAssert.AreEqual(new[] { "3", "3", "3" }, shell.Badges);
+        }
+
+        [TestMethod]
+        public void BadgeCount_ThatReadsTheSame_LeavesTheTaskbarAlone ()
+        {
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell) { BadgeCount = 10 };
+            icon.Show();
+            shell.TakeCalls();
+
+            icon.BadgeCount = 250;
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), shell.TakeCalls());
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => icon.BadgeCount = -1);
+        }
+
+        [TestMethod]
+        public void EveryCount_HasPixelCharacters_ForASmallIcon ()
+        {
+            const int kSmallIcon = 16;
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell);
+            icon.Show();
+            for (int count = 1; count <= 10; ++count)
+            {
+                icon.BadgeCount = count;
+                byte[] text = TrayBadge.BuildPixelText(shell.Badges.Last(), kSmallIcon);
+                Assert.IsTrue(text.Any(coverage => coverage != 0), $"A count of {count}");
+            }
+        }
+
+        [TestMethod]
+        [DataRow(0xE0, 0x6B, 0x1F, true, DisplayName = "A mid orange keeps a white count")]
+        [DataRow(0xFF, 0xE0, 0x40, false, DisplayName = "A light yellow gets a black one")]
+        public void BadgeColor_IsDrawn_WithACountThatReadsOnIt (int red, int green, int blue, bool isCountWhite)
+        {
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell) { BadgeCount = 3 };
+            icon.Show();
+            ColorArgb defaultColor = shell.LastBadge.Color;
+            ColorArgb color = ColorArgb.FromRgb((byte)red, (byte)green, (byte)blue);
+
+            icon.BadgeColor = color;
+            Assert.AreEqual(color, shell.LastBadge.Color);
+            Assert.AreEqual(isCountWhite ? ColorArgb.FromRgb(255, 255, 255) : ColorArgb.FromRgb(0, 0, 0), shell.LastBadge.TextColor);
+
+            icon.BadgeColor = null;
+            Assert.AreEqual(defaultColor, shell.LastBadge.Color);
+        }
+
+        [TestMethod]
+        public void BadgeColor_WithNoCount_LeavesTheTaskbarAlone ()
+        {
+            var shell = new StandInShell();
+            using var icon = new TestTrayIcon(shell);
+            icon.Show();
+            shell.TakeCalls();
+
+            icon.BadgeColor = ColorArgb.FromRgb(0, 0, 255);
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), shell.TakeCalls());
+        }
+
+        [TestMethod]
+        public void ABadgeThatCantBeDrawn_LeavesTheIconWithoutOne ()
+        {
+            var shell = new StandInShell { CanDrawBadges = false };
+            using var icon = new TestTrayIcon(shell) { BadgeCount = 3 };
+
+            icon.Show();
+
+            CollectionAssert.AreEqual(new[] { shell.LastEntry.Icon }, shell.LiveIcons);
         }
 
         [TestMethod]
@@ -551,6 +657,7 @@ namespace AJut.UX.Tests
             public int IconSize { get; set; } = 16;
             public string PickText { get; set; }
             public Action WhileMenuIsOpen { get; set; }
+            public bool CanDrawBadges { get; set; } = true;
             public int AppIconLoads { get; set; }
             public int MenusShown { get; private set; }
             public Point LastMenuPoint { get; private set; }
@@ -558,6 +665,8 @@ namespace AJut.UX.Tests
             public WindowsTrayIconEntry LastEntry { get; private set; }
             public TrayIconImage LastImage { get; private set; }
             public List<nint> LiveIcons { get; } = new List<nint>();
+            public List<string> Badges { get; } = new List<string>();
+            public WindowsTrayBadge LastBadge { get; private set; }
 
             public uint TaskbarCreatedMessage => kTaskbarCreated;
             public long TickCount { get; set; } = 1;
@@ -615,6 +724,19 @@ namespace AJut.UX.Tests
             public nint LoadAppIcon (int size)
             {
                 ++this.AppIconLoads;
+                return this.MakeIcon();
+            }
+
+            public nint CreateBadgedIcon (nint icon, int size, WindowsTrayBadge badge)
+            {
+                Assert.IsTrue(this.LiveIcons.Contains(icon), "The badge was to go over a handle that isn't an icon now");
+                if (!this.CanDrawBadges)
+                {
+                    return 0;
+                }
+
+                this.Badges.Add(badge.Text);
+                this.LastBadge = badge;
                 return this.MakeIcon();
             }
 

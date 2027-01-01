@@ -154,6 +154,25 @@ namespace AJut.UX
 
         public void DestroyIcon (nint icon) => Native.DestroyIcon(icon);
 
+        public nint CreateBadgedIcon (nint icon, int size, WindowsTrayBadge badge)
+        {
+            byte[]? pixels = DrawToPixels(size, deviceContext => Native.DrawIconEx(deviceContext, 0, 0, icon, size, size, 0, IntPtr.Zero, Native.kDiNormal));
+            byte[]? text = TrayBadge.BuildPixelText(badge.Text, size) ?? DrawBadgeText(size, badge.Text);
+            if ((pixels == null) || (text == null))
+            {
+                Logger.LogError("[TRAY-ICON] Could not draw the tray icon's badge");
+                return IntPtr.Zero;
+            }
+
+            if (!HasAlpha(pixels))
+            {
+                AddAlphaFromMask(pixels, icon, size);
+            }
+
+            TrayBadge.Draw(pixels, size, text, badge.Color, badge.TextColor);
+            return this.CreateIcon(new TrayIconImage(size, size, pixels, isPremultiplied: true));
+        }
+
         public bool Add (in WindowsTrayIconEntry entry) => Notify(Native.kNimAdd, entry);
         public bool SetVersion (in WindowsTrayIconEntry entry) => Notify(Native.kNimSetVersion, entry);
         public bool Modify (in WindowsTrayIconEntry entry) => Notify(Native.kNimModify, entry);
@@ -235,6 +254,120 @@ namespace AJut.UX
             // The struct starts as zeros, so what comes after the text is its null
             entry.ToolTip.AsSpan().CopyTo(new Span<char>(data.szTip, Native.kToolTipCapacity - 1));
             return Native.Shell_NotifyIconW(message, in data);
+        }
+
+        // What drawing leaves in a square bitmap that starts out black and clear, as blue, green, red and alpha. Null when it
+        //  can't be made.
+        private static byte[]? DrawToPixels (int size, Action<nint> draw)
+        {
+            var header = new Native.BITMAPINFOHEADER
+            {
+                biSize = (uint)sizeof(Native.BITMAPINFOHEADER),
+                biWidth = size,
+                biHeight = -size,
+                biPlanes = 1,
+                biBitCount = kBitsPerPixel,
+            };
+
+            nint deviceContext = Native.CreateCompatibleDC(IntPtr.Zero);
+            nint bitmap = Native.CreateDIBSection(IntPtr.Zero, in header, 0, out nint bits, IntPtr.Zero, 0);
+            try
+            {
+                if ((deviceContext == IntPtr.Zero) || (bitmap == IntPtr.Zero))
+                {
+                    return null;
+                }
+
+                nint previousBitmap = Native.SelectObject(deviceContext, bitmap);
+                draw(deviceContext);
+
+                // Windows may still have some of the drawing queued
+                Native.GdiFlush();
+                byte[] pixels = new ReadOnlySpan<byte>((void*)bits, size * size * kBytesPerPixel).ToArray();
+                Native.SelectObject(deviceContext, previousBitmap);
+                return pixels;
+            }
+            finally
+            {
+                Native.DeleteObject(bitmap);
+                Native.DeleteDC(deviceContext);
+            }
+        }
+
+        // How much of each pixel the text covers, a byte each. Null when it can't be drawn.
+        private static byte[]? DrawBadgeText (int size, string text)
+        {
+            byte[]? pixels = DrawToPixels(size, deviceContext => DrawBadgeText(deviceContext, size, text));
+            if (pixels == null)
+            {
+                return null;
+            }
+
+            // White text on black, so any one of its colors says how much it covers
+            var coverage = new byte[size * size];
+            for (int index = 0; index < coverage.Length; ++index)
+            {
+                coverage[index] = pixels[index * kBytesPerPixel];
+            }
+
+            return coverage;
+        }
+
+        private static void DrawBadgeText (nint deviceContext, int size, string text)
+        {
+            const string kFontName = "Segoe UI";
+            const uint kWhite = 0xFFFFFF;
+
+            // A negative height is the font's em, where a positive one would count the room above its characters too. Smoothed
+            //  in gray rather than with ClearType, whose colored edges are made for one background.
+            nint font = Native.CreateFontW(
+                -TrayBadge.GetTextEmSize(size),
+                0,
+                0,
+                0,
+                Native.kFwBold,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                Native.kAntialiasedQuality,
+                0,
+                kFontName
+            );
+
+            nint previousFont = Native.SelectObject(deviceContext, font);
+            Native.SetBkMode(deviceContext, Native.kTransparent);
+            Native.SetTextColor(deviceContext, kWhite);
+            Native.TextOutW(deviceContext, 0, 0, text, text.Length);
+            Native.SelectObject(deviceContext, previousFont);
+            Native.DeleteObject(font);
+        }
+
+        private static bool HasAlpha (byte[] pixels)
+        {
+            const int kAlphaOffset = 3;
+            for (int index = kAlphaOffset; index < pixels.Length; index += kBytesPerPixel)
+            {
+                if (pixels[index] != 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // An icon with no alpha of its own, as old ones are, says what is clear with its mask: white there, black elsewhere
+        private static void AddAlphaFromMask (byte[] pixels, nint icon, int size)
+        {
+            const int kAlphaOffset = 3;
+            byte[]? mask = DrawToPixels(size, deviceContext => Native.DrawIconEx(deviceContext, 0, 0, icon, size, size, 0, IntPtr.Zero, Native.kDiMask));
+            for (int index = 0; index < pixels.Length; index += kBytesPerPixel)
+            {
+                pixels[index + kAlphaOffset] = ((mask == null) || (mask[index] == 0)) ? Byte.MaxValue : (byte)0;
+            }
         }
 
         // One bit a pixel, each row padded to 16 bits, set where the pixel is clear. Windows goes by the color bitmap's alpha

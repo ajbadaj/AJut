@@ -19,15 +19,33 @@
                 <ajut:AJutButton Content="Hide" Click="Hide_OnClick"/>
             </StackPanel>
 
+            <!-- ====[ Minimizing the window to the tray ]==== -->
+            <TextBlock Text="Minimizing this window to the tray" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="A window that is minimized to the tray leaves the screen and the taskbar, and the app keeps running. Click the icon to bring it back, or pick Quit in the icon's menu to end the app. Each of these shows the icon first."/>
+            <CheckBox x:Name="CloseToTrayCheck" Content="Closing this window minimizes it to the tray (the X, Alt+F4, and Close in the taskbar)" Click="CloseToTrayCheck_OnClick"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ajut:AJutButton Content="Minimize to the tray now" Click="MinimizeToTrayNow_OnClick"/>
+                <ajut:AJutButton Content="Open a tool window, to go with it" Click="OpenToolWindow_OnClick"/>
+            </StackPanel>
+
+            <!-- ====[ Count badge ]==== -->
+            <TextBlock Text="Count badge" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="A small count over the icon, whichever image it has. More than 9 reads 9+."/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ajut:AJutButton Content="Count one more" Click="CountOneMore_OnClick"/>
+                <ajut:AJutButton Content="Clear the count" Click="ClearCount_OnClick"/>
+                <ajut:AJutButton Content="Blue or red" Click="OtherColor_OnClick"/>
+            </StackPanel>
+
             <!-- ====[ Image and tooltip ]==== -->
             <TextBlock Text="Image and tooltip" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="The badge here is drawn into the tray icon each time it counts."/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="The picture here is drawn into the tray icon."/>
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Grid x:Name="CountBadge" Width="32" Height="32">
-                    <Ellipse Fill="Crimson"/>
-                    <TextBlock x:Name="CountText" Text="0" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Grid x:Name="DrawnImage" Width="32" Height="32">
+                    <Ellipse Fill="SteelBlue"/>
+                    <TextBlock Text="A" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
-                <ajut:AJutButton Content="Count one more" Click="CountOneMore_OnClick"/>
+                <ajut:AJutButton Content="Use this image" Click="DrawnImage_OnClick"/>
                 <ajut:AJutButton Content="Back to the app's icon" Click="AppIcon_OnClick"/>
             </StackPanel>
             <TextBox x:Name="ToolTipText" Header="Tooltip" Width="300" HorizontalAlignment="Left" MaxLength="127" Text="AJut Showroom" TextChanged="ToolTipText_OnTextChanged"/>

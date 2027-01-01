@@ -5,6 +5,7 @@ namespace AJutShowRoomAppKit.UI.Utilities
     using AJut;
     using AJut.UX;
     using AJut.UX.Controls;
+    using AJut.UX.Helpers;
     using AppKit;
     using CoreGraphics;
     using Foundation;
@@ -15,15 +16,24 @@ namespace AJutShowRoomAppKit.UI.Utilities
     {
         private readonly List<string> m_events = new List<string>();
         private readonly NSTextField m_eventList = ShowroomStyle.Understated("(nothing yet)");
+        private readonly PopupMenuItem m_openItem = new PopupMenuItem("Open");
+        private readonly PopupMenuItem m_quitItem = new PopupMenuItem("Quit");
         private readonly TrayIcon m_trayIcon;
         private readonly AJutButton m_show;
         private readonly AJutButton m_hide;
+        private readonly NSButton m_closeToTray;
+        private readonly AJutButton m_minimizeToTrayNow;
+        private readonly AJutButton m_openToolWindow;
         private readonly AJutButton m_countOneMore;
+        private readonly AJutButton m_clearCount;
+        private readonly AJutButton m_otherColor;
+        private readonly NSButton m_countBeside;
+        private readonly AJutButton m_templateImage;
         private readonly AJutButton m_appIcon;
         private readonly AJutButton m_addItem;
         private readonly AJutButton m_addSeparator;
         private readonly AJutButton m_emptyMenu;
-        private int m_count;
+        private WindowManager m_windows;
         private int m_addedItems;
 
         // ===========[ Setup/Construction/Teardown ]===========================
@@ -41,13 +51,39 @@ namespace AJutShowRoomAppKit.UI.Utilities
             m_hide.Activated += this.OnHideActivated;
             this.AddDemo(MakeRow(m_show, m_hide), eFillStackCrossAlignment.Start);
 
-            this.AddHeading("Image");
-            this.AddText("The count is a template image, so the menu bar draws it in its own color, light or dark.");
+            this.AddHeading("Minimizing this window to the tray");
+            this.AddText("A window that is minimized to the tray leaves the screen, and the app keeps running. Click the icon or the Dock icon to bring it back, or pick Quit in the icon's menu to end the app. Each of these shows the icon first.");
+            m_closeToTray = new NSButton { Title = "Closing this window minimizes it to the tray (the red button, and Close Window in the File menu)" };
+            m_closeToTray.SetButtonType(NSButtonType.Switch);
+            m_closeToTray.Activated += this.OnCloseToTrayActivated;
+            m_minimizeToTrayNow = new AJutButton { Title = "Minimize to the tray now" };
+            m_minimizeToTrayNow.Activated += this.OnMinimizeToTrayNowActivated;
+            this.AddDemo(m_closeToTray, eFillStackCrossAlignment.Start);
+            m_openToolWindow = new AJutButton { Title = "Open a tool window, to go with it" };
+            m_openToolWindow.Activated += this.OnOpenToolWindowActivated;
+            this.AddDemo(MakeRow(m_minimizeToTrayNow, m_openToolWindow), eFillStackCrossAlignment.Start);
+
+            this.AddHeading("Count badge");
+            this.AddText("A small count over the icon, whichever image it has. More than 9 reads 9+.");
             m_countOneMore = new AJutButton { Title = "Count one more" };
             m_countOneMore.Activated += this.OnCountOneMoreActivated;
+            m_clearCount = new AJutButton { Title = "Clear the count" };
+            m_clearCount.Activated += this.OnClearCountActivated;
+            m_otherColor = new AJutButton { Title = "Blue or red" };
+            m_otherColor.Activated += this.OnOtherColorActivated;
+            this.AddDemo(MakeRow(m_countOneMore, m_clearCount, m_otherColor), eFillStackCrossAlignment.Start);
+            m_countBeside = new NSButton { Title = "Show the count beside the icon, in the menu bar's own color" };
+            m_countBeside.SetButtonType(NSButtonType.Switch);
+            m_countBeside.Activated += this.OnCountBesideActivated;
+            this.AddDemo(m_countBeside, eFillStackCrossAlignment.Start);
+
+            this.AddHeading("Image");
+            this.AddText("A template is one shape with no color of its own. The menu bar draws it in its own color: black when it is light, white when it is dark.");
+            m_templateImage = new AJutButton { Title = "Use a template image" };
+            m_templateImage.Activated += this.OnTemplateImageActivated;
             m_appIcon = new AJutButton { Title = "Back to the app's icon" };
             m_appIcon.Activated += this.OnAppIconActivated;
-            this.AddDemo(MakeRow(m_countOneMore, m_appIcon), eFillStackCrossAlignment.Start);
+            this.AddDemo(MakeRow(m_templateImage, m_appIcon), eFillStackCrossAlignment.Start);
 
             this.AddHeading("Menu");
             this.AddText("The menu starts with an item, a disabled one, a check and a submenu.");
@@ -72,8 +108,20 @@ quit.Click += this.OnQuitClick;
 m_trayIcon.MenuItems.Add(quit);
 m_trayIcon.Show();
 
-// SetImage takes pixels, the same as on Windows. An NSImage can be a template too.
-m_trayIcon.NativeImage = new NSImage(...) { Template = true };
+// A small count over the icon. 0 takes it off.
+m_trayIcon.BadgeCount = 3;
+m_trayIcon.BadgeColor = ColorArgb.FromRgb(0x1F, 0x6F, 0xD6); // red unless you say
+m_trayIcon.BadgePlacement = eTrayBadgePlacement.BesideIcon;  // or as text beside it
+
+// SetImage takes pixels, the same as on Windows. An NSImage can be a template too, which the menu bar colors.
+string path = NSBundle.MainBundle.PathForResource(""MenuBarPenguin"", ""svg"");
+m_trayIcon.NativeImage = new NSImage(path) { Template = true };
+
+// Closing a ThemedWindow leaves the app running with its icon
+window.CloseMinimizesToTray = true;
+NSApplication.SharedApplication.Activate();        // when the icon is clicked
+window.MakeKeyAndOrderFront(null);
+NSApplication.SharedApplication.Terminate(window); // from the menu's Quit
 
 m_trayIcon.Dispose();"
             );
@@ -83,11 +131,24 @@ m_trayIcon.Dispose();"
         {
             m_show.Activated -= this.OnShowActivated;
             m_hide.Activated -= this.OnHideActivated;
+            m_closeToTray.Activated -= this.OnCloseToTrayActivated;
+            m_minimizeToTrayNow.Activated -= this.OnMinimizeToTrayNowActivated;
+            m_openToolWindow.Activated -= this.OnOpenToolWindowActivated;
             m_countOneMore.Activated -= this.OnCountOneMoreActivated;
+            m_clearCount.Activated -= this.OnClearCountActivated;
+            m_otherColor.Activated -= this.OnOtherColorActivated;
+            m_countBeside.Activated -= this.OnCountBesideActivated;
+            m_templateImage.Activated -= this.OnTemplateImageActivated;
             m_appIcon.Activated -= this.OnAppIconActivated;
             m_addItem.Activated -= this.OnAddItemActivated;
             m_addSeparator.Activated -= this.OnAddSeparatorActivated;
             m_emptyMenu.Activated -= this.OnEmptyMenuActivated;
+
+            // The window can't be left closing to an icon that is gone
+            this.StopMinimizingToTray();
+            m_windows?.CloseAllChildWindows();
+            m_windows?.Dispose();
+            m_windows = null;
 
             this.EmptyMenu();
             m_trayIcon.Activated -= this.OnTrayIconActivated;
@@ -97,40 +158,115 @@ m_trayIcon.Dispose();"
 
         // ===========[ Events ]================================================
         private void OnShowActivated (object sender, EventArgs e) => m_trayIcon.Show();
-        private void OnHideActivated (object sender, EventArgs e) => m_trayIcon.Hide();
-        private void OnCountOneMoreActivated (object sender, EventArgs e) => m_trayIcon.NativeImage = DrawCount(++m_count);
 
-        private void OnAppIconActivated (object sender, EventArgs e)
+        private void OnHideActivated (object sender, EventArgs e)
         {
-            m_count = 0;
-            m_trayIcon.NativeImage = null;
+            this.StopMinimizingToTray();
+            m_trayIcon.Hide();
         }
+
+        private void OnCloseToTrayActivated (object sender, EventArgs e)
+        {
+            bool closeToTray = m_closeToTray.State == NSCellStateValue.On;
+            if (closeToTray)
+            {
+                m_trayIcon.Show();
+            }
+
+            AppDelegate.MainWindow.CloseMinimizesToTray = closeToTray;
+        }
+
+        private void OnMinimizeToTrayNowActivated (object sender, EventArgs e)
+        {
+            m_trayIcon.Show();
+            AppDelegate.MainWindow.MinimizeToTray();
+        }
+
+        private void OnOpenToolWindowActivated (object sender, EventArgs e)
+        {
+            const double kToolWindowWidth = 360.0;
+            const double kToolWindowHeight = 160.0;
+            var toolWindow = new ThemedWindow(new CGRect(0, 0, (nfloat)kToolWindowWidth, (nfloat)kToolWindowHeight)) { Title = "Tool window" };
+
+            // A window made from C# is owned by its managed object; letting AppKit release it on close as well would free
+            //  it twice
+            toolWindow.ReleaseWhenClosed(false);
+            toolWindow.WindowContents = ShowroomStyle.Body("Minimize the main window to the tray and this goes with it. Bring it back and this comes back too.");
+            toolWindow.Center();
+
+            m_windows ??= new WindowManager(AppDelegate.MainWindow);
+            m_windows.Track(toolWindow);
+        }
+
+        private void OnCountOneMoreActivated (object sender, EventArgs e) => ++m_trayIcon.BadgeCount;
+        private void OnClearCountActivated (object sender, EventArgs e) => m_trayIcon.BadgeCount = 0;
+
+        private void OnOtherColorActivated (object sender, EventArgs e)
+        {
+            m_trayIcon.BadgeColor = (m_trayIcon.BadgeColor == null) ? ColorArgb.FromRgb(0x1F, 0x6F, 0xD6) : null;
+        }
+
+        private void OnCountBesideActivated (object sender, EventArgs e)
+        {
+            m_trayIcon.BadgePlacement = (m_countBeside.State == NSCellStateValue.On) ? eTrayBadgePlacement.BesideIcon : eTrayBadgePlacement.OverIcon;
+        }
+
+        private void OnTemplateImageActivated (object sender, EventArgs e) => m_trayIcon.NativeImage = LoadMenuBarPenguin();
+        private void OnAppIconActivated (object sender, EventArgs e) => m_trayIcon.NativeImage = null;
 
         private void OnAddItemActivated (object sender, EventArgs e) => m_trayIcon.MenuItems.Add(this.Listen(new PopupMenuItem($"Added item {++m_addedItems}")));
         private void OnAddSeparatorActivated (object sender, EventArgs e) => m_trayIcon.MenuItems.Add(PopupMenuItem.CreateSeparator());
         private void OnEmptyMenuActivated (object sender, EventArgs e) => this.EmptyMenu();
 
-        private void OnTrayIconActivated (object sender, EventArgs<eTrayIconActivation> e) => this.Report($"Activated, by {e.Value}");
+        private void OnTrayIconActivated (object sender, EventArgs<eTrayIconActivation> e)
+        {
+            this.Report($"Activated, by {e.Value}");
+            ShowMainWindow();
+        }
+
         private void OnTrayIconMenuRequested (object sender, EventArgs e) => this.Report("Menu requested");
 
         private void OnMenuItemClick (object sender, EventArgs e)
         {
             var item = (PopupMenuItem)sender;
             this.Report(item.IsCheckable ? $"Picked '{item.Text}', now {(item.IsChecked ? "checked" : "unchecked")}" : $"Picked '{item.Text}'");
+
+            if (item == m_openItem)
+            {
+                ShowMainWindow();
+            }
+            else if (item == m_quitItem)
+            {
+                NSApplication.SharedApplication.Terminate(AppDelegate.MainWindow);
+            }
         }
 
         // ===========[ Helper Methods ]========================================
+        private static void ShowMainWindow ()
+        {
+            NSApplication.SharedApplication.Activate();
+            AppDelegate.MainWindow.MakeKeyAndOrderFront(null);
+        }
+
+        private void StopMinimizingToTray ()
+        {
+            m_closeToTray.State = NSCellStateValue.Off;
+            AppDelegate.MainWindow.CloseMinimizesToTray = false;
+        }
+
         private void FillMenu ()
         {
             var snooze = new PopupMenuItem("Snooze");
             snooze.Items.Add(this.Listen(new PopupMenuItem("For an hour")));
             snooze.Items.Add(this.Listen(new PopupMenuItem("Until tomorrow")));
 
-            m_trayIcon.MenuItems.Add(this.Listen(new PopupMenuItem("Open")));
+            m_trayIcon.MenuItems.Add(this.Listen(m_openItem));
             m_trayIcon.MenuItems.Add(this.Listen(new PopupMenuItem("Nothing new") { IsEnabled = false }));
             m_trayIcon.MenuItems.Add(PopupMenuItem.CreateSeparator());
             m_trayIcon.MenuItems.Add(this.Listen(new PopupMenuItem("Sound") { IsCheckable = true, IsChecked = true }));
             m_trayIcon.MenuItems.Add(snooze);
+            m_trayIcon.MenuItems.Add(PopupMenuItem.CreateSeparator());
+            m_trayIcon.MenuItems.Add(this.Listen(m_quitItem));
         }
 
         private PopupMenuItem Listen (PopupMenuItem item)
@@ -165,26 +301,12 @@ m_trayIcon.Dispose();"
             m_eventList.StringValue = String.Join("\n", m_events);
         }
 
-        // Black on clear, since a template image is only its alpha
-        private static NSImage DrawCount (int count)
+        // A template is only its outline, so it takes a shape drawn for the purpose. The app's own icon wouldn't do: a Mac app
+        //  icon is a picture on a rounded tile, and would come out as the tile.
+        private static NSImage LoadMenuBarPenguin ()
         {
-            const double kIconHeight = 18.0;
-            const double kFontSize = 14.0;
-
-            var text = new NSAttributedString(
-                count.ToString(),
-                new NSStringAttributes { Font = NSFont.BoldSystemFontOfSize((nfloat)kFontSize), ForegroundColor = NSColor.Black }
-            );
-            CGSize textSize = text.Size;
-            NSImage image = NSImage.ImageWithSize(new CGSize(textSize.Width, kIconHeight), false, _Draw);
-            image.Template = true;
-            return image;
-
-            bool _Draw (CGRect rect)
-            {
-                text.DrawAtPoint(new CGPoint(0, (rect.Height - textSize.Height) / 2));
-                return true;
-            }
+            string path = NSBundle.MainBundle.PathForResource("MenuBarPenguin", "svg");
+            return new NSImage(path) { Template = true };
         }
 
         private static FillStack MakeRow (params NSView[] views)

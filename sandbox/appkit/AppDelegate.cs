@@ -2,6 +2,7 @@ namespace AJutShowRoomAppKit
 {
     using AJut;
     using AJut.UX;
+    using AJut.UX.Controls;
     using AJut.UX.Theming;
     using AJutShowRoomAppKit.UI;
     using AppKit;
@@ -40,6 +41,9 @@ namespace AJutShowRoomAppKit
             }
         }
 
+        /// <summary>The showroom window, for the page that minimizes it to the tray</summary>
+        public static ThemedWindow MainWindow => ((AppDelegate)NSApplication.SharedApplication.Delegate).m_window;
+
         // ===========[ Public Interface Methods ]==============================
         public override void DidFinishLaunching (NSNotification notification)
         {
@@ -67,7 +71,19 @@ namespace AJutShowRoomAppKit
             NSApplication.SharedApplication.Activate();
         }
 
-        public override bool ApplicationShouldTerminateAfterLastWindowClosed (NSApplication sender) => true;
+        // A window that is minimized to the tray is hidden, not closed, and the tray icon page brings it back
+        public override bool ApplicationShouldTerminateAfterLastWindowClosed (NSApplication sender) => !m_window.IsMinimizedToTray;
+
+        // A click on the Dock icon
+        public override bool ApplicationShouldHandleReopen (NSApplication sender, bool hasVisibleWindows)
+        {
+            if (!hasVisibleWindows)
+            {
+                m_window.MakeKeyAndOrderFront(this);
+            }
+
+            return true;
+        }
 
         public override void WillTerminate (NSNotification notification)
         {
