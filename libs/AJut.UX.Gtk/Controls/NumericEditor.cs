@@ -123,11 +123,11 @@ namespace AJut.UX.Controls
         /// <summary>Raised when <see cref="Value"/> changes, from typing, nudging or code</summary>
         public event EventHandler<EventArgs> ValueChanged;
 
-        private static void OnTextChanged (NumericEditor self, Gtk.Editable text) => self.m_controller.OnTextEdited(self.m_text.GetText());
+        private static void OnTextChanged (NumericEditor self, Gtk.Editable text) => self.TakeEditedText(self.m_text.GetText());
         private static void OnTextFocused (NumericEditor self, Gtk.EventControllerFocus focus) => self.SetFocused(true);
 
         private static void OnTextUnfocused (NumericEditor self, Gtk.EventControllerFocus focus) => self.SetFocused(false);
-        private void OnTextLeft () => m_controller.Commit();
+        private void OnTextLeft () => this.CommitText();
 
         private static bool OnTextKeyPressed (NumericEditor self, Gtk.EventControllerKey keys, Gtk.EventControllerKey.KeyPressedSignalArgs e)
         {
@@ -138,7 +138,7 @@ namespace AJut.UX.Controls
 
             if (e.Keyval is Gdk.Constants.KEY_Return or Gdk.Constants.KEY_KP_Enter or Gdk.Constants.KEY_ISO_Enter)
             {
-                self.m_controller.Commit();
+                self.CommitText();
                 return true;
             }
 
@@ -459,6 +459,12 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        // What typing, the end of an edit, and a nudge come to. An editor whose number goes by rules of its own, as the hour of a clock does,
+        //  has its say here.
+        private protected virtual void TakeEditedText (string text) => m_controller.OnTextEdited(text);
+        private protected virtual void CommitText () => m_controller.Commit();
+        private protected virtual void NudgeBy (bool isPositive, double amount) => m_controller.Nudge(isPositive, amount);
+
         // The buttons repeat, so they go by the modifiers held now rather than when they were pressed
         private void NudgeFromButton (bool isPositive)
         {
@@ -469,7 +475,7 @@ namespace AJut.UX.Controls
         {
             bool isBig = (modifiers & Gdk.ModifierType.ControlMask) != 0;
             bool isSmall = (modifiers & Gdk.ModifierType.ShiftMask) != 0;
-            m_controller.Nudge(isPositive, NumericEditorController.PickNudgeAmount(isBig, isSmall, this.Nudge, this.BigNudge, this.SmallNudge));
+            this.NudgeBy(isPositive, NumericEditorController.PickNudgeAmount(isBig, isSmall, this.Nudge, this.BigNudge, this.SmallNudge));
         }
 
         private void SetFocused (bool isFocused)

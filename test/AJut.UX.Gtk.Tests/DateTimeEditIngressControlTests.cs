@@ -233,7 +233,7 @@ namespace AJut.UX.Tests
                 control.TimeFormat = eTimeFormat.TwentyFourHour;
             });
             this.OpenPickers();
-            HiddenPointer.Click(GtkTestThread.Run(() => m_control.TimeEditor.Minute.GetLastChild()));
+            HiddenPointer.Click(m_control.TimeEditor.Minute.IncreaseButton);
             GtkTestThread.WaitUntil(() => m_control.EditDateTime == new DateTime(2026, 3, 14, 15, 10, 0), "a minute more");
             HiddenPointer.Click(this.FindDay(20));
             GtkTestThread.WaitUntil(() => m_control.EditDateTime == new DateTime(2026, 3, 20, 15, 10, 0), "the day, at the time it held");
@@ -257,7 +257,7 @@ namespace AJut.UX.Tests
             editor.Show(new TimeSpan(hour, 30, 0), usesTwelveHourClock: true);
             Assert.AreEqual(0, picks);
 
-            editor.Hour.Spin(step > 0 ? Gtk.SpinType.StepForward : Gtk.SpinType.StepBackward, 1);
+            PressStep(editor.Hour, isUp: step > 0);
             Assert.AreEqual(new TimeSpan(expected, 30, 0), editor.Time);
             Assert.AreEqual(1, picks);
         });
@@ -267,10 +267,10 @@ namespace AJut.UX.Tests
         {
             TimeOfDayEditor editor = TimeOfDayEditor.New();
             editor.Show(new TimeSpan(11, 5, 0), usesTwelveHourClock: true);
-            Assert.AreEqual("05", editor.Minute.GetText());
+            Assert.AreEqual("05", editor.Minute.Text);
 
             // Typed, 12 beside AM is midnight, where a step to it is noon
-            editor.Hour.SetText("12");
+            editor.Hour.TextField.SetText("12");
             editor.TakeWhatIsTyped();
             Assert.AreEqual(new TimeSpan(0, 5, 0), editor.Time);
             editor.HalfOfDay.PerformClick();
@@ -294,10 +294,10 @@ namespace AJut.UX.Tests
             int picks = 0;
             editor.TimePicked += (sender, e) => ++picks;
             editor.Show(new TimeSpan(hour, 5, 0), usesTwelveHourClock);
-            editor.Hour.SetText(typed);
+            editor.Hour.TextField.SetText(typed);
             editor.TakeWhatIsTyped();
             Assert.AreEqual(new TimeSpan(expected, 5, 0), editor.Time);
-            Assert.AreEqual(shown, editor.Hour.GetText());
+            Assert.AreEqual(shown, editor.Hour.Text);
             Assert.AreEqual(expected == hour ? 0 : 1, picks);
         });
 
@@ -311,37 +311,74 @@ namespace AJut.UX.Tests
             int picks = 0;
             editor.TimePicked += (sender, e) => ++picks;
             editor.Show(new TimeSpan(8, 45, 0), usesTwelveHourClock: true);
-            editor.Minute.SetText(typed);
+            editor.Minute.TextField.SetText(typed);
             editor.TakeWhatIsTyped();
             Assert.AreEqual(new TimeSpan(8, expected, 0), editor.Time);
-            Assert.AreEqual(expected.ToString("00"), editor.Minute.GetText());
+            Assert.AreEqual(expected.ToString("00"), editor.Minute.Text);
             Assert.AreEqual(expected == 45 ? 0 : 1, picks);
         });
 
-        // Ctrl with End or Home, in the box
+        // Each keystroke on the way to an hour is an hour too, and counts for nothing until the whole of it is entered
         [TestMethod]
-        [DataRow(Gtk.SpinType.End, true, 23)]
-        [DataRow(Gtk.SpinType.End, false, 23)]
-        [DataRow(Gtk.SpinType.Home, true, 0)]
-        [DataRow(Gtk.SpinType.Home, false, 0)]
-        public void HourSentToItsEnd_IsTheLastOrFirstOfTheDay (Gtk.SpinType spin, bool usesTwelveHourClock, int expected) => GtkTestThread.Run(() =>
+        public void HourTyped_IsTakenOnceItIsEntered ()
+        {
+            this.ShowWithTime();
+            this.TypeOverHour("15");
+            Assert.AreEqual(kStart.AddHours(-7), GtkTestThread.Run(() => m_control.EditDateTime));
+            HiddenKeyboard.Tap("Return");
+            GtkTestThread.WaitUntil(() => m_control.EditDateTime == kStart, "Return entered it, as 3 PM");
+            Assert.AreEqual("3", GtkTestThread.Run(() => m_control.TimeEditor.Hour.Text));
+        }
+
+        [TestMethod]
+        public void HourTyped_IsTakenAsThePickersClose ()
+        {
+            this.ShowWithTime();
+            this.TypeOverHour("15");
+            HiddenKeyboard.Tap("Escape");
+            GtkTestThread.WaitUntil(() => m_edits.Count == 1, "closing completed the edit");
+            Assert.AreEqual(kStart, GtkTestThread.Run(() => m_control.EditDateTime));
+        }
+
+        // A big step of the minute goes to the next quarter of the hour
+        [TestMethod]
+        [DataRow(true, "Up", 9, 9)]
+        [DataRow(true, "ctrl+Up", 11, 9)]
+        [DataRow(true, "shift+Down", 7, 9)]
+        [DataRow(false, "Up", 8, 10)]
+        [DataRow(false, "ctrl+Up", 8, 15)]
+        [DataRow(false, "ctrl+Down", 8, 0)]
+        public void ArrowKey_StepsByWhatItsModifierSays (bool isHour, string key, int expectedHour, int expectedMinute)
+        {
+            this.ShowWithTime();
+            GtkTestThread.Run(() => (isHour ? m_control.TimeEditor.Hour : m_control.TimeEditor.Minute).TextField.GrabFocus());
+            HiddenKeyboard.Tap(key);
+            GtkTestThread.WaitUntil(() => m_control.EditDateTime == new DateTime(2026, 3, 14, expectedHour, expectedMinute, 0), $"{key} made it {expectedHour}:{expectedMinute}");
+        }
+
+        [TestMethod]
+        [DataRow(59, true, 0)]
+        [DataRow(0, false, 59)]
+        public void MinuteStepped_GoesAroundInsideItsHour_AndKeepsTheSeconds (int minute, bool isUp, int expected) => GtkTestThread.Run(() =>
         {
             TimeOfDayEditor editor = TimeOfDayEditor.New();
-            editor.Show(new TimeSpan(20, 30, 0), usesTwelveHourClock);
-            editor.Hour.Spin(spin, 1);
-            Assert.AreEqual(new TimeSpan(expected, 30, 0), editor.Time);
+            editor.Show(new TimeSpan(8, minute, 42), usesTwelveHourClock: true);
+            PressStep(editor.Minute, isUp);
+            Assert.AreEqual(new TimeSpan(8, expected, 42), editor.Time);
         });
 
-        // As a screen reader sets it, on the clock that shows
         [TestMethod]
-        [DataRow(true, 16)]
-        [DataRow(false, 4)]
-        public void HourSetToANumber_IsThatHourOnTheClockShown (bool usesTwelveHourClock, int expected) => GtkTestThread.Run(() =>
+        public void SteppedOrMovedToTheOtherHalf_GoesOnFromWhatIsTyped () => GtkTestThread.Run(() =>
         {
             TimeOfDayEditor editor = TimeOfDayEditor.New();
-            editor.Show(new TimeSpan(20, 30, 0), usesTwelveHourClock);
-            editor.Hour.SetValue(4);
-            Assert.AreEqual(new TimeSpan(expected, 30, 0), editor.Time);
+            editor.Show(new TimeSpan(8, 5, 0), usesTwelveHourClock: true);
+            editor.Hour.TextField.SetText("10");
+            PressStep(editor.Hour, isUp: true);
+            Assert.AreEqual(new TimeSpan(11, 5, 0), editor.Time);
+
+            editor.Minute.TextField.SetText("30");
+            editor.HalfOfDay.PerformClick();
+            Assert.AreEqual(new TimeSpan(23, 30, 0), editor.Time);
         });
 
         // Holding a button goes on from what the last step came to
@@ -354,14 +391,14 @@ namespace AJut.UX.Tests
             editor.Show(new TimeSpan(0, 30, 0), usesTwelveHourClock: true);
             for (int hour = 1; hour <= kHoursPerDay; ++hour)
             {
-                editor.Hour.Spin(Gtk.SpinType.StepForward, 1);
+                PressStep(editor.Hour, isUp: true);
                 Assert.AreEqual(new TimeSpan(hour % kHoursPerDay, 30, 0), editor.Time);
-                Assert.AreEqual(((hour + 11) % 12 + 1).ToString(), editor.Hour.GetText());
+                Assert.AreEqual(((hour + 11) % 12 + 1).ToString(), editor.Hour.Text);
             }
 
             for (int hour = kHoursPerDay - 1; hour >= 0; --hour)
             {
-                editor.Hour.Spin(Gtk.SpinType.StepBackward, 1);
+                PressStep(editor.Hour, isUp: false);
                 Assert.AreEqual(new TimeSpan(hour, 30, 0), editor.Time);
             }
         });
@@ -451,7 +488,7 @@ namespace AJut.UX.Tests
                 {
                     HiddenPointer.Click(control.PickerButton);
                     GtkTestThread.WaitUntil(() => control.TimeEditor?.GetMapped() == true, "the pickers opened");
-                    HiddenPointer.Click(GtkTestThread.Run(() => control.TimeEditor.Minute.GetLastChild()));
+                    HiddenPointer.Click(control.TimeEditor.Minute.IncreaseButton);
                     GtkTestThread.WaitUntil(() => control.EditDateTime != kStart, "a minute was stepped");
                     if (!isLeftOpen)
                     {
@@ -501,6 +538,33 @@ namespace AJut.UX.Tests
         {
             HiddenPointer.Click(m_control.PickerButton);
             GtkTestThread.WaitUntil(() => m_control.ShowEditDisplay && (m_control.Calendar?.GetMapped() == true), "the pickers opened");
+        }
+
+        private static void PressStep (NumericEditor box, bool isUp) => (isUp ? box.IncreaseButton : box.DecreaseButton).PerformClick();
+
+        // On a twelve hour clock, at 8:09 in the morning, with the pickers open
+        private void ShowWithTime ()
+        {
+            this.Show(control =>
+            {
+                control.IncludeTime = true;
+                control.TimeFormat = eTimeFormat.TwelveHour;
+                control.EditDateTime = kStart.AddHours(-7);
+            });
+            this.OpenPickers();
+            GtkTestThread.WaitUntil(() => m_control.TimeEditor.GetMapped(), "the time shows");
+        }
+
+        private void TypeOverHour (string hour)
+        {
+            GtkTestThread.Run(() => m_control.TimeEditor.Hour.TextField.GrabFocus());
+            HiddenKeyboard.Tap("ctrl+a");
+            foreach (char digit in hour)
+            {
+                HiddenKeyboard.Tap(digit.ToString());
+            }
+
+            GtkTestThread.WaitUntil(() => m_control.TimeEditor.Hour.Text == hour, "the hour was typed");
         }
 
         private Gtk.Widget FindDay (int day) => this.FindInCalendar(widget => (widget is Gtk.Label label) && label.HasCssClass("day-number") && !label.HasCssClass("other-month") && (label.GetText() == day.ToString()));
