@@ -84,39 +84,13 @@
 
     <!--
     ===[ DockLeafLayout - AJut-themed override ]===
-    Applies AJut brush tokens to the leaf panel's visual DPs.
-    The default colors in DockLeafLayout.xaml remain intact for no-theme usage.
-    No template redefinition - only DP setters.
+    Only its shape. The colors of the panel, its header and its tabs are the AJut_DockZone_* keys,
+    which AJutThemeMapAliasing.xaml redirects to the AJut palette.
     -->
     <Style TargetType="local:DockLeafLayout">
-        <Setter Property="Foreground"           Value="{ThemeResource AJut_Brush_NormalText}"/>
-        <!-- The header and the unselected tabs frame the panel on the navigation level; the
-             panel and its selected tab are on the panel color -->
-        <Setter Property="HeaderBackground"     Value="{ThemeResource AJut_Brush_NavigationPanelBackground}"/>
-        <!-- The panel being typed into: its header fills with the dark primary highlight, with the light text the theme
-             puts on its highlight, as on WPF -->
-        <Setter Property="HeaderFocusedBackground" Value="{ThemeResource AJut_Brush_PrimaryHighlightDark}"/>
-        <Setter Property="HeaderFocusedForeground" Value="{ThemeResource AJut_Brush_HighContrastText}"/>
-        <Setter Property="PanelBackground"      Value="{ThemeResource AJut_Brush_PanelBackground}"/>
-        <Setter Property="PanelBorderBrush"     Value="{ThemeResource AJut_Brush_PanelBorder}"/>
-        <Setter Property="PanelBorderThickness" Value="1"/>
-        <Setter Property="TabStripBackground"   Value="Transparent"/>
         <!-- TopLeft=0, TopRight=0: flat top merges with header bar.
              BottomRight=8, BottomLeft=8: rounded bottom corners above the tab strip. -->
         <Setter Property="PanelCornerRadius"    Value="0,0,8,8"/>
-    </Style>
-
-    <!--
-    ===[ DockTabItem - AJut-themed override ]===
-    Applies AJut brush tokens to tab item background and border.
-    No template redefinition - only DP setters.
-    -->
-    <Style TargetType="local:DockTabItem">
-        <Setter Property="Background"           Value="{ThemeResource AJut_Brush_NavigationPanelBackground}"/>
-        <Setter Property="SelectedBackground"   Value="{ThemeResource AJut_Brush_PanelBackground}"/>
-        <Setter Property="BorderBrush"          Value="{ThemeResource AJut_Brush_PanelBorder}"/>
-        <!-- The muted primary under the pointer, as WPF's tabs: it reads as "this can be torn off" -->
-        <Setter Property="PointerOverBackground" Value="{ThemeResource AJut_Brush_PrimaryHighlightDesat}"/>
     </Style>
 
     <!--

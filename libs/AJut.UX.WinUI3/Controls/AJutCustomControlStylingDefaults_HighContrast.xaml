@@ -32,6 +32,62 @@
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="{ThemeResource SystemColorButtonFaceColor}"/>
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground" Color="{ThemeResource SystemColorHighlightColor}"/>
 
+    <!-- ===========[ DockZone ]============================================ -->
+    <!-- Panels are the window color with the window text on it, told apart by their borders. A tab's text does not change under
+         the pointer, so its fill does not either. Background is clear: the window's own shows between the panels. -->
+    <SolidColorBrush x:Key="AJut_DockZone_Background"               Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBackground"          Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBorderBrush"         Color="{ThemeResource SystemColorWindowTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderBackground"         Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderForeground"         Color="{ThemeResource SystemColorWindowTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedBackground"  Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedForeground"  Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabBackground"            Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_SelectedTabBackground"    Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabPointerOverBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyBackground"          Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyBorderBrush"         Color="{ThemeResource SystemColorWindowTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyForeground"          Color="{ThemeResource SystemColorWindowTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_DragGhostBackground"      Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_DragGhostBorderBrush"     Color="{ThemeResource SystemColorWindowTextColor}"/>
+
+    <!-- ===========[ DockTabScrollButton ]================================= -->
+    <!-- The arrow keeps the window text color, so what is under it stays the window color -->
+    <SolidColorBrush x:Key="AJut_DockTabScrollButton_HoverBackground"   Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockTabScrollButton_PressedBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+
+    <!-- ===========[ DockPanelShowHideToggleButton ]======================= -->
+    <!-- The button colors, and the highlight with its text while the panel shows -->
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalBackground"              Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalBorderBrush"             Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalForeground"              Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PointerOverBackground"         Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PressedBackground"             Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PressedForeground"             Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedBackground"             Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedBorderBrush"            Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedForeground"             Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverBackground"  Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverBorderBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverForeground"  Color="{ThemeResource SystemColorHighlightTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedBackground"      Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedBorderBrush"     Color="{ThemeResource SystemColorHighlightColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedForeground"      Color="{ThemeResource SystemColorHighlightTextColor}"/>
+
+    <!-- ===========[ DockPanelAddButton ]================================== -->
+    <!-- The plus keeps one color in every state, so the button does too -->
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalBackground"      Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalBorderBrush"     Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalForeground"      Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PointerOverBackground" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PressedBackground"     Color="{ThemeResource SystemColorButtonFaceColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PressedForeground"     Color="{ThemeResource SystemColorButtonTextColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PlusOverlayForeground" Color="{ThemeResource SystemColorButtonTextColor}"/>
+
+    <!-- ===========[ DockPanelAddRemoveToolbar ]=========================== -->
+    <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBackground"  Color="{ThemeResource SystemColorWindowColor}"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+
     <!-- ===========[ GeometryButton ]====================================== -->
     <!-- The shape's trace: WinUI's ButtonBorderBrush family in high contrast. At rest and disabled those
          are SystemControlForegroundTransparentBrush and SystemControlDisabledTransparentBrush, which

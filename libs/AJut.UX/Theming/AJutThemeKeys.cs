@@ -134,6 +134,16 @@ namespace AJut.UX.Theming
         public const string DockPanelToolbar_NormalBackground = "AJut_DockPanelToolbar_NormalBackground";
         public const string DockPanelToolbar_NormalBorderBrush = "AJut_DockPanelToolbar_NormalBorderBrush";
 
+        public const string DockZone_Background = "AJut_DockZone_Background";
+        public const string DockZone_PanelBackground = "AJut_DockZone_PanelBackground";
+        public const string DockZone_PanelBorderBrush = "AJut_DockZone_PanelBorderBrush";
+        public const string DockZone_HeaderBackground = "AJut_DockZone_HeaderBackground";
+        public const string DockZone_HeaderForeground = "AJut_DockZone_HeaderForeground";
+        public const string DockZone_HeaderFocusedBackground = "AJut_DockZone_HeaderFocusedBackground";
+        public const string DockZone_HeaderFocusedForeground = "AJut_DockZone_HeaderFocusedForeground";
+        public const string DockZone_TabBackground = "AJut_DockZone_TabBackground";
+        public const string DockZone_SelectedTabBackground = "AJut_DockZone_SelectedTabBackground";
+        public const string DockZone_TabPointerOverBackground = "AJut_DockZone_TabPointerOverBackground";
         public const string DockZone_EmptyBackground = "AJut_DockZone_EmptyBackground";
         public const string DockZone_EmptyBorderBrush = "AJut_DockZone_EmptyBorderBrush";
         public const string DockZone_EmptyForeground = "AJut_DockZone_EmptyForeground";
@@ -323,6 +333,16 @@ namespace AJut.UX.Theming
                 { "AJut_DockPanelAddButton_PlusOverlayForeground", Alias("AJut_Color_PrimaryHighlightBright") },
                 { "AJut_DockPanelToolbar_NormalBackground", Alias("AJut_Color_PanelBackground") },
                 { "AJut_DockPanelToolbar_NormalBorderBrush", Alias("AJut_Color_BorderCommon") },
+                { "AJut_DockZone_Background", Solid(0x00FFFFFF) },
+                { "AJut_DockZone_PanelBackground", Alias("AJut_Color_PanelBackground") },
+                { "AJut_DockZone_PanelBorderBrush", Alias("AJut_Color_PanelBorder") },
+                { "AJut_DockZone_HeaderBackground", Alias("AJut_Color_NavigationPanelBackground") },
+                { "AJut_DockZone_HeaderForeground", Alias("AJut_Color_NormalText") },
+                { "AJut_DockZone_HeaderFocusedBackground", Alias("AJut_Color_PrimaryHighlightDark") },
+                { "AJut_DockZone_HeaderFocusedForeground", Alias("AJut_Color_HighContrastText") },
+                { "AJut_DockZone_TabBackground", Alias("AJut_Color_NavigationPanelBackground") },
+                { "AJut_DockZone_SelectedTabBackground", Alias("AJut_Color_PanelBackground") },
+                { "AJut_DockZone_TabPointerOverBackground", Alias("AJut_Color_PrimaryHighlightDesat") },
                 { "AJut_DockZone_EmptyBackground", Alias("AJut_Color_PanelBackground") },
                 { "AJut_DockZone_EmptyBorderBrush", Alias("AJut_Color_BorderCommon") },
                 { "AJut_DockZone_EmptyForeground", Alias("AJut_Color_NormalText") },

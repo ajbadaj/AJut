@@ -358,7 +358,7 @@ namespace AJut.UX.Tests
         private static readonly string[] kWinUI3UnthemedHighContrastKeys =
         [
             "SystemColorButtonFaceColor", "SystemColorButtonTextColor", "SystemColorGrayTextColor", "SystemColorHighlightColor",
-            "SystemColorHighlightTextColor",
+            "SystemColorHighlightTextColor", "SystemColorWindowColor", "SystemColorWindowTextColor",
         ];
 
         // ===========[ Values ]===================================

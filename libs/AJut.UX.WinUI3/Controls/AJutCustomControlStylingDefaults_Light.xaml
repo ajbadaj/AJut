@@ -33,6 +33,66 @@
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonHoverBackground"   Color="#33000000"/>
     <SolidColorBrush x:Key="AJut_DockTearoffContainerPanel_CloseButtonPressedBackground" Color="#80CC3333"/>
 
+    <!-- ===========[ DockZone ]============================================ -->
+    <!-- AJut's own colors, a light panel in the dark theme's order. Background is what shows between the panels and beside the
+         tabs: a gray under every one of the panel's own, so the panels stand out from it, where the window's own is as light as
+         they are. It is opaque because zones nest, and a tint would add up. The tab under the pointer is a light blue, which
+         the tab's dark text reads on. -->
+    <SolidColorBrush x:Key="AJut_DockZone_Background"               Color="#FFD6D6D6"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBackground"          Color="#FFFCFCFC"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBorderBrush"         Color="#FFB4B4B4"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderBackground"         Color="#FFE6E6E6"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderForeground"         Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedBackground"  Color="#FF0167BC"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedForeground"  Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabBackground"            Color="#FFE6E6E6"/>
+    <SolidColorBrush x:Key="AJut_DockZone_SelectedTabBackground"    Color="#FFFCFCFC"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabPointerOverBackground" Color="#FF99C8F5"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyBackground"          Color="#FFFCFCFC"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyBorderBrush"         Color="#FFB4B4B4"/>
+    <SolidColorBrush x:Key="AJut_DockZone_EmptyForeground"          Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockZone_DragGhostBackground"      Color="#FFFCFCFC"/>
+    <SolidColorBrush x:Key="AJut_DockZone_DragGhostBorderBrush"     Color="#FF8A8A8A"/>
+
+    <!-- ===========[ DockTabScrollButton ]================================= -->
+    <!-- AJut's own: a black overlay under the pointer and pressed -->
+    <SolidColorBrush x:Key="AJut_DockTabScrollButton_HoverBackground"   Color="#20000000"/>
+    <SolidColorBrush x:Key="AJut_DockTabScrollButton_PressedBackground" Color="#40000000"/>
+
+    <!-- ===========[ DockPanelShowHideToggleButton ]======================= -->
+    <!-- AJut's own colors, close to what WPF's buttons take with no theme: lighter under the pointer, darker pressed, and blue
+         with white text while the panel shows -->
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalBackground"              Color="#FFE6E6E6"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalBorderBrush"             Color="#FF8A8A8A"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_NormalForeground"              Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PointerOverBackground"         Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PressedBackground"             Color="#FFCCCCCC"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_PressedForeground"             Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedBackground"             Color="#FF0167BC"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedBorderBrush"            Color="#FF0167BC"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedForeground"             Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverBackground"  Color="#FF0078D4"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverBorderBrush" Color="#FF0078D4"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPointerOverForeground"  Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedBackground"      Color="#FF01508F"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedBorderBrush"     Color="#FF01508F"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToggleButton_CheckedPressedForeground"      Color="#FFFFFFFF"/>
+
+    <!-- ===========[ DockPanelAddButton ]================================== -->
+    <!-- AJut's own colors, as the toggle buttons beside it -->
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalBackground"      Color="#FFE6E6E6"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalBorderBrush"     Color="#FF8A8A8A"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_NormalForeground"      Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PointerOverBackground" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PressedBackground"     Color="#FFCCCCCC"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PressedForeground"     Color="#FF111111"/>
+    <SolidColorBrush x:Key="AJut_DockPanelAddButton_PlusOverlayForeground" Color="#FF0167BC"/>
+
+    <!-- ===========[ DockPanelAddRemoveToolbar ]=========================== -->
+    <!-- AJut's own colors: what WPF's toolbar takes with no theme, over the dock's own border -->
+    <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBackground"  Color="#FFEDF0F3"/>
+    <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBorderBrush" Color="#FFB4B4B4"/>
+
     <!-- ===========[ GeometryButton ]====================================== -->
     <!-- The shape's trace: WinUI's ButtonBorderBrush family, the control elevation border at rest and
          under the pointer (flipped in light, so the darker edge is at the bottom), and the default

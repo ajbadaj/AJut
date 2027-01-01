@@ -375,22 +375,22 @@ namespace AJut.UX.Theming
         /// <summary>An empty zone's placeholder text. Shared key.</summary>
         public const string DockZone_EmptyForeground = "AJut_DockZone_EmptyForeground";
 
-        /// <summary>A panel zone's fill. AppKit only: WinUI3 sets it on DockLeafLayout by style.</summary>
+        /// <summary>A panel zone's fill. Shared key.</summary>
         public const string DockZone_PanelBackground = "AJut_DockZone_PanelBackground";
 
-        /// <summary>A panel zone's outline, the line between its header and its content, and the tabs' edges. AppKit only: WinUI3 sets it on DockLeafLayout and DockTabItem by style.</summary>
+        /// <summary>A panel zone's outline, the line between its header and its content, and the tabs' edges. Shared key.</summary>
         public const string DockZone_PanelBorder = "AJut_DockZone_PanelBorderBrush";
 
-        /// <summary>The header bar above the shown panel, a level apart from the panel, as the unselected tabs are. AppKit only.</summary>
+        /// <summary>The header bar above the shown panel, a level apart from the panel, as the unselected tabs are. Shared key.</summary>
         public const string DockZone_HeaderBackground = "AJut_DockZone_HeaderBackground";
 
-        /// <summary>Header and tab titles, and the close X beside them. AppKit only.</summary>
+        /// <summary>Header and tab titles, and the close X beside them. Shared key.</summary>
         public const string DockZone_HeaderForeground = "AJut_DockZone_HeaderForeground";
 
-        /// <summary>The header bar while its panel is the one being typed into. AppKit only: WinUI3 sets it on DockLeafLayout by style.</summary>
+        /// <summary>The header bar while its panel is the one being typed into. Shared key.</summary>
         public const string DockZone_HeaderFocusedBackground = "AJut_DockZone_HeaderFocusedBackground";
 
-        /// <summary>The header's title and close X while its panel is the one being typed into. AppKit only.</summary>
+        /// <summary>The header's title and close X while its panel is the one being typed into. Shared key.</summary>
         public const string DockZone_HeaderFocusedForeground = "AJut_DockZone_HeaderFocusedForeground";
 
         /// <summary>
@@ -399,15 +399,15 @@ namespace AJut.UX.Theming
         /// </summary>
         public const string DockZone_TabStripBackground = "AJut_DockZone_TabStripBackground";
 
-        /// <summary>An unselected tab, a level apart from the panel, as the header is. AppKit only.</summary>
+        /// <summary>An unselected tab, a level apart from the panel, as the header is. Shared key.</summary>
         public const string DockZone_TabBackground = "AJut_DockZone_TabBackground";
 
-        /// <summary>The selected tab, in the panel's own fill so the tab reads as part of the panel above it. AppKit only.</summary>
+        /// <summary>The selected tab, in the panel's own fill so the tab reads as part of the panel above it. Shared key.</summary>
         public const string DockZone_SelectedTabBackground = "AJut_DockZone_SelectedTabBackground";
 
         /// <summary>
         /// The fill over a tab, selected or not, while the pointer is over it: the muted primary, which says the tab can
-        /// be dragged off. AppKit only: WinUI3 sets it on DockTabItem by style.
+        /// be dragged off. Shared key.
         /// </summary>
         public const string DockZone_TabPointerOverBackground = "AJut_DockZone_TabPointerOverBackground";
 
@@ -858,22 +858,21 @@ namespace AJut.UX.Theming
             ThemedColors.SetUnthemedDefault(ColorEditIngress_NormalBorder, NSColor.Separator);
             ThemedColors.SetUnthemedDefault(ColorEditIngress_HighlightBorder, NSColor.ControlAccent);
 
-            // 12. DockZoneView. The panel, header and tab keys take the palette keys WinUI3's DockLeafLayout and DockTabItem
-            //     theme styles set. Unthemed, the focused header is the system's focused selection with the text that reads
+            // 12. DockZoneView, shared keys. Unthemed, the focused header is the system's focused selection with the text that reads
             //     on it, as WinUI3's unthemed one is a blue with white text.
             ThemedColors.SetUnthemedDefault(DockZone_EmptyBackground, NSColor.UnderPageBackground);
             ThemedColors.SetUnthemedDefault(DockZone_EmptyBorder, NSColor.Separator);
             ThemedColors.SetUnthemedDefault(DockZone_EmptyForeground, NSColor.SecondaryLabel);
-            RegisterAppKitOnly(DockZone_PanelBackground, NSColor.WindowBackground, "AJut_Brush_PanelBackground");
-            RegisterAppKitOnly(DockZone_PanelBorder, NSColor.Separator, "AJut_Brush_PanelBorder");
-            RegisterAppKitOnly(DockZone_HeaderBackground, NSColor.UnderPageBackground, "AJut_Brush_NavigationPanelBackground");
-            RegisterAppKitOnly(DockZone_HeaderForeground, NSColor.Label, "AJut_Brush_NormalText");
-            RegisterAppKitOnly(DockZone_HeaderFocusedBackground, NSColor.SelectedContentBackground, "AJut_Brush_PrimaryHighlightDark");
-            RegisterAppKitOnly(DockZone_HeaderFocusedForeground, NSColor.AlternateSelectedControlText, "AJut_Brush_HighContrastText");
-            RegisterAppKitOnly(DockZone_TabBackground, NSColor.UnderPageBackground, "AJut_Brush_NavigationPanelBackground");
-            RegisterAppKitOnly(DockZone_SelectedTabBackground, NSColor.WindowBackground, "AJut_Brush_PanelBackground");
+            ThemedColors.SetUnthemedDefault(DockZone_PanelBackground, NSColor.WindowBackground);
+            ThemedColors.SetUnthemedDefault(DockZone_PanelBorder, NSColor.Separator);
+            ThemedColors.SetUnthemedDefault(DockZone_HeaderBackground, NSColor.UnderPageBackground);
+            ThemedColors.SetUnthemedDefault(DockZone_HeaderForeground, NSColor.Label);
+            ThemedColors.SetUnthemedDefault(DockZone_HeaderFocusedBackground, NSColor.SelectedContentBackground);
+            ThemedColors.SetUnthemedDefault(DockZone_HeaderFocusedForeground, NSColor.AlternateSelectedControlText);
+            ThemedColors.SetUnthemedDefault(DockZone_TabBackground, NSColor.UnderPageBackground);
+            ThemedColors.SetUnthemedDefault(DockZone_SelectedTabBackground, NSColor.WindowBackground);
             const double kTabPointerOverOpacity = 0.8; // WPF's unthemed tab hover fill, #C16F, is the same strength
-            RegisterAppKitOnly(DockZone_TabPointerOverBackground, NSColor.ControlAccent.ColorWithAlphaComponent((nfloat)kTabPointerOverOpacity), "AJut_Brush_PrimaryHighlightDesat");
+            ThemedColors.SetUnthemedDefault(DockZone_TabPointerOverBackground, NSColor.ControlAccent.ColorWithAlphaComponent((nfloat)kTabPointerOverOpacity));
             ThemedColors.SetUnthemedDefault(DockZone_DragInsertLine, NSColor.ControlAccent);
             ThemedColors.SetUnthemedDefault(DockZone_DragGhostBackground, NSColor.WindowBackground);
             ThemedColors.SetUnthemedDefault(DockZone_DragGhostBorder, NSColor.Separator);

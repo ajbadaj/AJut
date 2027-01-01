@@ -23,39 +23,17 @@
         <Setter Property="IsTabStop"            Value="False"/>
         <Setter Property="UseSystemFocusVisuals" Value="False"/>
 
-        <!-- Default colors - override in a theme Style (no template redefinition needed). The
-             header sits a level darker than the panel, with the unselected tabs. -->
-        <Setter Property="Foreground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FFF0F0F0"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="HeaderBackground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF1E1E1E"/>
-            </Setter.Value>
-        </Setter>
+        <!-- Default colors - override the keys, or set these in a Style (no template redefinition needed).
+             The unthemed defaults are per theme, in AJutCustomControlStylingDefaults_Dark, _Light and
+             _HighContrast, and AJutThemeMapAliasing.xaml gives the keys the AJut palette. The header sits
+             a level darker than the panel, with the unselected tabs. -->
+        <Setter Property="Foreground" Value="{ThemeResource AJut_DockZone_HeaderForeground}"/>
+        <Setter Property="HeaderBackground" Value="{ThemeResource AJut_DockZone_HeaderBackground}"/>
         <!-- The panel being typed into: its header turns blue, with white text -->
-        <Setter Property="HeaderFocusedBackground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF264F78"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="HeaderFocusedForeground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FFFFFFFF"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="PanelBackground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF2B2B2B"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="PanelBorderBrush">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF4A4A4A"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="HeaderFocusedBackground" Value="{ThemeResource AJut_DockZone_HeaderFocusedBackground}"/>
+        <Setter Property="HeaderFocusedForeground" Value="{ThemeResource AJut_DockZone_HeaderFocusedForeground}"/>
+        <Setter Property="PanelBackground" Value="{ThemeResource AJut_DockZone_PanelBackground}"/>
+        <Setter Property="PanelBorderBrush" Value="{ThemeResource AJut_DockZone_PanelBorderBrush}"/>
         <Setter Property="PanelBorderThickness" Value="1"/>
         <Setter Property="PanelCornerRadius"    Value="0"/>
         <Setter Property="TabStripBackground">

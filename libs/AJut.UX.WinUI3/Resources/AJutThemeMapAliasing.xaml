@@ -161,6 +161,20 @@
     <SolidColorBrush x:Key="AJut_DockPanelToolbar_NormalBorderBrush"        Color="{ThemeResource AJut_Color_BorderCommon}"/>
 
     <!-- ===========[ DockZone ]============================================ -->
+    <!-- Background is what shows between the panels: clear, so it is the window's own. The header and the unselected tabs
+         frame the panel on the navigation level; the panel and its selected tab are on the panel color. The panel being typed
+         into has the dark primary highlight on its header, with the light text the theme puts on its highlight, and a tab
+         under the pointer has the muted primary, which reads as "this can be torn off". Both as on WPF. -->
+    <SolidColorBrush x:Key="AJut_DockZone_Background"               Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBackground"          Color="{ThemeResource AJut_Color_PanelBackground}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_PanelBorderBrush"         Color="{ThemeResource AJut_Color_PanelBorder}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderBackground"         Color="{ThemeResource AJut_Color_NavigationPanelBackground}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderForeground"         Color="{ThemeResource AJut_Color_NormalText}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedBackground"  Color="{ThemeResource AJut_Color_PrimaryHighlightDark}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_HeaderFocusedForeground"  Color="{ThemeResource AJut_Color_HighContrastText}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabBackground"            Color="{ThemeResource AJut_Color_NavigationPanelBackground}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_SelectedTabBackground"    Color="{ThemeResource AJut_Color_PanelBackground}"/>
+    <SolidColorBrush x:Key="AJut_DockZone_TabPointerOverBackground" Color="{ThemeResource AJut_Color_PrimaryHighlightDesat}"/>
     <SolidColorBrush x:Key="AJut_DockZone_EmptyBackground"      Color="{ThemeResource AJut_Color_PanelBackground}"/>
     <SolidColorBrush x:Key="AJut_DockZone_EmptyBorderBrush"     Color="{ThemeResource AJut_Color_BorderCommon}"/>
     <SolidColorBrush x:Key="AJut_DockZone_EmptyForeground"      Color="{ThemeResource AJut_Color_NormalText}"/>
