@@ -55,6 +55,7 @@ namespace AJut.UX.CodeBinding
             bool isWriting = false;
             BindingSet.TwoWayChannel channel = set.TwoWay(source, propertyName, readSource, _WriteSource, textBlock.ReadEditableText, textBlock.WriteEditableText);
             set.Add(new EditableTextLink(textBlock, channel.OnTargetEdited));
+            textBlock.NoteItem(source, propertyName);
 
             // The channel leaves the text alone when a new item's is the same as the last one's, so this is said apart from it
             set.Watch(source, propertyName, _OnSourceChanged);

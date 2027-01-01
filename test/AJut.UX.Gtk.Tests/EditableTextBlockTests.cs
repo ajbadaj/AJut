@@ -358,6 +358,36 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        [DataRow("Beta", DisplayName = "A text")]
+        [DataRow("", DisplayName = "No text")]
+        [DataRow("x", DisplayName = "The text that was typed")]
+        public void BoundToTheNextItemWhileTyping_EscapePutsBackThatItemsText (string nextText)
+        {
+            var model = new EditableTextSampleModel { Name = kStart };
+            var next = new EditableTextSampleModel { Name = nextText };
+            BindingSet bindings = GtkTestThread.Run(() => new BindingSet());
+            this.Show(control => bindings.BindText(control, model, nameof(model.Name), () => model.Name, value => model.Name = value));
+            this.StartTyping("x");
+            bool didStartEmpty = GtkTestThread.Run(() =>
+            {
+                bindings.Dispose();
+                bindings = new BindingSet();
+                bindings.BindText(m_control, next, nameof(next.Name), () => next.Name, value => next.Name = value);
+                Assert.IsTrue(m_control.IsEditing);
+                return m_control.StartedEditingEmpty;
+            });
+
+            Type("y");
+            GtkTestThread.WaitUntil(() => next.Name.Contains('y'), "the typing goes to the item shown");
+            HiddenKeyboard.Tap("Escape");
+            this.WaitForEdit(false);
+            Assert.AreEqual(nextText, next.Name);
+            Assert.AreEqual("x", model.Name, "What was typed for the last item stays with it");
+            Assert.AreEqual(nextText.Length == 0, didStartEmpty);
+            GtkTestThread.Run(bindings.Dispose);
+        }
+
+        [TestMethod]
         public void SourceRewritesEachKeystroke_EscapePutsBackTheTextFromBeforeTheEdit ()
         {
             var model = new EditableTextSampleModel { Name = kStart };
@@ -372,6 +402,38 @@ namespace AJut.UX.Tests
             this.WaitForEdit(false);
             Assert.AreEqual(kStart.ToUpperInvariant(), model.Name);
             GtkTestThread.Run(bindings.Dispose);
+        }
+
+        // A list that sorts itself by the name being typed gives the control another item in the middle of a keystroke
+        [TestMethod]
+        public void KeystrokeBindsTheNextItem_EscapePutsBackThatItemsText ()
+        {
+            var model = new EditableTextSampleModel { Name = kStart };
+            var next = new EditableTextSampleModel { Name = "Beta" };
+            BindingSet bindings = GtkTestThread.Run(() => new BindingSet());
+            this.Show(control =>
+            {
+                bindings.BindText(control, model, nameof(model.Name), () => model.Name, value => model.Name = value);
+                control.TextChanged += _OnTextChanged;
+            });
+            HiddenKeyboard.Focus(m_control);
+            HiddenKeyboard.Tap("Return");
+            this.WaitForEdit(true);
+            Type("x");
+            GtkTestThread.WaitUntil(() => m_control.Text == "Beta", "the next item shows");
+            HiddenKeyboard.Tap("Escape");
+            this.WaitForEdit(false);
+            Assert.AreEqual("Beta", next.Name);
+            Assert.AreEqual("x", model.Name);
+            GtkTestThread.Run(bindings.Dispose);
+
+            void _OnTextChanged (object sender, EventArgs<string> e)
+            {
+                m_control.TextChanged -= _OnTextChanged;
+                bindings.Dispose();
+                bindings = new BindingSet();
+                bindings.BindText(m_control, next, nameof(next.Name), () => next.Name, value => next.Name = value);
+            }
         }
 
         [TestMethod]
