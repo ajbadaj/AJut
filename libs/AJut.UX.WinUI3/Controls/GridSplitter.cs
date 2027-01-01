@@ -4,6 +4,7 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Input;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Controls.Primitives;
     using Microsoft.UI.Xaml.Input;
     using System;
     using System.Linq;
@@ -44,6 +45,8 @@ namespace AJut.UX.Controls
     // A pixel size stays a pixel size, and an Auto one becomes a pixel size once a drag resizes it. Neither
     // side is taken under MinPanelSize, or outside its own definition's minimum and maximum. With no row or
     // column on one side (the splitter is in the first or last), there is nothing to resize.
+    // A pixel size keeps its value when the grid gets smaller, even where it no longer fits. Dragged then, it starts
+    // from the part of it that shows.
     //
     // Template: transparent hit-testable background with a toggling 1px stripe.
     // VSM group OrientationStates: ColumnResize (vertical stripe) / RowResize (horizontal stripe).
@@ -70,6 +73,7 @@ namespace AJut.UX.Controls
         private bool m_areStarsOnTheirShares;
         private bool m_hasSetOtherStars;
         private double m_unusedAtStart;
+        private double m_hiddenAtStart;
 
         // ===========[ Construction ]=========================================
         public GridSplitter()
@@ -274,6 +278,7 @@ namespace AJut.UX.Controls
             m_beforeAtStart = m_sizesAtStart[m_anteriorDefinitionIndex];
             m_afterAtStart = m_sizesAtStart[m_posteriorDefinitionIndex];
             m_unusedAtStart = this.FindUnusedLength();
+            m_hiddenAtStart = this.FindHiddenLength();
             this.ReadStarShares();
             return true;
         }
@@ -289,7 +294,7 @@ namespace AJut.UX.Controls
 
             // 1. Find how far the splitter can go each way
             double roomBefore = Math.Min(this.FindRoomToShrink(m_beforeAtStart), this.FindRoomToGrow(m_afterAtStart));
-            double roomAfter = Math.Min(this.FindRoomToShrink(m_afterAtStart), this.FindRoomToGrow(m_beforeAtStart));
+            double roomAfter = Math.Min(this.FindRoomToShrink(m_afterAtStart) - m_hiddenAtStart, this.FindRoomToGrow(m_beforeAtStart));
             double delta = (m_resizesColumns ? position.X : position.Y) - m_dragStart;
             delta = Math.Clamp(delta, -Math.Max(0.0, roomBefore), Math.Max(0.0, roomAfter));
 
@@ -299,10 +304,10 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            // 3. Resize
+            // 3. Resize. Back where the drag started, the hidden length is given back too
             m_hasDragResized = true;
             this.ResizeNonStar(m_anteriorDefinitionIndex, m_beforeAtStart, delta);
-            this.ResizeNonStar(m_posteriorDefinitionIndex, m_afterAtStart, -delta);
+            this.ResizeNonStar(m_posteriorDefinitionIndex, m_afterAtStart, (delta == 0.0) ? 0.0 : -delta - m_hiddenAtStart);
             this.ResizeStars(delta);
         }
 
@@ -446,18 +451,53 @@ namespace AJut.UX.Controls
         /// <summary>The length no row or column takes up, which there is when every star is at its maximum</summary>
         private double FindUnusedLength()
         {
-            double unused = m_resizesColumns
-                ? m_parentGrid.ActualWidth - m_parentGrid.Padding.Left - m_parentGrid.Padding.Right - m_parentGrid.BorderThickness.Left - m_parentGrid.BorderThickness.Right
-                : m_parentGrid.ActualHeight - m_parentGrid.Padding.Top - m_parentGrid.Padding.Bottom - m_parentGrid.BorderThickness.Top - m_parentGrid.BorderThickness.Bottom;
+            double length = m_resizesColumns ? m_parentGrid.ActualWidth : m_parentGrid.ActualHeight;
+            return Math.Max(0.0, length - this.FindTakenLength());
+        }
 
-            int count = this.DefinitionCount;
-            unused -= (count - 1) * (m_resizesColumns ? m_parentGrid.ColumnSpacing : m_parentGrid.RowSpacing);
-            for (int index = 0; index < count; ++index)
+        /// <summary>
+        /// How much of the pixel or Auto size after the splitter is past the end of the room the grid has, when it follows a star
+        /// </summary>
+        private double FindHiddenLength()
+        {
+            // A pixel size dragged large in a maximized window doesn't fit in the restored one. The star before it is then
+            //  held at its minimum, and the end of the pixel size is cut off. Taking a drag off the whole size would only
+            //  shorten the part that is cut off, and the splitter would stay where it is until that was used up.
+            //
+            // A size before the splitter needs none of this: the splitter sits at its end, so it moves with it either way.
+            if (!m_beforeAtStart.Length.IsStar || m_afterAtStart.Length.IsStar)
             {
-                unused -= m_sizesAtStart[index].Pixels;
+                return 0.0;
             }
 
-            return Math.Max(0.0, unused);
+            // The grid's own actual length doesn't show it. A panel whose content doesn't fit is arranged at the length it asked
+            //  for and clipped, so the room it has is the slot its parent gave it, or its own limit where that is smaller.
+            Rect slot = LayoutInformation.GetLayoutSlot(m_parentGrid);
+            Thickness margin = m_parentGrid.Margin;
+            double room = m_resizesColumns
+                ? Math.Min(slot.Width - margin.Left - margin.Right, FindLengthLimit(m_parentGrid.Width, m_parentGrid.MaxWidth))
+                : Math.Min(slot.Height - margin.Top - margin.Bottom, FindLengthLimit(m_parentGrid.Height, m_parentGrid.MaxHeight));
+
+            // Layout rounds each length to whole device pixels, so a grid that fits can come out a little over
+            const double kRoundingLength = 1.0;
+            double hidden = this.FindTakenLength() - room;
+            return (hidden > kRoundingLength) ? hidden : 0.0;
+        }
+
+        // A length that isn't set is NaN
+        private static double FindLengthLimit(double length, double maximum) => double.IsNaN(length) ? maximum : Math.Min(length, maximum);
+
+        /// <summary>What the rows or columns take up between them, with the grid's own spacing, padding and border</summary>
+        private double FindTakenLength()
+        {
+            Thickness padding = m_parentGrid.Padding;
+            Thickness border = m_parentGrid.BorderThickness;
+            double taken = m_resizesColumns
+                ? padding.Left + padding.Right + border.Left + border.Right
+                : padding.Top + padding.Bottom + border.Top + border.Bottom;
+
+            taken += (m_sizesAtStart.Length - 1) * (m_resizesColumns ? m_parentGrid.ColumnSpacing : m_parentGrid.RowSpacing);
+            return taken + m_sizesAtStart.Sum(_size => _size.Pixels);
         }
 
         private double FindRoomToShrink(DefinitionSize size)

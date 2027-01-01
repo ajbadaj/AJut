@@ -169,6 +169,28 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         [TestMethod]
+        public void GridSplitter_DraggedAfterTheGridShrankUnderAPixelSize_MovesWithThePointer ()
+        {
+            // The pixel size is dragged to 750 in a window of 1000, which is then restored to 400. The star is held at its
+            //  minimum, and the pixel size runs 460 past the end of the grid.
+            AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkNotMoved);
+            AssertDrag("1*, 10, 270", new[] { 120.0, 10.0, 270.0 }, g_outcomes.Value.ShrunkThenDragged);
+            AssertDrag("1*, 10, 270", new[] { 120.0, 10.0, 270.0 }, g_outcomes.Value.ShrunkThenDraggedRows);
+            AssertDrag("1*, 10, 30", new[] { 360.0, 10.0, 30.0 }, g_outcomes.Value.ShrunkThenDraggedPastTheMinimum);
+
+            // The grid's own margin and padding are room it doesn't have
+            AssertDrag("1*, 10, 230", new[] { 120.0, 10.0, 230.0 }, g_outcomes.Value.ShrunkWithAMarginAndPaddingThenDragged);
+        }
+
+        [TestMethod]
+        public void GridSplitter_PressedOrDraggedBackAfterTheGridShrank_KeepsThePixelSize ()
+        {
+            // So that the window maximized again shows the panel at the size it was dragged to
+            AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkThenDraggedTowardTheStar);
+            AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkThenDraggedOutAndBack);
+        }
+
+        [TestMethod]
         public void GridSplitter_WithNothingOnOneSide_TakesNoDrag ()
         {
             Assert.IsTrue(g_outcomes.Value.PixelThenStar.DidBegin, "A splitter with columns on both sides takes the drag");
@@ -259,6 +281,13 @@ namespace AJut.UX.WinUI3.Tests
                 InTheFirstColumn: Drag([splitter, star], 0, 20),
                 InTheLastColumn: Drag([star, splitter], 1, 20),
                 OnTheFarEdgeOfTheLastColumn: Drag([star, star], 1, 20, alignment: HorizontalAlignment.Right),
+                ShrunkNotMoved: DragAfterShrinking(0),
+                ShrunkThenDragged: DragAfterShrinking(20),
+                ShrunkThenDraggedRows: DragAfterShrinking(20, isRows: true),
+                ShrunkThenDraggedPastTheMinimum: DragAfterShrinking(1000),
+                ShrunkWithAMarginAndPaddingThenDragged: DragAfterShrinking(20, edge: 10),
+                ShrunkThenDraggedTowardTheStar: DragAfterShrinking(-20),
+                ShrunkThenDraggedOutAndBack: DragAfterShrinking(0, firstDelta: 20),
                 ColumnsTakenAway: Drag([star, splitter, star], 1, 20, beforeMove: grid => grid.ColumnDefinitions.RemoveAt(2))
             );
         }
@@ -342,16 +371,72 @@ namespace AJut.UX.WinUI3.Tests
             }
 
             LayOut(grid);
+            return ReadOutcome(grid, isRows, didBegin, failure);
+        }
+
+        /// <summary>
+        /// A star of at least 100 beside a pixel size, in a grid that fills its window: dragged while the window is maximized,
+        /// and by <paramref name="delta"/> once it is restored
+        /// </summary>
+        private static DragOutcome DragAfterShrinking (double delta, bool isRows = false, double? firstDelta = null, double edge = 0)
+        {
+            const double kMaximizedLength = 1000.0;
+            const double kStarMinimum = 100.0;
+            GridLength[] sizes = [new GridLength(1, GridUnitType.Star), new GridLength(kSplitterLength), new GridLength(250)];
+
+            // 1. Lay it out maximized
+            var grid = new Grid { Margin = new Thickness(edge), Padding = new Thickness(edge) };
+            foreach (GridLength size in sizes)
+            {
+                double minimum = size.IsStar ? kStarMinimum : 0.0;
+                if (isRows)
+                {
+                    grid.RowDefinitions.Add(new RowDefinition { Height = size, MinHeight = minimum });
+                }
+                else
+                {
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = size, MinWidth = minimum });
+                }
+            }
+
+            var splitter = new GridSplitter();
+            Grid.SetColumn(splitter, isRows ? 0 : 1);
+            Grid.SetRow(splitter, isRows ? 1 : 0);
+            grid.Children.Add(splitter);
+            LayOut(grid, kMaximizedLength);
+            splitter.DetectAndApply(grid, isRows ? eGridSplitterOrientation.Rows : eGridSplitterOrientation.Columns);
+
+            // 2. Drag the pixel size up to 750, then restore
+            splitter.TryBeginResize(new Point(500, 500));
+            splitter.ContinueResize(new Point(0, 0));
+            LayOut(grid, kMaximizedLength);
+            LayOut(grid);
+
+            // 3. Drag again
+            bool didBegin = splitter.TryBeginResize(new Point(200, 200));
+            if (firstDelta != null)
+            {
+                splitter.ContinueResize(new Point(200 + firstDelta.Value, 200 + firstDelta.Value));
+                LayOut(grid);
+            }
+
+            splitter.ContinueResize(new Point(200 + delta, 200 + delta));
+            LayOut(grid);
+            return ReadOutcome(grid, isRows, didBegin, failure: "");
+        }
+
+        private static DragOutcome ReadOutcome (Grid grid, bool isRows, bool didBegin, string failure)
+        {
             return isRows
                 ? new DragOutcome(didBegin, failure, string.Join(", ", grid.RowDefinitions.Select(row => Describe(row.Height))), grid.RowDefinitions.Select(row => row.ActualHeight).ToArray())
                 : new DragOutcome(didBegin, failure, string.Join(", ", grid.ColumnDefinitions.Select(column => Describe(column.Width))), grid.ColumnDefinitions.Select(column => column.ActualWidth).ToArray());
         }
 
-        private static void LayOut (Grid grid)
+        private static void LayOut (Grid grid, double length = kGridLength)
         {
             grid.InvalidateMeasure();
-            grid.Measure(new Size(kGridLength, kGridLength));
-            grid.Arrange(new Rect(0, 0, kGridLength, kGridLength));
+            grid.Measure(new Size(length, length));
+            grid.Arrange(new Rect(0, 0, length, length));
         }
 
         private static string Describe (GridLength size)
@@ -407,6 +492,13 @@ namespace AJut.UX.WinUI3.Tests
             DragOutcome InTheFirstColumn,
             DragOutcome InTheLastColumn,
             DragOutcome OnTheFarEdgeOfTheLastColumn,
+            DragOutcome ShrunkNotMoved,
+            DragOutcome ShrunkThenDragged,
+            DragOutcome ShrunkThenDraggedRows,
+            DragOutcome ShrunkThenDraggedPastTheMinimum,
+            DragOutcome ShrunkWithAMarginAndPaddingThenDragged,
+            DragOutcome ShrunkThenDraggedTowardTheStar,
+            DragOutcome ShrunkThenDraggedOutAndBack,
             DragOutcome ColumnsTakenAway
         );
     }
