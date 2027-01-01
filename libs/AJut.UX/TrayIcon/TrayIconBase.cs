@@ -3,6 +3,7 @@ namespace AJut.UX
     using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
+    using System.Threading;
     using AJut.UX.Controls;
 
     // ===========[ TrayIconBase ]===============================================
@@ -20,9 +21,13 @@ namespace AJut.UX
     /// </summary>
     public abstract class TrayIconBase : IDisposable
     {
+        // An app can have a UI thread for each of its windows, each with icons of its own
+        private static int g_shownCount;
+
         private readonly int m_ownerThreadId = Environment.CurrentManagedThreadId;
         private TrayIconImage[] m_images = Array.Empty<TrayIconImage>();
         private string m_toolTip = String.Empty;
+        private bool m_isShown;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>Takes the icon out of the tray for good. Safe to call more than once.</summary>
@@ -53,11 +58,25 @@ namespace AJut.UX
         public event EventHandler<EventArgs>? MenuRequested;
 
         // ===========[ Properties ]============================================
+        /// <summary>Whether the app has a tray icon shown (see <see cref="IsShown"/>), whichever it is. Safe from any thread.</summary>
+        public static bool IsAnyShown => Volatile.Read(ref g_shownCount) > 0;
+
         /// <summary>
         /// Whether the icon is meant to be in the tray: true from <see cref="Show"/> to <see cref="Hide"/>. The taskbar may not
         /// be there yet for an app started at login, or for a moment while Windows restarts it, and the icon goes in when it is.
         /// </summary>
-        public bool IsShown { get; private set; }
+        public bool IsShown
+        {
+            get => m_isShown;
+            private set
+            {
+                if (m_isShown != value)
+                {
+                    m_isShown = value;
+                    Interlocked.Add(ref g_shownCount, value ? 1 : -1);
+                }
+            }
+        }
 
         /// <summary>
         /// The text shown when the mouse rests on the icon, and what a screen reader calls it. Windows keeps the first 127

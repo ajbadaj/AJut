@@ -1,6 +1,7 @@
 namespace AJut.UX
 {
     using System;
+    using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.ComponentModel;
     using System.Linq;
@@ -25,6 +26,9 @@ namespace AJut.UX
         private eChildWindowDisplayCoordinationStyle m_showHideChildrenWhen;
         private bool m_ignoreOrderingChanges;
         private TWindow m_activeWindow;
+
+        // The children that went to the tray with the root, to come back with it. Null while the root isn't in the tray.
+        private List<TWindow> m_childrenInTrayWithRoot;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         protected WindowManagerBase () : base(new ObservableCollection<TWindow>())
@@ -66,6 +70,7 @@ namespace AJut.UX
                 this.Root = null;
             }
 
+            m_childrenInTrayWithRoot = null;
             this.OnDisposed();
         }
 
@@ -239,6 +244,56 @@ namespace AJut.UX
             }
         }
 
+        /// <summary>
+        /// The root window was minimized to the tray: hidden, with nothing left in the taskbar or the Dock, for a tray icon or the app to
+        /// bring back. Whatever <see cref="ShowHideChildrenWhen"/> is, the children on screen go with it, since they
+        /// would be left with no app behind them.
+        /// </summary>
+        protected void OnRootMinimizedToTray ()
+        {
+            if (m_childrenInTrayWithRoot != null)
+            {
+                return;
+            }
+
+            // Set before any child goes, since a child going can change which window is active
+            var minimized = new List<TWindow>();
+            m_childrenInTrayWithRoot = minimized;
+            this.ForEach(false, _Minimize);
+
+            void _Minimize (TWindow child)
+            {
+                if (this.MinimizeWindowToTray(child))
+                {
+                    minimized.Add(child);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The root window is back from the tray, and so are the children that went with it. One that was already hidden
+        /// stays hidden. Does nothing when the root wasn't in the tray.
+        /// </summary>
+        protected void OnRootRestoredFromTray ()
+        {
+            if (m_childrenInTrayWithRoot == null)
+            {
+                return;
+            }
+
+            List<TWindow> minimized = m_childrenInTrayWithRoot;
+            m_childrenInTrayWithRoot = null;
+            this.ForEachBackToFront(false, _Restore);
+
+            void _Restore (TWindow child)
+            {
+                if (minimized.Contains(child))
+                {
+                    this.RestoreWindowFromTray(child);
+                }
+            }
+        }
+
         /// <summary>A tracked window closed. When it is the root, every child closes with it, unless <see cref="CloseChildrenWithRoot"/> is off.</summary>
         protected void OnWindowClosed (TWindow window)
         {
@@ -278,6 +333,24 @@ namespace AJut.UX
 
         /// <summary>Whether the window is shown right now</summary>
         protected abstract bool IsWindowVisible (TWindow window);
+
+        /// <summary>
+        /// Hides a window, with nothing left in the taskbar or the Dock, and returns whether there was anything to hide. Hides
+        /// a visible window with <see cref="HideWindow"/> by default.
+        /// </summary>
+        protected virtual bool MinimizeWindowToTray (TWindow window)
+        {
+            if (!this.IsWindowVisible(window))
+            {
+                return false;
+            }
+
+            this.HideWindow(window);
+            return true;
+        }
+
+        /// <summary>Undoes <see cref="MinimizeWindowToTray"/>. Calls <see cref="ShowWindow"/> by default.</summary>
+        protected virtual void RestoreWindowFromTray (TWindow window) => this.ShowWindow(window);
 
         /// <summary>
         /// Runs <paramref name="action"/> once the activation change that is underway has finished: on the stack's UI
@@ -374,6 +447,13 @@ namespace AJut.UX
         {
             // It doesn't matter if a window is deactivated as long as another was activated
             if ((m_activeWindow != null) || (this.Root == null))
+            {
+                return;
+            }
+
+            // In the tray with the root, so there is nothing left to hide. Hiding them again would bring them back on WinUI3,
+            //  where hiding a window minimizes it.
+            if (m_childrenInTrayWithRoot != null)
             {
                 return;
             }

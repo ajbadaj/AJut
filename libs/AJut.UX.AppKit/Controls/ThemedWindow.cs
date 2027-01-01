@@ -61,6 +61,8 @@ namespace AJut.UX.Controls
         private NSView m_titleBarContent;
         private double m_borderThickness = kDefaultBorderThickness;
         private bool m_isTornDown;
+        private bool m_isMarkedInTray;
+        private bool m_minimizesToTrayOnceRestored;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>Creates a titled, closable, resizable window with AJut chrome, its contents sized to <paramref name="contentRect"/></summary>
@@ -190,6 +192,12 @@ namespace AJut.UX.Controls
         /// </summary>
         public event EventHandler<TitleStripDragEventArgs> TitleStripDragging;
 
+        /// <summary>
+        /// Raised when <see cref="IsMinimizedToTray"/> changes, for a <see cref="WindowManager"/>. AppKit says nothing when a window is
+        /// ordered out.
+        /// </summary>
+        internal event EventHandler<EventArgs> IsMinimizedToTrayChanged;
+
         private void OnChromePropertyChanged (object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(WindowChromeStateTracker.State)
@@ -289,7 +297,84 @@ namespace AJut.UX.Controls
             set => m_rootView.CornerRadius = value;
         }
 
+        /// <summary>
+        /// Whether the user closing the window minimizes it to the tray instead (see <see cref="MinimizeToTray"/>), false by default. That is its
+        /// close button, Close Window in the menu, and <see cref="RequestClose"/>. The window isn't closing then, so
+        /// <see cref="Closing"/> is not raised.
+        /// </summary>
+        /// <remarks>
+        /// The app needs to show a <see cref="TrayIcon"/> first, or the window closes after all (see
+        /// <see cref="CloseWithNoTrayIcon"/>). Close(), quitting, logging out and shutting down all still end it.
+        /// </remarks>
+        public bool CloseMinimizesToTray { get; set; }
+
+        /// <summary>
+        /// What the user closing the window does when <see cref="CloseMinimizesToTray"/> is on and the app has no
+        /// <see cref="TrayIcon"/> shown. The window really closes by default. An app that shows its window again from its Dock
+        /// icon (the app delegate's ApplicationShouldHandleReopen) can minimize it anyway.
+        /// </summary>
+        public eCloseWithNoTrayIcon CloseWithNoTrayIcon { get; set; }
+
+        /// <summary>Whether the window is minimized to the tray: hidden by <see cref="MinimizeToTray"/>, and not shown since</summary>
+        public bool IsMinimizedToTray => m_isMarkedInTray && !this.IsVisible;
+
         // ===========[ Public Interface Methods ]==============================
+        /// <summary>
+        /// Hides the window, leaving the app running. The child windows of a <see cref="WindowManager"/> built around it go with
+        /// it. A fullscreen or minimized window goes back to its normal size first. Does nothing to a window that isn't shown.
+        /// </summary>
+        /// <remarks>
+        /// To bring it back, such as when a <see cref="TrayIcon"/> is clicked, call NSApplication.Activate() and then
+        /// MakeKeyAndOrderFront. A zoomed window is still zoomed. Activate() alone doesn't show it.
+        /// </remarks>
+        public void MinimizeToTray ()
+        {
+            if (!this.IsVisible && !this.IsMiniaturized)
+            {
+                return;
+            }
+
+            // Ordering out a fullscreen window leaves its empty black space behind, and a minimized one stays in the Dock.
+            //  AppKit takes its time over leaving either, so the window goes once it has (see MinimizeToTrayIfWaitingTo).
+            bool isFullscreen = (this.StyleMask & NSWindowStyle.FullScreenWindow) == NSWindowStyle.FullScreenWindow;
+            if (isFullscreen || this.IsMiniaturized)
+            {
+                if (m_minimizesToTrayOnceRestored)
+                {
+                    return;
+                }
+
+                m_minimizesToTrayOnceRestored = true;
+                if (isFullscreen)
+                {
+                    this.ToggleFullScreen(null);
+                }
+                else
+                {
+                    this.Deminiaturize(null);
+                }
+
+                return;
+            }
+
+            // The window goes from under the pointer, and no exit is sure to come for that
+            m_chrome.SetSystemCaptionButtonPointer(null, null);
+
+            m_isMarkedInTray = true;
+            this.OrderOut(null);
+            this.IsMinimizedToTrayChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        public override void MakeKeyAndOrderFront (NSObject sender)
+        {
+            base.MakeKeyAndOrderFront(sender);
+
+            // The window isn't key yet if another app is in front, and it is back all the same. One that is still leaving
+            //  fullscreen or the Dock on its way to the tray goes there anyway: AppKit calls this itself for a window leaving
+            //  the Dock, so it doesn't say that anybody asked for the window.
+            this.UnmarkInTray();
+        }
+
         /// <summary>Asks the window to close the way its close button does, raising <see cref="Closing"/> first</summary>
         public void RequestClose ()
         {
@@ -300,6 +385,12 @@ namespace AJut.UX.Controls
         private void HandleKeyStateChanged (bool isKey)
         {
             m_chrome.IsActivated = isKey;
+            if (isKey)
+            {
+                // However it was shown, it is back
+                this.UnmarkInTray();
+            }
+
             this.KeyStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -311,11 +402,56 @@ namespace AJut.UX.Controls
             return args.Handled;
         }
 
+        private void UnmarkInTray ()
+        {
+            if (m_isMarkedInTray)
+            {
+                m_isMarkedInTray = false;
+                this.IsMinimizedToTrayChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        // AppKit asks this for the user's close and for PerformClose. Quitting, logging out and shutting down go through the
+        //  app's terminate, which doesn't ask, so minimizing to the tray here can't hold any of them up.
+        // https://developer.apple.com/documentation/appkit/nswindowdelegate/windowshouldclose(_:)
         private bool HandleShouldClose ()
         {
+            if (this.CloseMinimizesToTray)
+            {
+                if (TrayIconBase.IsAnyShown || (this.CloseWithNoTrayIcon == eCloseWithNoTrayIcon.MinimizesToTrayAnyway))
+                {
+                    this.MinimizeToTray();
+                    return false;
+                }
+
+                Logger.LogInfo("[WARNING] A window that minimizes to the tray when closed is really closing, since the app has no tray icon shown. CloseWithNoTrayIcon can change that.");
+            }
+
             var args = new CancelEventArgs();
             this.Closing?.Invoke(this, args);
             return !args.Cancel;
+        }
+
+        private void HandleDidExitFullscreen ()
+        {
+            this.RefreshWindowState();
+            this.InstallCaptionButtonWatchers();
+            this.MinimizeToTrayIfWaitingTo();
+        }
+
+        private void HandleDidDeminiaturize ()
+        {
+            this.RefreshWindowState();
+            this.MinimizeToTrayIfWaitingTo();
+        }
+
+        private void MinimizeToTrayIfWaitingTo ()
+        {
+            if (m_minimizesToTrayOnceRestored)
+            {
+                m_minimizesToTrayOnceRestored = false;
+                this.MinimizeToTray();
+            }
         }
 
         private void HandleWillClose ()
@@ -632,10 +768,7 @@ namespace AJut.UX.Controls
                 m_owner.RefreshWindowState();
             }
 
-            public override void DidDeminiaturize (NSNotification notification)
-            {
-                m_owner.RefreshWindowState();
-            }
+            public override void DidDeminiaturize (NSNotification notification) => m_owner.HandleDidDeminiaturize();
 
             public override void DidEnterFullScreen (NSNotification notification)
             {
@@ -643,11 +776,7 @@ namespace AJut.UX.Controls
                 m_owner.InstallCaptionButtonWatchers();
             }
 
-            public override void DidExitFullScreen (NSNotification notification)
-            {
-                m_owner.RefreshWindowState();
-                m_owner.InstallCaptionButtonWatchers();
-            }
+            public override void DidExitFullScreen (NSNotification notification) => m_owner.HandleDidExitFullscreen();
         }
     }
 }

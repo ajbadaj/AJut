@@ -22,9 +22,12 @@ namespace AJut.UX.Tests
         {
             StaTestThread.Run(() =>
             {
+                using var trayIcon = new StandInTrayIcon();
+                trayIcon.Show();
+
                 // 1. The strip puts its commands on the window it loads in. They are handed on to what stands in for that window
                 //     here: an element WPF counts as visible, in a handle that never is.
-                var strip = new WindowChromeButtonStrip();
+                var strip = new WindowChromeButtonStrip { AllowMinimizeToTray = true };
                 var window = new Window { Content = strip };
                 strip.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                 var root = new Grid();
@@ -35,7 +38,7 @@ namespace AJut.UX.Tests
                 using var source = new HwndSource(new HwndSourceParameters("strip test", 600, 60) { WindowStyle = 0 });
                 source.RootVisual = root;
                 RefreshCommands();
-                ICommand[] commands = { SystemCommands.MinimizeWindowCommand, SystemCommands.MaximizeWindowCommand, WindowXTA.ToggleFullscreenCommand };
+                ICommand[] commands = { SystemCommands.MinimizeWindowCommand, SystemCommands.MaximizeWindowCommand, WindowXTA.ToggleFullscreenCommand, WindowXTA.MinimizeToTrayCommand };
                 AssertEnabled(strip, commands, true, "Shown");
 
                 // 2. Hiding a window takes the focus from it, and WPF asks about every command again when the focus moves
@@ -47,6 +50,37 @@ namespace AJut.UX.Tests
                 root.Visibility = Visibility.Visible;
                 StaTestThread.PumpDispatcher();
                 AssertEnabled(strip, commands, true, "Shown again");
+                window.Close();
+            });
+        }
+
+        [TestMethod]
+        [DataRow(true, eCloseWithNoTrayIcon.ClosesWindow, true)]
+        [DataRow(false, eCloseWithNoTrayIcon.ClosesWindow, false)]
+        [DataRow(false, eCloseWithNoTrayIcon.MinimizesToTrayAnyway, true)]
+        public void WpfWindowChromeButtonStrip_MinimizeToTrayButton_NeedsAWayBack (bool showTrayIcon, eCloseWithNoTrayIcon closeWithNoTrayIcon, bool expected)
+        {
+            StaTestThread.Run(() =>
+            {
+                using var trayIcon = new StandInTrayIcon();
+                if (showTrayIcon)
+                {
+                    trayIcon.Show();
+                }
+
+                // A strip counts as visible only under a source, and its commands are put on the window it loads in
+                var strip = new WindowChromeButtonStrip { AllowMinimizeToTray = true };
+                var window = new Window { Content = strip };
+                WindowXTA.SetCloseWithNoTrayIcon(window, closeWithNoTrayIcon);
+                strip.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                var root = new Grid();
+                root.CommandBindings.AddRange(window.CommandBindings);
+                window.Content = null;
+                root.Children.Add(strip);
+                using var source = new HwndSource(new HwndSourceParameters("strip test", 600, 60) { WindowStyle = 0 });
+                source.RootVisual = root;
+
+                Assert.AreEqual(expected, WindowXTA.MinimizeToTrayCommand.CanExecute(null, strip));
                 window.Close();
             });
         }

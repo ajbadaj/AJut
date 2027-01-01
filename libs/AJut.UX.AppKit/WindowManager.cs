@@ -2,6 +2,7 @@ namespace AJut.UX
 {
     using System;
     using System.Collections.Generic;
+    using AJut.UX.Controls;
     using AppKit;
     using Foundation;
 
@@ -22,6 +23,8 @@ namespace AJut.UX
     //  - The children stay above the root in every style, as owned windows do on Windows, by window level (see
     //    ApplyChildLevel).
     //  - RootMinimizationRestoration follows the root into and out of the Dock.
+    //  - Minimizing the root to the tray takes the children with it when the root is a ThemedWindow, which says when it happens. AppKit
+    //    has no notification for a window being ordered out.
     //  - There are no global accelerators to hand out (WinUI3's GlobalAccelerators) and no commands to retarget (WPF's):
     //    the app's main menu and its key equivalents already reach whichever window is key, through the responder chain.
     //  - A Mac app keeps running when its root window closes, so a closed root ends the manager: its children close, and
@@ -95,6 +98,18 @@ namespace AJut.UX
         private void OnRootDidMiniaturize (object sender, NSNotificationEventArgs e) => this.OnRootMinimized();
         private void OnRootDidDeminiaturize (object sender, NSNotificationEventArgs e) => this.OnRootRestored();
 
+        private void OnRootIsMinimizedToTrayChanged (object sender, EventArgs e)
+        {
+            if (((ThemedWindow)sender).IsMinimizedToTray)
+            {
+                this.OnRootMinimizedToTray();
+            }
+            else
+            {
+                this.OnRootRestoredFromTray();
+            }
+        }
+
         // The children sit above the root only while the app is active (see ApplyChildLevel)
         private void OnAppActiveChanged (object sender, NSNotificationEventArgs e)
         {
@@ -151,6 +166,10 @@ namespace AJut.UX
             m_rootAppearanceWatch = root.AddObserver("appearance", NSKeyValueObservingOptions.New, this.OnRootAppearanceChanged);
             m_appDidBecomeActiveWatch = NSApplication.Notifications.ObserveDidBecomeActive(this.OnAppActiveChanged);
             m_appDidResignActiveWatch = NSApplication.Notifications.ObserveDidResignActive(this.OnAppActiveChanged);
+            if (root is ThemedWindow themedRoot)
+            {
+                themedRoot.IsMinimizedToTrayChanged += this.OnRootIsMinimizedToTrayChanged;
+            }
         }
 
         protected override void OnRootTeardown (NSWindow root)
@@ -165,6 +184,10 @@ namespace AJut.UX
             m_appDidBecomeActiveWatch = null;
             m_appDidResignActiveWatch?.Dispose();
             m_appDidResignActiveWatch = null;
+            if (root is ThemedWindow themedRoot)
+            {
+                themedRoot.IsMinimizedToTrayChanged -= this.OnRootIsMinimizedToTrayChanged;
+            }
         }
 
         protected override void OnChildTracked (NSWindow window)

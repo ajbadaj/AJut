@@ -136,7 +136,8 @@ namespace AJut.UX
             statusItem.Menu = PopupMenuButton.CreateMenu(this.MenuItems);
             try
             {
-                statusItem.Button.PerformClick(null);
+                // AppKit allows a click with no sender, but the .NET binding throws for a null one
+                statusItem.Button.PerformClick(statusItem.Button);
             }
             finally
             {

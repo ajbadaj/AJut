@@ -290,6 +290,71 @@ namespace AJut.UX.Tests
             return (manager, root, child);
         }
 
+        // ===========[ Minimizing the root to the tray ]=================================
+        [TestMethod]
+        public void OnRootMinimizedToTray_TakesTheVisibleChildren_AndOnlyThoseComeBack ()
+        {
+            (TestWindowManager manager, TestWindow _, TestWindow shown) = MakeManagerWithOneChild();
+            var hidden = new TestWindow("hidden");
+            manager.Track(hidden);
+            hidden.IsVisible = false;
+
+            manager.ReportRootMinimizedToTray();
+            Assert.IsFalse(shown.IsVisible);
+
+            manager.ReportRootRestoredFromTray();
+            Assert.IsTrue(shown.IsVisible);
+            Assert.IsFalse(hidden.IsVisible, "The app had hidden this one itself");
+        }
+
+        [TestMethod]
+        public void OnRootMinimizedToTray_Twice_StillBringsTheChildrenBack ()
+        {
+            (TestWindowManager manager, TestWindow _, TestWindow child) = MakeManagerWithOneChild();
+
+            manager.ReportRootMinimizedToTray();
+            manager.ReportRootMinimizedToTray();
+            manager.ReportRootRestoredFromTray();
+
+            Assert.IsTrue(child.IsVisible);
+        }
+
+        [TestMethod]
+        public void OnRootRestoredFromTray_ChildClosedWhileAway_StaysClosed ()
+        {
+            (TestWindowManager manager, TestWindow _, TestWindow child) = MakeManagerWithOneChild();
+            manager.ReportRootMinimizedToTray();
+            manager.ReportClosed(child);
+
+            manager.ReportRootRestoredFromTray();
+
+            Assert.IsFalse(child.IsVisible);
+        }
+
+        [TestMethod]
+        public void OnRootRestoredFromTray_RootWasNeverInTheTray_LeavesAHiddenChildHidden ()
+        {
+            (TestWindowManager manager, TestWindow _, TestWindow child) = MakeManagerWithOneChild();
+            child.IsVisible = false;
+
+            manager.ReportRootRestoredFromTray();
+
+            Assert.IsFalse(child.IsVisible);
+        }
+
+        [TestMethod]
+        public void RootMinimizedToTray_KeepsTheActivationOrder ()
+        {
+            (TestWindowManager manager, TestWindow root, TestWindow first) = MakeManagerWithOneChild();
+            var second = new TestWindow("second");
+            manager.Track(second);
+
+            manager.ReportRootMinimizedToTray();
+            manager.ReportRootRestoredFromTray();
+
+            CollectionAssert.AreEqual(new[] { second, first, root }, manager.ToList());
+        }
+
         // ===========[ Subclasses/structs ]====================================
         // A window that records what the manager did to it
         private sealed class TestWindow
@@ -326,6 +391,8 @@ namespace AJut.UX.Tests
 
             public void ReportRootMinimized () => this.OnRootMinimized();
             public void ReportRootRestored () => this.OnRootRestored();
+            public void ReportRootMinimizedToTray () => this.OnRootMinimizedToTray();
+            public void ReportRootRestoredFromTray () => this.OnRootRestoredFromTray();
 
             public void RunSettledActivationWork ()
             {

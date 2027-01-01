@@ -76,6 +76,23 @@ namespace AJut.UX.Tests
             CollectionAssert.AreEqual(Array.Empty<string>(), shell.TakeCalls());
         }
 
+        [TestMethod]
+        public void IsAnyShown_UntilTheLastShownIconIsHiddenOrDisposed ()
+        {
+            var first = new TestTrayIcon(new StandInShell());
+            using var second = new TestTrayIcon(new StandInShell());
+            Assert.IsFalse(TrayIconBase.IsAnyShown);
+
+            first.Show();
+            second.Show();
+            second.Hide();
+            Assert.IsTrue(TrayIconBase.IsAnyShown);
+
+            first.Dispose();
+            first.Dispose();
+            Assert.IsFalse(TrayIconBase.IsAnyShown);
+        }
+
         /// <summary>A change of the display's scale announces a new taskbar too, when the old one kept its icons</summary>
         [TestMethod]
         public void ATaskbarThatStillHasTheIcon_HasItChangedInstead ()
