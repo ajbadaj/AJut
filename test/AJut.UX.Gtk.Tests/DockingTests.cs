@@ -201,11 +201,10 @@ namespace AJut.UX.Tests
         public void OnlyPanelInAPane_DroppedOnTheOtherPane_FoldsTheSplitAndJoinsIt ()
         {
             this.OpenSplit();
-            DockZoneView left = GtkTestThread.Run(() => m_root.ChildZoneViews[0]);
-            DockZoneView right = GtkTestThread.Run(() => m_root.ChildZoneViews[1]);
-            this.DragHeaderOut(left);
-            this.DropOn(right, eDockInsertionDirection.AddToTabbedDisplay);
+            this.DragHeaderOut(GtkTestThread.Run(() => m_root.ChildZoneViews[0]));
             GtkTestThread.WaitUntil(() => m_root.ViewModel.Children.Count == 0, "the split folded away");
+            this.DropOn(m_root, eDockInsertionDirection.AddToTabbedDisplay);
+            GtkTestThread.WaitUntil(() => m_root.ViewModel.DockedContent.Count == 2, "the panel joined the other");
             Assert.AreEqual("Two,One", GtkTestThread.Run(() => this.Titles(m_root.ViewModel)));
             GtkTestThread.WaitUntil(() => m_root.Leaf.Tabs?.Tabs.Count == 2, "both show as tabs");
         }
@@ -214,9 +213,11 @@ namespace AJut.UX.Tests
         public void Zone_DroppedOnTheSideOfTheSplitBesideIt_LandsBesideTheWholeSplit ()
         {
             this.OpenSplitBeside("One", "Two", "Three");
-            DockZoneView right = GtkTestThread.Run(() => m_root.ChildZoneViews[1]);
             this.DragHeaderOut(GtkTestThread.Run(() => m_root.ChildZoneViews[0]));
-            this.DropOnSplit(right, eDockInsertionDirection.Right);
+
+            // With that gone, the split beside it is all there is
+            GtkTestThread.WaitUntil(() => (m_root.ViewModel.Orientation == eDockOrientation.Vertical) && m_root.ChildZoneViews.All(z => z.GetHeight() > 0), "the split took the whole root");
+            this.DropOnSplit(m_root, eDockInsertionDirection.Right);
             Assert.AreEqual(eDockOrientation.Horizontal, GtkTestThread.Run(() => m_root.ViewModel.Orientation));
             Assert.AreEqual("Two,Three|One", GtkTestThread.Run(() => String.Join("|", m_root.ViewModel.Children.Select(this.TitlesUnder))));
         }
@@ -225,9 +226,10 @@ namespace AJut.UX.Tests
         public void Zone_DroppedOnTheSideOfItsOwnSplit_LandsBesideWhatIsLeftOfIt ()
         {
             this.OpenSplitBeside("One", "Two", "Three");
-            DockZoneView right = GtkTestThread.Run(() => m_root.ChildZoneViews[1]);
-            this.DragHeaderOut(GtkTestThread.Run(() => right.ChildZoneViews[0]));
-            this.DropOnSplit(right, eDockInsertionDirection.Right);
+            this.DragHeaderOut(GtkTestThread.Run(() => m_root.ChildZoneViews[1].ChildZoneViews[0]));
+            GtkTestThread.WaitUntil(() => m_root.ChildZoneViews.All(z => (z.ChildZoneViews.Count == 0) && (z.GetWidth() > 0)), "what is left of the split took its room");
+            this.DropOn(GtkTestThread.Run(() => m_root.ChildZoneViews[1]), eDockInsertionDirection.Right);
+            GtkTestThread.WaitUntil(() => !m_docking.IsZoneDragDropUnderway && (m_root.ViewModel.Children.Count == 3), "the drag is over");
             Assert.AreEqual("One|Three|Two", GtkTestThread.Run(() => String.Join("|", m_root.ViewModel.Children.Select(this.TitlesUnder))));
         }
 
@@ -478,7 +480,8 @@ namespace AJut.UX.Tests
         {
             ShowRoomPanel[] panels = this.Open(false, "One", "Two");
             this.DragTabOut(this.Tab(1));
-            GtkTestThread.Run(() => m_root.ClosePanel(panels[1].DockingAdapter));
+            GtkTestThread.WaitUntil(() => this.Titles(m_root.ViewModel) == "One", "the panel left its tabs");
+            Assert.IsTrue(GtkTestThread.Run(() => panels[1].DockingAdapter.Location.RequestCloseAndRemoveDockedContent(panels[1].DockingAdapter)));
             HiddenPointer.MoveTo(m_window, 1.2, 1.2);
             HiddenPointer.Release();
             GtkTestThread.WaitUntil(() => !m_docking.IsZoneDragDropUnderway, "the drag is over");
@@ -1131,7 +1134,7 @@ namespace AJut.UX.Tests
         {
             DockZoneView zone = GtkTestThread.Run(() => (howTheLastOneEnded == eDragEnd.Docked) ? m_root.ChildZoneViews[0] : m_root);
             this.DragHeaderOut(zone);
-            HoverOver(zone);
+            HoverOver(m_root);
         }
 
         // By a drop target that takes nothing, only to be asked about each drag that comes over the window

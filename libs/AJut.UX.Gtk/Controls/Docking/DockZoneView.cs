@@ -317,10 +317,10 @@ namespace AJut.UX.Controls
             this.Docking?.DragFromHeader(this, gesture, this.PointFrom(widget, x, y));
         }
 
-        /// <summary>A tab dragged up or down out of its strip: the manager runs the drag, with the tab faded where it is</summary>
+        /// <summary>A tab dragged up or down out of its strip: the manager runs the drag, and takes the panel out of its tabs</summary>
         internal void BeginTabDrag (Gtk.GestureDrag gesture, DockTabView tab)
         {
-            this.Docking?.DragPanel(this, tab.Panel, tab, gesture);
+            this.Docking?.DragPanel(this, tab.Panel, gesture);
         }
 
         /// <summary>
