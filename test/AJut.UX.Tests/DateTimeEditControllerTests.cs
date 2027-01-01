@@ -74,6 +74,58 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        [DataRow(null, true, DisplayName = "The seconds are not shown")]
+        [DataRow("yyyy-MM-dd", false, DisplayName = "The time of day is not shown")]
+        [DataRow("MMM d", false, DisplayName = "The year is not shown")]
+        public void DateTimeEditController_TextTypedBackToWhatItWas_IsNoEdit (string displayFormat, bool includeTime)
+        {
+            var held = new DateTime(2024, 3, 4, 10, 30, 45);
+            var host = new TestHost();
+            host.Controller.IncludeTime = includeTime;
+            host.Controller.DisplayFormat = displayFormat;
+            host.Controller.Value = held;
+            string shown = host.ShownText;
+
+            host.Type(shown + "x");
+            Assert.IsTrue(host.Controller.HasUncommittedText);
+            host.Type(shown);
+
+            Assert.IsFalse(host.Controller.HasUncommittedText);
+            Assert.IsTrue(host.Controller.IsTextValid);
+            Assert.IsNull(host.Controller.CurrentToolTip);
+            Assert.IsFalse(host.Controller.CommitText());
+            Assert.AreEqual(held, host.Controller.Value);
+            Assert.AreEqual(0, host.UserEdits.Count);
+        }
+
+        [TestMethod]
+        public void DateTimeEditController_FormatChangedWhileTyping_TheTextToTypeBackToIsTheNewOne ()
+        {
+            var host = new TestHost(new DateTime(2026, 3, 4));
+            string typed = host.ShownText + "x";
+            host.Type(typed);
+            host.Controller.DisplayFormat = "yyyy-MM-dd";
+            Assert.AreEqual(typed, host.Controller.Text, "What is typed is left alone");
+
+            host.Type("2026-03-04");
+
+            Assert.IsFalse(host.Controller.HasUncommittedText);
+        }
+
+        [TestMethod]
+        public void DateTimeEditController_FormatChangedToWhatIsTyped_IsNoEdit ()
+        {
+            var held = new DateTime(2026, 3, 4, 10, 30, 45);
+            var host = new TestHost(held);
+            host.Type("2026-03-04");
+
+            host.Controller.DisplayFormat = "yyyy-MM-dd";
+
+            Assert.IsFalse(host.Controller.CommitText());
+            Assert.AreEqual(held, host.Controller.Value);
+        }
+
+        [TestMethod]
         public void DateTimeEditController_TextShownByTheController_IsNotTakenAsTyping ()
         {
             // Android and UIKit raise their text changed event for a set from code too, which the host passes straight on
@@ -99,6 +151,28 @@ namespace AJut.UX.Tests
             Assert.AreEqual(0, host.UserEdits.Count);
             Assert.AreEqual(1, host.CodeChanges);
             Assert.AreEqual(0, host.PersonChanges);
+        }
+
+        // A field goes from one item to the next while something is typed in it. Two unset dates are the usual case.
+        [TestMethod]
+        [DataRow(false, DisplayName = "No value")]
+        [DataRow(true, DisplayName = "The same date")]
+        public void DateTimeEditController_ValueHeldAlreadySetFromCode_ReplacesWhatWasTyped (bool hasValue)
+        {
+            DateTime? held = hasValue ? new DateTime(2026, 3, 4) : null;
+            var host = new TestHost(held);
+            string shownBefore = host.ShownText;
+            host.Type("2026-12-24");
+
+            host.Controller.Value = held;
+
+            Assert.IsFalse(host.Controller.HasUncommittedText);
+            Assert.AreEqual(shownBefore, host.Controller.Text);
+            Assert.IsNull(host.Controller.CurrentToolTip);
+            Assert.IsFalse(host.Controller.CommitText(), "Nothing typed is left to take");
+            Assert.AreEqual(held, host.Controller.Value);
+            Assert.AreEqual(0, host.CodeChanges, "The value is the one it was");
+            Assert.AreEqual(0, host.UserEdits.Count);
         }
 
         [TestMethod]

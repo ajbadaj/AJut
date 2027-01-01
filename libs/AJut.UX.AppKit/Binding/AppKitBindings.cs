@@ -205,7 +205,12 @@ namespace AJut.UX.CodeBinding
             );
 
             set.Add(new EditDateTimeLink(dateControl, channel.OnTargetEdited));
+
+            // The channel leaves a control alone that holds the value already, but something may be typed in it for another item
+            set.Watch(source, propertyName, _ReplaceTypedText);
             return channel;
+
+            void _ReplaceTypedText () => dateControl.EditDateTime = readSource();
         }
 
         /// <summary>Binds a ToggleStrip's selected item both ways</summary>

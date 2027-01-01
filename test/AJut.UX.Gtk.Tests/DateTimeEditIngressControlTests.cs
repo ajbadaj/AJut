@@ -264,6 +264,95 @@ namespace AJut.UX.Tests
             Assert.AreEqual(new TimeSpan(12, 5, 0), editor.Time);
         });
 
+        // What each comes to is TimeOfDayRules', as on WPF. A box with no hour or minute in it goes back to the one it had.
+        [TestMethod]
+        [DataRow(8, "15", true, 15, "3", DisplayName = "15 at 8 AM")]
+        [DataRow(12, "15", true, 15, "3", DisplayName = "15 at noon")]
+        [DataRow(20, "0", true, 0, "12", DisplayName = "0 at 8 PM")]
+        [DataRow(15, "9", true, 21, "9", DisplayName = "9 at 3 PM")]
+        [DataRow(8, "", true, 8, "8", DisplayName = "Cleared, on a twelve hour clock")]
+        [DataRow(8, "", false, 8, "8", DisplayName = "Cleared, on a twenty four hour clock")]
+        [DataRow(8, "99", true, 8, "8", DisplayName = "No hour, on a twelve hour clock")]
+        [DataRow(8, "99", false, 8, "8", DisplayName = "No hour, on a twenty four hour clock")]
+        [DataRow(8, "15", false, 15, "15", DisplayName = "15 on a twenty four hour clock")]
+        public void HourTyped_IsReadAsAnHour_OrPutBack (int hour, string typed, bool usesTwelveHourClock, int expected, string shown) => GtkTestThread.Run(() =>
+        {
+            TimeOfDayEditor editor = TimeOfDayEditor.New();
+            int picks = 0;
+            editor.TimePicked += (sender, e) => ++picks;
+            editor.Show(new TimeSpan(hour, 5, 0), usesTwelveHourClock);
+            editor.Hour.SetText(typed);
+            editor.TakeWhatIsTyped();
+            Assert.AreEqual(new TimeSpan(expected, 5, 0), editor.Time);
+            Assert.AreEqual(shown, editor.Hour.GetText());
+            Assert.AreEqual(expected == hour ? 0 : 1, picks);
+        });
+
+        [TestMethod]
+        [DataRow("", 45, DisplayName = "Cleared")]
+        [DataRow("75", 45, DisplayName = "No minute")]
+        [DataRow("7", 7)]
+        public void MinuteTyped_IsReadAsAMinute_OrPutBack (string typed, int expected) => GtkTestThread.Run(() =>
+        {
+            TimeOfDayEditor editor = TimeOfDayEditor.New();
+            int picks = 0;
+            editor.TimePicked += (sender, e) => ++picks;
+            editor.Show(new TimeSpan(8, 45, 0), usesTwelveHourClock: true);
+            editor.Minute.SetText(typed);
+            editor.TakeWhatIsTyped();
+            Assert.AreEqual(new TimeSpan(8, expected, 0), editor.Time);
+            Assert.AreEqual(expected.ToString("00"), editor.Minute.GetText());
+            Assert.AreEqual(expected == 45 ? 0 : 1, picks);
+        });
+
+        // Ctrl with End or Home, in the box
+        [TestMethod]
+        [DataRow(Gtk.SpinType.End, true, 23)]
+        [DataRow(Gtk.SpinType.End, false, 23)]
+        [DataRow(Gtk.SpinType.Home, true, 0)]
+        [DataRow(Gtk.SpinType.Home, false, 0)]
+        public void HourSentToItsEnd_IsTheLastOrFirstOfTheDay (Gtk.SpinType spin, bool usesTwelveHourClock, int expected) => GtkTestThread.Run(() =>
+        {
+            TimeOfDayEditor editor = TimeOfDayEditor.New();
+            editor.Show(new TimeSpan(20, 30, 0), usesTwelveHourClock);
+            editor.Hour.Spin(spin, 1);
+            Assert.AreEqual(new TimeSpan(expected, 30, 0), editor.Time);
+        });
+
+        // As a screen reader sets it, on the clock that shows
+        [TestMethod]
+        [DataRow(true, 16)]
+        [DataRow(false, 4)]
+        public void HourSetToANumber_IsThatHourOnTheClockShown (bool usesTwelveHourClock, int expected) => GtkTestThread.Run(() =>
+        {
+            TimeOfDayEditor editor = TimeOfDayEditor.New();
+            editor.Show(new TimeSpan(20, 30, 0), usesTwelveHourClock);
+            editor.Hour.SetValue(4);
+            Assert.AreEqual(new TimeSpan(expected, 30, 0), editor.Time);
+        });
+
+        // Holding a button goes on from what the last step came to
+        [TestMethod]
+        public void TwelveHourClock_SteppedAllTheWayAround_ShowsEachHourOnce () => GtkTestThread.Run(() =>
+        {
+            const int kHoursPerDay = 24;
+
+            TimeOfDayEditor editor = TimeOfDayEditor.New();
+            editor.Show(new TimeSpan(0, 30, 0), usesTwelveHourClock: true);
+            for (int hour = 1; hour <= kHoursPerDay; ++hour)
+            {
+                editor.Hour.Spin(Gtk.SpinType.StepForward, 1);
+                Assert.AreEqual(new TimeSpan(hour % kHoursPerDay, 30, 0), editor.Time);
+                Assert.AreEqual(((hour + 11) % 12 + 1).ToString(), editor.Hour.GetText());
+            }
+
+            for (int hour = kHoursPerDay - 1; hour >= 0; --hour)
+            {
+                editor.Hour.Spin(Gtk.SpinType.StepBackward, 1);
+                Assert.AreEqual(new TimeSpan(hour, 30, 0), editor.Time);
+            }
+        });
+
         // ===========[ Binding, and letting go ]===================================
         [TestMethod]
         public void BindEditDateTime_GoesBothWays_AndLetsGoOnDispose ()
@@ -282,6 +371,54 @@ namespace AJut.UX.Tests
                 m_control.EditDateTime = kStart;
                 Assert.IsNull(model.Due, "Let go of");
             });
+        }
+
+        // The keyboard stays in the field as its window goes inactive, and the typed date waits there
+        [TestMethod]
+        [DataRow(false, DisplayName = "Bound to it")]
+        [DataRow(true, DisplayName = "The source the items show through says so")]
+        public void NextItemShownWithTheSameValue_IsNotGivenTheDateTypedForTheLast (bool isSourceShared)
+        {
+            var first = new DateSampleModel();
+            var next = new DateSampleModel();
+            DateSampleModel shown = first;
+            var shared = new DateSampleModel();
+            BindingSet bindings = GtkTestThread.Run(() => new BindingSet());
+            this.Show(control =>
+            {
+                control.EditDateTime = null;
+                _Bind(control, isSourceShared ? shared : first);
+            });
+            this.TypeOver("2026-07-08");
+            this.SwitchToSecondWindow();
+            Assert.AreEqual("2026-07-08", this.ReadText());
+
+            GtkTestThread.Run(() =>
+            {
+                shown = next;
+                if (isSourceShared)
+                {
+                    shared.Due = kStart;
+                }
+                else
+                {
+                    bindings.Dispose();
+                    bindings = new BindingSet();
+                    _Bind(m_control, next);
+                }
+
+                Assert.AreEqual(String.Empty, m_control.TextField.GetText());
+                m_other.GrabFocus();
+                Assert.IsNull(next.Due);
+                Assert.IsNull(first.Due);
+                bindings.Dispose();
+            });
+            Assert.AreEqual(0, m_edits.Count);
+
+            void _Bind (DateTimeEditIngressControl control, DateSampleModel source)
+            {
+                bindings.BindEditDateTime(control, source, nameof(DateSampleModel.Due), () => shown.Due, value => shown.Due = value);
+            }
         }
 
         [TestMethod]

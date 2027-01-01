@@ -1,5 +1,6 @@
 namespace AJut.UX.Tests
 {
+    using System;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Input;
@@ -66,6 +67,113 @@ namespace AJut.UX.Tests
             });
         }
 
+        // Bindings are handed the next object one after another, so a limit can arrive while Value still holds, and is
+        //  still bound to, the last object's number
+        [TestMethod]
+        [DataRow(true, 10, false, DisplayName = "Maximum before Value")]
+        [DataRow(false, 10, false, DisplayName = "Value before Maximum")]
+        [DataRow(true, 50, false, DisplayName = "Maximum before Value, the same number in both")]
+        [DataRow(true, 10, true, DisplayName = "Maximum before Value, the object one step down the path")]
+        public void WpfNumericEditor_NextObjectShown_ItsLimitIsNotWrittenIntoTheLastOne (bool isLimitBoundFirst, int nextValue, bool isNested)
+        {
+            StaTestThread.Run(() =>
+            {
+                var last = new LimitedNumber { Value = 50, Maximum = 100 };
+                var next = new LimitedNumber { Value = nextValue, Maximum = 20 };
+                var holder = new LimitedNumberHolder { Shown = last };
+                string prefix = isNested ? "Shown." : String.Empty;
+                var editor = new NumericEditor { DataContext = isNested ? holder : last };
+                if (isLimitBoundFirst)
+                {
+                    editor.SetBinding(NumericEditor.MaximumProperty, prefix + nameof(LimitedNumber.Maximum));
+                    editor.SetBinding(NumericEditor.ValueProperty, prefix + nameof(LimitedNumber.Value));
+                }
+                else
+                {
+                    editor.SetBinding(NumericEditor.ValueProperty, prefix + nameof(LimitedNumber.Value));
+                    editor.SetBinding(NumericEditor.MaximumProperty, prefix + nameof(LimitedNumber.Maximum));
+                }
+
+                var test = new EditorUnderTest(editor);
+                StaTestThread.PumpDispatcher();
+                Assert.AreEqual("50", test.TextBox.Text);
+
+                holder.Shown = next;
+                editor.DataContext = isNested ? holder : next;
+                StaTestThread.PumpDispatcher();
+
+                // A number that arrives when its limit is there already only shows capped
+                Assert.AreEqual(50, last.Value);
+                Assert.AreEqual(nextValue, next.Value);
+                Assert.AreEqual(nextValue, editor.Value);
+                Assert.AreEqual(Math.Min(nextValue, 20).ToString(), test.TextBox.Text);
+            });
+        }
+
+        // The same, with the limits and the number handed on by one object that stays, and says one after another that they changed. The number
+        //  is the next object's from the first of them on, so writing a capped one before all have arrived would put a wrong one into it.
+        [TestMethod]
+        [DataRow(10, 0, 20, DisplayName = "The next range is below the last number")]
+        [DataRow(250, 200, 300, DisplayName = "The next range is above the last number")]
+        public void WpfNumericEditor_NextObjectShownThroughOneThatStays_NeitherNumberChanges (int nextValue, int nextMinimum, int nextMaximum)
+        {
+            StaTestThread.Run(() =>
+            {
+                var last = new LimitedNumber { Value = 50, Minimum = 0, Maximum = 100 };
+                var next = new LimitedNumber { Value = nextValue, Minimum = nextMinimum, Maximum = nextMaximum };
+                var view = new CurrentNumber(last);
+                var editor = new NumericEditor { DataContext = view };
+                editor.SetBinding(NumericEditor.MinimumProperty, nameof(CurrentNumber.Minimum));
+                editor.SetBinding(NumericEditor.MaximumProperty, nameof(CurrentNumber.Maximum));
+                editor.SetBinding(NumericEditor.ValueProperty, nameof(CurrentNumber.Value));
+                var test = new EditorUnderTest(editor);
+                StaTestThread.PumpDispatcher();
+
+                view.Show(next);
+                StaTestThread.PumpDispatcher();
+
+                Assert.AreEqual(50, last.Value);
+                Assert.AreEqual(nextValue, next.Value);
+                Assert.AreEqual(nextValue.ToString(), test.TextBox.Text);
+            });
+        }
+
+        [TestMethod]
+        [DataRow(false, DisplayName = "Set")]
+        [DataRow(true, DisplayName = "Bound")]
+        public void WpfNumericEditor_MaximumLoweredOnTheObjectShown_ValueIsTheCappedNumber (bool isBound)
+        {
+            StaTestThread.Run(() =>
+            {
+                var shown = new LimitedNumber { Value = 50, Maximum = 100 };
+                var editor = new NumericEditor { DataContext = shown, Value = 50, Maximum = 100 };
+                if (isBound)
+                {
+                    editor.SetBinding(NumericEditor.MaximumProperty, nameof(LimitedNumber.Maximum));
+                    editor.SetBinding(NumericEditor.ValueProperty, nameof(LimitedNumber.Value));
+                }
+
+                var test = new EditorUnderTest(editor);
+                StaTestThread.PumpDispatcher();
+                if (isBound)
+                {
+                    shown.Maximum = 20;
+                }
+                else
+                {
+                    editor.Maximum = 20;
+                }
+
+                Assert.AreEqual("20", test.TextBox.Text, "It shows at once");
+                StaTestThread.PumpDispatcher();
+                Assert.AreEqual(20, editor.Value);
+                Assert.AreEqual(isBound ? 20 : 50, shown.Value);
+
+                test.Press(Key.Down);
+                Assert.AreEqual(19, editor.Value);
+            });
+        }
+
         [TestMethod]
         [DataRow(0.5, Key.Up, 6, DisplayName = "Half a step up")]
         [DataRow(0.5, Key.Down, 4, DisplayName = "Half a step down")]
@@ -85,6 +193,60 @@ namespace AJut.UX.Tests
         }
 
         // ===========[ Subclasses/structs ]===================================
+        private sealed class LimitedNumber : NotifyPropertyChanged
+        {
+            private int m_value;
+            private object m_minimum;
+            private object m_maximum;
+
+            public int Value
+            {
+                get => m_value;
+                set => this.SetAndRaiseIfChanged(ref m_value, value);
+            }
+
+            public object Minimum
+            {
+                get => m_minimum;
+                set => this.SetAndRaiseIfChanged(ref m_minimum, value);
+            }
+
+            public object Maximum
+            {
+                get => m_maximum;
+                set => this.SetAndRaiseIfChanged(ref m_maximum, value);
+            }
+        }
+
+        private sealed class CurrentNumber (LimitedNumber current) : NotifyPropertyChanged
+        {
+            public object Minimum => current.Minimum;
+            public object Maximum => current.Maximum;
+
+            public int Value
+            {
+                get => current.Value;
+                set => current.Value = value;
+            }
+
+            public void Show (LimitedNumber next)
+            {
+                current = next;
+                this.RaisePropertiesChanged(nameof(this.Minimum), nameof(this.Maximum), nameof(this.Value));
+            }
+        }
+
+        private sealed class LimitedNumberHolder : NotifyPropertyChanged
+        {
+            private LimitedNumber m_shown;
+
+            public LimitedNumber Shown
+            {
+                get => m_shown;
+                set => this.SetAndRaiseIfChanged(ref m_shown, value);
+            }
+        }
+
         /// <summary>A NumericEditor with its template applied and its text box focused</summary>
         private sealed class EditorUnderTest
         {

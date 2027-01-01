@@ -326,18 +326,38 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The lowest allowed value; negative infinity (the default) is unconstrained. It caps from the next edit on.</summary>
+        /// <summary>
+        /// The lowest allowed value; negative infinity (the default) is unconstrained. A value below it shows as it, and
+        /// becomes it with the next edit or step.
+        /// </summary>
         public double Minimum
         {
             get => m_minimum;
-            set => m_minimum = value;
+            set
+            {
+                if (m_minimum != value)
+                {
+                    m_minimum = value;
+                    this.ShowValueUnderItsLimits();
+                }
+            }
         }
 
-        /// <summary>The highest allowed value; positive infinity (the default) is unconstrained. It caps from the next edit on.</summary>
+        /// <summary>
+        /// The highest allowed value; positive infinity (the default) is unconstrained. A value above it shows as it, and
+        /// becomes it with the next edit or step.
+        /// </summary>
         public double Maximum
         {
             get => m_maximum;
-            set => m_maximum = value;
+            set
+            {
+                if (m_maximum != value)
+                {
+                    m_maximum = value;
+                    this.ShowValueUnderItsLimits();
+                }
+            }
         }
 
         /// <summary>The step for a tap on a nudge button, or an arrow key with no modifier.</summary>
@@ -569,6 +589,15 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]===================================
+        // An editor with no value yet shows nothing, and a limit is nothing to show
+        private void ShowValueUnderItsLimits ()
+        {
+            if (m_value != null)
+            {
+                this.Value = m_value;
+            }
+        }
+
         // The bubble is ErrorBubble's, which DateTimeEditIngressControl shows the same way
         private void ShowErrorBubble ()
         {
