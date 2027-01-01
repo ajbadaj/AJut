@@ -509,6 +509,7 @@ namespace AJut.UX.Controls
             m_popover.SetPosition(Gtk.PositionType.Bottom);
             m_popover.SetOffset(0, kPopoverGap);
             m_popover.OnClosed += WeakRelay.For<DateTimeEditIngressControl, Gtk.Popover>(this, OnPopoverClosed);
+            m_popover.LetGoOfWindowOnceClosed();
             m_popover.SetParent(this);
 
             // At the button, rather than the middle of the control

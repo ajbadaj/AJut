@@ -39,7 +39,7 @@ namespace AJut.UX.Controls
             Gtk.PopoverMenu menu = Gtk.PopoverMenu.NewFromModelFull(BuildModel(shown, actions, ref actionCount), Gtk.PopoverMenuFlags.Nested);
             menu.InsertActionGroup(kActionGroup, actions);
             menu.SetHasArrow(false);
-            AddIcons(menu, shown);
+            FinishMenu(menu, shown);
             return menu;
         }
 
@@ -86,9 +86,11 @@ namespace AJut.UX.Controls
         private static bool IsChecked (PopupMenuItem item) => item.IsCheckable && item.IsChecked && !item.HasSubmenu;
         private static void OnPicked (PopupMenuItem item, Gio.SimpleAction action, Gio.SimpleAction.ActivateSignalArgs e) => item.Invoke();
 
-        // The entries are in the menu in the order of the items, without the separators, and a submenu is inside its own entry
-        private static void AddIcons (Gtk.Popover menu, IEnumerable<PopupMenuItem> items)
+        // What GTK has no way to ask for in the model: the icons, and letting go of the window of a menu or submenu that has closed. The
+        //  entries are in the menu in the order of the items, without the separators, and a submenu is inside its own entry.
+        private static void FinishMenu (Gtk.Popover menu, IEnumerable<PopupMenuItem> items)
         {
+            menu.LetGoOfWindowOnceClosed();
             var entries = new List<Gtk.Widget>();
             FindEntries(menu, entries);
             foreach ((Gtk.Widget entry, PopupMenuItem item) in entries.Zip(items.Where(item => !item.IsSeparator)))
@@ -106,7 +108,7 @@ namespace AJut.UX.Controls
                 {
                     if (child is Gtk.Popover submenu)
                     {
-                        AddIcons(submenu, item.Items);
+                        FinishMenu(submenu, item.Items);
                     }
                 }
             }
