@@ -32,8 +32,9 @@ namespace AJut.UX.Controls
     // on WinUI3. The caret is what does it: a Gtk.Text always keeps its caret in view, so it goes
     // to the end.
     //
-    // The dialog belongs to the control's window and holds it until it closes. A control taken out
-    // of its window closes the dialog with nothing chosen.
+    // The dialog belongs to the control's window, which goes on working while it is open. Another click
+    // on the browse button opens it anew, in front. A control taken out of its window closes the
+    // dialog with nothing chosen.
     //
     // The path is a Gtk.Text, GTK's editable text with no frame of its own, so selecting, copying,
     // undo and input methods are GTK's. It takes the AJut palette through the "ajut-path" rules in
@@ -618,13 +619,17 @@ namespace AJut.UX.Controls
 
         private void Browse ()
         {
-            if ((m_openDialog != null) || !(this.GetRoot() is Gtk.Window window))
+            if (!(this.GetRoot() is Gtk.Window window))
             {
                 return;
             }
 
-            // 1. What every kind of dialog takes
+            // 1. What every kind of dialog takes. The window goes on working while it is open, since a desktop can put the window in front of
+            //     it (WSL's does), and a window that waited for a dialog nobody can see would look like it hung. One that is open already can
+            //     be out of sight that way, and there is no way to ask every desktop to raise it, so a new one takes its place.
+            this.CloseDialog();
             Gtk.FileDialog dialog = Gtk.FileDialog.New();
+            dialog.SetModal(false);
             if (!String.IsNullOrEmpty(m_browsePrompt))
             {
                 dialog.SetTitle(m_browsePrompt);

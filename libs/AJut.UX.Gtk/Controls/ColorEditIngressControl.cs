@@ -9,8 +9,10 @@ namespace AJut.UX.Controls
     // control of the same name. EditColor is AJut.UX's ColorArgb, as on every non-XAML stack, so it is
     // also the editor a PropertyGrid uses for the "ColorArgb" editor key.
     //
-    // The picker is GTK's own color dialog, which belongs to the swatch's window and holds it until it
-    // closes. It gives its color once, when it is accepted, so EditColor changes and UserEditComplete
+    // The picker is GTK's own color dialog, which belongs to the swatch's window. The window goes on
+    // working while it is open, since a desktop can put the window in front of it (WSL's does), and a
+    // window that waited for a dialog nobody can see would look like it hung. Clicking the swatch again
+    // opens the dialog anew, in front. It gives its color once, when it is accepted, so EditColor changes and UserEditComplete
     // is raised then, one right after the other. The other stacks' pickers also show each color on the
     // way there, and GTK's has no way to say what it is at. A swatch taken out of its window, or made
     // read-only, closes the dialog with nothing chosen.
@@ -143,16 +145,21 @@ namespace AJut.UX.Controls
 
         private void OpenDialog ()
         {
-            if (this.ShowEditDisplay || !(this.GetRoot() is Gtk.Window window))
+            if (!(this.GetRoot() is Gtk.Window window))
             {
                 return;
             }
+
+            // One that is open already can be out of sight behind the window, and there is no way to ask every desktop to raise it
+            this.CloseDialog();
 
             // Each dialog has its own cancellable, which is also how an answer is told from one that comes after its dialog was given up on
             Gio.Cancellable session = Gio.Cancellable.New();
             m_openDialog = session;
             this.QueueDraw();
-            Gtk.ColorDialog.New().ChooseColor(window, m_editColor, session, _OnClosed);
+            Gtk.ColorDialog dialog = Gtk.ColorDialog.New();
+            dialog.SetModal(false);
+            dialog.ChooseColor(window, m_editColor, session, _OnClosed);
 
             void _OnClosed (ColorArgb? chosen)
             {
