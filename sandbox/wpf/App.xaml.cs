@@ -144,6 +144,8 @@ namespace TheAJutShowRoom
             OtherLaunches.Insert(0, $"{DateTime.Now:T}   {e.Arguments.Count} argument(s): [{String.Join("] [", e.Arguments)}]   from {e.WorkingFolder}");
             if (this.MainWindow is Window window)
             {
+                // It may be in the tray, where activating it alone would give the focus to a window nobody can see
+                window.Show();
                 if (window.WindowState == WindowState.Minimized)
                 {
                     SystemCommands.RestoreWindow(window);
