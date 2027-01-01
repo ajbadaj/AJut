@@ -1,6 +1,7 @@
 namespace TheAJutShowRoom
 {
     using System;
+    using System.Collections.ObjectModel;
     using System.ComponentModel;
     using System.Diagnostics;
     using System.IO;
@@ -55,6 +56,9 @@ namespace TheAJutShowRoom
 
             // Add an entry to the log so we know we got this far!
             Logger.LogInfo("Starting up AJut Show Room");
+
+            // Lives as long as the app, so it's never unsubscribed
+            AJutSingleInstanceApp.AnotherLaunchArrived += this.OnAnotherLaunchArrived;
         }
 
         protected override void OnStartup (StartupEventArgs e)
@@ -94,6 +98,9 @@ namespace TheAJutShowRoom
         public static string AJut_Ux_Wpf_Version { get; }
         public static StackNavFlowController Pages { get; }
 
+        /// <summary>What other copies of the showroom were started with, newest first, for the Single Instance tab</summary>
+        public static ObservableCollection<string> OtherLaunches { get; } = new ObservableCollection<string>();
+
         public static AppThemeManager? ThemeTracker { get; private set; }
 
         /// <summary>The drawer's "follow Windows touch" switch</summary>
@@ -117,6 +124,20 @@ namespace TheAJutShowRoom
         }
 
         // ==================[ Private Utilities ]========================
+        private void OnAnotherLaunchArrived (object? sender, AnotherLaunchEventArgs e)
+        {
+            OtherLaunches.Insert(0, $"{DateTime.Now:T}   {e.Arguments.Count} argument(s): [{String.Join("] [", e.Arguments)}]   from {e.WorkingFolder}");
+            if (this.MainWindow is Window window)
+            {
+                if (window.WindowState == WindowState.Minimized)
+                {
+                    SystemCommands.RestoreWindow(window);
+                }
+
+                window.Activate();
+            }
+        }
+
         private static bool UnhandledExceptionProcessor (UnhandledExceptionReport report)
         {
             Logger.LogError(report.Exception);
