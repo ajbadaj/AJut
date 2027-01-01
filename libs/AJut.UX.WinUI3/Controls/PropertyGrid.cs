@@ -606,6 +606,12 @@ namespace AJut.UX.Controls
 
         private void OnUnloaded (object sender, RoutedEventArgs e)
         {
+            // A grid taken out and put back within one tick is told Loaded first and Unloaded after, while it's on screen
+            if (this.IsLoaded)
+            {
+                return;
+            }
+
             m_controller.OnDetached();
         }
 

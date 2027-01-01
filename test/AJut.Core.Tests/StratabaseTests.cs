@@ -2194,6 +2194,368 @@ namespace AJut.Core.UnitTests
             Assert.AreEqual(3, typed.Bat);
         }
 
+        // ===========[ Indexed lists, dictionaries and structs on an object fill ]===========
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAnIndexedList ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 }, Names = new[] { "a", "b" }, Last = "last" };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            sb.SetOverridePropertyValue(0, data.Id, "Numbers[1]", 9);
+
+            _FillAndCheck(sb);
+            _FillAndCheck(Stratabase.DeserializeFromJson(sb.SerializeToJson()));
+
+            void _FillAndCheck (Stratabase store)
+            {
+                var found = new ThingWithIndexedLists { Id = data.Id };
+                store.SetObjectWithProperties(ref found);
+                CollectionAssert.AreEqual(new[] { 1, 9, 3 }, found.Numbers);
+                CollectionAssert.AreEqual(new[] { "a", "b" }, found.Names);
+                Assert.AreEqual("last", found.Last);
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAnIndexedListInASubObject ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselineFromPropertiesOf(id, new MultiDotThing1 { Other = new MultiDotThing2 { Value = 2, IndexedItems = new List<int> { 4, 5 } } });
+
+            var found = new MultiDotThing1();
+            sb.SetObjectWithProperties(id, ref found);
+
+            Assert.AreEqual(2, found.Other.Value);
+            CollectionAssert.AreEqual(new[] { 4, 5 }, found.Other.IndexedItems);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAnIndexedListOfObjects ()
+        {
+            var data = new ThingWithIndexedLists
+            {
+                Children = new List<TestData> { new TestData { Name = "first", Value = 1 }, new TestData { Name = "second", Value = 2 } },
+                References = new List<TestData> { new TestData { Name = "third", Value = 3 } },
+            };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            _FillAndCheck(sb);
+            _FillAndCheck(Stratabase.DeserializeFromJson(sb.SerializeToJson()));
+
+            void _FillAndCheck (Stratabase store)
+            {
+                var found = new ThingWithIndexedLists { Id = data.Id };
+                store.SetObjectWithProperties(ref found);
+                _Check(data.Children, found.Children);
+                _Check(data.References, found.References);
+            }
+
+            void _Check (List<TestData> expected, List<TestData> actual)
+            {
+                Assert.IsNotNull(actual, "The list was left out");
+                CollectionAssert.AreEqual(expected.Select(item => item.Id).ToList(), actual.Select(item => item.Id).ToList());
+                CollectionAssert.AreEqual(expected.Select(item => item.Name).ToList(), actual.Select(item => item.Name).ToList());
+                CollectionAssert.AreEqual(expected.Select(item => item.Value).ToList(), actual.Select(item => item.Value).ToList());
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedListStoredAgainShorter_HasOnlyWhatIsLeft ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            data.Numbers.RemoveAt(0);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            var found = new ThingWithIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            CollectionAssert.AreEqual(new[] { 2, 3 }, found.Numbers);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsADictionary ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, nameof(ThingWithDictionaries.Counts), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "a", 1 }, { "b", 2 } });
+            sb.SetBaselinePropertyValue(id, nameof(ThingWithDictionaries.Names), new Dictionary<int, string> { { 1, "base" } });
+            sb.SetOverridePropertyValue(0, id, nameof(ThingWithDictionaries.Names), new Dictionary<int, string> { { 2, "override" } });
+
+            ThingWithDictionaries found = _Fill(sb);
+            Assert.AreEqual(1, found.Counts["A"], "The keys are still compared the way the stored dictionary compares them");
+
+            // The object's dictionary is its own: changing it changes nothing in the store
+            found.Counts.Add("c", 3);
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(id, nameof(ThingWithDictionaries.Counts), out Dictionary<string, int> stored));
+            Assert.AreEqual(2, stored.Count);
+
+            _Fill(Stratabase.DeserializeFromJson(sb.SerializeToJson()));
+
+            ThingWithDictionaries _Fill (Stratabase store)
+            {
+                var filled = new ThingWithDictionaries();
+                store.SetObjectWithProperties(id, ref filled);
+                CollectionAssert.AreEquivalent(new Dictionary<string, int> { { "a", 1 }, { "b", 2 } }, filled.Counts);
+                Assert.AreEqual(1, filled.Names?.Count);
+                Assert.AreEqual("override", filled.Names[2]);
+                return filled;
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_ToFromJson_AnArrayList_ComesBack ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Items", new ArrayList { "a", true, null, 1.5 });
+            string saved = sb.SerializeToJson().ToString();
+
+            Json json = JsonHelper.ParseText(saved);
+            Stratabase loaded = Stratabase.DeserializeFromJson(json);
+
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Items", out ArrayList items));
+            Assert.IsNotNull(items, json.GetErrorReport());
+            CollectionAssert.AreEqual(new object[] { "a", true, null, 1.5 }, items);
+            Assert.AreEqual(saved, loaded.SerializeToJson().ToString(), "Saving it again writes what was read");
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAClassInsideAStruct ()
+        {
+            var data = new ThingWithAStructHoldingAClass { Holder = new StructHoldingALeaf { Number = 3, Leaf = new NestedLeaf { Value = 5 } } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            var found = new ThingWithAStructHoldingAClass { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.AreEqual(3, found.Holder.Number);
+            Assert.AreEqual(5, found.Holder.Leaf?.Value);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_FillsAnIndexedListOfTypedObjects ()
+        {
+            var data = new ThingWithMoreIndexedLists
+            {
+                Typed = new List<TestBaseClassData>
+                {
+                    new TestDerivedClassDataA(Guid.NewGuid()) { Foo = 1, A = "a", Item = new DerivedTypedItem { Bar = "bar", Bat = 3 } },
+                    new TestDerivedClassDataB(Guid.NewGuid()) { Foo = 2, B = true },
+                },
+            };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            sb.SetOverridePropertyValue(0, data.Typed[1].Id, "Typed[1].Foo", 20);
+
+            var found = new ThingWithMoreIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.AreEqual(2, found.Typed?.Count);
+            var first = found.Typed[0] as TestDerivedClassDataA;
+            Assert.AreEqual(data.Typed[0].Id, first?.Id);
+            Assert.AreEqual(1, first.Foo);
+            Assert.AreEqual("a", first.A);
+            Assert.AreEqual(3, (first.Item as DerivedTypedItem)?.Bat);
+            var second = found.Typed[1] as TestDerivedClassDataB;
+            Assert.AreEqual(true, second?.B);
+            Assert.AreEqual(20, second.Foo, "An override of one element's value");
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedListOfElementsWithNoIds_IsLeftAlone ()
+        {
+            // An element with no id of its own is stored under the empty id, along with every other object's, so there is no
+            //  telling whose it is
+            var data = new ThingWithMoreIndexedLists { Ids = new List<Guid> { Guid.NewGuid() }, Leaves = new List<NestedLeaf> { new NestedLeaf { Value = 5 } }, Last = "last" };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            var found = new ThingWithMoreIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.IsNull(found.Ids);
+            Assert.IsNull(found.Leaves);
+            Assert.AreEqual("last", found.Last);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedElementCleared_IsNotInTheList ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            Assert.IsTrue(sb.ClearPropertyBaseline(data.Id, "Numbers[1]"));
+
+            var found = new ThingWithIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            CollectionAssert.AreEqual(new[] { 1, 3 }, found.Numbers);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetBaselineFromPropertiesOf_AShorterIndexedList_RemovesNothingFromTheStore ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            int removed = 0;
+            sb.BaselineDataChanged += _CountRemovals;
+
+            // An object that was only partly filled in says its list is empty too, and the store may hold the only copy
+            sb.SetBaselineFromPropertiesOf(new ThingWithIndexedLists { Id = data.Id, Numbers = new List<int>(), Last = "last" });
+
+            Assert.AreEqual(0, removed);
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(data.Id, "Numbers[2]", out int third));
+            Assert.AreEqual(3, third);
+            Assert.IsNull(_Fill().Numbers, "The list last stored was empty");
+
+            // Setting an element past the end makes the list that long again
+            sb.SetBaselinePropertyValue(data.Id, "Numbers[0]", 7);
+            CollectionAssert.AreEqual(new[] { 7 }, _Fill().Numbers);
+
+            ThingWithIndexedLists _Fill ()
+            {
+                var found = new ThingWithIndexedLists { Id = data.Id };
+                sb.SetObjectWithProperties(ref found);
+                return found;
+            }
+
+            void _CountRemovals (object sender, BaselineStratumModificationEventArgs e)
+            {
+                removed += e.WasPropertyRemoved ? 1 : 0;
+            }
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedListOrDictionaryHoldingAnything_IsKept ()
+        {
+            // The object may be the only place these are, so what the store holds never replaces them
+            Stratabase sb = new Stratabase(1);
+            var lists = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3, 4 } };
+            sb.SetOverridePropertyValue(0, lists.Id, "Numbers[2]", 9);
+            sb.SetBaselinePropertyValue(lists.Id, nameof(ThingWithIndexedLists.Last), "last");
+            sb.SetObjectWithProperties(ref lists);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, lists.Numbers);
+            Assert.AreEqual("last", lists.Last);
+
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, nameof(ThingWithDictionaries.Counts), new Dictionary<string, int> { { "stored", 1 } });
+            sb.SetBaselinePropertyValue(id, nameof(ThingWithDictionaries.Names), new Dictionary<int, string> { { 1, "stored" } });
+            var dictionaries = new ThingWithDictionaries { Counts = new Dictionary<string, int> { { "not stored", 2 } }, Names = new Dictionary<int, string>() };
+            sb.SetObjectWithProperties(id, ref dictionaries);
+            CollectionAssert.AreEquivalent(new[] { "not stored" }, dictionaries.Counts.Keys);
+            Assert.AreEqual("stored", dictionaries.Names[1], "An empty one has nothing to keep");
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AWholeListOverIndexedElements_IsTheListUsed ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            sb.SetOverridePropertyValue(0, data.Id, nameof(ThingWithIndexedLists.Numbers), new List<int> { 7 });
+
+            var found = new ThingWithIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            CollectionAssert.AreEqual(new[] { 7 }, found.Numbers);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedElementWhoseValuesAreElsewhere_LeavesTheListAlone ()
+        {
+            // Each element's values are stored under its place in the list, so an id moved to another place has none there
+            var data = new ThingWithIndexedLists { Children = new List<TestData> { new TestData { Name = "first" }, new TestData { Name = "second" } } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            sb.SetOverridePropertyValue(0, data.Id, "Children[0]", data.Children[1].Id);
+
+            var found = new ThingWithIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+
+            Assert.IsNull(found.Children, "An element was made with none of its values");
+        }
+
+        [TestMethod]
+        public void Stratabase_ToFromJson_AnArrayListsNumberThatDoesNotFitADouble_IsReported ()
+        {
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Items", new ArrayList { 0.1234567890123456789012345m, ulong.MaxValue, 1.50m, 0.1f, 1E+300, -3 });
+
+            Json json = JsonHelper.ParseText(sb.SerializeToJson().ToString());
+            Stratabase loaded = Stratabase.DeserializeFromJson(json);
+
+            // Saving again would write the rounded numbers over what was saved, so whoever loads this has to be told
+            Assert.AreEqual(2, json.Errors.Count, json.GetErrorReport());
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Items", out ArrayList items));
+            CollectionAssert.AreEqual(new object[] { 1.5, 0.1, 1E+300, -3L }, items.Cast<object>().Skip(2).ToArray());
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AnIndexedListImportedBack_HasEveryElementAgain ()
+        {
+            var data = new ThingWithIndexedLists { Numbers = new List<int> { 1, 2, 3 } };
+            Stratabase sb = new Stratabase(1);
+            sb.SetBaselineFromPropertiesOf(data);
+            StratumEntry[] before = sb.ExportBaseline();
+            data.Numbers.RemoveRange(1, 2);
+            sb.SetBaselineFromPropertiesOf(data);
+
+            sb.ImportIntoBaseline(before);
+
+            var found = new ThingWithIndexedLists { Id = data.Id };
+            sb.SetObjectWithProperties(ref found);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, found.Numbers);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetObjectWithProperties_AListPropertyThatThrowsWhenRead_DoesNotStopTheFill ()
+        {
+            Stratabase sb = new Stratabase(1);
+            var found = new ThingWithAListThatThrowsUntilSet();
+            sb.SetBaselinePropertyValue(found.Id, "Numbers[0]", 1);
+            sb.SetBaselinePropertyValue(found.Id, "More[0]", 2);
+
+            sb.SetObjectWithProperties(ref found);
+
+            CollectionAssert.AreEqual(new[] { 2 }, found.More);
+        }
+
+        [TestMethod]
+        public void Stratabase_SetBaselineFromPropertiesOf_AReferenceWithNoIdYet_WithAnEmptyListOfTheSameName_IsStored ()
+        {
+            var data = new ThingWithAReferenceToIndexedLists { Numbers = new List<int>(), Other = new ThingWithIndexedLists { Id = Guid.Empty, Numbers = new List<int>() }, Name = "name" };
+            Stratabase sb = new Stratabase(1);
+
+            Assert.IsTrue(sb.SetBaselineFromPropertiesOf(data));
+
+            Assert.IsTrue(sb.TryGetBaselinePropertyValue(data.Id, nameof(ThingWithAReferenceToIndexedLists.Name), out string name));
+            Assert.AreEqual("name", name);
+        }
+
+        [TestMethod]
+        public void Stratabase_ToFromJson_AnArrayListsObject_IsReported ()
+        {
+            // An item is saved with nothing to say what type it was, so an object can't be made again
+            Stratabase sb = new Stratabase(1);
+            Guid id = Guid.NewGuid();
+            sb.SetBaselinePropertyValue(id, "Items", new ArrayList { "a", new NestedLeaf { Value = 5 }, "b" });
+
+            Json json = JsonHelper.ParseText(sb.SerializeToJson().ToString());
+            Stratabase loaded = Stratabase.DeserializeFromJson(json);
+
+            Assert.AreEqual(1, json.Errors.Count, json.GetErrorReport());
+            Assert.IsTrue(loaded.TryGetBaselinePropertyValue(id, "Items", out ArrayList items));
+            CollectionAssert.AreEqual(new object[] { "a", null, "b" }, items);
+        }
+
         /// <summary>
         /// A whole store saved to json by the published AJut.Core 2.4.0, kept as it was written so a save already on disk is
         /// known to load: a string, two arrays and a list in the baseline, and an array in the override layer
@@ -2267,6 +2629,96 @@ namespace AJut.Core.UnitTests
             FieldInfo objectAccess = typeof(Stratabase).GetField("m_objectAccess", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.IsNotNull(objectAccess, "Stratabase.m_objectAccess was renamed; update this test");
             return ((IDictionary)objectAccess.GetValue(sb)).Count;
+        }
+
+        public class ThingWithIndexedLists
+        {
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<int> Numbers { get; set; }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public string[] Names { get; set; }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<TestData> Children { get; set; }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties, buildReferenceList: true)]
+            public List<TestData> References { get; set; }
+
+            public string Last { get; set; }
+        }
+
+        public class ThingWithMoreIndexedLists
+        {
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<TestBaseClassData> Typed { get; set; }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<Guid> Ids { get; set; }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<NestedLeaf> Leaves { get; set; }
+
+            public string Last { get; set; }
+        }
+
+        public class ThingWithAReferenceToIndexedLists
+        {
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<int> Numbers { get; set; }
+
+            [StratabaseReference]
+            public ThingWithIndexedLists Other { get; set; }
+
+            public string Name { get; set; }
+        }
+
+        public class ThingWithAListThatThrowsUntilSet
+        {
+            private List<int> m_numbers;
+
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<int> Numbers
+            {
+                get => m_numbers ?? throw new InvalidOperationException("Not set yet");
+                set => m_numbers = value;
+            }
+
+            [StrataListConfig(eStrataListConfig.GenerateIndexedSubProperties)]
+            public List<int> More { get; set; }
+        }
+
+        public class ThingWithDictionaries
+        {
+            public Dictionary<string, int> Counts { get; set; }
+            public IDictionary<int, string> Names { get; set; }
+        }
+
+        public class ThingWithAStructHoldingAClass
+        {
+            [StratabaseId]
+            public Guid Id { get; set; } = Guid.NewGuid();
+
+            [StrataStoreAsDotElements]
+            public StructHoldingALeaf Holder { get; set; }
+        }
+
+        public struct StructHoldingALeaf
+        {
+            public int Number { get; set; }
+            public NestedLeaf Leaf { get; set; }
         }
 
         public class DotClassStore

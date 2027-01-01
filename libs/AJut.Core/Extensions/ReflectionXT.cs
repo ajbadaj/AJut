@@ -75,6 +75,15 @@
         [RequiresUnreferencedCode(kPropertyPathMessage)]
         public static PropertyInfo GetComplexProperty (this object item, string propertyPath, out object childTarget, bool ensureSubObjectPath)
         {
+            return FindComplexProperty(item, propertyPath, out childTarget, ensureSubObjectPath, out _);
+        }
+
+        // GetComplexProperty, saying as well whether a sub-object was made and set on item itself, which whatever holds item
+        //  has to know when item is a struct
+        [RequiresUnreferencedCode(kPropertyPathMessage)]
+        private static PropertyInfo FindComplexProperty (object item, string propertyPath, out object childTarget, bool ensureSubObjectPath, out bool wasItemChanged)
+        {
+            wasItemChanged = false;
             if (item == null || string.IsNullOrEmpty(propertyPath))
             {
                 childTarget = null;
@@ -104,9 +113,21 @@
                 if (valuePart == null && ensureSubObjectPath)
                 {
                     valuePart = propertyPart.StockWithInstanceIn(item);
+                    wasItemChanged = true;
                 }
 
-                return GetComplexProperty(valuePart, propertyPath.Substring(separatorIndex + 1), out childTarget, ensureSubObjectPath);
+                PropertyInfo found = FindComplexProperty(valuePart, propertyPath.Substring(separatorIndex + 1), out childTarget, ensureSubObjectPath, out bool wasValuePartChanged);
+
+                // A struct read off of its holder is a boxed copy, so a sub-object made inside of it is only on that copy until
+                //  the copy is set back. That changes the holder, which may be a struct too. A struct with no setter can't be set
+                //  back, and is left as it was.
+                if (wasValuePartChanged && valuePart.GetType().IsValueType && propertyPart.CanWrite)
+                {
+                    propertyPart.SetValue(item, valuePart);
+                    wasItemChanged = true;
+                }
+
+                return found;
             }
         }
 

@@ -645,9 +645,7 @@ namespace AJut.UX.Tests
         {
             StaTestThread.Run(() =>
             {
-                // The widest comes first, where it never has a separator, so what every item grows to is its bare length. An item
-                // later in the row can still be measured as it was before it got its separator.
-                string[] items = new[] { "Seventeen", "One", "Two", "Three", "Four", "Five" };
+                string[] items = new[] { "One", "Two", "Three", "Seventeen", "Four", "Five" };
                 bool isVertical = orientation == Orientation.Vertical;
 
                 // Offered no limit it is one row, and every item is one length, so each one taken off a row frees the same room
@@ -693,6 +691,149 @@ namespace AJut.UX.Tests
                 int _RowsOf (int inEach) => (items.Length + inEach - 1) / inEach;
                 double _StartOf (ToggleStrip strip, int index) => isVertical ? PositionOf(strip, items[index]).Y : PositionOf(strip, items[index]).X;
                 int _CountRows (ToggleStrip strip) => items.Select(item => PositionOf(strip, item)).Select(at => Math.Round(isVertical ? at.X : at.Y)).Distinct().Count();
+            });
+        }
+
+        // ===========[ Measuring with the separators ]=========================
+        [TestMethod]
+        [DataRow(eToggleStripOverflow.Clip, Orientation.Horizontal, DisplayName = "Clip, horizontal")]
+        [DataRow(eToggleStripOverflow.Clip, Orientation.Vertical, DisplayName = "Clip, vertical")]
+        [DataRow(eToggleStripOverflow.Scroll, Orientation.Horizontal, DisplayName = "Scroll, horizontal")]
+        [DataRow(eToggleStripOverflow.Scroll, Orientation.Vertical, DisplayName = "Scroll, vertical")]
+        [DataRow(eToggleStripOverflow.OverflowPopup, Orientation.Horizontal, DisplayName = "OverflowPopup, horizontal")]
+        [DataRow(eToggleStripOverflow.OverflowPopup, Orientation.Vertical, DisplayName = "OverflowPopup, vertical")]
+        [DataRow(eToggleStripOverflow.Wrap, Orientation.Horizontal, DisplayName = "Wrap, horizontal")]
+        [DataRow(eToggleStripOverflow.Wrap, Orientation.Vertical, DisplayName = "Wrap, vertical")]
+        public void WpfToggleStrip_FirstLayout_MeasuresEveryButtonWithItsSeparators (eToggleStripOverflow overflow, Orientation orientation)
+        {
+            StaTestThread.Run(() =>
+            {
+                bool isVertical = orientation == Orientation.Vertical;
+                double tooShort = isVertical ? 70 : 150;
+                var wrong = new List<string>();
+                foreach (bool isUniform in new[] { false, true })
+                {
+                    foreach (double length in new[] { double.NaN, tooShort })
+                    {
+                        ToggleStrip strip = MakeStrip(new[] { "One", "Two", "Three", "Four", "Five", "Six" });
+                        strip.OverflowBehavior = overflow;
+                        strip.Orientation = orientation;
+                        strip.EnsureUniformSize = isUniform;
+                        strip.HorizontalAlignment = HorizontalAlignment.Left;
+                        strip.VerticalAlignment = VerticalAlignment.Top;
+                        strip.Width = isVertical ? double.NaN : length;
+                        strip.Height = isVertical ? length : double.NaN;
+
+                        // A canvas offers what it holds no limit
+                        var host = new Canvas();
+                        host.Children.Add(strip);
+                        LayOut(host);
+                        string first = _SizesOf(strip);
+
+                        // Measuring everything over again has nothing left to correct
+                        _InvalidateAll(strip);
+                        host.UpdateLayout();
+                        string again = _SizesOf(strip);
+                        if (first != again)
+                        {
+                            wrong.Add($"{(isUniform ? "uniform" : "natural")}, length {length}: {first} became {again}");
+                        }
+                    }
+                }
+
+                Assert.AreEqual(0, wrong.Count, string.Join(Environment.NewLine, wrong));
+            });
+
+            string _SizesOf (ToggleStrip strip)
+            {
+                IEnumerable<string> buttons = strip.Items.Select(item => $"{item.Data} {_Format(FindButton(strip, item.Data).DesiredSize)}");
+                return $"[strip {_Format(strip.DesiredSize)}, {string.Join(", ", buttons)}]";
+            }
+
+            string _Format (Size size) => FormattableString.Invariant($"{size.Width:0.##}x{size.Height:0.##}");
+
+            void _InvalidateAll (DependencyObject parent)
+            {
+                (parent as UIElement)?.InvalidateMeasure();
+                for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); ++index)
+                {
+                    _InvalidateAll(VisualTreeHelper.GetChild(parent, index));
+                }
+            }
+        }
+
+        [TestMethod]
+        [DataRow(eToggleStripOverflow.OverflowPopup, false, DisplayName = "OverflowPopup")]
+        [DataRow(eToggleStripOverflow.OverflowPopup, true, DisplayName = "OverflowPopup, uniform")]
+        [DataRow(eToggleStripOverflow.Wrap, false, DisplayName = "Wrap")]
+        [DataRow(eToggleStripOverflow.Wrap, true, DisplayName = "Wrap, uniform")]
+        public void WpfToggleStrip_AtAnyWidth_TheItemsShowingFit_AndTheLayoutSettles (eToggleStripOverflow overflow, bool isUniform)
+        {
+            StaTestThread.Run(() =>
+            {
+                const double kOverflowButtonLength = 28;
+                const double kStep = 2.5;
+                string[] items = new[] { "One", "Two", "Three", "Four", "Five", "Six" };
+                ToggleStrip withRoomForAll = _LayOutAt(double.NaN);
+                double widthOfAll = withRoomForAll.ActualWidth;
+
+                // From a width a few items fit to one with room to spare, through the one that is just enough
+                for (double width = 90; width <= widthOfAll + 2; width += kStep)
+                {
+                    _Check(width);
+                }
+
+                _Check(widthOfAll);
+                Assert.IsFalse(_LayOutAt(widthOfAll).HasOverflow, "Just enough room for every item is enough");
+
+                void _Check (double width)
+                {
+                    ToggleStrip strip = _LayOutAt(width);
+                    Assert.IsTrue(_IsSettled(strip), $"At {width} the strip is still due for a measure after its layout");
+
+                    ToggleButton[] showing = strip.Items.Where(item => !item.IsInOverflow).Select(item => FindButton(strip, item.Data)).ToArray();
+                    double end = showing.Max(button => button.TranslatePoint(new Point(button.ActualWidth, 0), strip).X);
+                    double room = width - (strip.HasOverflow ? kOverflowButtonLength : 0);
+                    Assert.IsTrue(end <= room + 0.01, $"At {width} the items showing run to {end}, past the {room} they have");
+                    if (overflow == eToggleStripOverflow.OverflowPopup)
+                    {
+                        Assert.AreEqual(withRoomForAll.ActualHeight, strip.ActualHeight, 0.01, $"At {width} the items in the popup change how tall the strip is");
+                    }
+                }
+
+                ToggleStrip _LayOutAt (double width)
+                {
+                    ToggleStrip strip = MakeStrip(items);
+                    strip.OverflowBehavior = overflow;
+                    strip.EnsureUniformSize = isUniform;
+                    strip.HorizontalAlignment = HorizontalAlignment.Left;
+                    strip.BorderThickness = new Thickness(0);
+                    strip.Width = width;
+                    var host = new Canvas();
+                    host.Children.Add(strip);
+                    LayOut(host);
+                    return strip;
+                }
+
+                // WPF gives up on a layout that keeps asking for another one, and leaves it due
+                bool _IsSettled (DependencyObject parent)
+                {
+                    if (parent is UIElement element)
+                    {
+                        // What is collapsed is not laid out, so it stays due
+                        if (element.Visibility == Visibility.Collapsed)
+                        {
+                            return true;
+                        }
+
+                        if (!element.IsMeasureValid || !element.IsArrangeValid)
+                        {
+                            return false;
+                        }
+                    }
+
+                    return Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).All(index => _IsSettled(VisualTreeHelper.GetChild(parent, index)));
+                }
             });
         }
 

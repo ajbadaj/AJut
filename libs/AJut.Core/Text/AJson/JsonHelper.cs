@@ -921,6 +921,16 @@ namespace AJut.Text.AJson
             return text;
         }
 
+        /// <summary>Whether a double read from a number's text is that number, rather than the closest one a double can hold</summary>
+        private static bool IsSameNumber (string text, double read)
+        {
+            string readText = read.ToString("R", CultureInfo.InvariantCulture);
+            return (text == readText)
+                || (decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal saved)
+                    && decimal.TryParse(readText, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal kept)
+                    && (saved == kept));
+        }
+
         /// <summary>
         /// Reads <paramref name="sourceJson"/> into <paramref name="targetItem"/>, an object that already exists. A member the json
         /// has no key for is left as it was, and so is one whose value can't be read, which is reported on
@@ -1002,7 +1012,7 @@ namespace AJut.Text.AJson
 
             if (sourceJsonValue.IsArray)
             {
-                bool isArray = false, isList = false, isSet = false;
+                bool isArray = false, isList = false, isSet = false, isUntypedList = false;
                 Type elementType = null;
                 MethodInfo collectionAdd = null;
 
@@ -1015,6 +1025,13 @@ namespace AJut.Text.AJson
                 {
                     isList = true;
                     elementType = listType.GetGenericArguments()[0];
+                }
+                // An ArrayList says nothing of what it holds, so its items are read the way a List<object>'s are
+                else if (targetItem is ArrayList)
+                {
+                    isList = true;
+                    isUntypedList = true;
+                    elementType = typeof(object);
                 }
                 // Any other collection goes in through ICollection<T>.Add: a HashSet or a LinkedList, which have no index
                 //  to Insert at, and a dictionary, whose elements are its KeyValuePairs
@@ -1062,6 +1079,17 @@ namespace AJut.Text.AJson
                         }
 
                         built = DefaultFor(elementType);
+                    }
+                    // A document with no type id reads as a bare object with nothing in it, which would pass for the item saved
+                    else if (isUntypedList && element.IsDocument && (built?.GetType() == typeof(object)))
+                    {
+                        owner?.AddError($"Cannot tell what type an ArrayList's item {index} was saved as - it has no '{JsonDocument.kTypeIndicator}' discriminator. Skipping, item left null.");
+                        built = null;
+                    }
+                    // The double read here is all that is left to save again, so a decimal or a ulong it only comes close to is lost
+                    else if (isUntypedList && (built is double real) && !IsSameNumber(element.StringValue, real))
+                    {
+                        AddErrorAbout(owner, "An ArrayList's item was saved as ", element.StringValue, $" and is read as a double, which can only hold {real.ToString(CultureInfo.InvariantCulture)}. Nothing says which type it was.");
                     }
 
                     if (isArray)

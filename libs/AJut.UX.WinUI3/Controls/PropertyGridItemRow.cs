@@ -387,6 +387,10 @@ namespace AJut.UX.Controls
             {
                 this.ApplyToolTips();
             }
+            else if (e.PropertyName == nameof(PropertyEditTarget.Subtitle))
+            {
+                this.ApplySubtitle();
+            }
             else if (e.PropertyName == nameof(PropertyEditTarget.IsListElementHeaderVisible)
                 || e.PropertyName == nameof(PropertyEditTarget.ListElementHeaderText))
             {

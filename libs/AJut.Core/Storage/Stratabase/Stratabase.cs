@@ -257,11 +257,12 @@
 
         [RequiresUnreferencedCode(kObjectReflectionMessage)]
         [RequiresDynamicCode(kObjectListMessage)]
-        private object CreateAndSetObjectWith (Type targetPropType, Guid targetId)
+        private object CreateAndSetObjectWith (Type targetPropType, Guid targetId, string pathPrefix = "", string idPropertyName = null)
         {
             object childObj = null;
 
-            if (this.TryGetTypeForItem(targetId, out Type properTargetPropType))
+            if (this.TryGetBaselinePropertyValue(targetId, pathPrefix + kTypeIdStorage, out string typeId)
+                && TypeIdRegistrar.TryGetType(typeId, out Type properTargetPropType))
             {
                 targetPropType = properTargetPropType;
             }
@@ -281,6 +282,10 @@
                 {
                     _SetIdIfPossible(childObj.GetType().GetProperty(classId.PropertyName));
                 }
+                else if (idPropertyName != null)
+                {
+                    _SetIdIfPossible(childObj.GetType().GetProperty(idPropertyName));
+                }
                 else
                 {
                     _SetIdIfPossible(targetPropType.GetProperties().FirstOrDefault(p => p.IsTaggedWithAttribute<StratabaseIdAttribute>()));
@@ -295,7 +300,7 @@
                 }
             }
 
-            this.SetObjectWithProperties(targetId, ref childObj);
+            this.FillFromStoredValues(targetId, pathPrefix, childObj);
             return childObj;
         }
 
@@ -306,13 +311,26 @@
         [RequiresDynamicCode(kObjectListMessage)]
         public void SetObjectWithProperties (Guid objectId, ref object source)
         {
-            string[] storedPropPaths = this.FindStoredPropertyNames(objectId);
+            this.FillFromStoredValues(objectId, String.Empty, source);
+        }
+
+        // Fills an object from the values stored for an id. An element of an indexed list has its values stored under its own id,
+        //  but with the element's place in front of each name ("Items[2].Name"): that is its pathPrefix, and only the names
+        //  starting with it are its values. For everything else it is empty.
+        [RequiresUnreferencedCode(kObjectReflectionMessage)]
+        [RequiresDynamicCode(kObjectListMessage)]
+        private void FillFromStoredValues (Guid objectId, string pathPrefix, object source)
+        {
+            string[] storedPropPaths = this.FindStoredPropertyNames(objectId)
+                    .Where(name => name.StartsWith(pathPrefix, StringComparison.Ordinal))
+                    .Select(name => name.Substring(pathPrefix.Length))
+                    .ToArray();
 
             // If there is a type id for a sub object, then pre-allocate the sub-object to make set easier. Shortest path first, so
             //  a sub-object is in place before the ones inside of it.
             foreach (string typeIdKey in storedPropPaths.Where(k => k.EndsWith("." + kTypeIdStorage)).OrderBy(k => k.Length))
             {
-                if (this.TrySearchStoredValue(objectId, typeIdKey, out object storedTypeId) && storedTypeId is string typeId)
+                if (this.TrySearchStoredValue(objectId, pathPrefix + typeIdKey, out object storedTypeId) && storedTypeId is string typeId)
                 {
                     string remainingPropPath = typeIdKey.Substring(0, typeIdKey.Length - (kTypeIdStorage.Length + 1));
                     PropertyInfo targetProp = _FindTargetProperty(source, remainingPropPath, out object childTarget);
@@ -320,21 +338,36 @@
                 }
             }
 
+            // Each indexed list's elements by their index. An index nothing is stored for is passed over.
+            var indexedLists = new Dictionary<string, SortedDictionary<int, object>>();
+
             foreach (string propPath in storedPropPaths)
             {
-                if (kTypeIdStorage == propPath || !this.TrySearchStoredValue(objectId, propPath, out object storedPropValue))
+                if (kTypeIdStorage == propPath || !this.TrySearchStoredValue(objectId, pathPrefix + propPath, out object storedPropValue))
                 {
+                    continue;
+                }
+
+                // An indexed list is set once, when all of its elements are known
+                if (TryParseElementName(propPath, out string indexedListPath, out int elementIndex))
+                {
+                    if (_IsPastTheEnd(propPath))
+                    {
+                        continue;
+                    }
+
+                    if (!indexedLists.TryGetValue(indexedListPath, out SortedDictionary<int, object> elements))
+                    {
+                        elements = new SortedDictionary<int, object>();
+                        indexedLists.Add(indexedListPath, elements);
+                    }
+
+                    elements[elementIndex] = storedPropValue;
                     continue;
                 }
 
                 PropertyInfo targetProp = _FindTargetProperty(source, propPath, out object target);
-                if (targetProp == null || targetProp.SetMethod == null)
-                {
-                    continue;
-                }
-
-                var ignoreAttr = targetProp.GetAttributes<StrataIgnoreAttribute>().FirstOrDefault();
-                if (ignoreAttr?.WhenOutput ?? false)
+                if (!_IsFilled(targetProp))
                 {
                     continue;
                 }
@@ -367,7 +400,27 @@
                     }
                 }
 
-                // Any other kind of collection (a dictionary, a set) is left alone
+                // So are dictionaries, for a property with nothing in it
+                else if (storedPropValue is IDictionary storedEntries && _TakesADictionary(targetProp.PropertyType, storedEntries))
+                {
+                    try
+                    {
+                        if (_KeepsWhatItHolds(targetProp, target, propPath))
+                        {
+                            continue;
+                        }
+
+                        targetProp.SetValueExtended(source, propPath, target, _BuildDictionaryFor(targetProp.PropertyType, storedEntries));
+                    }
+                    catch (Exception exc)
+                    {
+                        // The entries may not fit the property's own types, or its kind of dictionary may not be one that can be made
+                        //  empty and added to
+                        Logger.LogError($"{nameof(Stratabase)} - could not build a {targetProp.PropertyType.Name} for '{propPath}' on a {source.GetType().Name}, so its stored dictionary was skipped", exc);
+                    }
+                }
+
+                // Any other kind of collection (a set) is left alone
                 else if (storedPropValue == null || targetProp.PropertyType == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(targetProp.PropertyType))
                 {
                     try
@@ -379,6 +432,138 @@
                         Debug.Assert(true, $"Setting property {targetProp.Name} with stored value {storedPropValue} failed and threw an exception");
                     }
                 }
+            }
+
+            foreach (KeyValuePair<string, SortedDictionary<int, object>> indexedList in indexedLists)
+            {
+                // A whole list stored under the property's own name is the list, and was set above
+                if (storedPropPaths.Contains(indexedList.Key))
+                {
+                    continue;
+                }
+
+                PropertyInfo targetProp = _FindTargetProperty(source, indexedList.Key, out object target);
+                if (!_IsFilled(targetProp)
+                    || !ObjectEvaluation.EvaluateListCompatibility(targetProp, out StrataListConfigAttribute listConfig)
+                    || (listConfig.Config != eStrataListConfig.GenerateIndexedSubProperties))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (_KeepsWhatItHolds(targetProp, target, indexedList.Key))
+                    {
+                        continue;
+                    }
+
+                    var elements = new List<object>();
+                    foreach (KeyValuePair<int, object> stored in indexedList.Value)
+                    {
+                        elements.Add(_BuildIndexedElementFor(targetProp, listConfig, MakeElementName(pathPrefix + indexedList.Key, stored.Key), stored.Value));
+                    }
+
+                    targetProp.SetValueExtended(source, indexedList.Key, target, _BuildListFor(targetProp.PropertyType, elements, listConfig));
+                }
+                catch (Exception exc)
+                {
+                    Logger.LogError($"{nameof(Stratabase)} - could not build a {targetProp.PropertyType.Name} for '{indexedList.Key}' on a {source.GetType().Name}, so its stored elements were skipped", exc);
+                }
+            }
+
+            static bool _IsFilled (PropertyInfo _targetProp)
+            {
+                return _targetProp?.SetMethod != null
+                    && !(_targetProp.GetAttributes<StrataIgnoreAttribute>().FirstOrDefault()?.WhenOutput ?? false);
+            }
+
+            // Left over from when the list was longer, with no override layer setting it either
+            bool _IsPastTheEnd (string _elementPath)
+            {
+                string _name = pathPrefix + _elementPath;
+                return this.TryGetStoredBag(kActiveLayerBaseline, objectId, out PseudoPropertyBag _baselineBag)
+                    && _baselineBag.IsPastIndexedListEnd(_name)
+                    && !m_overrideStorageLayers.Any(_layer => _layer.TryGetValue(objectId, out PseudoPropertyBag _bag) && _bag.ContainsKey(_name));
+            }
+
+            // An indexed list or a dictionary that already holds something stays as it is. The object may be the only place that
+            //  is, and what the store has may be older, or a single override.
+            static bool _KeepsWhatItHolds (PropertyInfo _targetProp, object _target, string _path)
+            {
+                if (!_targetProp.CanRead
+                    || _targetProp.GetValue(_target) is not IEnumerable _held
+                    || !_held.Cast<object>().Any())
+                {
+                    return false;
+                }
+
+                Logger.LogInfo($"[WARNING] {nameof(Stratabase)} - '{_path}' on a {_target.GetType().Name} already holds something, so it was not filled. Empty it first to fill it from the store.");
+                return true;
+            }
+
+            // An element that is an object of its own is stored as its id, and its values under that id
+            object _BuildIndexedElementFor (PropertyInfo _listProp, StrataListConfigAttribute _listConfig, string _elementName, object _element)
+            {
+                // _BuildListFor makes the objects of a reference list
+                if (_element is not Guid _id || _listConfig.BuildReferenceList)
+                {
+                    return _element;
+                }
+
+                // An element with no id of its own (a Guid, a struct, a class with no [StratabaseId]) is stored under the empty id,
+                //  along with every other object's. There is no telling whose values those are, so nothing is made of them.
+                if (_id == Guid.Empty)
+                {
+                    throw new InvalidOperationException($"The element '{_elementName}' has no id of its own, so what it held was not stored with its list");
+                }
+
+                string _elementPrefix = _elementName + ".";
+                Type _elementType = _listProp.PropertyType.IsArray ? _listProp.PropertyType.GetElementType() : _listProp.PropertyType.GenericTypeArguments[0];
+                string[] _storedForElement = this.FindStoredPropertyNames(_id);
+                if (!_storedForElement.Any(_name => _name.StartsWith(_elementPrefix, StringComparison.Ordinal)))
+                {
+                    if (_elementType.IsInstanceOfType(_element))
+                    {
+                        return _element;
+                    }
+
+                    // An object with no values at all is just its id. One with values under other names was stored at another place
+                    //  in the list, or by itself, and would come back without them.
+                    if (_storedForElement.Length > 0)
+                    {
+                        throw new InvalidOperationException($"The object at '{_elementName}' has its values stored somewhere else than under that name");
+                    }
+                }
+
+                string _idPropertyName = _listProp.GetAttributes<StratabaseIdAttribute>().FirstOrDefault(_attr => !_attr.IsClassDefault)?.PropertyName;
+                return this.CreateAndSetObjectWith(_elementType, _id, _elementPrefix, _idPropertyName);
+            }
+
+            static bool _TakesADictionary (Type _propertyType, IDictionary _storedEntries)
+            {
+                return typeof(IEnumerable).IsAssignableFrom(_propertyType)
+                    && (_propertyType.IsInstanceOfType(_storedEntries) || typeof(IDictionary).IsAssignableFrom(_propertyType));
+            }
+
+            static IDictionary _BuildDictionaryFor (Type _propertyType, IDictionary _storedEntries)
+            {
+                // A property typed as an interface takes the kind of dictionary that is stored
+                bool _isStoredKind = _propertyType.IsInstanceOfType(_storedEntries);
+                Type _dictionaryType = _isStoredKind ? _storedEntries.GetType() : _propertyType;
+
+                // .NET's dictionaries name what they compare keys with Comparer, and have a constructor that takes it
+                object _comparer = _isStoredKind ? _dictionaryType.GetProperty(nameof(Dictionary<object, object>.Comparer))?.GetValue(_storedEntries) : null;
+                ConstructorInfo _comparerConstructor = _comparer == null
+                    ? null
+                    : _dictionaryType.GetConstructors().FirstOrDefault(_c => _c.GetParameters().Length == 1 && _c.GetParameters()[0].ParameterType.IsInstanceOfType(_comparer));
+
+                var _dictionary = (IDictionary)(_comparerConstructor?.Invoke(new[] { _comparer }) ?? Activator.CreateInstance(_dictionaryType));
+                foreach (DictionaryEntry _entry in _storedEntries)
+                {
+                    _dictionary.Add(_entry.Key, _entry.Value);
+                }
+
+                return _dictionary;
             }
 
             IList _BuildListFor (Type _listType, IList _storedElements, StrataListConfigAttribute _listConfig)
@@ -1420,6 +1605,11 @@
             internal readonly Dictionary<string, object> m_storage;
             private readonly Dictionary<string, Type> m_propertyListElementTypeRestriction = new Dictionary<string, Type>();
 
+            // The elements an indexed list had before it was stored shorter. Nothing in the saved json says how long a list is, so
+            //  this lasts as long as the store does, and a store loaded from json has none. Most objects never have one, so it is
+            //  null until there is something in it.
+            private HashSet<string> m_elementsPastTheEnd;
+
             public PseudoPropertyBag (Stratabase stratabase)
             {
                 m_stratabase = stratabase;
@@ -1489,10 +1679,31 @@
                 return false;
             }
 
+            /// <summary>Whether the property is an element its indexed list no longer has</summary>
+            public bool IsPastIndexedListEnd (string propertyName) => m_elementsPastTheEnd?.Contains(propertyName) == true;
+
             // ==========================[ Modifier Methods ]=============================
+
+            /// <summary>Notes that an indexed list has only so many elements now, whatever is stored for it past that</summary>
+            public void NoteIndexedListLength (string listPropertyName, int length)
+            {
+                foreach (string name in m_storage.Keys)
+                {
+                    if (TryParseElementName(name, out string listName, out int index) && (listName == listPropertyName) && (index >= length))
+                    {
+                        m_elementsPastTheEnd ??= new HashSet<string>();
+                        m_elementsPastTheEnd.Add(name);
+                    }
+                }
+            }
+
+            /// <summary>Notes that an element was set, which puts it back in its indexed list whether or not that changes its value</summary>
+            public void NoteElementSet (string propertyName) => m_elementsPastTheEnd?.Remove(propertyName);
 
             public bool SetValue (string propertyName, object newValue, out object oldValue)
             {
+                this.NoteElementSet(propertyName);
+
                 if (!m_storage.TryGetValue(propertyName, out oldValue))
                 {
                     m_storage.Add(propertyName, newValue);
