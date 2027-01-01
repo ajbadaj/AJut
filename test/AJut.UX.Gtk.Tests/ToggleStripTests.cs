@@ -418,6 +418,20 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void OverflowPopup_MenuClosed_LetsGoOfItsWindowAndOpensAgain ()
+        {
+            ToggleStrip strip = this.ShowSqueezed(eToggleStripOverflow.OverflowPopup);
+            for (int pick = 0; pick < 2; ++pick)
+            {
+                HiddenPointer.Click(strip.OverflowButton);
+                GtkTestThread.WaitUntil(() => (strip.OverflowButton.Choices.Count > 0) && strip.OverflowButton.Choices[^1].GetMapped(), "the menu opened");
+                HiddenPointer.Click(GtkTestThread.Run(() => strip.OverflowButton.Choices[^1]));
+                GtkTestThread.WaitUntil(() => !strip.OverflowButton.Choices[^1].GetMapped(), "the menu closed");
+                PopoverCheck.WaitUntilClosedOnesAreLetGo(strip);
+            }
+        }
+
+        [TestMethod]
         public void OverflowPopup_GivenRoomForEverything_HasNoMenu ()
         {
             ToggleStrip strip = Make(kSizes, each => each.OverflowBehavior = eToggleStripOverflow.OverflowPopup);

@@ -197,6 +197,19 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void Pickers_Closed_LetGoOfTheirWindowAndOpenAgain ()
+        {
+            this.Show();
+            for (int opening = 0; opening < 2; ++opening)
+            {
+                this.OpenPickers();
+                HiddenKeyboard.Tap("Escape");
+                GtkTestThread.WaitUntil(() => !m_control.ShowEditDisplay, "Escape closed them");
+                PopoverCheck.WaitUntilClosedOnesAreLetGo(m_control);
+            }
+        }
+
+        [TestMethod]
         public void MonthPaged_PicksNothing_AndTheSameDayThereCanBePicked ()
         {
             this.Show();

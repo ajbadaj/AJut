@@ -4,6 +4,7 @@ namespace AJut.UX.Tests
     using System.Collections.Generic;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
+    using AJut.UX.Docking;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using AJutShowRoomGtk.UI.Controls;
@@ -14,6 +15,9 @@ namespace AJut.UX.Tests
     [OSCondition(OperatingSystems.Linux)]
     public class ColorEditIngressControlTests
     {
+        // Farther across and down the hidden display than the test window reaches
+        private const int kClearOfTheWindow = 560;
+
         private static readonly ColorArgb kStart = new ColorArgb(0xFF, 0x12, 0x34, 0x56);
         private static readonly ColorArgb kOther = new ColorArgb(0x80, 0x65, 0x43, 0x21);
 
@@ -94,6 +98,35 @@ namespace AJut.UX.Tests
             HiddenKeyboard.Tap("space");
             ClickInDialog(WaitForDialog(), "Cancel");
             GtkTestThread.WaitUntil(() => !m_swatch.ShowEditDisplay, "Space opened it, and it closed again");
+        }
+
+        [TestMethod]
+        public void DialogOpen_TheWindowBehindStillTakesClicks_AndAClickOnTheSwatchOpensItAgain ()
+        {
+            int clicks = 0;
+            this.Show(false);
+            AJutButton other = GtkTestThread.Run(() =>
+            {
+                AJutButton other = AJutButton.New();
+                other.Title = "Other";
+                other.Clicked += (sender, e) => ++clicks;
+                m_window.Add(other);
+                return other;
+            });
+            HiddenPointer.Click(m_swatch);
+            Gtk.Window first = (Gtk.Window)WaitForDialog();
+
+            // A desktop can put the window in front of its dialog, as WSL's does, and the dialog is then out of sight
+            GtkTestThread.Run(() => WindowPlacement.Current.Move(first, new DockPoint(kClearOfTheWindow, kClearOfTheWindow)));
+            HiddenPointer.Click(other);
+            GtkTestThread.WaitUntil(() => clicks == 1, "the button behind the dialog was clicked");
+
+            HiddenPointer.Click(m_swatch);
+            GtkTestThread.WaitUntil(() => (FindDialog() is Gtk.Window dialog) && (dialog != first) && dialog.GetMapped() && !first.GetMapped(), "a dialog in front took the place of the first");
+            Assert.IsTrue(GtkTestThread.Run(() => m_swatch.ShowEditDisplay));
+            ClickInDialog(GtkTestThread.Run(FindDialog), "Cancel");
+            GtkTestThread.WaitUntil(() => !m_swatch.ShowEditDisplay, "the dialog closed");
+            Assert.AreEqual(0, m_events.Count);
         }
 
         [TestMethod]

@@ -288,6 +288,69 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        [DataRow(0, "Two,Three", DisplayName = "The first")]
+        [DataRow(1, "One,Three", DisplayName = "One in the middle")]
+        [DataRow(2, "One,Two", DisplayName = "The last")]
+        public void Tab_DraggedOut_LeavesItsTabsAsTheDragStarts_AndEscapePutsItBack (int index, string left)
+        {
+            this.Open(false, "One", "Two", "Three");
+            HiddenKeyboard.Focus(this.EntryIn(0));
+            int selected = GtkTestThread.Run(() => m_root.ViewModel.SelectedIndex);
+            this.DragTabOut(this.Tab(index));
+            GtkTestThread.WaitUntil(() => this.Titles(m_root.ViewModel) == left, "the panel left its tabs with the button still down");
+            Assert.AreEqual(1, GtkTestThread.Run(() => m_docking.Windows.Count), "It has no window until it is let go");
+
+            HiddenKeyboard.Tap("Escape");
+            GtkTestThread.WaitUntil(() => !m_docking.IsZoneDragDropUnderway, "the drag was called off");
+            HiddenPointer.Release();
+            Assert.AreEqual("One,Two,Three", GtkTestThread.Run(() => this.Titles(m_root.ViewModel)));
+            Assert.AreEqual(selected, GtkTestThread.Run(() => m_root.ViewModel.SelectedIndex));
+        }
+
+        [TestMethod]
+        public void Header_DraggedOutOfASplit_FoldsItAsTheDragStarts_AndEscapePutsItBack ()
+        {
+            this.OpenSplit();
+            HiddenKeyboard.Focus(GtkTestThread.Run(() => ((ShowRoomPanel)m_root.ViewModel.Children[1].DockedContent[0].Display).Child.GetFirstChild().GetNextSibling()));
+            this.DragHeaderOut(GtkTestThread.Run(() => m_root.ChildZoneViews[0]));
+            GtkTestThread.WaitUntil(() => (m_root.ViewModel.Children.Count == 0) && (this.Titles(m_root.ViewModel) == "Two"), "the other half took the room with the button still down");
+
+            HiddenKeyboard.Tap("Escape");
+            GtkTestThread.WaitUntil(() => !m_docking.IsZoneDragDropUnderway, "the drag was called off");
+            HiddenPointer.Release();
+            Assert.AreEqual("One|Two", GtkTestThread.Run(() => String.Join("|", m_root.ViewModel.Children.Select(this.Titles))));
+        }
+
+        [TestMethod]
+        public void Layout_AutoSavedDuringADrag_StillHasThePanelThatIsDragged () => UseLayoutFile(path =>
+        {
+            this.Open(false, "One", "Two");
+            GtkTestThread.Run(() =>
+            {
+                m_docking.DockLayoutPersistentStorageFile = path;
+                m_docking.AutoSaveMethod = eDockingAutoSaveMethod.AutoSaveOnAllChanges;
+                // Nothing to load yet, as on a first run. Auto saving starts from here.
+                Assert.IsFalse(m_docking.ReloadDockLayoutFromPersistentStorage());
+                Assert.IsTrue(m_docking.SaveDockLayoutToPersistentStorage());
+            });
+            this.DragTabOut(this.Tab(1));
+            GtkTestThread.WaitUntil(() => this.Titles(m_root.ViewModel) == "One", "the panel left its tabs");
+
+            // Anything that was going to save has by the time the main loop has nothing better to do
+            bool isIdle = false;
+            GtkTestThread.Run(() => GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            {
+                isIdle = true;
+                return GLib.Constants.SOURCE_REMOVE;
+            }));
+            GtkTestThread.WaitUntil(() => isIdle, "the main loop is idle");
+            StringAssert.Contains(File.ReadAllText(path), "Two");
+            HiddenPointer.MoveTo(m_window, 1.2, 1.2);
+            HiddenPointer.Release();
+            this.WaitForTearoff();
+        });
+
+        [TestMethod]
         [DataRow(eDragEnd.Docked)]
         [DataRow(eDragEnd.TornOffInsideTheWindow)]
         [DataRow(eDragEnd.TornOffOutsideTheWindow)]
@@ -424,11 +487,16 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
-        public void Drag_WhenTheRootWindowCloses_IsCalledOff ()
+        public void Drag_WhenTheRootWindowCloses_IsCalledOff_WithItsPanelBackInTimeForTheAppToSave ()
         {
             this.Open(false, "One", "Two");
             this.DragTabOut(this.Tab(1));
-            GtkTestThread.Run(m_window.Destroy);
+            GtkTestThread.WaitUntil(() => this.Titles(m_root.ViewModel) == "One", "the panel left its tabs");
+            GtkTestThread.Run(() =>
+            {
+                m_window.Destroy();
+                Assert.AreEqual("One,Two", this.Titles(m_root.ViewModel));
+            });
             GtkTestThread.WaitUntil(() => m_docking.LiveDrag == null, "the drag was called off, with the button still down");
         }
 
@@ -444,6 +512,16 @@ namespace AJut.UX.Tests
             this.PickFromMenu(m_root.Leaf.Header, "Tear Off Panel");
             Gtk.Window tearoff = this.WaitForTearoff();
             Assert.AreEqual("One", GtkTestThread.Run(tearoff.GetTitle));
+        }
+
+        [TestMethod]
+        public void PanelMenu_Closed_LetsGoOfItsWindow ()
+        {
+            this.Open(false, "One");
+            this.OpenPanelMenu();
+            HiddenKeyboard.Tap("Escape");
+            GtkTestThread.WaitUntil(() => PopoverCheck.FindPopovers(m_root).All(menu => !menu.GetMapped()), "Escape closed the menu");
+            PopoverCheck.WaitUntilClosedOnesAreLetGo(m_root);
         }
 
         [TestMethod]

@@ -131,6 +131,33 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void Menu_Closed_LetsGoOfItsWindowAndOpensAgain ()
+        {
+            this.Show(false, this.MakeItem("Open"), this.MakeItem("Save"));
+            foreach (string text in new[] { "Open", "Save" })
+            {
+                this.OpenByClick();
+                this.ClickEntry(text);
+                GtkTestThread.WaitUntil(() => m_events.Contains(text), "the item was picked");
+                PopoverCheck.WaitUntilClosedOnesAreLetGo(m_button);
+            }
+        }
+
+        [TestMethod]
+        public void Submenu_LeftForAnotherEntry_LetsGoOfItsWindowWhileTheMenuStaysOpen ()
+        {
+            this.Show(false, this.MakeItem("Open"), MakeSubmenu("More", this.MakeItem("Inside")));
+            this.OpenByClick();
+            HiddenPointer.MoveTo(WaitForEntry(m_button, "More"));
+            Gtk.Widget inside = WaitForEntry(m_button, "Inside");
+            HiddenPointer.MoveTo(WaitForEntry(m_button, "Open"));
+
+            GtkTestThread.WaitUntil(() => !inside.GetMapped(), "the submenu closed");
+            PopoverCheck.WaitUntilClosedOnesAreLetGo(m_button);
+            Assert.IsTrue(GtkTestThread.Run(() => m_button.IsOpen));
+        }
+
+        [TestMethod]
         public void ItemsThatCannotBePicked_AreDisabledAndClickDoesNothing ()
         {
             PopupMenuItem disabled = this.MakeItem("Disabled");
