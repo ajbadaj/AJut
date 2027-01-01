@@ -5,6 +5,8 @@
     using AJut.UX;
     using AJut.UX.Theming;
     using Microsoft.UI.Xaml;
+    using System;
+    using System.Collections.ObjectModel;
     using System.Diagnostics;
 
     /// <summary>
@@ -31,6 +33,9 @@
 
             Instance = this;
             this.InitializeComponent();
+
+            // Lives as long as the app, so it's never unsubscribed
+            AJutSingleInstanceApp.AnotherLaunchArrived += this.OnAnotherLaunchArrived;
 
             var assembly = typeof(Logger).Assembly;
             var versionInfo = FileVersionInfo.GetVersionInfo(assembly.Location);
@@ -83,6 +88,17 @@
             this.ThemeManager.Setup(this, m_windowManager);
         }
 
+        private void OnAnotherLaunchArrived (object? sender, AnotherLaunchWithActivationEventArgs e)
+        {
+            string activation = e.Activation == null ? "" : $"   activation: {e.Activation.Kind}";
+            OtherLaunches.Insert(0, $"{DateTime.Now:T}   {e.Arguments.Count} argument(s): [{String.Join("] [", e.Arguments)}]   from {e.WorkingFolder}{activation}");
+            if (m_window != null)
+            {
+                m_window.Show();
+                Win32Foreground.SetForegroundWindow(m_window.GetHWND());
+            }
+        }
+
         private bool LogException (UnhandledExceptionReport report)
         {
             return true;
@@ -96,6 +112,9 @@
         public string AJut_Core_Version { get; }
         public string AJut_UX_WinUI_Version { get; }
         public static App? Instance { get; private set; }
+
+        /// <summary>What other copies of the showroom were started with, newest first, for the Single Instance page</summary>
+        public static ObservableCollection<string> OtherLaunches { get; } = new ObservableCollection<string>();
 
         public AppThemeManager ThemeManager { get; } = new AppThemeManager();
 

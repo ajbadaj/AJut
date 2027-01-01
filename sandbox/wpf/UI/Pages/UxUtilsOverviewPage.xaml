@@ -18,5 +18,8 @@
         <TabItem Header="Code Helpers">
             <uxutils:CodeHelpersExample />
         </TabItem>
+        <TabItem Header="Single Instance">
+            <uxutils:AJutSingleInstanceAppExample />
+        </TabItem>
     </TabControl>
 </UserControl>

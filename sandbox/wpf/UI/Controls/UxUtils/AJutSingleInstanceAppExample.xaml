@@ -1,0 +1,32 @@
+<UserControl x:Class="TheAJutShowRoom.UI.Controls.UxUtils.AJutSingleInstanceAppExample"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:app="clr-namespace:TheAJutShowRoom"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800"
+             x:Name="Self">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="AJutSingleInstanceApp" FontSize="18"/>
+        <TextBlock Grid.Row="1" TextWrapping="WrapWithOverflow" Margin="0,5,0,10"
+                   Text="The show room keeps to one running copy per build folder. Start it again, from here or from Explorer, and the new copy hands over its arguments and working folder, this window comes to the front, and the launch is listed below. See Program.cs and App.xaml.cs for the wiring."/>
+        <DockPanel Grid.Row="2" Margin="0,0,0,10">
+            <TextBlock DockPanel.Dock="Left" Text="Arguments:" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button DockPanel.Dock="Right" Content="Start another copy" Padding="10,5" Margin="10,0,0,0" Click="StartAnotherCopy_OnClick"/>
+            <TextBox Text="{Binding ElementName=Self, Path=LaunchArguments, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" VerticalAlignment="Center"/>
+        </DockPanel>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Content="Start one, then hang for 10 seconds" Padding="10,5" Click="StartAnotherCopyAndHang_OnClick"/>
+            <TextBlock Text="The new copy waits 3 seconds, then asks what to do." VerticalAlignment="Center" Margin="10,0,0,0"/>
+        </StackPanel>
+        <ListBox Grid.Row="4" ItemsSource="{Binding Source={x:Static app:App.OtherLaunches}, Mode=OneWay}"/>
+    </Grid>
+</UserControl>

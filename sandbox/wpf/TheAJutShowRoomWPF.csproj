@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Images\app.ico</ApplicationIcon>
+    <StartupObject>TheAJutShowRoom.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
