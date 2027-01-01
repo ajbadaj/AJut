@@ -2403,6 +2403,15 @@ namespace AJut.UX.Controls
                 float density = context.Resources?.DisplayMetrics?.Density ?? 1f;
                 m_countPaint.TextSize = (float)MobileLook.PageStack.CountFontSize * density;
                 m_wordPaint.TextSize = (float)MobileLook.PageStack.CountWordFontSize * density;
+
+                // A paint starts in Android's default font. The theme's, which an app sets with android:fontFamily, can be a
+                //  font resource or a family's name, with a weight and style beside it, and a TextView works all of that out.
+                using (var text = new TextView(context))
+                {
+                    m_countPaint.SetTypeface(text.Typeface);
+                    m_wordPaint.SetTypeface(text.Typeface);
+                }
+
                 this.ImportantForAccessibility = ImportantForAccessibility.Yes;
             }
 

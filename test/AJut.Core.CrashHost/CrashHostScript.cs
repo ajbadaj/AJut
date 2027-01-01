@@ -1,5 +1,7 @@
 namespace AJut.Core.CrashHost
 {
+    using System;
+
     /// <summary>
     /// The ways the crash host can die. Each one ends the process without any of the normal shutdown running.
     /// </summary>
@@ -27,6 +29,9 @@ namespace AJut.Core.CrashHost
     /// </summary>
     public static class CrashHostScript
     {
+        /// <summary>The crash host's own file, which a project that references it gets a copy of</summary>
+        public static readonly string kHostFileName = "AJut.Core.CrashHost" + (OperatingSystem.IsWindows() ? ".exe" : "");
+
         public const int kBurstLineCount = 2000;
         public const int kTrailingLineCount = 200;
 

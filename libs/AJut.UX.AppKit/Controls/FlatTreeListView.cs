@@ -1863,12 +1863,19 @@ namespace AJut.UX.Controls
             private const double kSelectionStripWidth = 4.0;
 
             private readonly WeakReference<FlatTreeListView> m_owner;
-            private NSTrackingArea m_trackingArea;
             private bool m_isPointerOver;
 
             public RowBackgroundView (WeakReference<FlatTreeListView> owner)
             {
                 m_owner = owner;
+
+                // One area for the row's life, kept in step with its visible rect by AppKit, as ManagedButton's is
+                this.AddTrackingArea(new NSTrackingArea(
+                    CGRect.Empty,
+                    NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
+                    this,
+                    null
+                ));
             }
 
             // For a peer the runtime makes over an existing native row, which has no owner to tell
@@ -1918,23 +1925,6 @@ namespace AJut.UX.Controls
                     ThemedColors.Get(ThemedColorKeys.FlatTree_HoverBorder).SetStroke();
                     NSBezierPath.StrokeRect(this.Bounds.Inset((nfloat)0.5, (nfloat)0.5));
                 }
-            }
-
-            public override void UpdateTrackingAreas ()
-            {
-                base.UpdateTrackingAreas();
-                if (m_trackingArea != null)
-                {
-                    this.RemoveTrackingArea(m_trackingArea);
-                }
-
-                m_trackingArea = new NSTrackingArea(
-                    this.Bounds,
-                    NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
-                    this,
-                    null
-                );
-                this.AddTrackingArea(m_trackingArea);
             }
 
             public override void MouseEntered (NSEvent theEvent)

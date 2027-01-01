@@ -435,8 +435,7 @@ namespace AJut.UX.Controls
         /// </summary>
         internal static AndroidColor FindDefaultAccent (Context context)
         {
-            if (ThemeColors.IsThemeLoaded
-                && AJutPalette.For(ThemeColors.IsDark(context), ThemeColors.UsesTouchVariant).TryGetColor(kThemedAccentKey, out ColorArgb themed))
+            if (ThemeColors.IsThemeLoaded && ThemeColors.FindPalette(context).TryGetColor(kThemedAccentKey, out ColorArgb themed))
             {
                 return themed.ToAndroidColor();
             }

@@ -9,6 +9,7 @@ namespace AJut.UX.Controls
     using AJut.UX.PropertyInteraction;
     using AJut.UX.Theming;
     using AppKit;
+    using CoreGraphics;
     using Foundation;
     using ObjCRuntime;
 
@@ -120,6 +121,15 @@ namespace AJut.UX.Controls
                 m_labelSplitter.BottomAnchor.ConstraintEqualTo(this.BottomAnchor),
                 m_labelSplitter.WidthAnchor.ConstraintEqualTo((nfloat)PropertyGridRowRules.kLabelSplitterHitDistance),
             });
+
+            // The label splitter's: one area for the grid's life, kept in step with its visible rect by AppKit, as
+            // ManagedButton's is
+            this.AddTrackingArea(new NSTrackingArea(
+                CGRect.Empty,
+                NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect,
+                this,
+                null
+            ));
         }
 
         /// <summary>

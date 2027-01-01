@@ -29,6 +29,12 @@ namespace AJutShowRoomAndroid
     {
         private const string kSavedPageKey = "page";
 
+        // The shell's surfaces. The literals are for with no theme loaded, when the shell keeps the device theme's own.
+        internal static readonly ThemedColor kNavigation = ThemedColor.FromArgb("AJut_Brush_NavigationPanelBackground", light: 0xFFE6E6E6, dark: 0xFF202020);
+        private static readonly ThemedColor kPanel = ThemedColor.FromArgb("AJut_Brush_PanelBackground", light: 0xFFFFFFFF, dark: 0xFF181818);
+        private static readonly ThemedColor kTitleBar = ThemedColor.FromArgb("AJut_Brush_TitleBarBackground", light: 0xFFCCCCCC, dark: 0xFF303030);
+        private static readonly ThemedColor kTitleBarText = ThemedColor.FromArgb("AJut_Brush_TitleBarForeground", light: 0xFF333333, dark: 0xFFCCCCCC);
+
         private readonly List<ShowroomPage> m_pages = new List<ShowroomPage>();
         private FrameLayout? m_content;
         private BindingSet? m_pageBinder;
@@ -78,26 +84,10 @@ namespace AJutShowRoomAndroid
             // where the controls sit. Unthemed, all three keep the device theme's own.
             if (ThemeColors.IsThemeLoaded)
             {
-                AJutPalette.Table palette = AJutPalette.For(ThemeColors.IsDark(this), ThemeColors.UsesTouchVariant);
-                if (palette.TryGetColor("AJut_Brush_PanelBackground", out ColorArgb panel))
-                {
-                    root.SetBackgroundColor(panel.ToAndroidColor());
-                }
-
-                if (palette.TryGetColor("AJut_Brush_NavigationPanelBackground", out ColorArgb navigation))
-                {
-                    this.FindViewById(Resource.Id.theme_bar)!.SetBackgroundColor(navigation.ToAndroidColor());
-                }
-
-                if ((this.ActionBar != null) && palette.TryGetColor("AJut_Brush_TitleBarBackground", out ColorArgb titleBar))
-                {
-                    this.ActionBar.SetBackgroundDrawable(new ColorDrawable(titleBar.ToAndroidColor()));
-                }
-
-                if (palette.TryGetColor("AJut_Brush_TitleBarForeground", out ColorArgb titleText))
-                {
-                    m_titleForeground = titleText;
-                }
+                root.SetBackgroundColor(ThemeColors.Resolve(this, kPanel).ToAndroidColor());
+                this.FindViewById(Resource.Id.theme_bar)!.SetBackgroundColor(ThemeColors.Resolve(this, kNavigation).ToAndroidColor());
+                this.ActionBar?.SetBackgroundDrawable(new ColorDrawable(ThemeColors.Resolve(this, kTitleBar).ToAndroidColor()));
+                m_titleForeground = ThemeColors.Resolve(this, kTitleBarText);
             }
 
             if (OperatingSystem.IsAndroidVersionAtLeast(33))
@@ -195,6 +185,7 @@ namespace AJutShowRoomAndroid
         //  - theme: ajut or plain, the AJut theme or plain defaults
         //  - mode: dark, light or system
         //  - touch: on or off, the AJut theme's touch variant or its desktop palette
+        //  - colors: app or ajut, the showroom's own colors over the AJut palette (the App Colors page) or AJut's
         private void ApplyLaunchExtras ()
         {
             ShowroomSettings settings = ShowroomSettings.Instance;
@@ -208,6 +199,12 @@ namespace AJutShowRoomAndroid
             if ((mode != null) && Enum.TryParse(mode, ignoreCase: true, out eThemeMode parsedMode))
             {
                 settings.ThemeMode = parsedMode;
+            }
+
+            string? colors = this.Intent?.GetStringExtra("colors");
+            if (colors != null)
+            {
+                settings.UsesAppColors = string.Equals(colors, "app", StringComparison.OrdinalIgnoreCase);
             }
 
             string? touch = this.Intent?.GetStringExtra("touch");

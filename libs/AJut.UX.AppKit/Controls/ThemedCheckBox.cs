@@ -19,8 +19,6 @@ namespace AJut.UX.Controls
     // state and VoiceOver, is the stock button's. Set AllowsMixedState for a three-state box, as on any NSButton.
     public class ThemedCheckBox : NSButton
     {
-        private NSTrackingArea m_trackingArea;
-
         // ===========[ Setup/Construction/Teardown ]===========================
         public ThemedCheckBox ()
         {
@@ -28,6 +26,14 @@ namespace AJut.UX.Controls
             this.Cell = new ThemedCheckBoxCell();
             this.SetButtonType(NSButtonType.Switch);
             this.FocusRingType = NSFocusRingType.None;
+
+            // One area for the check box's life, kept in step with its visible rect by AppKit, as ManagedButton's is
+            this.AddTrackingArea(new NSTrackingArea(
+                CGRect.Empty,
+                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
+                this,
+                null
+            ));
         }
 
         /// <summary>A check box with <paramref name="title"/> beside it</summary>
@@ -60,23 +66,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Public Interface Methods ]==============================
-        public override void UpdateTrackingAreas ()
-        {
-            base.UpdateTrackingAreas();
-            if (m_trackingArea != null)
-            {
-                this.RemoveTrackingArea(m_trackingArea);
-            }
-
-            m_trackingArea = new NSTrackingArea(
-                CGRect.Empty,
-                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
-                this,
-                null
-            );
-            this.AddTrackingArea(m_trackingArea);
-        }
-
         public override void MouseEntered (NSEvent theEvent)
         {
             base.MouseEntered(theEvent);

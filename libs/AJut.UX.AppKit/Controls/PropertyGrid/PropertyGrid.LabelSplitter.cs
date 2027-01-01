@@ -13,17 +13,16 @@ namespace AJut.UX.Controls
     // boundary between the label and its editor, a line shows on the boundary. Dragging it sets
     // LabelColumnWidth, and double-clicking it fits LabelColumnWidth to the labels on screen.
     //
-    // The grid follows the pointer through a tracking area of its own, which AppKit reports to it
-    // whatever view is under the pointer, editors included. The line is a view over the rows,
-    // reaching the hit distance back into the label from the boundary, with the line along its
-    // right edge, and only there while the pointer is near, so a press on it drags; AppKit then
-    // sends the drag and the release to that same view. Nothing covers the editor side, which takes
-    // its own clicks.
+    // The grid follows the pointer through a tracking area of its own, made in its constructor, which
+    // AppKit reports to it whatever view is under the pointer, editors included. The line is a view
+    // over the rows, reaching the hit distance back into the label from the boundary, with the line
+    // along its right edge, and only there while the pointer is near, so a press on it drags; AppKit
+    // then sends the drag and the release to that same view. Nothing covers the editor side, which
+    // takes its own clicks.
     public partial class PropertyGrid
     {
         private readonly LabelSplitterView m_labelSplitter;
         private readonly NSLayoutConstraint m_labelSplitterLeading;
-        private NSTrackingArea m_pointerTrackingArea;
 
         // In the grid's coordinates: where the boundary under the pointer is, the label column width that
         // boundary stands for, and where the drag in progress started
@@ -35,23 +34,6 @@ namespace AJut.UX.Controls
         private bool m_isDraggingLabelSplitter;
 
         // ===========[ Events ]================================================
-        public override void UpdateTrackingAreas ()
-        {
-            base.UpdateTrackingAreas();
-            if (m_pointerTrackingArea != null)
-            {
-                this.RemoveTrackingArea(m_pointerTrackingArea);
-            }
-
-            m_pointerTrackingArea = new NSTrackingArea(
-                this.Bounds,
-                NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect,
-                this,
-                null
-            );
-            this.AddTrackingArea(m_pointerTrackingArea);
-        }
-
         // Shows the splitter over the boundary of the row under the pointer when the pointer is near it, and
         // hides it otherwise
         public override void MouseMoved (NSEvent theEvent)

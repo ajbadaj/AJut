@@ -332,12 +332,20 @@ namespace AJut.UX.Tests
                 control.SelectedPath = kFolderName;
             }, RevealRecorder.Make);
 
-            // Over the button, which then goes, and comes back with the pointer where it was
+            // Over the button, which then goes. The path is set from code, since any key, its release included, brings a frame of its own,
+            // and with it GTK can find the button under the pointer without the control having asked.
             HiddenPointer.MoveTo(m_control.RevealButton);
-            this.TypeOver("su");
-            GtkTestThread.WaitUntil(() => m_control.SelectedPath == "su" && !m_control.RevealButton.GetMapped(), "the button went");
-            HiddenKeyboard.Tap("b");
-            GtkTestThread.WaitUntil(m_control.RevealButton.GetMapped, "the button came back");
+            this.WaitForPointerOverRevealButton();
+            GtkTestThread.Run(() => m_control.SelectedPath = "su");
+            Assert.IsFalse(GtkTestThread.Run(m_control.RevealButton.GetMapped), "The button went");
+            int frames = 0;
+            GtkTestThread.Run(() => m_control.AddTickCallback((widget, clock) => ++frames < 2));
+            GtkTestThread.WaitUntil(() => frames >= 2, "the frames that took it away have gone by");
+
+            // It comes back with the pointer where it was, and is mapped before it is laid out. GTK looks under the pointer after that, and
+            // a click any earlier goes to the text, which is still what the screen shows there.
+            GtkTestThread.Run(() => m_control.SelectedPath = kFolderName);
+            this.WaitForPointerOverRevealButton();
             HiddenPointer.Press();
             HiddenPointer.Release();
 
@@ -474,6 +482,11 @@ namespace AJut.UX.Tests
             {
                 HiddenKeyboard.Tap(character == ' ' ? "space" : character.ToString());
             }
+        }
+
+        private void WaitForPointerOverRevealButton ()
+        {
+            GtkTestThread.WaitUntil(() => m_control.RevealButton.CurrentState == eManagedButtonState.PointerOver, "the button is under the pointer");
         }
 
         /// <summary>Waits for the dialog to be open and done finding its way to <paramref name="folder"/></summary>

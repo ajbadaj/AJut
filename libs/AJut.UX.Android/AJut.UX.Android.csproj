@@ -8,6 +8,9 @@
     <!-- Turns on the trim, single-file and AOT analyzers, and marks the assembly trimmable, so an app's Release build
          trims it too. ILLink.Descriptors.xml keeps the views a layout can name, which nothing else would. -->
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- CrashLogging, linked in below, is internal to AJut.UX as well, which lets this library see its internals for
+         AJutPaletteOverlay. The compiler takes the copy in this library, as it should, and warns that there are two. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
     <Description>C# / dotnet 10 / Android Views controls &amp; utility library, created by AJ Badarni</Description>
     <Authors>AJ Badarni</Authors>
     <Company />

@@ -1,6 +1,5 @@
 namespace AJut.UX.Controls
 {
-    using System.Diagnostics.CodeAnalysis;
     using AJut.TypeManagement;
 
     /// <summary>
@@ -50,7 +49,6 @@ namespace AJut.UX.Controls
         private bool m_isHostValueUnshown;
         private object? m_unshownHostValue;
 
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type? m_enforcedType;
 
         // ===========[ Setup/Construction/Teardown ]===================================
@@ -139,7 +137,7 @@ namespace AJut.UX.Controls
         /// back, so it doesn't matter whether the type or the value is set first. A value that arrived as text is parsed
         /// again from that text, so Value="2.71828" set before a double type is 2.71828, not the float it first parsed to.
         /// </summary>
-        public void OnEnforcedTypeChanged ([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type? enforcedType)
+        public void OnEnforcedTypeChanged (Type? enforcedType)
         {
             m_enforcedType = enforcedType;
             if (m_viewModel == null)

@@ -19,8 +19,6 @@ namespace AJut.UX.Controls
     // (while its menu is open), focused (keyboard focus on it, with Full Keyboard Access on) and disabled.
     public class ThemedPopUpButton : NSPopUpButton
     {
-        private NSTrackingArea m_trackingArea;
-
         // ===========[ Setup/Construction/Teardown ]===========================
         public ThemedPopUpButton ()
             : this(CGRect.Empty, false)
@@ -34,6 +32,14 @@ namespace AJut.UX.Controls
             // The cell goes in first: a new cell starts from its own defaults, so everything else is set on it after
             this.Cell = new ThemedPopUpButtonCell(pullsDown);
             this.FocusRingType = NSFocusRingType.None;
+
+            // One area for the button's life, kept in step with its visible rect by AppKit, as ManagedButton's is
+            this.AddTrackingArea(new NSTrackingArea(
+                CGRect.Empty,
+                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
+                this,
+                null
+            ));
         }
 
         /// <summary>
@@ -72,23 +78,6 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Public Interface Methods ]==============================
-        public override void UpdateTrackingAreas ()
-        {
-            base.UpdateTrackingAreas();
-            if (m_trackingArea != null)
-            {
-                this.RemoveTrackingArea(m_trackingArea);
-            }
-
-            m_trackingArea = new NSTrackingArea(
-                CGRect.Empty,
-                NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInActiveApp | NSTrackingAreaOptions.InVisibleRect,
-                this,
-                null
-            );
-            this.AddTrackingArea(m_trackingArea);
-        }
-
         public override void MouseEntered (NSEvent theEvent)
         {
             base.MouseEntered(theEvent);

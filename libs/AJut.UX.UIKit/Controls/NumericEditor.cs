@@ -2,7 +2,6 @@ namespace AJut.UX.Controls
 {
     using System;
     using System.Collections.Generic;
-    using System.Diagnostics.CodeAnalysis;
     using CoreAnimation;
     using CoreGraphics;
     using AJut.UX.Helpers;
@@ -93,10 +92,7 @@ namespace AJut.UX.Controls
         private ErrorBubble m_errorBubble;
         private UIView m_labelView;
         private object m_value;
-
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type m_enforceNumericType;
-
         private bool m_isSettingFromCode;
         private double m_minimum = double.NegativeInfinity;
         private double m_maximum = double.PositiveInfinity;
@@ -307,7 +303,6 @@ namespace AJut.UX.Controls
         /// the default, keeps whatever type each value has. A Value already set is converted to it, so the two can be
         /// set in either order. Like a Value set from code, that conversion does not send ValueChanged.
         /// </summary>
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         public Type EnforceNumericType
         {
             get => m_enforceNumericType;

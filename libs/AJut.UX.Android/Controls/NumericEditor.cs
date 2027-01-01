@@ -1,7 +1,6 @@
 namespace AJut.UX.Controls
 {
     using System;
-    using System.Diagnostics.CodeAnalysis;
     using System.Globalization;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
@@ -86,10 +85,7 @@ namespace AJut.UX.Controls
         private Handler? m_repeatHandler;
         private RepeatNudge? m_repeat;
         private object m_value = 0.0;
-
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type? m_enforceNumericType;
-
         private double m_minimum = double.NegativeInfinity;
         private double m_maximum = double.PositiveInfinity;
         private double m_nudge = 1.0;
@@ -191,7 +187,6 @@ namespace AJut.UX.Controls
         /// Null (the default) keeps each value's own type, and text parses as a float. Setting it after a value converts
         /// that value, so the order the two are set in does not matter.
         /// </summary>
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         public Type? EnforceNumericType
         {
             get => m_enforceNumericType;
@@ -531,9 +526,7 @@ namespace AJut.UX.Controls
 
         // The type each ajutEnforceNumericType value in attrs.xml stands for, or null when the attribute is not set. A
         //  fixed set rather than a type name keeps the attribute working under trimming and AOT, where looking a type up
-        //  by name may find nothing, and returning each typeof directly lets the trim analyzer see the annotation is met
-        //  (an array of types hides it).
-        [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        //  by name may find nothing.
         private static Type? ToEnforceableNumericType (int attributeValue) => attributeValue switch
         {
             0 => typeof(byte),

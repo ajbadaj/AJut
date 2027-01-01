@@ -1,7 +1,6 @@
 namespace AJut.UX.Controls
 {
     using System;
-    using System.Diagnostics.CodeAnalysis;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
 
@@ -61,10 +60,7 @@ namespace AJut.UX.Controls
         private NumericEditorController m_controller;
         private FieldLeaveWatch m_textLeaveWatch;
         private object m_value;
-
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         private Type m_enforceNumericType;
-
         private double m_minimum = Double.NegativeInfinity;
         private double m_maximum = Double.PositiveInfinity;
         private int m_decimalPlacesAllowed = -1;
@@ -197,7 +193,6 @@ namespace AJut.UX.Controls
         /// default, keeps whatever type each value has. A value already set is converted to it, so the order the two
         /// are set in does not matter.
         /// </summary>
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         public Type EnforceNumericType
         {
             get => m_enforceNumericType;

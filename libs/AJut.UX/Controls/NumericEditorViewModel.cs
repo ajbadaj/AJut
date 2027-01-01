@@ -2,7 +2,6 @@ namespace AJut.UX.Controls
 {
     using System;
     using System.Collections.Generic;
-    using System.Diagnostics.CodeAnalysis;
     using System.Globalization;
     using System.Numerics;
     using AJut;
@@ -51,7 +50,7 @@ namespace AJut.UX.Controls
         private bool m_isValueFromTypedText;
 
         // =====================[ Construction ]==========================
-        public NumericEditorViewModel (INumericEditorSettings settings, object value, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type enforcedType = null)
+        public NumericEditorViewModel (INumericEditorSettings settings, object value, Type enforcedType = null)
         {
             m_settings = settings;
 
@@ -80,8 +79,11 @@ namespace AJut.UX.Controls
 
             if (value == null)
             {
+                // Converted rather than made with Activator.CreateInstance, which would have the trimmer keep the type's
+                //  constructor through every property and field the type passes through on its way here. On a UIKit or AppKit
+                //  view the platform's registrar reaches those by reflection, and each one is then a trim warning in the app.
                 value = enforcedType != null
-                    ? Activator.CreateInstance(enforcedType)
+                    ? NumericConversion.PerformSafeNumericCastToTarget(0, enforcedType, out bool _, out bool _)
                     : 0.0f;
             }
 
