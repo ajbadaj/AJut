@@ -276,6 +276,13 @@ namespace AJut.UX.Tests
         public double Rotation { get; set; } = 90.0;
     }
 
+    /// <summary>Model whose [PGEditContextBuilder] json has one value that cannot be read.</summary>
+    public class PartlyUnreadableContextModel
+    {
+        [PGEditContextBuilder("PG::TestEditCtx", "{ \"Min\": \"low\", \"Max\": 10, \"Step\": 2 }")]
+        public double Amount { get; set; } = 5.0;
+    }
+
     /// <summary>Model to test PGEditContextBuilder with unregistered TypeId.</summary>
     public class UnregisteredContextModel
     {
@@ -956,6 +963,20 @@ namespace AJut.UX.Tests
             Assert.IsTrue(number.IsAtDefaultValue, "Parent IsAtDefaultValue should be true after reset");
         }
 
+        [TestMethod]
+        public void PET_ElevateAsParent_CanResetToDefault_FollowsTheChild ()
+        {
+            var model = new WrapperElevationModel();
+            var targets = PropertyEditTarget.GenerateForPropertiesOf(model).ToList();
+            SetupAll(targets);
+
+            var number = Find(targets, "Number");
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(number), "The child starts at its default");
+
+            number.ElevatedChildTarget.EditValue = 42;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(number), "The child is away from its default");
+        }
+
         // ===[ AltPropertyAlias tests ]===
 
         [TestMethod]
@@ -986,6 +1007,18 @@ namespace AJut.UX.Tests
 
             var ctx = (TestEditContext)amount.EditContext;
             Assert.AreEqual(0.5, ctx.Min);
+            Assert.AreEqual(10.0, ctx.Max);
+            Assert.AreEqual(2.0, ctx.Step);
+        }
+
+        [TestMethod]
+        public void PET_EditContextBuilder_AValueThatCannotBeRead_KeepsTheRestOfTheContext ()
+        {
+            var targets = PropertyEditTarget.GenerateForPropertiesOf(new PartlyUnreadableContextModel()).ToList();
+
+            var ctx = Find(targets, "Amount").EditContext as TestEditContext;
+            Assert.IsNotNull(ctx, "one bad value cost the row its whole edit context");
+            Assert.AreEqual(0.0, ctx.Min);
             Assert.AreEqual(10.0, ctx.Max);
             Assert.AreEqual(2.0, ctx.Step);
         }

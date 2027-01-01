@@ -408,6 +408,42 @@ namespace AJut.UX.Controls
             return (match != null) && m_tree.TrySelectItemForSource(match, scrollIntoView: true);
         }
 
+        /// <summary>
+        /// Writes text still being typed in a row, the way it is written when the keyboard leaves the row's editor: read, coerced,
+        /// and set on every item the grid shows. Text that can't be read stays as typed, and writes nothing. The keyboard, the
+        /// cursor, and the selection stay where they are, and with nothing typed, nothing is written or raised.
+        /// </summary>
+        /// <remarks>
+        /// Call it before saving wherever nothing moves the keyboard first: in a save shortcut's handler, before the grid's page is
+        /// taken out, or before the app quits. The grid never calls it itself, so a dialog that is canceled writes nothing.
+        /// </remarks>
+        public void CommitPendingEdit ()
+        {
+            if ((this.FindFocus() is not EditText field) || IsInEditableTextBlock(field))
+            {
+                return;
+            }
+
+            // The field's listener is told the focus left, and then that it came, with the focus and the on-screen keyboard left as they
+            //  are. A text put in the field moves the cursor to the start.
+            IOnFocusChangeListener? listener = field.OnFocusChangeListener;
+            string? textBefore = field.Text;
+            int start = field.SelectionStart;
+            int end = field.SelectionEnd;
+            listener?.OnFocusChange(field, false);
+            if (!field.HasFocus)
+            {
+                return;
+            }
+
+            listener?.OnFocusChange(field, true);
+            if ((field.Text != textBefore) && (start >= 0) && (end >= 0))
+            {
+                int length = field.Text?.Length ?? 0;
+                field.SetSelection(Math.Min(start, length), Math.Min(end, length));
+            }
+        }
+
         // ===========[ IPropertyGridHost Implementations ]=====================
         // Out of a window the tree is given nothing (see the class comment); coming back gives it the controller's rows
         void IPropertyGridHost.ShowRootItems (IReadOnlyList<IObservableTreeNode>? rootItems)
@@ -419,6 +455,20 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        // An EditableTextBlock writes each key as it is typed, and closes its edit when it hears the focus left
+        private static bool IsInEditableTextBlock (View view)
+        {
+            for (View? at = view; at != null; at = at.Parent as View)
+            {
+                if (at is EditableTextBlock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The tree is only rebuilt when it would show something new: a catch-up that rebuilt the rows has given them already
         private void ShowRootItemsInTree ()
         {

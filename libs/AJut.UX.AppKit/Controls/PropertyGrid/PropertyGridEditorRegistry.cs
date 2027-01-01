@@ -96,7 +96,15 @@ namespace AJut.UX.Controls
             return field;
 
             string _Read () => target.EditValue as string ?? String.Empty;
-            void _Write (string value) => target.EditValue = value;
+
+            // A field that shows a null as empty text hands that back when it is left, though nothing was typed
+            void _Write (string value)
+            {
+                if (value != _Read())
+                {
+                    target.EditValue = value;
+                }
+            }
         }
 
         private static NSView CreateBooleanEditor (PropertyEditTarget target, BindingSet bindings, bool isReadOnly)

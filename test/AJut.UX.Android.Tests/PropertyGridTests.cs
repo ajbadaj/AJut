@@ -73,6 +73,96 @@ namespace AJut.UX.Tests
             }
         }
 
+        // What a Save tap meets: a button takes no focus in touch mode, so the field still has it, and a rotation or Back takes
+        // the window apart with the focus never moving
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_WritesTheTextBeingTyped_AndTypingGoesOn ()
+        {
+            var settings = new Settings();
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                EditText field = NameField(grid);
+                Assert.IsTrue(field.RequestFocus(), "The field takes focus");
+                field.Text = "Typed";
+                field.SetSelection(1, 3);
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual("Typed", settings.Name);
+                Assert.IsTrue(field.HasFocus, "The field kept its focus");
+                Assert.AreEqual(1, field.SelectionStart);
+                Assert.AreEqual(3, field.SelectionEnd);
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_SeveralItems_WritesThemAll ()
+        {
+            var items = new[] { new Settings(), new Settings { Name = "Other" } };
+            var grid = new PropertyGrid(TestHost.RequiredContext);
+            grid.Editors.RegisterStandardEditors();
+            grid.SetItemsSource(items);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                EditText field = NameField(grid);
+                Assert.IsTrue(field.RequestFocus(), "The field takes focus");
+                field.Text = "Typed";
+
+                grid.CommitPendingEdit();
+
+                CollectionAssert.AreEqual(new[] { "Typed", "Typed" }, items.Select(item => item.Name).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_NothingTyped_WritesAndRaisesNothing ()
+        {
+            var settings = new Settings { Name = null! };
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                await TestViews.LayOutAsync(grid);
+                Assert.IsTrue(NameField(grid).RequestFocus(), "The field takes focus");
+                int edits = 0;
+                grid.PropertyTreeChanged += (_, _) => ++edits;
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual(0, edits);
+                Assert.IsNull(settings.Name, "Text with no value yet is still that, not empty text");
+            }
+        }
+
+        [TestMethod]
+        public void Grid_SetToDefault_FollowsTheValueAsItIsWhenTheMenuOpens ()
+        {
+            var settings = new Settings { Count = 0 };
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestViews.AttachSized(grid, kGridHeightDp))
+            {
+                Assert.IsFalse(_MenuHasEntries(), "The row was built with the value at its default");
+
+                settings.Count = 9;
+                Assert.IsTrue(_MenuHasEntries(), "The value has left its default since");
+
+                settings.Count = 0;
+                Assert.IsFalse(_MenuHasEntries(), "The value is back at its default");
+            }
+
+            // Fills a menu the way a long press on the row does
+            bool _MenuHasEntries ()
+            {
+                FlatTreeListView tree = TestViews.Descendants<FlatTreeListView>(grid).First();
+                FlatTreeItem countRow = tree.Items.First(item => (item.Source as PropertyEditTarget)?.PropertyPathTarget == nameof(Settings.Count));
+                IMenu menu = new PopupMenu(grid.Context!, grid).Menu!;
+                tree.RowMenuFactory!(countRow, menu);
+                return menu.HasVisibleItems;
+            }
+        }
+
         // What the keyboard opening does to a window that resizes for it: the grid is laid out again, shorter. The focused
         // field's row is the same view after, and the field keeps its focus, which is what lets the keyboard stay up.
         [TestMethod]

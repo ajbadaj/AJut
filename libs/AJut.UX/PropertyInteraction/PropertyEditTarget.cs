@@ -35,6 +35,40 @@ namespace AJut.UX.PropertyInteraction
         private bool m_listElementHeaderShownWhenExpanded = true;
         private INotifyPropertyChanged m_listElementHeaderSource;
 
+        // The object this row's property is on. Every row made for one object shares the same holder.
+        private SourceHolder? m_source;
+
+        // Set when the default comes from a [PGOverrideDefault] method: the property to ask again with
+        private PropertyInfo? m_defaultMethodProperty;
+
+        // Set on a sub-object's row: the sub-object its rows were made for, and what makes them for another
+        private SourceHolder? m_subObject;
+        private Action<object?>? m_buildSubObjectRows;
+
+        // The type of the value, where the row was generated from a property
+        private Type? m_valueType;
+
+        // Set on a row whose own editor writes inside the object it shows, so its edits never pass through EditValue
+        private bool m_isEditedInPlace;
+
+        // In a grid showing several items, one row stands for the same property on each: the first item's row is the one
+        // shown, and it holds the other items' rows, which only read, coerce and write for it
+        private List<PropertyEditTarget>? m_mergedTargets;
+        private bool m_isMergedIntoAnother;
+
+        // Set on a [PGList] row whose element rows were generated here
+        private bool m_hasGeneratedElementRows;
+
+        // Set on a list element's row: the element it was made for, and whether anything in it holds on to that element
+        // rather than reading the list by index each time
+        private object? m_listElement;
+        private bool m_isTiedToListElement;
+
+        // Rows under this one that a ShowIf or HideIf has out of the tree
+        private readonly List<PropertyEditTarget> m_hiddenChildren = new List<PropertyEditTarget>();
+
+        private bool m_isTornDown;
+
         public PropertyEditTarget(string propertyPathTarget, GetValue getValue, SetValue? setValue = null)
         {
             this.PropertyPathTarget = propertyPathTarget;
@@ -44,7 +78,10 @@ namespace AJut.UX.PropertyInteraction
 
         public string PropertyPathTarget { get; }
 
-        public bool IsReadOnly => m_setValue == null;
+        /// <summary>
+        /// True when the value can't be set: the row has no setter, or it stands for several items and one of them has none
+        /// </summary>
+        public bool IsReadOnly => (m_setValue == null) || (m_mergedTargets?.Any(t => t.IsReadOnly) == true);
         public string[] AdditionalEvalTargets { get; set; }
 
         /// <summary>
@@ -68,6 +105,13 @@ namespace AJut.UX.PropertyInteraction
                 {
                     m_elevatedChildTarget.PropertyChanged += this.OnElevatedChildPropertyChanged;
                 }
+
+                this.RaisePropertiesChanged(
+                    nameof(ElevatedChildTarget),
+                    nameof(EffectiveEditorTarget),
+                    nameof(HasInlineEditor),
+                    nameof(IsListElementHeaderVisible)
+                );
             }
         }
 
@@ -109,6 +153,7 @@ namespace AJut.UX.PropertyInteraction
                     // Keep IObservableTreeNode.CanHaveChildren in sync so FlatTreeItem
                     // shows/hides the expand toggle correctly.
                     this.CanHaveChildren = value;
+                    this.RaisePropertiesChanged(nameof(HasInlineEditor), nameof(IsListElementHeaderVisible));
                 }
             }
         }
@@ -237,18 +282,30 @@ namespace AJut.UX.PropertyInteraction
         public int NaturalOrder { get; set; }
 
         /// <summary>
-        /// The object on which ShowIf/HideIf condition members are evaluated.
-        /// Set during GenerateForPropertiesOf / GenerateButtonsForMethodsOf so that
-        /// PropertyGridManager can link conditions even when the PropertyGrid source
-        /// is an IPropertyEditManager that delegates to a different object.
+        /// The object on which ShowIf/HideIf condition members are evaluated: the one the row's property or method is on, so
+        /// PropertyGridManager can link conditions even when the PropertyGrid source is an IPropertyEditManager that
+        /// delegates to a different object, and a condition on a sub-object asks the sub-object that is there now.
         /// </summary>
-        internal object ConditionSourceItem { get; set; }
+        internal object? ConditionSourceItem => m_source?.Value;
+
+        /// <summary>
+        /// The rows under this one that a ShowIf or HideIf has out of the tree. They are still this row's, so whatever follows
+        /// the rows or lets go of them has to include these.
+        /// </summary>
+        internal IReadOnlyList<PropertyEditTarget> HiddenChildren => m_hiddenChildren;
+
+        /// <summary>True once the row has been discarded, see <see cref="Teardown"/></summary>
+        internal bool IsTornDown => m_isTornDown;
 
         /// <summary>Attached during target generation so PropertyGridManager can link conditions from the target itself.</summary>
         internal PGShowIfAttribute PendingShowIf { get; set; }
 
         /// <summary>Attached during target generation so PropertyGridManager can link conditions from the target itself.</summary>
         internal PGHideIfAttribute PendingHideIf { get; set; }
+
+        /// <summary>Whether the row has a ShowIf or HideIf, on any of the items it stands for</summary>
+        internal bool HasVisibilityCondition
+            => (this.PendingShowIf != null) || (this.PendingHideIf != null) || this.MergedTargets.Any(t => t.HasVisibilityCondition);
 
         /// <summary>
         /// Raised (as a PropertyChanged notification) after m_setValue commits the new value to the
@@ -257,6 +314,12 @@ namespace AJut.UX.PropertyInteraction
         /// only after the source is in sync, preventing the "always one behind" symptom.
         /// </summary>
         public const string SourceCommittedPropertyName = "SourceCommitted";
+
+        /// <summary>
+        /// Raised (as a PropertyChanged notification) after this row's child rows, or its elevated child, were made anew for
+        /// another object. <see cref="PropertyGridController"/> follows the new rows when it hears it.
+        /// </summary>
+        internal const string kChildrenRebuiltPropertyName = "ChildrenRebuilt";
 
         private object m_editValue;
         public object EditValue
@@ -269,25 +332,7 @@ namespace AJut.UX.PropertyInteraction
                     return;
                 }
 
-                // Apply attributed coercion (PGCoerce) before caching so the UI
-                // displays the coerced value, not the raw editor output.
-                object coerced = m_coerceValue != null ? m_coerceValue(value) : value;
-                bool wasCoerced = m_coerceValue != null && !Equals(coerced, value);
-                if (this.SetAndRaiseIfChanged(ref m_editValue, coerced))
-                {
-                    m_setValue(coerced);
-                    wasCoerced |= this.TakeTheValueTheSourceKept(coerced);
-                    this.UpdateIsAtDefaultValue();
-                    this.RaisePropertyChanged(SourceCommittedPropertyName);
-                }
-
-                // When coercion changed the value, the binding framework suppresses
-                // the synchronous PropertyChanged to avoid re-entrancy. Post a deferred
-                // notification so the UI control picks up the coerced value.
-                if (wasCoerced)
-                {
-                    SynchronizationContext.Current?.Post(_ => this.RaisePropertyChanged(nameof(EditValue)), null);
-                }
+                this.CommitEdit(value, evenIfShown: false);
             }
         }
 
@@ -327,20 +372,85 @@ namespace AJut.UX.PropertyInteraction
                 return;
             }
 
-            if (m_hasDefaultValue)
+            if (m_hasDefaultValue && !this.IsReadOnly)
             {
-                this.EditValue = m_defaultValue;
+                this.CommitEdit(m_defaultValue, evenIfShown: true);
             }
+        }
+
+        /// <summary>
+        /// Whether any of the items the row stands for is away from the default a <see cref="ResetToDefault"/> would write.
+        /// <see cref="IsAtDefaultValue"/> tells of the first item only, and only as of its last change that raised
+        /// PropertyChanged, so the values are compared here. None of them is coerced: that runs the app's own code, which only an
+        /// edit should do.
+        /// </summary>
+        internal bool HasSomethingToReset ()
+        {
+            if (m_elevatedChildTarget != null)
+            {
+                return m_elevatedChildTarget.HasSomethingToReset();
+            }
+
+            if (!m_hasDefaultValue || this.IsReadOnly)
+            {
+                return false;
+            }
+
+            // An object's own editor can change it in place, which leaves the value shown the same object
+            if (!Equals(m_editValue, m_defaultValue))
+            {
+                return true;
+            }
+
+            // With several items a reset writes this row's default to all of them, the first one included, so that is what each
+            // is compared to and not a default of its own. With one, it writes nothing while the default is what shows.
+            return (m_mergedTargets != null)
+                && m_mergedTargets.Prepend(this).Any(t => !Equals(t.m_getValue(), m_defaultValue));
         }
 
         public override string ToString () => this.DisplayName ?? base.ToString();
 
+        /// <summary>
+        /// Re-reads the value from the source. When the source has put another object in a sub-object's place, the rows under
+        /// it move to that object, and when it has replaced a list, or changed one in place, the list's rows are made again.
+        /// </summary>
         public void RecacheEditValue()
         {
-            bool changed = this.SetEditValue(m_getValue());
-            if (changed && this.IsListEditor && this.EditContext is PropertyGridListContext listContext)
+            // A refresh that rebuilds rows can still hold the ones it replaced, and those must not start following anything
+            if (m_isTornDown)
             {
-                listContext.OnExternalCollectionReplaced();
+                return;
+            }
+
+            object value = m_getValue();
+            bool changed = this.SetEditValue(value);
+            if (m_buildSubObjectRows != null)
+            {
+                // Another object can be equal by value (a record), and it is still the one to show and edit
+                if (!changed && !ReferenceEquals(value, m_editValue))
+                {
+                    m_editValue = value;
+                    this.RaisePropertyChanged(nameof(EditValue));
+                }
+
+                this.FollowSubObject(value);
+            }
+
+            if (this.IsListEditor && this.EditContext is PropertyGridListContext listContext)
+            {
+                if (changed || this.AreElementRowsStale(value))
+                {
+                    listContext.OnExternalCollectionReplaced();
+                }
+                else if (m_hasGeneratedElementRows)
+                {
+                    // The same elements, or plain values, which are read by index: keep the rows, so an edit in one of them
+                    // that comes back as a change to the list does not take the row out from under its editor
+                    foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>().ToList())
+                    {
+                        child.RecacheEditValue();
+                    }
+                }
             }
 
             m_elevatedChildTarget?.RecacheEditValue();
@@ -441,13 +551,13 @@ namespace AJut.UX.PropertyInteraction
         /// </summary>
         public static IEnumerable<PropertyEditTarget> GenerateForPropertiesOf(object sourceItem, int maxDepth = 5, params string[] limtToTheseProperties)
         {
-            return GenerateForPropertiesOf(sourceItem, depth: 0, maxDepth: maxDepth, limtToTheseProperties.Select(s => new PropertyMatcher(s)).ToArray());
+            return GenerateForPropertiesOf(new SourceHolder(sourceItem), depth: 0, maxDepth: maxDepth, limtToTheseProperties.Select(s => new PropertyMatcher(s)).ToArray());
         }
 
-        private static IEnumerable<PropertyEditTarget> GenerateForPropertiesOf(object sourceItem, int depth, int maxDepth, PropertyMatcher[] limitToTheseProperties)
+        private static IEnumerable<PropertyEditTarget> GenerateForPropertiesOf(SourceHolder source, int depth, int maxDepth, PropertyMatcher[] limitToTheseProperties)
         {
             PropertyEditTarget[] _pendingCoerceHolder = null;
-            foreach (PropertyInfo prop in _GetRelevantProperties(sourceItem))
+            foreach (PropertyInfo prop in GetRelevantProperties(source.Value, limitToTheseProperties))
             {
                 var editorAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGEditorAttribute>(prop);
                 var labelAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGLabelAttribute>(prop);
@@ -493,8 +603,8 @@ namespace AJut.UX.PropertyInteraction
                 }
 
                 GetValue getter = aliasing != null
-                    ? () => aliasing.ConvertToAlias(prop.GetValue(sourceItem))
-                    : () => prop.GetValue(sourceItem);
+                    ? () => aliasing.ConvertToAlias(prop.GetValue(source.Value))
+                    : () => prop.GetValue(source.Value);
 
                 // 2b. Build setter and optional [PGCoerce] delegate. A property shown by [PGShowReadonly] with no set
                 //  accessor gets no setter, which is what makes its target read only: one built anyway throws
@@ -507,13 +617,13 @@ namespace AJut.UX.PropertyInteraction
                 }
                 else if (aliasing != null)
                 {
-                    setter = v => prop.SetValue(sourceItem, aliasing.ConvertFromAlias(v));
+                    setter = v => prop.SetValue(source.Value, aliasing.ConvertFromAlias(v));
                 }
                 else
                 {
                     var coerceAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGCoerceAttribute>(prop);
                     MethodInfo coerceMethod = coerceAttr != null
-                        ? ResolveCoerceMethod(sourceItem.GetType(), coerceAttr.MemberName)
+                        ? ResolveCoerceMethod(source.Value.GetType(), coerceAttr.MemberName)
                         : null;
 
                     if (coerceMethod != null)
@@ -524,26 +634,26 @@ namespace AJut.UX.PropertyInteraction
                         if (coerceParams.Length == 2 && coerceParams[1].ParameterType == typeof(PropertyEditTarget))
                         {
                             coerceDelegate = v => coerceMethod.Invoke(
-                                coerceMethod.IsStatic ? null : sourceItem,
+                                coerceMethod.IsStatic ? null : source.Value,
                                 new object[] { v, targetHolder[0] }
                             );
                         }
                         else
                         {
                             coerceDelegate = v => coerceMethod.Invoke(
-                                coerceMethod.IsStatic ? null : sourceItem,
+                                coerceMethod.IsStatic ? null : source.Value,
                                 new object[] { v }
                             );
                         }
 
                         // Setter is plain - coercion is applied in EditValue before this runs
-                        setter = v => prop.SetValue(sourceItem, v);
+                        setter = v => prop.SetValue(source.Value, v);
                         _pendingCoerceHolder = targetHolder;
                     }
                     else
                     {
                         _pendingCoerceHolder = null;
-                        setter = v => prop.SetValue(sourceItem, CoerceValueType(v, prop.PropertyType));
+                        setter = v => prop.SetValue(source.Value, CoerceValueType(v, prop.PropertyType));
                     }
                 }
 
@@ -569,6 +679,7 @@ namespace AJut.UX.PropertyInteraction
                     GroupId = groupAttr?.GroupId,
                     Editor = editorKey,
                     EditContext = editContext,
+                    m_valueType = aliasing?.AliasType ?? prop.PropertyType,
                     AdditionalEvalTargets = aliases,
                     m_aliasing = aliasing,
                     // [PGMemberOrder] wins; fall back to core [MemberOrder] so properties positioned
@@ -594,11 +705,10 @@ namespace AJut.UX.PropertyInteraction
                 {
                     target.PendingShowIf = showIfAttr;
                     target.PendingHideIf = hideIfAttr;
-                    target.ConditionSourceItem = sourceItem;
                 }
 
                 // 4. Compute default value
-                ApplyDefault(target, prop, sourceItem);
+                ApplyDefault(target, prop, source);
 
                 // 4b. Detect [PGList] on list/array/collection properties and generate
                 //     an expandable parent with inline editor + element children.
@@ -607,29 +717,29 @@ namespace AJut.UX.PropertyInteraction
                 {
                     target.Editor = "List";
                     target.IsListEditor = true;
+                    target.m_hasGeneratedElementRows = true;
                     target.IsExpandable = true;
 
                     // Capture for lambda closures
                     var capturedTarget = target;
                     var capturedProp = prop;
-                    var capturedSourceItem = sourceItem;
                     var capturedElementType = listElementType;
                     var capturedListAttr = listAttr;
                     int capturedDepth = depth;
                     int capturedMaxDepth = maxDepth;
 
                     var listContext = new PropertyGridListContext(
-                        capturedSourceItem,
+                        source.Value,
                         capturedProp,
                         capturedElementType,
                         capturedListAttr,
-                        () => RebuildListChildren(capturedTarget, capturedSourceItem, capturedProp, capturedElementType, capturedListAttr, capturedDepth, capturedMaxDepth, limitToTheseProperties)
+                        () => RebuildListChildren(capturedTarget, source, capturedProp, capturedElementType, capturedListAttr, capturedDepth, capturedMaxDepth, limitToTheseProperties)
                     );
 
                     target.EditContext = listContext;
 
                     // Generate initial children for existing elements
-                    BuildListChildren(target, sourceItem, prop, listElementType, listAttr, depth, maxDepth, limitToTheseProperties);
+                    BuildListChildren(target, source, prop, listElementType, listAttr, depth, maxDepth, limitToTheseProperties);
 
                     yield return target;
                     continue;
@@ -640,145 +750,195 @@ namespace AJut.UX.PropertyInteraction
                 // and no [PGEditor] overrides the type.
                 if (!isNullable && aliasing == null && depth < maxDepth && IsComplexObjectType(prop.PropertyType))
                 {
-                    object? subValue = prop.GetValue(sourceItem);
-                    if (subValue != null && _GetRelevantProperties(subValue).Any())
-                    {
-                        // Check for [PGElevateChildProperty("X")] on the property itself.
-                        var elevateChildAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGElevateChildPropertyAttribute>(prop);
-                        if (elevateChildAttr != null)
-                        {
-                            PropertyInfo? childProp = prop.PropertyType.GetProperty(elevateChildAttr.ChildPropertyName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty);
-                            if (childProp != null)
-                            {
-                                var childCtxAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGEditContextBuilderAttribute>(childProp);
-                                object childEditContext = childCtxAttr != null ? _BuildEditContext(childCtxAttr) : null;
-
-                                var childTarget = new PropertyEditTarget(
-                                    childProp.Name,
-                                    () => childProp.GetValue(prop.GetValue(sourceItem)),
-                                    childProp.SetMethod != null ? v => childProp.SetValue(prop.GetValue(sourceItem), CoerceValueType(v, childProp.PropertyType)) : (SetValue?)null
-                                )
-                                {
-                                    DisplayName = _GetDisplayName(childProp, prop.Name.ConvertToFriendlyEn()),
-                                    Editor = _GetEditorKey(childProp, childProp.PropertyType.Name),
-                                    EditContext = childEditContext,
-                                };
-                                ApplyDefault(childTarget, childProp, subValue);
-                                childTarget.Setup();
-                                target.ElevatedChildTarget = childTarget;
-                                target.IsExpandable = false;
-                                target.WireUpElevatedSubObjectINPC(subValue);
-                            }
-                        }
-                        else
-                        {
-                            // Check if any property of the sub-type has [PGElevateAsParent].
-                            PropertyInfo? elevatedProp = prop.PropertyType
-                                .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty)
-                                .FirstOrDefault(p => TypeMetadataExtensionRegistrar.HasAttribute<PGElevateAsParentAttribute>(p));
-                            if (elevatedProp != null)
-                            {
-                                var elevateToParentAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGElevateAsParentAttribute>(elevatedProp);
-                                PropertyInfo attributeSourceProperty = elevateToParentAttr.DeferPGAttributesToParent ? prop : elevatedProp;
-
-                                // Resolve EditContext for the elevated target: when deferring to
-                                // the parent property, reuse the already-built context; otherwise
-                                // check the elevated property for its own PGEditContextBuilder.
-                                object elevatedEditContext;
-                                if (elevateToParentAttr.DeferPGAttributesToParent)
-                                {
-                                    elevatedEditContext = editContext;
-                                }
-                                else
-                                {
-                                    var elevCtxAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGEditContextBuilderAttribute>(elevatedProp);
-                                    elevatedEditContext = elevCtxAttr != null ? _BuildEditContext(elevCtxAttr) : null;
-                                }
-
-                                var childTarget = new PropertyEditTarget(
-                                    elevatedProp.Name,
-                                    () => elevatedProp.GetValue(prop.GetValue(sourceItem)),
-                                    elevatedProp.SetMethod != null ? v => elevatedProp.SetValue(prop.GetValue(sourceItem), CoerceValueType(v, elevatedProp.PropertyType)) : (SetValue?)null
-                                )
-                                {
-                                    DisplayName = _GetDisplayName(attributeSourceProperty, $"{prop.Name.ConvertToFriendlyEn()}+{elevatedProp.Name.ConvertToFriendlyEn()}"),
-                                    Editor = _GetEditorKey(attributeSourceProperty, elevatedProp.PropertyType.Name),
-                                    EditContext = elevatedEditContext,
-                                };
-                                ApplyDefault(childTarget, elevatedProp, subValue);
-                                childTarget.Setup();
-                                target.ElevatedChildTarget = childTarget;
-                                target.IsExpandable = false;
-                                target.WireUpElevatedSubObjectINPC(subValue);
-                            }
-                            else if (editorAttr == null)
-                            {
-                                // Normal expandable sub-object - only when no [PGEditor] overrides the type.
-                                target.IsExpandable = true;
-                                foreach (PropertyEditTarget child in GenerateForPropertiesOf(subValue, depth + 1, maxDepth, limitToTheseProperties))
-                                {
-                                    child.Setup();
-                                    target.InsertChild(target.Children.Count, child);
-                                }
-                            }
-                            else if (subValue is INotifyPropertyChanged)
-                            {
-                                // [PGEditor] with no elevation: the template binds into
-                                // sub-properties of EditValue. Wire up INPC so those writes
-                                // raise SourceCommitted.
-                                target.WireUpEditValueINPC(subValue);
-                            }
-                        }
-                    }
+                    target.m_buildSubObjectRows = subValue => BuildSubObjectRows(
+                        target,
+                        prop,
+                        source,
+                        subValue,
+                        editContext,
+                        hasOwnEditor: editorAttr != null,
+                        depth,
+                        maxDepth,
+                        limitToTheseProperties
+                    );
+                    target.m_buildSubObjectRows(prop.GetValue(source.Value));
                 }
 
                 yield return target;
             }
+        }
 
-            string _GetDisplayName(PropertyInfo prop, string fallback)
+        /// <summary>
+        /// Makes what a sub-object's row shows for the sub-object it holds now: an elevated child's editor in the row itself,
+        /// a row for each of its properties, or nothing when it is null
+        /// </summary>
+        private static void BuildSubObjectRows (
+            PropertyEditTarget target,
+            PropertyInfo prop,
+            SourceHolder source,
+            object? subValue,
+            object? editContext,
+            bool hasOwnEditor,
+            int depth,
+            int maxDepth,
+            PropertyMatcher[] limitToTheseProperties)
+        {
+            // A new holder each time: rows made for the last sub-object may be of another type, and keep reading that one
+            var subObject = new SourceHolder(subValue);
+            target.m_subObject = subObject;
+            target.m_isEditedInPlace = hasOwnEditor
+                && (subValue is INotifyPropertyChanged || typeof(INotifyPropertyChanged).IsAssignableFrom(prop.PropertyType));
+            if (subValue == null || !GetRelevantProperties(subValue, limitToTheseProperties).Any())
             {
-                return TypeMetadataExtensionRegistrar.GetAttribute<DisplayNameAttribute>(prop)?.DisplayName ?? fallback;
+                return;
             }
 
-            string _GetEditorKey(PropertyInfo prop, string fallback)
+            // 1. [PGElevateChildProperty("X")] on the property itself
+            var elevateChildAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGElevateChildPropertyAttribute>(prop);
+            if (elevateChildAttr != null)
             {
-                return TypeMetadataExtensionRegistrar.GetAttribute<PGEditorAttribute>(prop)?.Editor ?? fallback;
-            }
-
-            IEnumerable<PropertyInfo> _GetRelevantProperties(object _item)
-            {
-                bool showReadOnly = _item.GetType().IsTaggedWithAttribute<PGShowReadonlyAttribute>();
-                return TypeMetadataExtensionRegistrar.GetOrderedProperties(
-                    _item.GetType(),
-                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty
-                ).Where(_Filter);
-
-                bool _Filter(PropertyInfo _prop)
+                PropertyInfo? childProp = prop.PropertyType.GetProperty(elevateChildAttr.ChildPropertyName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty);
+                if (childProp != null)
                 {
-                    if (limitToTheseProperties.Length > 0 && !limitToTheseProperties.Any(tester => tester.IsMatch(_prop)))
-                    {
-                        return false;
-                    }
-
-                    // Global registry hide takes priority, then [PGHidden] attribute.
-                    if (TypeMetadataExtensionRegistrar.IsHidden(_prop)
-                        || TypeMetadataExtensionRegistrar.HasAttribute<PGHiddenAttribute>(_prop))
-                    {
-                        return false;
-                    }
-
-                    // ShowIf/HideIf filtering is handled by PropertyGridManager after
-                    // tree construction - targets are always generated so they can be
-                    // toggled in/out without a full rebuild.
-
-                    if (showReadOnly)
-                    {
-                        return true;
-                    }
-
-                    return _prop.SetMethod != null
-                        || TypeMetadataExtensionRegistrar.HasAttribute<PGShowReadonlyAttribute>(_prop);
+                    var childCtxAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGEditContextBuilderAttribute>(childProp);
+                    _Elevate(
+                        childProp,
+                        GetDisplayName(childProp, prop.Name.ConvertToFriendlyEn()),
+                        GetEditorKey(childProp, childProp.PropertyType.Name),
+                        childCtxAttr != null ? _BuildEditContext(childCtxAttr) : null
+                    );
                 }
+
+                return;
+            }
+
+            // 2. [PGElevateAsParent] on one of the sub-object's properties
+            PropertyInfo? elevatedProp = prop.PropertyType
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty)
+                .FirstOrDefault(p => TypeMetadataExtensionRegistrar.HasAttribute<PGElevateAsParentAttribute>(p));
+            if (elevatedProp != null)
+            {
+                var elevateToParentAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGElevateAsParentAttribute>(elevatedProp);
+                PropertyInfo attributeSourceProperty = elevateToParentAttr.DeferPGAttributesToParent ? prop : elevatedProp;
+
+                // Resolve EditContext for the elevated target: when deferring to
+                // the parent property, reuse the already-built context; otherwise
+                // check the elevated property for its own PGEditContextBuilder.
+                object? elevatedEditContext;
+                if (elevateToParentAttr.DeferPGAttributesToParent)
+                {
+                    elevatedEditContext = editContext;
+                }
+                else
+                {
+                    var elevCtxAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGEditContextBuilderAttribute>(elevatedProp);
+                    elevatedEditContext = elevCtxAttr != null ? _BuildEditContext(elevCtxAttr) : null;
+                }
+
+                _Elevate(
+                    elevatedProp,
+                    GetDisplayName(attributeSourceProperty, $"{prop.Name.ConvertToFriendlyEn()}+{elevatedProp.Name.ConvertToFriendlyEn()}"),
+                    GetEditorKey(attributeSourceProperty, elevatedProp.PropertyType.Name),
+                    elevatedEditContext
+                );
+                return;
+            }
+
+            // 3. [PGEditor] with no elevation: the template binds into sub-properties of EditValue. Wire up INPC so
+            //  those writes raise SourceCommitted.
+            if (hasOwnEditor)
+            {
+                target.WireUpEditValueINPC(subValue);
+                return;
+            }
+
+            // 4. Normal expandable sub-object - only when no [PGEditor] overrides the type
+            target.IsExpandable = true;
+            foreach (PropertyEditTarget child in GenerateForPropertiesOf(subObject, depth + 1, maxDepth, limitToTheseProperties))
+            {
+                child.Setup();
+                target.InsertChild(target.Children.Count, child);
+            }
+
+            void _Elevate (PropertyInfo _childProp, string _displayName, string _editorKey, object? _editContext)
+            {
+                // Read through the row's own property each time, so this always edits the sub-object that is there now.
+                // While there is none there is nothing to show or write.
+                GetValue _getter = () =>
+                {
+                    object? _subObject = prop.GetValue(source.Value);
+                    return _subObject != null ? _childProp.GetValue(_subObject) : null;
+                };
+
+                SetValue? _setter = null;
+                if (_childProp.SetMethod != null)
+                {
+                    _setter = _value =>
+                    {
+                        object? _subObject = prop.GetValue(source.Value);
+                        if (_subObject != null)
+                        {
+                            _childProp.SetValue(_subObject, CoerceValueType(_value, _childProp.PropertyType));
+                        }
+                    };
+                }
+
+                var _childTarget = new PropertyEditTarget(_childProp.Name, _getter, _setter)
+                {
+                    DisplayName = _displayName,
+                    Editor = _editorKey,
+                    EditContext = _editContext,
+                    m_valueType = _childProp.PropertyType,
+                };
+
+                ApplyDefault(_childTarget, _childProp, subObject);
+                _childTarget.Setup();
+                target.ElevatedChildTarget = _childTarget;
+                target.IsExpandable = false;
+                target.WireUpElevatedSubObjectINPC(subValue);
+            }
+        }
+
+        private static string GetDisplayName (PropertyInfo prop, string fallback)
+            => TypeMetadataExtensionRegistrar.GetAttribute<DisplayNameAttribute>(prop)?.DisplayName ?? fallback;
+
+        private static string GetEditorKey (PropertyInfo prop, string fallback)
+            => TypeMetadataExtensionRegistrar.GetAttribute<PGEditorAttribute>(prop)?.Editor ?? fallback;
+
+        /// <summary>The properties of an object that get a row, in order</summary>
+        private static IEnumerable<PropertyInfo> GetRelevantProperties (object item, PropertyMatcher[] limitToTheseProperties)
+        {
+            bool showReadOnly = item.GetType().IsTaggedWithAttribute<PGShowReadonlyAttribute>();
+            return TypeMetadataExtensionRegistrar.GetOrderedProperties(
+                item.GetType(),
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty
+            ).Where(_Filter);
+
+            bool _Filter (PropertyInfo _prop)
+            {
+                if (limitToTheseProperties.Length > 0 && !limitToTheseProperties.Any(tester => tester.IsMatch(_prop)))
+                {
+                    return false;
+                }
+
+                // Global registry hide takes priority, then [PGHidden] attribute.
+                if (TypeMetadataExtensionRegistrar.IsHidden(_prop)
+                    || TypeMetadataExtensionRegistrar.HasAttribute<PGHiddenAttribute>(_prop))
+                {
+                    return false;
+                }
+
+                // ShowIf/HideIf filtering is handled by PropertyGridManager after
+                // tree construction - targets are always generated so they can be
+                // toggled in/out without a full rebuild.
+
+                if (showReadOnly)
+                {
+                    return true;
+                }
+
+                return _prop.SetMethod != null
+                    || TypeMetadataExtensionRegistrar.HasAttribute<PGShowReadonlyAttribute>(_prop);
             }
         }
 
@@ -836,6 +996,24 @@ namespace AJut.UX.PropertyInteraction
 
             Logger.LogError($"PGList: ElementDisplayMemberName member '{memberName}' not found on '{elementType.Name}'");
             return null;
+        }
+
+        /// <summary>Whether the row's ShowIf and HideIf both let it show, on every item it stands for</summary>
+        internal bool AreVisibilityConditionsMet ()
+        {
+            if ((this.PendingShowIf != null)
+                && (EvaluateBoolMember(this.ConditionSourceItem, this.PendingShowIf.TargetMember) != this.PendingShowIf.ShowWhen))
+            {
+                return false;
+            }
+
+            if ((this.PendingHideIf != null)
+                && (EvaluateBoolMember(this.ConditionSourceItem, this.PendingHideIf.TargetMember) == this.PendingHideIf.HideWhen))
+            {
+                return false;
+            }
+
+            return this.MergedTargets.All(t => t.AreVisibilityConditionsMet());
         }
 
         /// <summary>
@@ -958,7 +1136,7 @@ namespace AJut.UX.PropertyInteraction
                 {
                     target.PendingShowIf = buttonShowIf;
                     target.PendingHideIf = buttonHideIf;
-                    target.ConditionSourceItem = sourceItem;
+                    target.m_source = new SourceHolder(sourceItem);
                 }
 
                 yield return target;
@@ -1044,15 +1222,19 @@ namespace AJut.UX.PropertyInteraction
             return null;
         }
 
-        private static void ApplyDefault(PropertyEditTarget target, PropertyInfo prop, object sourceItem)
+        private static void ApplyDefault(PropertyEditTarget target, PropertyInfo prop, SourceHolder source)
         {
+            target.m_source = source;
             var overrideAttr = TypeMetadataExtensionRegistrar.GetAttribute<PGOverrideDefaultAttribute>(prop);
             if (overrideAttr != null)
             {
                 if (overrideAttr.IsMethodBased)
                 {
+                    // Kept, so the method can be asked again when the object it is on is replaced
+                    target.m_defaultMethodProperty = prop;
+
                     // Locate the method (public or non-public, instance or static, zero parameters).
-                    MethodInfo method = sourceItem?.GetType().GetMethod(
+                    MethodInfo method = source.Value?.GetType().GetMethod(
                         overrideAttr.MethodName,
                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static,
                         null,
@@ -1064,7 +1246,7 @@ namespace AJut.UX.PropertyInteraction
                     {
                         try
                         {
-                            target.m_defaultValue = method.Invoke(method.IsStatic ? null : sourceItem, null);
+                            target.m_defaultValue = method.Invoke(method.IsStatic ? null : source.Value, null);
                             target.m_hasDefaultValue = true;
                         }
                         catch (Exception ex)
@@ -1074,7 +1256,7 @@ namespace AJut.UX.PropertyInteraction
                     }
                     else
                     {
-                        Logger.LogError($"[WARNING] PGOverrideDefault: method '{overrideAttr.MethodName}' not found on type '{sourceItem?.GetType().Name}'");
+                        Logger.LogError($"[WARNING] PGOverrideDefault: method '{overrideAttr.MethodName}' not found on type '{source.Value?.GetType().Name}'");
                     }
                 }
                 else
@@ -1203,7 +1385,7 @@ namespace AJut.UX.PropertyInteraction
         /// </summary>
         private static void BuildListChildren (
             PropertyEditTarget listParent,
-            object sourceItem,
+            SourceHolder source,
             PropertyInfo prop,
             Type elementType,
             PGListAttribute listAttr,
@@ -1211,7 +1393,7 @@ namespace AJut.UX.PropertyInteraction
             int maxDepth,
             PropertyMatcher[] limitToTheseProperties)
         {
-            object collection = prop.GetValue(sourceItem);
+            object collection = prop.GetValue(source.Value);
             if (collection == null)
             {
                 return;
@@ -1245,7 +1427,6 @@ namespace AJut.UX.PropertyInteraction
             {
                 int capturedIndex = index;
                 var capturedProp = prop;
-                var capturedSource = sourceItem;
 
                 string elementEditor = overrideEditor ?? elementType.Name;
 
@@ -1256,13 +1437,13 @@ namespace AJut.UX.PropertyInteraction
                 {
                     elemGetter = () =>
                     {
-                        var list = capturedProp.GetValue(capturedSource) as System.Collections.IList;
+                        var list = capturedProp.GetValue(source.Value) as System.Collections.IList;
                         return (list != null && capturedIndex < list.Count) ? list[capturedIndex] : null;
                     };
 
                     elemSetter = v =>
                     {
-                        var list = capturedProp.GetValue(capturedSource) as System.Collections.IList;
+                        var list = capturedProp.GetValue(source.Value) as System.Collections.IList;
                         if (list != null && capturedIndex < list.Count)
                         {
                             list[capturedIndex] = CoerceValueType(v, elementType);
@@ -1273,13 +1454,13 @@ namespace AJut.UX.PropertyInteraction
                 {
                     elemGetter = () =>
                     {
-                        var arr = capturedProp.GetValue(capturedSource) as Array;
+                        var arr = capturedProp.GetValue(source.Value) as Array;
                         return (arr != null && capturedIndex < arr.Length) ? arr.GetValue(capturedIndex) : null;
                     };
 
                     elemSetter = v =>
                     {
-                        var arr = capturedProp.GetValue(capturedSource) as Array;
+                        var arr = capturedProp.GetValue(source.Value) as Array;
                         if (arr != null && capturedIndex < arr.Length)
                         {
                             arr.SetValue(CoerceValueType(v, elementType), capturedIndex);
@@ -1321,17 +1502,17 @@ namespace AJut.UX.PropertyInteraction
 
                     if (childProp != null)
                     {
-                        _ElevatePropertyForListElement(childTarget, element, elementType, childProp, elemGetter, capturedProp, capturedSource, capturedIndex);
+                        _ElevatePropertyForListElement(childTarget, element, elementType, childProp, elemGetter, capturedProp, source, capturedIndex);
                     }
                 }
                 else if (elevateAsParentProp != null && element != null)
                 {
                     // Element type has [PGElevateAsParent] on one of its properties
-                    _ElevatePropertyForListElement(childTarget, element, elementType, elevateAsParentProp, elemGetter, capturedProp, capturedSource, capturedIndex);
+                    _ElevatePropertyForListElement(childTarget, element, elementType, elevateAsParentProp, elemGetter, capturedProp, source, capturedIndex);
                 }
-                else if (!isSimpleType && element != null && IsComplexObjectType(elementType))
+                else if (!isSimpleType && element != null && depth < maxDepth && IsComplexObjectType(elementType))
                 {
-                    // Normal complex type: recurse into sub-properties
+                    // Normal complex type: recurse into sub-properties, as deep as a plain sub-object would
                     var subProps = TypeMetadataExtensionRegistrar.GetOrderedProperties(
                         elementType,
                         BindingFlags.Public | BindingFlags.Instance | BindingFlags.GetProperty
@@ -1340,7 +1521,7 @@ namespace AJut.UX.PropertyInteraction
                     if (subProps.Any())
                     {
                         childTarget.IsExpandable = true;
-                        foreach (PropertyEditTarget subChild in GenerateForPropertiesOf(element, depth + 1, maxDepth, limitToTheseProperties))
+                        foreach (PropertyEditTarget subChild in GenerateForPropertiesOf(new SourceHolder(element), depth + 1, maxDepth, limitToTheseProperties))
                         {
                             subChild.Setup();
                             childTarget.InsertChild(childTarget.Children.Count, subChild);
@@ -1361,6 +1542,16 @@ namespace AJut.UX.PropertyInteraction
                     );
                 }
 
+                // ------ Remember the element, when the row has to be made again for another one ------
+                childTarget.m_listElement = element;
+                childTarget.m_isTiedToListElement = (elemSetter == null)
+                    || (!isSimpleType
+                        && ((element == null)
+                            || (childTarget.Children.Count > 0)
+                            || (childTarget.ElevatedChildTarget != null)
+                            || (childTarget.m_editValueINPC != null)
+                            || (childTarget.m_listElementHeaderResolver != null)));
+
                 childTarget.Setup();
                 listParent.InsertChild(listParent.Children.Count, childTarget);
                 ++index;
@@ -1379,13 +1570,12 @@ namespace AJut.UX.PropertyInteraction
             PropertyInfo elevatedProp,
             GetValue elemGetter,
             PropertyInfo listProp,
-            object sourceItem,
+            SourceHolder source,
             int elementIndex)
         {
             var capturedProp = elevatedProp;
             var capturedElemGetter = elemGetter;
             var capturedListProp = listProp;
-            var capturedSource = sourceItem;
             int capturedIndex = elementIndex;
 
             GetValue elevatedGetter = () =>
@@ -1402,7 +1592,7 @@ namespace AJut.UX.PropertyInteraction
                     // Struct: read from list, modify property, write back
                     elevatedSetter = v =>
                     {
-                        object collection = capturedListProp.GetValue(capturedSource);
+                        object collection = capturedListProp.GetValue(source.Value);
                         if (collection is System.Collections.IList list && capturedIndex < list.Count)
                         {
                             object elem = list[capturedIndex];
@@ -1437,7 +1627,7 @@ namespace AJut.UX.PropertyInteraction
                 EditContext = elevatedEditContext,
             };
 
-            ApplyDefault(elevatedTarget, capturedProp, element);
+            ApplyDefault(elevatedTarget, capturedProp, new SourceHolder(element));
             elevatedTarget.Setup();
             elementTarget.ElevatedChildTarget = elevatedTarget;
             elementTarget.IsExpandable = false;
@@ -1452,9 +1642,9 @@ namespace AJut.UX.PropertyInteraction
         /// Rebuilds the child targets of a list parent after an add/remove/reorder.
         /// Clears existing children and regenerates from the current collection state.
         /// </summary>
-        internal static void RebuildListChildren (
+        private static void RebuildListChildren (
             PropertyEditTarget listParent,
-            object sourceItem,
+            SourceHolder source,
             PropertyInfo prop,
             Type elementType,
             PGListAttribute listAttr,
@@ -1462,16 +1652,12 @@ namespace AJut.UX.PropertyInteraction
             int maxDepth,
             PropertyMatcher[] limitToTheseProperties)
         {
-            // Teardown and remove existing children
-            var existingChildren = listParent.Children.OfType<PropertyEditTarget>().ToList();
-            foreach (var child in existingChildren)
-            {
-                child.Teardown();
-                listParent.RemoveChild(child);
-            }
+            listParent.RemoveChildRows();
 
             // Rebuild
-            BuildListChildren(listParent, sourceItem, prop, elementType, listAttr, depth, maxDepth, limitToTheseProperties);
+            BuildListChildren(listParent, source, prop, elementType, listAttr, depth, maxDepth, limitToTheseProperties);
+
+            listParent.RaisePropertyChanged(kChildrenRebuiltPropertyName);
 
             // Signal that the source has been modified
             listParent.ForceRaiseSourceCommitted();
@@ -1509,9 +1695,60 @@ namespace AJut.UX.PropertyInteraction
             }
         }
 
+        /// <summary>
+        /// Makes this row stand for another item's row for the same property as well: it keeps showing its own item's value,
+        /// and an edit is written to both. The rows under it are matched up the same way, and one the other item has no match
+        /// for is taken out. Check <see cref="CanTakeOn"/> first.
+        /// </summary>
         public void TakeOn(PropertyEditTarget target)
         {
-            // Intentionally empty - merging of duplicate targets not yet implemented.
+            target.BecomeMerged();
+            (m_mergedTargets ??= new List<PropertyEditTarget>()).Add(target);
+            this.MergeRowsUnder(target);
+        }
+
+        /// <summary>
+        /// Whether one row can stand for both this item's property and another item's: the value and editor match, and an edit
+        /// is one value that can be written to each. A list has no such edit, and neither does an object whose own editor
+        /// writes inside it.
+        /// </summary>
+        internal bool CanTakeOn (PropertyEditTarget target)
+        {
+            return (this.Editor == target.Editor)
+                && (m_valueType == target.m_valueType)
+                && !this.IsListEditor
+                && !target.IsListEditor
+                && !m_isEditedInPlace
+                && !target.m_isEditedInPlace;
+        }
+
+        /// <summary>Takes a child row out of the tree while its ShowIf or HideIf hides it</summary>
+        internal void HideChild (PropertyEditTarget child)
+        {
+            if (this.RemoveChild(child))
+            {
+                m_hiddenChildren.Add(child);
+            }
+        }
+
+        /// <summary>
+        /// Puts a hidden child row back in the tree. Hidden rows are not re-read, since a property can be hidden because it
+        /// has nothing valid to say, so the row and those under it are re-read here.
+        /// </summary>
+        internal void ShowChild (int index, PropertyEditTarget child)
+        {
+            m_hiddenChildren.Remove(child);
+            this.InsertChild(index, child);
+            child.RecacheWithRowsUnder();
+        }
+
+        private void RecacheWithRowsUnder ()
+        {
+            this.RecacheEditValue();
+            foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>().ToList())
+            {
+                child.RecacheWithRowsUnder();
+            }
         }
 
         public void Setup()
@@ -1555,6 +1792,11 @@ namespace AJut.UX.PropertyInteraction
         /// </summary>
         internal void WireUpElevatedSubObjectINPC (object subObject)
         {
+            if (m_isMergedIntoAnother)
+            {
+                return;
+            }
+
             if (m_elevatedSubObject != null)
             {
                 m_elevatedSubObject.PropertyChanged -= this.OnElevatedSubObjectPropertyChanged;
@@ -1589,6 +1831,11 @@ namespace AJut.UX.PropertyInteraction
         /// </summary>
         internal void WireUpEditValueINPC (object editValue)
         {
+            if (m_isMergedIntoAnother)
+            {
+                return;
+            }
+
             if (m_editValueINPC != null)
             {
                 m_editValueINPC.PropertyChanged -= this.OnEditValueSubPropertyChanged;
@@ -1612,6 +1859,12 @@ namespace AJut.UX.PropertyInteraction
         /// </summary>
         public void Teardown ()
         {
+            m_isTornDown = true;
+            this.DropSubscriptions();
+        }
+
+        private void DropSubscriptions ()
+        {
             if (m_elevatedSubObject != null)
             {
                 m_elevatedSubObject.PropertyChanged -= this.OnElevatedSubObjectPropertyChanged;
@@ -1632,7 +1885,320 @@ namespace AJut.UX.PropertyInteraction
         }
 
 
+        // ===========[ Helper Methods ]===========================================
+
+        /// <summary>The rows under this one, shown and hidden</summary>
+        private IEnumerable<PropertyEditTarget> AllChildRows => this.Children.OfType<PropertyEditTarget>().Concat(m_hiddenChildren);
+
+        private IEnumerable<PropertyEditTarget> MergedTargets => m_mergedTargets ?? Enumerable.Empty<PropertyEditTarget>();
+
+        /// <summary>
+        /// Writes an edit to the source, and to every item the row stands for. The value already shown writes nothing, since
+        /// an editor can hand back what it was given, and with several items that would give them all the first one's value
+        /// with nobody having typed it. Pass <paramref name="evenIfShown"/> for a command that means it, such as a reset.
+        /// </summary>
+        private void CommitEdit (object value, bool evenIfShown)
+        {
+            // Apply attributed coercion (PGCoerce) before caching so the UI
+            // displays the coerced value, not the raw editor output.
+            object coerced = m_coerceValue != null ? m_coerceValue(value) : value;
+            bool wasCoerced = m_coerceValue != null && !Equals(coerced, value);
+            bool changed = this.SetAndRaiseIfChanged(ref m_editValue, coerced, nameof(EditValue));
+            if (changed || (evenIfShown && (m_mergedTargets != null)))
+            {
+                m_setValue!(coerced);
+                wasCoerced |= this.TakeTheValueTheSourceKept(coerced);
+                foreach (PropertyEditTarget merged in this.MergedTargets)
+                {
+                    merged.WriteMergedEdit(value);
+                }
+
+                // A source that raises no PropertyChanged leaves a sub-object set by its own editor to be noticed here
+                if (m_buildSubObjectRows != null)
+                {
+                    this.FollowSubObject(m_getValue());
+                }
+
+                // An element set by its own editor: the row already shows the new one, so the list has nothing to rebuild
+                if (m_isTiedToListElement && (m_elevatedChildTarget == null) && !this.AllChildRows.Any())
+                {
+                    m_listElement = m_getValue();
+                    this.WireUpEditValueINPC(m_listElement);
+                }
+
+                this.UpdateIsAtDefaultValue();
+                this.RaisePropertyChanged(SourceCommittedPropertyName);
+            }
+
+            // When coercion changed the value, the binding framework suppresses
+            // the synchronous PropertyChanged to avoid re-entrancy. Post a deferred
+            // notification so the UI control picks up the coerced value.
+            if (wasCoerced)
+            {
+                SynchronizationContext.Current?.Post(_ => this.RaisePropertyChanged(nameof(EditValue)), null);
+            }
+        }
+
+        /// <summary>Writes the edit made in the row this one was merged into, coerced the way this one's own item coerces it</summary>
+        private void WriteMergedEdit (object value)
+        {
+            object coerced = m_coerceValue != null ? m_coerceValue(value) : value;
+            if (!Equals(m_getValue(), coerced))
+            {
+                m_setValue!(coerced);
+            }
+        }
+
+        /// <summary>
+        /// Moves a sub-object's rows to the sub-object the source has now. Rows made for an object of the same type are pointed
+        /// at the new one, so they stay expanded, selected and focused; for another type, or to or from null, they are made again.
+        /// </summary>
+        private void FollowSubObject (object? subValue)
+        {
+            if (m_isTornDown || m_subObject == null)
+            {
+                return;
+            }
+
+            // 1. See which of the items the row stands for have another sub-object, reading each one's once
+            var rowSets = new List<SubObjectReading> { new SubObjectReading(this, subValue) };
+            rowSets.AddRange(this.MergedTargets.Where(t => t.m_subObject != null).Select(t => new SubObjectReading(t, t.m_getValue())));
+            if (rowSets.All(r => ReferenceEquals(r.SubValue, r.Row.m_subObject!.Value)))
+            {
+                return;
+            }
+
+            // 2. Make the rows again if any of them can't be kept
+            if (!rowSets.All(r => r.Row.CanKeepRowsFor(r.SubValue)))
+            {
+                this.RebuildSubObjectRows(rowSets);
+                return;
+            }
+
+            // 3. Otherwise point them at the new ones
+            foreach (SubObjectReading reading in rowSets)
+            {
+                reading.Row.m_subObject!.Value = reading.SubValue;
+            }
+
+            if (m_elevatedChildTarget != null)
+            {
+                this.WireUpElevatedSubObjectINPC(subValue);
+                m_elevatedChildTarget.OnSourceReplaced();
+            }
+
+            if (m_editValueINPC != null)
+            {
+                this.WireUpEditValueINPC(subValue);
+            }
+
+            foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>().ToList())
+            {
+                child.OnSourceReplaced();
+                child.RecacheEditValue();
+            }
+
+            foreach (PropertyEditTarget child in m_hiddenChildren)
+            {
+                child.OnSourceReplaced();
+            }
+        }
+
+        private bool CanKeepRowsFor (object? subValue)
+        {
+            object? oldSubValue = m_subObject!.Value;
+            if (ReferenceEquals(subValue, oldSubValue))
+            {
+                return true;
+            }
+
+            // An elevated child is found on the property's declared type, so it fits whatever type of object is there
+            return (subValue != null)
+                && (oldSubValue != null)
+                && ((m_elevatedChildTarget != null) || (subValue.GetType() == oldSubValue.GetType()));
+        }
+
+        private void RebuildSubObjectRows (List<SubObjectReading> rowSets)
+        {
+            // 1. Let go of the old rows. An editor may still show the elevated child, so it is re-read before it goes, which
+            //  leaves it showing no value rather than one of an object that is gone.
+            m_elevatedChildTarget?.RecacheEditValue();
+            this.WireUpElevatedSubObjectINPC(null);
+            this.WireUpEditValueINPC(null);
+            foreach (SubObjectReading reading in rowSets)
+            {
+                reading.Row.ElevatedChildTarget = null;
+                reading.Row.RemoveChildRows();
+            }
+
+            // 2. Make the new ones, and match up the other items' with this one's
+            foreach (SubObjectReading reading in rowSets)
+            {
+                reading.Row.m_buildSubObjectRows!(reading.SubValue);
+                if (reading.Row != this)
+                {
+                    reading.Row.BecomeMerged();
+                    this.MergeRowsUnder(reading.Row);
+                }
+            }
+
+            this.IsExpandable = this.Children.Count > 0;
+            this.UpdateIsAtDefaultValue();
+            this.RaisePropertyChanged(kChildrenRebuiltPropertyName);
+        }
+
+        /// <summary>
+        /// This row is not shown, another stands for it. It listens to nothing, in itself or in the rows under it, since
+        /// nothing tears it down.
+        /// </summary>
+        private void BecomeMerged ()
+        {
+            m_isMergedIntoAnother = true;
+            this.DropSubscriptions();
+            m_elevatedChildTarget?.BecomeMerged();
+            foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>())
+            {
+                child.BecomeMerged();
+            }
+        }
+
+        private void MergeRowsUnder (PropertyEditTarget target)
+        {
+            // 1. The elevated child
+            if (m_elevatedChildTarget != null)
+            {
+                if ((target.m_elevatedChildTarget != null) && m_elevatedChildTarget.CanTakeOn(target.m_elevatedChildTarget))
+                {
+                    m_elevatedChildTarget.TakeOn(target.m_elevatedChildTarget);
+                }
+                else
+                {
+                    this.ElevatedChildTarget = null;
+                    this.WireUpElevatedSubObjectINPC(null);
+                }
+            }
+
+            // 2. The child rows
+            foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>().ToList())
+            {
+                PropertyEditTarget? match = target.Children
+                    .OfType<PropertyEditTarget>()
+                    .FirstOrDefault(t => t.PropertyPathTarget == child.PropertyPathTarget);
+                if ((match != null) && child.CanTakeOn(match))
+                {
+                    child.TakeOn(match);
+                }
+                else
+                {
+                    child.TeardownTree();
+                    this.RemoveChild(child);
+                }
+            }
+
+            if (this.Children.Count == 0)
+            {
+                this.IsExpandable = false;
+            }
+        }
+
+        /// <summary>
+        /// Whether a list's rows no longer match its elements: another number of them, or another element where a row is tied to
+        /// the one it was made for
+        /// </summary>
+        private bool AreElementRowsStale (object? collection)
+        {
+            if (!m_hasGeneratedElementRows)
+            {
+                return false;
+            }
+
+            int index = 0;
+            if (collection is System.Collections.IEnumerable elements)
+            {
+                foreach (object? element in elements)
+                {
+                    if (index >= this.Children.Count)
+                    {
+                        return true;
+                    }
+
+                    var row = (PropertyEditTarget)this.Children[index];
+                    if (row.m_isTiedToListElement && !_IsSameElement(row.m_listElement, element))
+                    {
+                        return true;
+                    }
+
+                    ++index;
+                }
+            }
+
+            return index != this.Children.Count;
+
+            // A plain value is boxed anew each time the list is read, so it is compared by value
+            bool _IsSameElement (object? _left, object? _right)
+                => ReferenceEquals(_left, _right) || ((_left is ValueType or string) && _left.Equals(_right));
+        }
+
+        /// <summary>Tears down every row under this one, and takes them out of the tree</summary>
+        private void RemoveChildRows ()
+        {
+            foreach (PropertyEditTarget child in this.Children.OfType<PropertyEditTarget>().ToList())
+            {
+                child.TeardownTree();
+                this.RemoveChild(child);
+            }
+
+            foreach (PropertyEditTarget child in m_hiddenChildren)
+            {
+                child.TeardownTree();
+            }
+
+            m_hiddenChildren.Clear();
+        }
+
+        internal void TeardownTree ()
+        {
+            this.Teardown();
+            m_elevatedChildTarget?.Teardown();
+            foreach (PropertyEditTarget child in this.AllChildRows)
+            {
+                child.TeardownTree();
+            }
+        }
+
+        /// <summary>
+        /// The object this row's property is on was replaced, and its holder already has the new one. What was worked out from
+        /// the old object, rather than read through the holder each time, is worked out again.
+        /// </summary>
+        private void OnSourceReplaced ()
+        {
+            if (m_defaultMethodProperty != null)
+            {
+                ApplyDefault(this, m_defaultMethodProperty, m_source!);
+                this.UpdateIsAtDefaultValue();
+            }
+
+            (this.EditContext as PropertyGridListContext)?.FollowSource(m_source!.Value!);
+        }
+
         // ======================[ SubClasses ]========================================================
+
+        /// <summary>One item's row for a sub-object, and the sub-object its source has now</summary>
+        private sealed record SubObjectReading (PropertyEditTarget Row, object? SubValue);
+
+        /// <summary>
+        /// The object a set of rows reads from and writes to. The rows share the holder rather than each keeping the object, so
+        /// when the source replaces a sub-object, pointing its holder at the new one moves every row made for it.
+        /// </summary>
+        private sealed class SourceHolder
+        {
+            public SourceHolder (object? value)
+            {
+                this.Value = value;
+            }
+
+            public object? Value { get; set; }
+        }
 
         internal struct PropertyMatcher
         {

@@ -17,7 +17,7 @@
          Label template: PART_LabelContent.ContentTemplate switches between
          DefaultValueLabelDataTemplate (value at default) and ModifiedValueLabelDataTemplate
          (value changed) based on PropertyEditTarget.IsAtDefaultValue, managed in code.
-         Right-tapping PART_LabelBorder shows a context menu with "Set to default". -->
+         Right-tapping PART_LabelBorder shows a context menu: "Set to default", and items the app adds. -->
 
     <conv:BooleanToVisibilityConverter x:Key="PGItemRow_BoolToVis"
                                        TrueValue="Visible"
@@ -61,7 +61,7 @@
                                  4px left nub + 1px outline so content never shifts; only
                                  BorderBrush changes via VSM (Transparent <-> SelectionBrush).
                                  Selection stays confined to the label column.
-                                 Right-tapping this border triggers the "Set to default" context menu. -->
+                                 Right-tapping this border opens the row's context menu. -->
                             <Border x:Name="PART_LabelBorder"
                                     Grid.Column="0"
                                     MinWidth="80"

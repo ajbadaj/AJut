@@ -189,7 +189,7 @@ namespace AJut.UX.CodeBinding
         // changes the text while they are editing. The binding core already skips a push that only echoes their own
         // keystroke, so this only runs for a real change from the model; it puts the caret back at the same offset
         // from the start, clamped to the new length.
-        private static void WriteTextKeepingCaret (UITextField field, string value)
+        internal static void WriteTextKeepingCaret (UITextField field, string value)
         {
             value ??= string.Empty;
             UITextRange selection = field.IsFirstResponder ? field.SelectedTextRange : null;

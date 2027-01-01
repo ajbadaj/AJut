@@ -6,6 +6,7 @@ namespace AJut.UX.Controls
     using Microsoft.UI.Input;
     using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Controls;
+    using Microsoft.UI.Xaml.Data;
     using Microsoft.UI.Xaml.Input;
     using Microsoft.UI.Xaml.Media;
     using System;
@@ -354,6 +355,12 @@ namespace AJut.UX.Controls
         /// </summary>
         public event EventHandler SelectedSourceObjectChanged;
 
+        /// <summary>
+        /// Fires when a row's label is right-clicked, right before the row's menu opens, to add items to the menu. It fires
+        /// for every row, a read-only one included, and the menu only shows when there is something in it.
+        /// </summary>
+        public event EventHandler<PropertyGridRowMenuOpeningEventArgs> RowMenuOpening;
+
         // ===========[ Sources ]==================================================
         /// <summary>
         /// Shows <paramref name="source"/>, the same as setting <see cref="SingleItemSource"/>, and keeps the members of
@@ -435,6 +442,104 @@ namespace AJut.UX.Controls
             return this.PART_TreeList.TrySelectItemForSource(match, scrollIntoView: true);
         }
 
+        /// <summary>
+        /// Writes text still being typed in a row, the way it is written when the keyboard leaves the row's editor: read, coerced,
+        /// and set on every item the grid shows. Text that can't be read stays as typed, and writes nothing. The keyboard, the
+        /// cursor, and the selection stay where they are, and with nothing typed, nothing is written or raised.
+        /// </summary>
+        /// <remarks>
+        /// Call it before saving wherever nothing moves the keyboard first: in a save shortcut's handler, before the grid's page is
+        /// taken out, or before the app quits. The grid never calls it itself, so a dialog that is canceled writes nothing.
+        /// It reaches the text bindings in a row and AJut's own editors. An editor that takes its text some other way, in a lost
+        /// focus handler of its own, isn't reached.
+        /// </remarks>
+        public void CommitPendingEdit ()
+        {
+            // A text box writes as the focus leaves it, so only the one with the focus can hold text back
+            if ((this.XamlRoot == null) || (FocusManager.GetFocusedElement(this.XamlRoot) is not TextBox textBox))
+            {
+                return;
+            }
+
+            DependencyObject[] upToTheRoot = textBox.SearchParentsOf<DependencyObject>(includeSelf: true).ToArray();
+            int gridIndex = Array.IndexOf(upToTheRoot, this);
+            if (gridIndex < 0)
+            {
+                return;
+            }
+
+            // 1. AJut's own editors hold typed text themselves, so the one the text box is in is told to take it
+            string textBefore = textBox.Text;
+            int selectionStart = textBox.SelectionStart;
+            int selectionLength = textBox.SelectionLength;
+            foreach (DependencyObject element in upToTheRoot.Take(gridIndex))
+            {
+                switch (element)
+                {
+                    case NumericEditor number: number.CommitText(); break;
+                    case DateTimeEditIngressControl date: date.CommitText(); break;
+                    case PathSelectionControl path: path.CommitText(); break;
+                }
+            }
+
+            // 2. Any other text box is bound, and its binding waits for the focus to leave
+            WriteBoundText(textBox);
+
+            // 3. A text box given new text (a coerced value, a date written out) puts its cursor at the start
+            if (textBox.Text != textBefore)
+            {
+                int start = Math.Min(selectionStart, textBox.Text.Length);
+                textBox.Select(start, Math.Min(selectionLength, textBox.Text.Length - start));
+            }
+        }
+
+        // WinUI has no way to ask a binding whether it has something to write, and one told to write does so whatever the text: a null
+        //  would become empty text with nothing typed. So the text is compared with what the binding shows for the source's value.
+        private static void WriteBoundText (TextBox textBox)
+        {
+            BindingExpression binding = textBox.GetBindingExpression(TextBox.TextProperty);
+            if ((binding?.ParentBinding == null)
+                || (binding.ParentBinding.Mode != BindingMode.TwoWay)
+                || (binding.ParentBinding.UpdateSourceTrigger is not (UpdateSourceTrigger.Default or UpdateSourceTrigger.LostFocus))
+                || IsSameText(textBox.Text, ReadTextFromSource(binding)))
+            {
+                return;
+            }
+
+            binding.UpdateSource();
+
+            // The source can keep something else (a coerced value), which the row is told of a moment later, when it is too late to put
+            //  the cursor back
+            string kept = ReadTextFromSource(binding);
+            if (!IsSameText(textBox.Text, kept))
+            {
+                textBox.Text = kept;
+            }
+        }
+
+        // What the text box shows for the source's value now, worked out by a binding like its own on a text block nobody sees
+        private static string ReadTextFromSource (BindingExpression binding)
+        {
+            Binding parent = binding.ParentBinding;
+            var reader = new TextBlock();
+            reader.SetBinding(TextBlock.TextProperty, new Binding
+            {
+                Source = binding.DataItem,
+                Path = parent.Path,
+                Mode = BindingMode.OneTime,
+                Converter = parent.Converter,
+                ConverterParameter = parent.ConverterParameter,
+                ConverterLanguage = parent.ConverterLanguage,
+                FallbackValue = parent.FallbackValue,
+                TargetNullValue = parent.TargetNullValue,
+            });
+            return reader.Text;
+        }
+
+        // A text box of several lines turns every line ending into a carriage return
+        private static bool IsSameText (string left, string right) => ToOneLineEnding(left) == ToOneLineEnding(right);
+        private static string ToOneLineEnding (string text) => text.Replace("\r\n", "\r").Replace('\n', '\r');
+
         // ===========[ Template application ]====================================
         protected override void OnApplyTemplate ()
         {
@@ -507,8 +612,9 @@ namespace AJut.UX.Controls
         // ===========[ Property change handlers ]=================================
         private void OnSingleItemSourceChanged (object oldValue, object newValue)
         {
-            // A single source replaces an items source
-            if (newValue != null)
+            // A single source replaces an items source. Setting a property to null takes a one-way binding off it, null already
+            //  or not, so it is only done when there is something to clear.
+            if (newValue != null && this.ItemsSource != null)
             {
                 this.ItemsSource = null;
             }
@@ -518,6 +624,12 @@ namespace AJut.UX.Controls
 
         private void OnItemsSourceChanged (IEnumerable oldValue, IEnumerable newValue)
         {
+            // An items source replaces a single source, with the same care for a binding
+            if (newValue != null && this.SingleItemSource != null)
+            {
+                this.SingleItemSource = null;
+            }
+
             m_controller.OnItemsSourceChanged(newValue);
         }
 
@@ -563,6 +675,15 @@ namespace AJut.UX.Controls
             }
 
             return TreeTraversal<DependencyObject>.All(this.PART_TreeList, getChildrenMethodOverride: DependencyObjectXT.GetVisualChildren).OfType<PropertyGridItemRow>();
+        }
+
+        // ===========[ Row menu ]=================================================
+        /// <summary>The menu for a row showing <paramref name="target"/>, with whatever <see cref="RowMenuOpening"/> adds to it</summary>
+        internal PropertyGridRowMenu MakeRowMenu (PropertyEditTarget target)
+        {
+            var opening = new PropertyGridRowMenuOpeningEventArgs(target, this.IsReadOnly);
+            this.RowMenuOpening?.Invoke(this, opening);
+            return new PropertyGridRowMenu(opening);
         }
 
         // ===========[ Label splitter ]===========================================

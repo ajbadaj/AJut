@@ -18,7 +18,7 @@ namespace AJut.UX.PropertyInteraction
     public class PropertyGridListContext : NotifyPropertyChanged
     {
         // ===========[ Instance fields ]==========================================
-        private readonly object m_sourceItem;
+        private object m_sourceItem;
         private readonly PropertyInfo m_property;
         private readonly PGListAttribute m_attribute;
         private readonly Action m_rebuildChildren;
@@ -234,6 +234,12 @@ namespace AJut.UX.PropertyInteraction
         public void OnExternalCollectionReplaced ()
         {
             this.OnCollectionModified();
+        }
+
+        /// <summary>The object the list property is on was replaced: read and change the new one's list from now on</summary>
+        internal void FollowSource (object sourceItem)
+        {
+            m_sourceItem = sourceItem;
         }
 
         // ===========[ Private helpers ]==========================================

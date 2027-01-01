@@ -9,6 +9,7 @@ namespace AJut.UX.Controls
     using AJut.UX.PropertyInteraction;
     using AJut.UX.Theming;
     using AppKit;
+    using Foundation;
     using ObjCRuntime;
 
     // ===========[ PropertyGrid ]===============================================
@@ -414,6 +415,47 @@ namespace AJut.UX.Controls
             return match != null && m_tree.TrySelectItemForSource(match, scrollIntoView: true);
         }
 
+        /// <summary>
+        /// Writes text still being typed in a row, the way it is written when the keyboard leaves the row's editor: read, coerced,
+        /// and set on every item the grid shows. Text that can't be read stays as typed, and writes nothing. The keyboard, the
+        /// cursor, and the selection stay where they are, and with nothing typed, nothing is written or raised.
+        /// </summary>
+        /// <remarks>
+        /// Call it before saving wherever nothing moves the keyboard first: in a save shortcut's handler, before the grid's page is
+        /// taken out, or before the app quits. The grid never calls it itself, so a dialog that is canceled writes nothing.
+        /// </remarks>
+        public void CommitPendingEdit ()
+        {
+            // The text being typed is in the window's field editor, one text view every field borrows, whose delegate is the field it is
+            //  in. A text view that isn't a field editor is its own view.
+            NSWindow window = this.Window;
+            var text = window?.FirstResponder as NSText;
+            NSView editor = ((text != null) && text.FieldEditor) ? text.WeakDelegate as NSView : text;
+            if ((editor == null) || !editor.IsDescendantOf(this) || IsInEditableTextBlock(editor))
+            {
+                return;
+            }
+
+            // Ending the edit is how AppKit has a field write its text. A field can refuse to end it, and what is written can take the
+            //  field away or move the keyboard elsewhere: the keyboard is only given back when nothing else has it.
+            NSRange selection = text.SelectedRange;
+            if (!window.MakeFirstResponder(null)
+                || (editor.Window != window)
+                || (window.FirstResponder != window)
+                || !window.MakeFirstResponder(editor))
+            {
+                return;
+            }
+
+            // A field selects all of its text as it gets the keyboard, and the next key would then replace it
+            if (window.FirstResponder is NSText textAgain)
+            {
+                nint length = textAgain.Value?.Length ?? 0;
+                nint start = Math.Min(selection.Location, length);
+                textAgain.SelectedRange = new NSRange(start, Math.Min(selection.Length, length - start));
+            }
+        }
+
         // ===========[ IPropertyGridHost Implementations ]=====================
         // Out of a window the tree is given nothing (see the class comment); coming back gives it the controller's rows
         void IPropertyGridHost.ShowRootItems (IReadOnlyList<IObservableTreeNode> rootItems)
@@ -425,6 +467,20 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        // An EditableTextBlock writes each key as it is typed, and closes its edit when the keyboard leaves
+        private static bool IsInEditableTextBlock (NSView view)
+        {
+            for (NSView at = view; at != null; at = at.Superview)
+            {
+                if (at is EditableTextBlock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The tree is only rebuilt when it would show something new: a catch-up that rebuilt the rows has given them already
         private void ShowRootItemsInTree ()
         {

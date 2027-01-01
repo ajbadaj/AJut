@@ -50,6 +50,63 @@ namespace AJut.UX.Tests
             }
         }
 
+        // What a Save tap meets: a button takes no first responder, so the field is still being edited
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_WritesTheTextBeingTyped_AndTypingGoesOn ()
+        {
+            var settings = new Settings();
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestHost.Attach(grid))
+            {
+                await TestHost.LayOutAsync(grid);
+                UITextField field = StartTyping(grid, "Typed");
+                field.SelectedTextRange = field.GetTextRange(field.GetPosition(field.BeginningOfDocument, 1), field.GetPosition(field.BeginningOfDocument, 3));
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual("Typed", settings.Name);
+                Assert.IsTrue(field.IsFirstResponder, "The field kept the keyboard");
+                Assert.AreEqual("yp", field.TextInRange(field.SelectedTextRange), "And its selection");
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_SeveralItems_WritesThemAll ()
+        {
+            var items = new[] { new Settings(), new Settings { Name = "Other" } };
+            var grid = new PropertyGrid();
+            grid.Editors.RegisterStandardEditors();
+            grid.SetItemsSource(items);
+            using (TestHost.Attach(grid))
+            {
+                await TestHost.LayOutAsync(grid);
+                StartTyping(grid, "Typed");
+
+                grid.CommitPendingEdit();
+
+                CollectionAssert.AreEqual(new[] { "Typed", "Typed" }, items.Select(item => item.Name).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task Grid_CommitPendingEdit_NothingTyped_WritesAndRaisesNothing ()
+        {
+            var settings = new Settings { Name = null };
+            PropertyGrid grid = MakeGrid(settings);
+            using (TestHost.Attach(grid))
+            {
+                await TestHost.LayOutAsync(grid);
+                Assert.IsTrue(TestHost.Descendants<UITextField>(CellAt(grid, kNameRow)).First().BecomeFirstResponder(), "The field takes the keyboard");
+                int edits = 0;
+                grid.PropertyTreeChanged += (_, _) => ++edits;
+
+                grid.CommitPendingEdit();
+
+                Assert.AreEqual(0, edits);
+                Assert.IsNull(settings.Name, "Text with no value yet is still that, not empty text");
+            }
+        }
+
         [TestMethod]
         public async Task Grid_BooleanRow_EditsThroughASwitch ()
         {
@@ -182,6 +239,16 @@ namespace AJut.UX.Tests
         private static UITableViewCell CellAt (PropertyGrid grid, int row)
         {
             return TableOf(grid).CellAt(NSIndexPath.FromRowSection(row, 0)) ?? throw new AssertFailedException($"Row {row} is not shown");
+        }
+
+        // Setting the text raises no edit on UIKit, so the change a key makes is sent by hand
+        private static UITextField StartTyping (PropertyGrid grid, string text)
+        {
+            UITextField field = TestHost.Descendants<UITextField>(CellAt(grid, kNameRow)).First();
+            Assert.IsTrue(field.BecomeFirstResponder(), "The field takes the keyboard");
+            field.Text = text;
+            field.SendActionForControlEvents(UIControlEvent.EditingChanged);
+            return field;
         }
 
         // ===========[ Subclasses/structs ]===================================

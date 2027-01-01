@@ -479,6 +479,20 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void PGRowRules_CanResetToDefault_OnlyWhileTheValueIsAwayFromItsDefault ()
+        {
+            var (_, controller) = MakeWithSingleSource(new DefaultedValueSource());
+            PropertyEditTarget size = FindTarget(controller, nameof(DefaultedValueSource.Size));
+
+            size.EditValue = 5;
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(size), "Edited to its default, there is nothing to reset");
+            size.EditValue = 8;
+            Assert.IsTrue(PropertyGridRowRules.CanResetToDefault(size), "Edited away from its default");
+            size.ResetToDefault();
+            Assert.IsFalse(PropertyGridRowRules.CanResetToDefault(size), "Just reset");
+        }
+
+        [TestMethod]
         public void PGRowRules_CanResetToDefault_ShownPropertyWithNoSetterNo ()
         {
             // It has a default, and it is away from it, but with no setter a reset has nowhere to go

@@ -154,9 +154,25 @@ namespace AJut.UX.Controls
             return field;
 
             string _Read () => target.EditValue as string ?? string.Empty;
-            void _Write (string value) => target.EditValue = value;
+
+            // A field that shows a null as empty text hands that back when it is left, though nothing was typed
+            void _Write (string value)
+            {
+                if (value != _Read())
+                {
+                    target.EditValue = value;
+                }
+            }
+
             string _ReadField () => field.Text ?? string.Empty;
-            void _WriteField (string value) => field.Text = value;
+
+            // Setting the text puts the cursor at the start, so it goes back where it was
+            void _WriteField (string value)
+            {
+                int cursor = Math.Min(Math.Max(field.SelectionEnd, 0), value.Length);
+                field.Text = value;
+                field.SetSelection(cursor);
+            }
         }
 
         private static View CreateBooleanEditor (Context context, PropertyEditTarget target, BindingSet bindings, bool isReadOnly)
