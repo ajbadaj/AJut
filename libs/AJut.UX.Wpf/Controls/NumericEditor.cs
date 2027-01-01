@@ -108,8 +108,6 @@ namespace AJut.UX.Controls
                     {
                         _e.Handled = true;
                     }
-
-                    this.DisplayValue.CommitEdit();
                 }
                 if (_e.Key == Key.Up)
                 {
@@ -134,8 +132,6 @@ namespace AJut.UX.Controls
                 {
                     _e.Handled = true;
                 }
-
-                this.DisplayValue.CommitEdit();
             }
         }
 
@@ -422,25 +418,11 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Nudge by a passed in value (which will be converted to the target type before application)
+        /// Nudge by a passed in value
         /// </summary>
-        /// <param name="value">The value to nudge by, will be converted to the target type before application</param>
+        /// <param name="value">The value to nudge by. The view model fits it to the target type, an integer's whole steps included</param>
         private void NudgeBy (double value, bool notifyOfUserEdit)
         {
-            if (this.DisplayValue.IsTextInErrorState)
-            {
-                if (this.DisplayValue.IsAtMaximum)
-                {
-                    this.DisplayValue.Text = Convert.ChangeType(this.Maximum, this.DisplayValue.ValueType).ToString();
-                }
-                else
-                {
-                    this.DisplayValue.Text = Convert.ChangeType(this.Minimum, this.DisplayValue.ValueType).ToString();
-                }
-
-                return;
-            }
-
             object oldValue = this.Value;
 
             // Preserve the caret location
@@ -457,8 +439,8 @@ namespace AJut.UX.Controls
                 positive = false;
             }
 
-            // Perform the nudge
-            this.DisplayValue.Nudge(positive, Convert.ChangeType(value, this.DisplayValue.ValueType));
+            // Perform the nudge. It steps from the value, not the text, so text that was refused or out of bounds is replaced.
+            this.DisplayValue.Nudge(positive, value);
 
             // Preserve the caret location
             caretOffset = MathUtilities.Cap.Within(0, this.PART_TextArea.Text.Length - 1, this.DisplayValue.Text.Length - caretOffset);
@@ -485,18 +467,28 @@ namespace AJut.UX.Controls
             }
         }
 
+        /// <summary>
+        /// Ends an edit, as Return and focus leaving the text box do: commits the text (see
+        /// <see cref="NumericEditorViewModel.CommitEdit"/>), and raises <see cref="UserEditComplete"/> if the edit changed the value.
+        /// </summary>
+        /// <returns>Whether the edit changed the value</returns>
         public bool PerformTextUpdate ()
         {
-            if (!this.DisplayValue.TryCapTextToMaxDecimalPlaces())
-            {
-                // Text was real bad
-                return false;
-            }
-
             var binding = BindingOperations.GetBindingExpression(this.PART_TextArea, TextBox.TextProperty);
             if (binding != null)
             {
                 binding.UpdateSource();
+            }
+
+            // The commit can cut the value, so it comes before the comparison: the edit is reported with the value it ended on.
+            //  A text box given new text puts its caret at the start, so when the commit rewrites the text the caret is put
+            //  back. Only then, since setting the caret also drops the selection.
+            string textBeforeCommit = this.PART_TextArea.Text;
+            int caretIndex = this.PART_TextArea.CaretIndex;
+            this.DisplayValue.CommitEdit();
+            if (this.PART_TextArea.Text != textBeforeCommit)
+            {
+                this.PART_TextArea.CaretIndex = Math.Min(caretIndex, this.PART_TextArea.Text.Length);
             }
 
             object oldValue = m_textEditPreviousData;
@@ -516,6 +508,13 @@ namespace AJut.UX.Controls
             if (m_blockValueChangeReentrancy)
             {
                 return;
+            }
+
+            // Bindings deliver Value and its bounds in no set order, so a Value can arrive and be shown capped to the bound of
+            //  the object shown before it. Value still holds its own number then, so it is read again under the new bound.
+            if ((this.DisplayValue != null) && !Equals(this.Value, this.DisplayValue.SourceValue))
+            {
+                this.OnValueChanged(this.Value);
             }
 
             this.DisplayValue?.ReevaluateCap();

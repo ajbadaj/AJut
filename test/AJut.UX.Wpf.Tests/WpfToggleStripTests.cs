@@ -5,11 +5,13 @@ namespace AJut.UX.Tests
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
+    using System.ComponentModel;
     using System.Linq;
     using System.Runtime.CompilerServices;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Controls.Primitives;
+    using System.Windows.Data;
     using System.Windows.Media;
     using AJut.UX.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -292,6 +294,51 @@ namespace AJut.UX.Tests
                 SelectionOutcome outcome = SelectionOutcome.Of(strip, 0);
                 Assert.AreEqual(0, outcome.Selected.Length, "Nothing is left selected; " + outcome.Describe());
                 Assert.AreEqual(0, outcome.SelectedItems.Length);
+            });
+        }
+
+        // ===========[ A source cleared and refilled under a bound model ]=====
+        [TestMethod]
+        public void WpfToggleStrip_SourceRefilled_TheBoundModelKeepsTheUsersPick_AndHearsNoOtherItem ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var source = new ObservableCollection<string> { "A", "B", "C" };
+                var model = new ChoiceModel();
+                ToggleStrip strip = MakeStrip(source);
+                strip.SetBinding(ToggleStrip.SelectedItemProperty, new Binding(nameof(ChoiceModel.Choice)) { Source = model, Mode = BindingMode.TwoWay });
+                strip.Items[2].IsSelected = true;
+                model.Written.Clear();
+
+                source.Clear();
+                source.Add("A");
+                source.Add("B");
+                source.Add("C");
+
+                Assert.AreEqual("C", model.Choice);
+                Assert.IsTrue(strip.Items[2].IsSelected);
+                CollectionAssert.IsSubsetOf(model.Written, new[] { null, "C" }, "Emptied, then the pick again, and never another item");
+            });
+        }
+
+        [TestMethod]
+        public void WpfToggleStrip_ModelBoundBeforeTheSourceFills_KeepsItsValue ()
+        {
+            StaTestThread.Run(() =>
+            {
+                var source = new ObservableCollection<string>();
+                var model = new ChoiceModel { Choice = "B" };
+                ToggleStrip strip = MakeStrip(source);
+                strip.SetBinding(ToggleStrip.SelectedItemProperty, new Binding(nameof(ChoiceModel.Choice)) { Source = model, Mode = BindingMode.TwoWay });
+                model.Written.Clear();
+
+                source.Add("A");
+                source.Add("B");
+
+                Assert.IsTrue(strip.Items[1].IsSelected);
+                Assert.IsFalse(strip.Items[0].IsSelected);
+                Assert.AreEqual("B", model.Choice);
+                CollectionAssert.IsSubsetOf(model.Written, new[] { "B" });
             });
         }
 
@@ -588,6 +635,64 @@ namespace AJut.UX.Tests
                 Assert.AreEqual(one.X, PositionOf(strip, "Two").X, "Two fits under One, in the first column");
                 Assert.IsTrue(PositionOf(strip, "Seven").X > one.X, "Seven, past the first column's room, goes in a later column");
                 Assert.IsTrue(strip.ActualHeight <= 70, "The columns stay inside the strip's MaxHeight");
+            });
+        }
+
+        [TestMethod]
+        [DataRow(Orientation.Horizontal, DisplayName = "Horizontal")]
+        [DataRow(Orientation.Vertical, DisplayName = "Vertical")]
+        public void WpfToggleStrip_Wrap_GivenJustTheRoomARowNeeds_FillsIt_AndASeparatorLessTakesOneItemFewer (Orientation orientation)
+        {
+            StaTestThread.Run(() =>
+            {
+                // The widest comes first, where it never has a separator, so what every item grows to is its bare length. An item
+                // later in the row can still be measured as it was before it got its separator.
+                string[] items = new[] { "Seventeen", "One", "Two", "Three", "Four", "Five" };
+                bool isVertical = orientation == Orientation.Vertical;
+
+                // Offered no limit it is one row, and every item is one length, so each one taken off a row frees the same room
+                ToggleStrip oneRow = _LayOutAt(double.NaN);
+                double rowOfAll = isVertical ? oneRow.ActualHeight : oneRow.ActualWidth;
+                double itemAndSeparator = _StartOf(oneRow, 2) - _StartOf(oneRow, 1);
+                Assert.AreEqual(1, _CountRows(oneRow));
+
+                // One, two, and three rows
+                foreach (int itemsInARow in new[] { 6, 3, 2 })
+                {
+                    double needed = rowOfAll - ((items.Length - itemsInARow) * itemAndSeparator);
+
+                    Assert.AreEqual(_RowsOf(itemsInARow), _CountRows(_LayOutAt(needed)), $"{itemsInARow} in a row, just enough room");
+                    Assert.AreEqual(_RowsOf(itemsInARow), _CountRows(_LayOutAt(needed + kSeparator)), $"{itemsInARow} in a row, a separator more than that");
+                    Assert.AreEqual(_RowsOf(itemsInARow - 1), _CountRows(_LayOutAt(needed - kSeparator)), $"{itemsInARow} in a row, a separator less than that");
+                }
+
+                ToggleStrip _LayOutAt (double length)
+                {
+                    ToggleStrip strip = MakeStrip(items);
+                    strip.Orientation = orientation;
+                    strip.OverflowBehavior = eToggleStripOverflow.Wrap;
+                    strip.EnsureUniformSize = true;
+                    strip.HorizontalAlignment = HorizontalAlignment.Left;
+                    strip.VerticalAlignment = VerticalAlignment.Top;
+                    if (isVertical)
+                    {
+                        strip.Height = length;
+                    }
+                    else
+                    {
+                        strip.Width = length;
+                    }
+
+                    // A canvas offers what it holds no limit, so only a length set above splits the rows
+                    var host = new Canvas();
+                    host.Children.Add(strip);
+                    LayOut(host);
+                    return strip;
+                }
+
+                int _RowsOf (int inEach) => (items.Length + inEach - 1) / inEach;
+                double _StartOf (ToggleStrip strip, int index) => isVertical ? PositionOf(strip, items[index]).Y : PositionOf(strip, items[index]).X;
+                int _CountRows (ToggleStrip strip) => items.Select(item => PositionOf(strip, item)).Select(at => Math.Round(isVertical ? at.X : at.Y)).Distinct().Count();
             });
         }
 
@@ -975,6 +1080,27 @@ namespace AJut.UX.Tests
             BottomRight = 4,
             BottomLeft = 8,
             All = TopLeft | TopRight | BottomRight | BottomLeft,
+        }
+
+        /// <summary>A bound view model, with every value written to its Choice</summary>
+        private sealed class ChoiceModel : INotifyPropertyChanged
+        {
+            private string m_choice;
+
+            public event PropertyChangedEventHandler PropertyChanged;
+
+            public List<string> Written { get; } = new List<string>();
+
+            public string Choice
+            {
+                get => m_choice;
+                set
+                {
+                    m_choice = value;
+                    this.Written.Add(value);
+                    this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.Choice)));
+                }
+            }
         }
 
         /// <summary>

@@ -2,6 +2,7 @@ namespace AJut.UX.Controls
 {
     using System;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using AJut.UX.Helpers;
     using AJut.UX.Theming;
     using Android.Content;
@@ -11,6 +12,7 @@ namespace AJut.UX.Controls
     using Android.OS;
     using Android.Runtime;
     using Android.Text;
+    using Android.Text.Method;
     using Android.Util;
     using Android.Views;
     using Android.Views.InputMethods;
@@ -207,7 +209,7 @@ namespace AJut.UX.Controls
             set
             {
                 m_minimum = value;
-                m_controller.RefreshErrorState();
+                m_controller.OnValueChanged(m_value);
             }
         }
 
@@ -218,7 +220,7 @@ namespace AJut.UX.Controls
             set
             {
                 m_maximum = value;
-                m_controller.RefreshErrorState();
+                m_controller.OnValueChanged(m_value);
             }
         }
 
@@ -429,7 +431,6 @@ namespace AJut.UX.Controls
             {
                 Gravity = GravityFlags.Center,
                 ImeOptions = ImeAction.Done,
-                InputType = InputTypes.ClassNumber | InputTypes.NumberFlagSigned | InputTypes.NumberFlagDecimal,
                 Background = new FieldWell(
                     ThemeColors.Resolve(context, kWellBackground).ToAndroidColor(),
                     MobileLook.NumericEditor.WellShadow.ToAndroidColor(),
@@ -439,6 +440,7 @@ namespace AJut.UX.Controls
             };
             m_field.SetSingleLine(true);
             m_field.SetMinEms(3);
+            AcceptNumbersAsTheCultureWritesThem(m_field);
 
             // The number is text control text, as on WinUI3, and dims while read-only (the field is disabled then)
             m_field.SetTextColor(MakeReadOnlyDimmedText(context, kFieldForeground));
@@ -503,6 +505,28 @@ namespace AJut.UX.Controls
             {
                 this.EnforceNumericType = enforcedType;
             }
+        }
+
+        // Sets up the field's number keyboard, and the characters it lets in
+        private static void AcceptNumbersAsTheCultureWritesThem (EditText field)
+        {
+            // The number input type comes with a key listener of its own that lets in digits, a sign and a period, whatever the
+            //  language, so where a comma is the decimal point 2,5 could not be typed. The listener Android makes for a locale
+            //  does let the comma in, but swaps the number keyboard for the full text one. A listener given its characters
+            //  keeps the number keyboard, though without the sign and decimal keys, and the raw input type puts those back:
+            //  it sets the keyboard and leaves the listener alone. It has to come second, since setting a listener sets the
+            //  input type too.
+            //  https://developer.android.com/reference/android/widget/TextView#setRawInputType(int)
+            //  https://developer.android.com/reference/android/text/method/DigitsKeyListener#getInstance(java.lang.String)
+            //
+            // The characters come from the culture the text is parsed with. The group separator is one of them so that pasted
+            //  text reaches the parse whole: with its separators dropped here, 1,5 would arrive as 15.
+            const string kAlwaysAccepted = "0123456789+-.";
+            NumberFormatInfo format = NumberFormatInfo.CurrentInfo;
+            string accepted = kAlwaysAccepted + format.NumberDecimalSeparator + format.NumberGroupSeparator + format.NegativeSign;
+
+            field.KeyListener = DigitsKeyListener.GetInstance(accepted);
+            field.SetRawInputType(InputTypes.ClassNumber | InputTypes.NumberFlagSigned | InputTypes.NumberFlagDecimal);
         }
 
         // The type each ajutEnforceNumericType value in attrs.xml stands for, or null when the attribute is not set. A

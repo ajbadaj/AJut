@@ -2,6 +2,7 @@ namespace AJut.UX.Tests
 {
     using System;
     using System.ComponentModel;
+    using System.Threading.Tasks;
     using AJut.UX.CodeBinding;
     using Android.Widget;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -143,6 +144,37 @@ namespace AJut.UX.Tests
 
             m_model.Index = 7;
             Assert.AreEqual(2, spinner.SelectedItemPosition, "A position outside its items leaves it as it is");
+        }
+
+        [TestMethod]
+        public async Task BindSelectedPosition_Spinner_BeingShown_LeavesAModelPositionOutsideItsItemsAlone ()
+        {
+            m_model.Index = -1;
+            var spinner = new Spinner(TestHost.RequiredContext)
+            {
+                Adapter = new ArrayAdapter<string>(TestHost.RequiredContext, Android.Resource.Layout.SimpleSpinnerItem, new[] { "Low", "Medium", "High" }),
+            };
+            m_bindings.BindSelectedPosition(spinner, m_model, nameof(Model.Index), () => m_model.Index, v => m_model.Index = v);
+            var shown = new TaskCompletionSource();
+            spinner.ItemSelected += _OnSpinnerReported;
+            using IDisposable attached = TestHost.Attach(spinner);
+
+            // The Spinner reports position 0 when it first lays out, which is no pick
+            await shown.Task;
+            Assert.AreEqual(-1, m_model.Index);
+
+            shown = new TaskCompletionSource();
+            spinner.SetSelection(2);
+            await shown.Task;
+            Assert.AreEqual(2, m_model.Index, "A pick still reaches the model");
+
+            shown = new TaskCompletionSource();
+            spinner.SetSelection(0);
+            await shown.Task;
+            Assert.AreEqual(0, m_model.Index, "So does going back to where it first sat");
+            spinner.ItemSelected -= _OnSpinnerReported;
+
+            void _OnSpinnerReported (object? sender, AdapterView.ItemSelectedEventArgs e) => shown.TrySetResult();
         }
 
         // ===========[ Subclasses/structs ]===================================

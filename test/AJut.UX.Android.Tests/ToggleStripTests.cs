@@ -94,6 +94,33 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void SelectedItemSetBeforeTheItems_IsSelectedOnceTheyArrive ()
+        {
+            var strip = new ToggleStrip(TestHost.RequiredContext) { SelectedItem = "B", ItemsSource = new[] { "A", "B" } };
+            Assert.AreEqual("B", strip.SelectedItem);
+            CollectionAssert.AreEqual(new[] { "B" }, strip.Items.Where(item => item.IsSelected).Select(item => item.Data).ToArray());
+        }
+
+        [TestMethod]
+        public void Reattached_WithNothingChanged_RaisesNoSelectionChange ()
+        {
+            var strip = new ToggleStrip(TestHost.RequiredContext) { ItemsSource = new ObservableCollection<string> { "A", "B" } };
+            TestHost.Attach(strip).Dispose();
+            strip.SelectedItem = "B";
+            int raised = 0;
+            strip.SelectionChanged += _OnChanged;
+
+            using IDisposable reattached = TestHost.Attach(strip);
+            strip.SelectionChanged -= _OnChanged;
+
+            Assert.AreEqual(0, raised, "A binding would write the selection back to its model");
+            Assert.AreEqual("B", strip.SelectedItem);
+            CollectionAssert.AreEqual(new[] { "B" }, strip.SelectedItems.Cast<object>().ToArray());
+
+            void _OnChanged (object? sender, ToggleStripSelectionChange e) => ++raised;
+        }
+
+        [TestMethod]
         public void InflatesFromLayoutWithItsAttributes ()
         {
             View root = LayoutInflater.From(TestHost.RequiredContext)!.Inflate(Resource.Layout.toggle_strip_test, null)!;
@@ -456,6 +483,31 @@ namespace AJut.UX.Tests
             comboBox.Spinner.SetSelection(1);
             await _WaitUntilAsync(() => Equals(comboBox.SelectedItem, eSize.Medium));
             Assert.AreEqual(eSize.Medium, comboBox.SelectedItem);
+        }
+
+        [TestMethod]
+        public async Task EnumComboBox_ShowingAValueItDoesNotOffer_KeepsIt_AndTheFirstOptionCanStillBePicked ()
+        {
+            var comboBox = new EnumComboBox(TestHost.RequiredContext) { SelectedItem = eSize.Unlisted };
+            int reports = 0;
+            comboBox.Spinner.ItemSelected += _OnSpinnerReported;
+            using IDisposable attached = TestHost.Attach(comboBox);
+
+            // The Spinner reports where it sits when it first lays out, which is no pick
+            await _WaitUntilAsync(() => reports > 0);
+            Assert.AreEqual(eSize.Unlisted, comboBox.SelectedItem);
+            CollectionAssert.AreEqual(new Enum[] { eSize.Small, eSize.Medium, eSize.Large }, comboBox.Options.ToArray());
+            Assert.AreEqual(string.Empty, comboBox.Spinner.SelectedItem?.ToString(), "Nothing is shown as selected");
+
+            // The options sit one row lower, under the empty row
+            comboBox.Spinner.SetSelection(1);
+            await _WaitUntilAsync(() => Equals(comboBox.SelectedItem, eSize.Small));
+            await _WaitUntilAsync(() => comboBox.Spinner.SelectedItem?.ToString() == nameof(eSize.Small));
+            Assert.AreEqual(3, comboBox.Spinner.Adapter!.Count, "The empty row goes once an option is picked");
+            Assert.AreEqual(eSize.Small, comboBox.SelectedItem);
+            comboBox.Spinner.ItemSelected -= _OnSpinnerReported;
+
+            void _OnSpinnerReported (object? sender, AdapterView.ItemSelectedEventArgs e) => ++reports;
         }
 
         [TestMethod]

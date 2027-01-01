@@ -2,7 +2,9 @@ namespace AJut.UX.WinUI3.Tests
 {
     using System;
     using System.Collections.Generic;
+    using System.Collections.ObjectModel;
     using System.Linq;
+    using System.Runtime.CompilerServices;
     using System.Threading;
     using AJut.Storage;
     using AJut.UX.Controls;
@@ -20,7 +22,8 @@ namespace AJut.UX.WinUI3.Tests
     /// When a <see cref="FlatTreeListControl"/> raises ItemActivated: Enter on the selected row opens it once, held or not,
     /// without expanding or collapsing it, and a double click on a row opens it after its expansion toggle and
     /// ItemDoubleClicked. Which element had focus when Enter came in is the platform's, so the showroom carries that. Left
-    /// on a row with no children selects its parent; it shares this class's XAML thread, for the reason below.
+    /// on a row with no children selects its parent, and a tree the app has dropped is not kept alive by its source; those
+    /// two share this class's XAML thread, for the reason below.
     /// </summary>
     /// <remarks>
     /// A WinUI3 control can only be made on a thread with XAML started, so the class runs its tests on one dispatcher queue
@@ -273,6 +276,46 @@ namespace AJut.UX.WinUI3.Tests
             });
 
             Assert.AreEqual("Branch", selectedAfter, "Left on a row with no children moves the selection to its parent");
+        }
+
+        // ===========[ Dropping the tree ]===================================
+        [TestMethod]
+        public void FlatTree_Dropped_ItsSourceDoesNotKeepItAlive ()
+        {
+            const int kCollectionPasses = 10;
+
+            // The sources outlive the trees, as an app's model outlives each page that shows it
+            var root = new NamedNode("Root");
+            var roots = new ObservableCollection<IObservableTreeNode> { new NamedNode("First") };
+            WeakReference[] trees = RunOnXamlThread(() => new[]
+            {
+                MakeAbandonedTree(tree => { }),
+                MakeAbandonedTree(tree => tree.Root = root),
+                MakeAbandonedTree(tree => tree.RootItemsSource = roots),
+            });
+
+            // The thread takes other work between passes, which is when it lets go of the native halves of dropped controls
+            for (int pass = 0; pass < kCollectionPasses; ++pass)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                RunOnXamlThread(() => true);
+            }
+
+            GC.KeepAlive(root);
+            GC.KeepAlive(roots);
+            Assert.IsFalse(trees[0].IsAlive, "A tree with no source is collected, so the check itself can see a tree go");
+            Assert.IsFalse(trees[1].IsAlive, "Its root does not keep the tree alive");
+            Assert.IsFalse(trees[2].IsAlive, "Its root items do not keep the tree alive");
+        }
+
+        // Kept out of line so no local in the caller holds the tree
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference MakeAbandonedTree (Action<FlatTreeListControl> setSource)
+        {
+            var tree = new FlatTreeListControl();
+            setSource(tree);
+            return new WeakReference(tree);
         }
 
         // ===========[ Hosting ]===================================

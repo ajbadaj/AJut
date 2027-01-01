@@ -273,15 +273,15 @@ namespace AJut.UX.Controls
         public IReadOnlyList<ToggleStripItem> Items => m_items;
 
         /// <summary>
-        /// The most recently selected item's data. Setting it selects the item with that data, the way a tap would; null
-        /// clears the selection where the strip allows none.
+        /// The most recently selected item's data. Setting it selects the item with that data, the way a tap would, or once
+        /// that item arrives when there is none yet; null clears the selection where the strip allows none.
         /// </summary>
         public object? SelectedItem
         {
             get => m_selectedItem;
             set
             {
-                if (m_isApplyingSelection || Equals(m_selectedItem, value))
+                if (m_isApplyingSelection)
                 {
                     return;
                 }
@@ -289,10 +289,15 @@ namespace AJut.UX.Controls
                 if (value == null)
                 {
                     m_items.SelectOnly(null);
+                    m_selectedItem = m_items.SelectedItem;
                     return;
                 }
 
-                m_items.SelectData(value);
+                // Kept for the items to select once they arrive, when none of them has it yet
+                if (!m_items.SelectData(value))
+                {
+                    m_selectedItem = value;
+                }
             }
         }
 
@@ -940,13 +945,8 @@ namespace AJut.UX.Controls
             return padding;
         }
 
-        private void RebuildFromSource ()
-        {
-            object? previous = m_selectedItem;
-            m_selectedItem = null;
-            m_selectedItems = new List<object>();
-            m_items.ResetFromSource(m_itemsSource, previous);
-        }
+        // Hearing nothing back means the selection is what it was, so it is left alone here
+        private void RebuildFromSource () => m_items.ResetFromSource(m_itemsSource, m_selectedItem);
 
         private void StopObservingSource ()
         {

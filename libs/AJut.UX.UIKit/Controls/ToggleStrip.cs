@@ -353,6 +353,7 @@ namespace AJut.UX.Controls
                     if (value == null)
                     {
                         this.Items.SelectOnly(null);
+                        m_selectedItem = this.Items.SelectedItem;
                     }
                     else
                     {

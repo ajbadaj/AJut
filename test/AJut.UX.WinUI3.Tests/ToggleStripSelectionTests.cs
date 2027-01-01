@@ -5,18 +5,23 @@ namespace AJut.UX.WinUI3.Tests
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Linq;
+    using System.Reflection;
     using System.Runtime.CompilerServices;
     using System.Threading;
     using AJut.UX.Controls;
     using Microsoft.UI.Dispatching;
+    using Microsoft.UI.Xaml;
     using Microsoft.UI.Xaml.Automation.Peers;
     using Microsoft.UI.Xaml.Automation.Provider;
+    using Microsoft.UI.Xaml.Controls;
     using Microsoft.UI.Xaml.Hosting;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
+    using Windows.Foundation;
 
     /// <summary>
     /// The WinUI3 ToggleStrip's selection set from outside, through SelectedItems and SelectedItem, before and after its
-    /// items arrive, and what the strip holds on to. The strip is made without a template, the way it is before it loads.
+    /// items arrive, how a wrapping strip splits its rows, and what the strip holds on to. The strip is made without a
+    /// template, the way it is before it loads.
     /// </summary>
     [TestClass]
     public class ToggleStripSelectionTests
@@ -287,6 +292,36 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual("All,A,B", fullLit);
         }
 
+        // ===========[ Wrap ]===================================
+        [TestMethod]
+        [DataRow(false, DisplayName = "Horizontal")]
+        [DataRow(true, DisplayName = "Vertical")]
+        public void Wrap_GivenJustTheRoomARowNeeds_FillsIt_AndASeparatorLessTakesOneItemFewer (bool isVertical)
+        {
+            const double kSeparator = 3.0;
+            const double kItemLength = 50.0;
+            string[] items = new[] { "A", "B", "C", "D", "E", "F" };
+
+            // One, two, and three rows
+            foreach (int itemsInARow in new[] { 6, 3, 2 })
+            {
+                double needed = (itemsInARow * kItemLength) + ((itemsInARow - 1) * kSeparator);
+                int[] rows = RunOnXamlThread(() => new[] { _CountRowsAt(needed), _CountRowsAt(needed + kSeparator), _CountRowsAt(needed - kSeparator) });
+
+                Assert.AreEqual(_RowsOf(itemsInARow), rows[0], $"{itemsInARow} in a row, just enough room");
+                Assert.AreEqual(_RowsOf(itemsInARow), rows[1], $"{itemsInARow} in a row, a separator more than that");
+                Assert.AreEqual(_RowsOf(itemsInARow - 1), rows[2], $"{itemsInARow} in a row, a separator less than that");
+            }
+
+            int _RowsOf (int inEach) => (items.Length + inEach - 1) / inEach;
+            int _CountRowsAt (double length)
+            {
+                StackPanel itemsPanel = LayOutWrapped(items, isVertical, kSeparator, kItemLength, length);
+                Assert.AreEqual(items.Length, itemsPanel.Children.Cast<StackPanel>().Sum(row => row.Children.Count), "Every item is in a row");
+                return itemsPanel.Children.Count;
+            }
+        }
+
         // ===========[ What the strip holds on to ]===================================
         [TestMethod]
         public void ItemsSource_ThatOutlivesTheStrip_DoesNotKeepItAlive ()
@@ -325,6 +360,30 @@ namespace AJut.UX.WinUI3.Tests
             strip.AddNone = true;
             strip.AddAll = true;
             return strip;
+        }
+
+        // Lays a Wrap strip out at the length given, and hands back the panel holding its rows. A strip outside a window gets
+        // no template, so it is given the one part its rows go in, and its buttons take their size from a style.
+        private static StackPanel LayOutWrapped (string[] data, bool isVertical, double separator, double itemLength, double length)
+        {
+            var itemStyle = new Style(typeof(Control));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.WidthProperty, itemLength));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, itemLength));
+            var strip = new ToggleStrip
+            {
+                Orientation = isVertical ? Orientation.Vertical : Orientation.Horizontal,
+                OverflowBehavior = eToggleStripOverflow.Wrap,
+                SeparatorThickness = separator,
+                ToggleButtonItemStyle = itemStyle,
+            };
+
+            // The items come after the measure, so the rows are split once, at that length
+            const double kRoomAcross = 1000.0;
+            var itemsPanel = new StackPanel();
+            typeof(ToggleStrip).GetField("PART_ItemsPanel", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(strip, itemsPanel);
+            strip.Measure(isVertical ? new Size(kRoomAcross, length) : new Size(length, kRoomAcross));
+            strip.ItemsSource = data;
+            return itemsPanel;
         }
 
         // A button for one of the strip's items, made the way the strip makes it, as UI Automation sees it.

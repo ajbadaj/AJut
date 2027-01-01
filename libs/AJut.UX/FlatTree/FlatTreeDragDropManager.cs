@@ -45,11 +45,13 @@ namespace AJut.UX
     {
         public FlatTreeReorderEventArgs (IObservableTreeNode[] items, IObservableTreeNode targetParent, int insertIndex)
         {
-            this.Items = items;
+            this.Items = FlatTreeDragDropManager.WithoutNodesUnderOthers(items);
             this.TargetParent = targetParent;
             this.InsertIndex = insertIndex;
         }
 
+        /// The nodes to move. A node dragged along with one of its ancestors is left out, since it moves with that
+        /// ancestor and stays under it.
         public IObservableTreeNode[] Items { get; }
         public IObservableTreeNode TargetParent { get; }
         public int InsertIndex { get; }
@@ -212,6 +214,7 @@ namespace AJut.UX
         /// Validates whether the given drop target is legal for the dragged items.
         /// Checks: no drop onto self or descendants, root items not draggable,
         /// and optionally a custom predicate.
+        /// An item dragged along with one of its ancestors is not checked, since it is not what lands on the target.
         /// </summary>
         public static bool ValidateDropTarget (
             FlatTreeItem[] draggedItems,
@@ -223,12 +226,18 @@ namespace AJut.UX
                 return false;
             }
 
+            var dragged = new HashSet<IObservableTreeNode>(draggedItems.Where(i => i.Source != null).Select(i => i.Source));
             foreach (FlatTreeItem item in draggedItems)
             {
                 // Root items (depth 0) and false roots are never draggable
                 if (item.TreeDepth <= 0 || item.IsFalseRoot)
                 {
                     return false;
+                }
+
+                if (HasAncestorIn(dragged, item.Source))
+                {
+                    continue;
                 }
 
                 // Can't drop onto self
@@ -258,7 +267,7 @@ namespace AJut.UX
         /// <summary>
         /// Executes a reorder operation: removes sources from their old parents
         /// and inserts them at the target location. Handles multi-select index
-        /// adjustment correctly.
+        /// adjustment correctly. A source whose ancestor is moved too stays under it.
         /// </summary>
         public static void ExecuteReorder (IObservableTreeNode[] sourceNodes, FlatTreeDropTarget target)
         {
@@ -267,6 +276,7 @@ namespace AJut.UX
                 return;
             }
 
+            sourceNodes = WithoutNodesUnderOthers(sourceNodes);
             IObservableTreeNode targetParent = target.TargetParent;
             int insertIndex = target.InsertIndex;
 
@@ -421,6 +431,35 @@ namespace AJut.UX
         }
 
         // ===========[ Private Helpers ]==========================================
+
+        /// <summary>
+        /// The dragged nodes that move in their own right, in the order given: with several rows selected a parent and rows
+        /// under it can be dragged together, and those go wherever their parent goes, still under it. Moving them as well
+        /// would take them out from under it and leave them beside it.
+        /// </summary>
+        internal static IObservableTreeNode[] WithoutNodesUnderOthers (IObservableTreeNode[] nodes)
+        {
+            if (nodes == null || nodes.Length < 2)
+            {
+                return nodes!;
+            }
+
+            var dragged = new HashSet<IObservableTreeNode>(nodes);
+            return nodes.Where(node => !HasAncestorIn(dragged, node)).ToArray();
+        }
+
+        private static bool HasAncestorIn (HashSet<IObservableTreeNode> nodes, IObservableTreeNode node)
+        {
+            for (IObservableTreeNode ancestor = node.Parent; ancestor != null; ancestor = ancestor.Parent)
+            {
+                if (nodes.Contains(ancestor))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // The row a drop will follow: the last visible row of the sibling before the insertion point (that sibling and
         // its open subtree), or the parent's own row when the drop goes in first. -1 when that row is not in the store.

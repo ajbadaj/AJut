@@ -5,6 +5,7 @@ namespace AJut.UX
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Runtime.CompilerServices;
 
     // ===========[ FlatTreeItem ]===============================================
     // View model for a single node in a flat-rendered tree. Wraps an
@@ -47,7 +48,7 @@ namespace AJut.UX
         private bool m_isSelectable = true;
         private double m_treeDepthIndentSize = 16.0;
         private eSiblingOrder m_siblingOrder = eSiblingOrder.Forward;
-        private EventHandler<EventArgs<bool>> m_canHaveChildrenChangedHandler;
+        private SourceListener? m_sourceListener;
 
         // ===========[ Construction ]=============================================
         // Private - use factory methods.
@@ -67,10 +68,7 @@ namespace AJut.UX
                 startExpanded = expandableSource.IsExpanded;
             }
 
-            m_canHaveChildrenChangedHandler = (s, e) => this.IsExpandable = e.Value;
-            source.CanHaveChildrenChanged += m_canHaveChildrenChangedHandler;
-            source.ChildInserted += this.Source_ChildInserted;
-            source.ChildRemoved += this.Source_ChildRemoved;
+            m_sourceListener = SourceListener.Follow(this);
 
             // Build the child hierarchy. base.Children / m_hiddenChildren are kept in VISUAL order -
             // so in Reversed mode we iterate the source list backwards and still append at the end.
@@ -174,7 +172,7 @@ namespace AJut.UX
         /// </summary>
         public int TreeDepth => m_isFalseRoot ? -1 : (m_parentItem?.TreeDepth + 1 ?? 0);
 
-        /// <summary>Pixel indent width for this row: TreeDepth × TreeDepthIndentSize.</summary>
+        /// <summary>Pixel indent width for this row: TreeDepth x TreeDepthIndentSize.</summary>
         public double IndentWidth => this.TreeDepth * m_treeDepthIndentSize;
 
         public double TreeDepthIndentSize
@@ -266,6 +264,8 @@ namespace AJut.UX
 
         public override bool CanHaveChildren => m_isExpandable;
 
+        private bool IsFollowingSource => m_sourceListener != null;
+
         // ===========[ Children access ]==========================================
 
         // AllChildren: visible + hidden. Used by TreeTraversal<FlatTreeItem> for
@@ -280,7 +280,7 @@ namespace AJut.UX
         {
             if (m_isExpanded)
             {
-                base.InsertChild(index, child);     // fires ChildInserted → store adds to flat list
+                base.InsertChild(index, child);     // fires ChildInserted -> store adds to flat list
             }
             else
             {
@@ -293,14 +293,14 @@ namespace AJut.UX
         {
             if (m_isExpanded)
             {
-                return base.RemoveChild(child);     // fires ChildRemoved → store removes from flat list
+                return base.RemoveChild(child);     // fires ChildRemoved -> store removes from flat list
             }
 
             return m_hiddenChildren.Remove(child);  // just remove from hidden list, no event needed
         }
 
         // ===========[ Source event handlers ]====================================
-        private void Source_ChildInserted (object sender, TreeNodeInsertedEventArgs e)
+        private void OnSourceChildInserted (TreeNodeInsertedEventArgs e)
         {
             var child = new FlatTreeItem((IObservableTreeNode)e.Node, this, m_treeDepthIndentSize, false, m_siblingOrder);
             int insertIndex = e.InsertIndex;
@@ -316,32 +316,171 @@ namespace AJut.UX
             this.InsertChild(insertIndex, child);
         }
 
-        private void Source_ChildRemoved (object sender, EventArgs<IObservableTreeNode> e)
+        private void OnSourceChildRemoved (EventArgs<IObservableTreeNode> e)
         {
             FlatTreeItem toRemove = base.Children.FirstOrDefault(i => i.Source == e.Value)
                                  ?? m_hiddenChildren.FirstOrDefault(i => i.Source == e.Value);
             if (toRemove != null)
             {
                 this.RemoveChild(toRemove);
+
+                // A node put back, here or elsewhere, gets a new row, so this one is done with. Left listening it would go on
+                // building rows for whatever its node is given later, one more such row for each move.
+                toRemove.DisposeTree();
             }
         }
 
         // ===========[ Disposal ]================================================
         // Unsubscribes from all source node events, recursively, so that old
-        // FlatTreeItem hierarchies (replaced via Root reassignment) do not ghost-
-        // subscribe and silently duplicate children in the replacement hierarchy.
+        // FlatTreeItem hierarchies (replaced via Root reassignment, or whose node was
+        // removed) do not ghost-subscribe and silently duplicate children in the
+        // replacement hierarchy.
         public void DisposeTree ()
         {
-            if (m_source != null)
-            {
-                m_source.CanHaveChildrenChanged -= m_canHaveChildrenChangedHandler;
-                m_source.ChildInserted -= this.Source_ChildInserted;
-                m_source.ChildRemoved -= this.Source_ChildRemoved;
-            }
+            m_sourceListener?.LetGoOf(this);
+            m_sourceListener = null;
 
             foreach (FlatTreeItem child in this.AllChildren.ToList())
             {
                 child.DisposeTree();
+            }
+        }
+
+        // ===========[ Subclasses/structs ]=======================================
+
+        /// <summary>
+        /// Hears one source node's changes on behalf of every row showing that node, holding the rows weakly
+        /// </summary>
+        /// <remarks>
+        /// A source tree is usually an app's model, and outlives each view that shows it. Subscribed straight to its node, a
+        /// row is held by the node, and through the row so are its whole tree, the flat store, and whatever listens to that
+        /// store (on WPF, the control itself), so every view ever opened over that model leaves its rows behind, still working.
+        /// Held weakly, the rows live as long as the control that shows them, since its store holds the root row and each row
+        /// holds its children and its parent. A control that is only out of view for a while (on another tab, say) still has
+        /// its rows, so they go on following the source, and nothing is missed or has to be put back.
+        ///
+        /// There is one listener per node, not one per row, so what is left behind stays small. A row that is collected
+        /// can't unsubscribe itself (its finalizer runs on another thread), and a node that never changes never raises
+        /// the event that would let a listener notice. With a listener per row, each page opened over a quiet tree would
+        /// leave one on every node for good. Shared, the next row to show the node clears out the ones that are gone.
+        ///
+        /// Rows that are done with while their tree is still in use don't wait for a collection: <see cref="DisposeTree"/>
+        /// takes them off at once.
+        /// </remarks>
+        private sealed class SourceListener
+        {
+            // Keyed weakly by node, so a listener goes when its node does
+            private static readonly ConditionalWeakTable<IObservableTreeNode, SourceListener> g_listeners = new();
+
+            private readonly IObservableTreeNode m_source;
+
+            // Also the lock: trees on two UI threads can show the same node
+            private readonly List<WeakReference<FlatTreeItem>> m_rows = new();
+            private bool m_isSubscribed;
+
+            private SourceListener (IObservableTreeNode source)
+            {
+                m_source = source;
+            }
+
+            /// <summary>Starts passing the changes of a row's node to it, until <see cref="LetGoOf"/> or the row is collected</summary>
+            public static SourceListener Follow (FlatTreeItem row)
+            {
+                SourceListener listener = g_listeners.GetValue(row.Source, source => new SourceListener(source));
+                lock (listener.m_rows)
+                {
+                    listener.RemoveRows(null);
+                    listener.m_rows.Add(new WeakReference<FlatTreeItem>(row));
+                    if (!listener.m_isSubscribed)
+                    {
+                        listener.m_isSubscribed = true;
+                        listener.m_source.CanHaveChildrenChanged += listener.OnCanHaveChildrenChanged;
+                        listener.m_source.ChildInserted += listener.OnChildInserted;
+                        listener.m_source.ChildRemoved += listener.OnChildRemoved;
+                    }
+                }
+
+                return listener;
+            }
+
+            public void LetGoOf (FlatTreeItem row)
+            {
+                lock (m_rows)
+                {
+                    this.RemoveRows(row);
+                    this.UnsubscribeIfUnused();
+                }
+            }
+
+            // Takes off a row, and every row that has been collected
+            private void RemoveRows (FlatTreeItem? toRemove)
+            {
+                m_rows.RemoveAll(held => !held.TryGetTarget(out FlatTreeItem? row) || (row == toRemove));
+            }
+
+            private void UnsubscribeIfUnused ()
+            {
+                if (m_isSubscribed && (m_rows.Count == 0))
+                {
+                    m_isSubscribed = false;
+                    m_source.CanHaveChildrenChanged -= this.OnCanHaveChildrenChanged;
+                    m_source.ChildInserted -= this.OnChildInserted;
+                    m_source.ChildRemoved -= this.OnChildRemoved;
+                }
+            }
+
+            // The rows to tell about a change, copied out since telling one can add or take off others
+            private List<FlatTreeItem> TakeRowsToTell ()
+            {
+                var rows = new List<FlatTreeItem>();
+                lock (m_rows)
+                {
+                    this.RemoveRows(null);
+                    this.UnsubscribeIfUnused();
+                    foreach (WeakReference<FlatTreeItem> held in m_rows)
+                    {
+                        if (held.TryGetTarget(out FlatTreeItem? row))
+                        {
+                            rows.Add(row);
+                        }
+                    }
+                }
+
+                return rows;
+            }
+
+            private void OnCanHaveChildrenChanged (object? sender, EventArgs<bool> e)
+            {
+                foreach (FlatTreeItem row in this.TakeRowsToTell())
+                {
+                    // An earlier row's change can have disposed this one
+                    if (row.IsFollowingSource)
+                    {
+                        row.IsExpandable = e.Value;
+                    }
+                }
+            }
+
+            private void OnChildInserted (object? sender, TreeNodeInsertedEventArgs e)
+            {
+                foreach (FlatTreeItem row in this.TakeRowsToTell())
+                {
+                    if (row.IsFollowingSource)
+                    {
+                        row.OnSourceChildInserted(e);
+                    }
+                }
+            }
+
+            private void OnChildRemoved (object? sender, EventArgs<IObservableTreeNode> e)
+            {
+                foreach (FlatTreeItem row in this.TakeRowsToTell())
+                {
+                    if (row.IsFollowingSource)
+                    {
+                        row.OnSourceChildRemoved(e);
+                    }
+                }
             }
         }
     }

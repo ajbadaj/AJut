@@ -39,9 +39,20 @@ namespace AJut.UX.Controls
         private IEnumerable? m_source;
         private object? m_selectedItem;
 
-        // Set while a source change re-selects an item, so the change reports the selection from before the source
-        // change rather than what was left after it.
-        private IList? m_previousOverride;
+        // What the strip was told to select, all of it, while some of it has no item yet: the selection its source was
+        // emptied of, or one set before its item arrived. Null while nothing is waited for. Until it is all there the
+        // strip lights what it has, or its first item when it needs a selection, and reports nothing: what is lit was
+        // not chosen, and a two way binding would write it over the value that was.
+        private List<object>? m_awaited;
+
+        // With m_awaited: which of it becomes the selected item, and the selection the strip last heard, which can differ
+        // from what is lit
+        private object? m_awaitedSelectedItem;
+        private IList m_reportedSelection = new List<object>();
+
+        // Set while the strip hears of a change. It stores the empty selection it hears of when the source is emptied, and
+        // that is not taken as being told to select nothing.
+        private bool m_isReporting;
 
         // The strip's SelectedItems, followed so a change made to it in place selects what it names. Every write the strip
         // or this collection makes to it goes through FillSelectionList, and those changes are not followed: halfway
@@ -65,7 +76,10 @@ namespace AJut.UX.Controls
         /// <summary>The strip these items belong to.</summary>
         public IToggleStripHost Host { get; }
 
-        /// <summary>The data of the most recently selected item that is still selected, or null for none.</summary>
+        /// <summary>
+        /// The data of the most recently selected item that is still selected, or null for none. An item lit only while the
+        /// strip waits for data it was told to select (see <see cref="ApplySourceChange"/>) is not it.
+        /// </summary>
         public object? SelectedItem => m_selectedItem;
 
         /// <summary>The strip's values, in strip order: every item but its None and All choices.</summary>
@@ -90,6 +104,12 @@ namespace AJut.UX.Controls
         /// values match, or else the first item unless the strip allows no selection. Null clears the items. The strip
         /// hears of the selection as one change.
         /// </summary>
+        /// <remarks>
+        /// Given the source it already has, for a strip catching up on changes it did not hear (one shown again, say), the
+        /// strip only hears of a selection that is not the one it had. Data selected before its item arrived, or lost when
+        /// the source was emptied, is selected in place of <paramref name="previousSelection"/> (see
+        /// <see cref="ApplySourceChange"/>).
+        /// </remarks>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public void ResetFromSource (IEnumerable? source, object? previousSelection)
         {
@@ -104,7 +124,7 @@ namespace AJut.UX.Controls
                 keep.Add(previousSelection);
             }
 
-            this.RebuildItems(source, keep);
+            this.RebuildItems(source, keep, isCatchingUp: (source != null) && ReferenceEquals(source, m_source));
         }
 
         /// <summary>
@@ -112,18 +132,43 @@ namespace AJut.UX.Controls
         /// change, for when the strip's selection is set from outside. Data the strip has no item for is passed over, and
         /// so is a None or All choice's: what it means is what selects it. A single-select strip selects the item named
         /// last. A strip that needs a selection refuses to be left with none, and keeps what it has. Nothing is reported
-        /// when the selection is already that.
+        /// when the selection is already that. With no items yet, what is named is selected once the items arrive.
         /// </summary>
         /// <returns>True when what is selected afterward is exactly what <paramref name="data"/> names.</returns>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public bool SelectOnly (IEnumerable? data)
         {
             List<object> named = data?.Cast<object>().Distinct().ToList() ?? new List<object>();
-            List<TItem> toSelect = this.ItemsNamedBy(named);
-            bool isRefused = (toSelect.Count == 0) && this.ValueItems.Any() && !this.IsEmptySelectionAllowed;
-            if (!isRefused && !this.IsSelectionExactly(toSelect))
+            if (!this.ValueItems.Any())
             {
-                this.ApplySelection(toSelect, this.CaptureSelection());
+                if (!m_isReporting || (named.Count > 0))
+                {
+                    this.Await(named, named.LastOrDefault());
+                }
+
+                return named.Count == 0;
+            }
+
+            List<TItem> toSelect = this.ItemsNamedBy(named);
+            bool isRefused = (toSelect.Count == 0) && !this.IsEmptySelectionAllowed;
+            if (!isRefused)
+            {
+                IList previous = this.ReportedSelection();
+                m_awaited = null;
+                if (!this.IsSelectionExactly(toSelect) || !IsSameData(previous, this.CaptureSelection()))
+                {
+                    this.ApplySelection(toSelect, previous);
+                }
+            }
+            else if ((named.Count == 0) && (m_awaited != null) && (m_reportedSelection.Count > 0))
+            {
+                // Told to select nothing, it keeps what it has, and forgets what it was waiting for
+                IList previous = m_reportedSelection;
+                m_awaited = null;
+                if (!IsSameData(previous, this.CaptureSelection()))
+                {
+                    this.ApplySelection(this.SelectedValueItems(), previous);
+                }
             }
 
             IList current = this.CaptureSelection();
@@ -160,6 +205,12 @@ namespace AJut.UX.Controls
                 {
                     m_selectionListFollower = new SelectionListFollower(this, observable);
                 }
+            }
+
+            if ((this.Count == 0) && (!m_isReporting || (list?.Count > 0)))
+            {
+                // The list says what to select once the items arrive, in place of anything waited for until now
+                m_awaited = null;
             }
 
             if ((list == null) || (this.Count == 0) || this.SelectOnly(list))
@@ -216,14 +267,22 @@ namespace AJut.UX.Controls
         /// The source's indexes count past the None and All choices the strip adds before its items, and an item added at
         /// the end goes before the ones it adds after them. The choices follow the items: they show only while there are
         /// items, and a [Flags] enum's All stands for every flag shown now. When the change takes away a selected item,
-        /// the strip hears of it as a selection change. A strip that needs a selection (single-select, no empty
-        /// selection) selects its first item again if nothing selected is left.
+        /// the strip hears of it as a selection change. A strip that needs a selection selects its first item again if
+        /// nothing selected is left, and when it is given its first items.
+        /// <para>
+        /// A source that is emptied leaves nothing selected, which the strip hears of, but what was selected is remembered
+        /// and selected again once the source holds it, so clearing and refilling a source brings the selection back. Data
+        /// selected before its item arrived (<see cref="SelectData"/>, <see cref="FollowSelectionList"/>) is waited for the
+        /// same way. Until all of it is there, the strip hears nothing: a strip that needs a selection lights its first
+        /// item meanwhile, and clicking that item picks it.
+        /// </para>
         /// </remarks>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public void ApplySourceChange (NotifyCollectionChangedEventArgs e)
         {
             List<TItem> previousItems = this.SelectedValueItems();
             IList previous = previousItems.Select(item => item.Data).ToList();
+            bool wasEmpty = !this.ValueItems.Any();
             int offset = this.TakeWhile(item => item.IsAddedChoice).Count();
             switch (e.Action)
             {
@@ -268,7 +327,26 @@ namespace AJut.UX.Controls
             // The items still there that were selected stay selected, shown again now the choices have caught up.
             this.PlaceChoices();
             this.ShowSelection(this.ValueItems.Where(previousItems.Contains).ToList());
-            if ((e.Action == NotifyCollectionChangedAction.Remove) || (e.Action == NotifyCollectionChangedAction.Replace))
+            if (!this.ValueItems.Any())
+            {
+                if (!wasEmpty)
+                {
+                    this.HandleEmptied(previous, this.ReportedSelection(previous), m_selectedItem);
+                }
+
+                return;
+            }
+
+            if (wasEmpty && (m_awaited == null) && (m_selectionList?.Count > 0))
+            {
+                this.Await(m_selectionList.Cast<object>().ToList(), m_selectionList[m_selectionList.Count - 1]);
+            }
+
+            if (m_awaited != null)
+            {
+                this.SelectAwaited();
+            }
+            else if (wasEmpty || (e.Action == NotifyCollectionChangedAction.Remove) || (e.Action == NotifyCollectionChangedAction.Replace))
             {
                 this.ReportSelectionTakenAway(previous);
             }
@@ -279,7 +357,7 @@ namespace AJut.UX.Controls
         /// <summary>
         /// Selects the item whose data equals <paramref name="data"/>, under the rules a click is, for when the strip's own
         /// selected item is set from outside; the change is reported as code's, not the user's. Data that is already
-        /// selected changes nothing. Returns false when no item has that data.
+        /// selected changes nothing. Returns false when no item has that data, which is then selected once one does.
         /// </summary>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public bool SelectData (object? data)
@@ -287,6 +365,14 @@ namespace AJut.UX.Controls
             TItem? match = this.FirstOrDefault(item => Equals(item.Data, data));
             if (match == null)
             {
+                if (data != null)
+                {
+                    // On a multi-select strip it joins what is selected, as a click would have it
+                    List<object> named = this.Host.AllowMultiSelect ? this.NamedSelection() : new List<object>();
+                    named.Add(data);
+                    this.Await(named, data);
+                }
+
                 return false;
             }
 
@@ -325,6 +411,15 @@ namespace AJut.UX.Controls
             IList previous = selected.Select(item => item.Data).ToList();
             this.PlaceChoices();
             this.ShowSelection(this.ValueItems.Where(selected.Contains).ToList());
+            if (m_awaited != null)
+            {
+                if (this.ValueItems.Any())
+                {
+                    this.SelectAwaited();
+                }
+
+                return;
+            }
 
             // A [Flags] enum's All is a choice only on a multi-select strip, so the switch can turn a selected value into a
             // choice, or the All that stood for every flag into one value; the strip hears of what that changed.
@@ -336,7 +431,7 @@ namespace AJut.UX.Controls
                     m_selectedItem = current.Count > 0 ? current[current.Count - 1] : null;
                 }
 
-                this.Host.OnSelectionChanged(new ToggleStripSelectionChange(m_selectedItem, current, previous, null, IsUserChange: false));
+                this.Report(new ToggleStripSelectionChange(m_selectedItem, current, previous, null, IsUserChange: false));
             }
         }
 
@@ -383,9 +478,8 @@ namespace AJut.UX.Controls
         {
             TItem picked = (TItem)newlySelected;
 
-            // 1. The previous selection is what was selected before this item lit (or, when a source change took the
-            //    selection away, what was selected before that).
-            IList previous = m_previousOverride ?? this.SelectionBefore(picked);
+            // 1. The previous selection is what was selected before this item lit.
+            IList previous = this.ReportedSelection(this.SelectionBefore(picked));
 
             // 2. All selects every item and None selects nothing. An item picked on a single-select strip is selected
             //    alone; on a multi-select strip it joins the items already selected (none, while None is lit).
@@ -407,12 +501,12 @@ namespace AJut.UX.Controls
             };
 
             IList current = this.CaptureSelection();
-            this.Host.OnSelectionChanged(new ToggleStripSelectionChange(m_selectedItem, current, previous, picked, !m_isChangingFromCode));
+            this.Report(new ToggleStripSelectionChange(m_selectedItem, current, previous, picked, !m_isChangingFromCode));
         }
 
         void IToggleStripItemList.HandleWasDeselected (ToggleStripItem deselected)
         {
-            IList previous = this.ValueItems.Where(item => item.IsSelected || (item == deselected)).Select(item => item.Data).ToList();
+            IList previous = this.ReportedSelection(this.ValueItems.Where(item => item.IsSelected || (item == deselected)).Select(item => item.Data).ToList());
 
             // Deselecting the last selected item lights None, where there is one, and deselecting any item puts All out.
             this.ShowSelection(this.SelectedValueItems());
@@ -424,7 +518,21 @@ namespace AJut.UX.Controls
                 m_selectedItem = current.Count > 0 ? current[current.Count - 1] : null;
             }
 
-            this.Host.OnSelectionChanged(new ToggleStripSelectionChange(m_selectedItem, current, previous, null, !m_isChangingFromCode));
+            this.Report(new ToggleStripSelectionChange(m_selectedItem, current, previous, null, !m_isChangingFromCode));
+        }
+
+        void IToggleStripItemList.HandlePickedWhileLit (ToggleStripItem lit)
+        {
+            // Nearly always this changes nothing. While something is waited for, though, what is lit was never picked nor
+            // reported, and this is the pick.
+            if (m_awaited == null)
+            {
+                return;
+            }
+
+            IList current = this.CaptureSelection();
+            m_selectedItem = lit.Choice == eToggleStripChoice.Item ? lit.Data : current.Count > 0 ? current[current.Count - 1] : null;
+            this.Report(new ToggleStripSelectionChange(m_selectedItem, current, m_reportedSelection, lit, !m_isChangingFromCode));
         }
 
         int IToggleStripItemList.IndexOf (ToggleStripItem item) => item is TItem typed ? this.IndexOf(typed) : -1;
@@ -434,14 +542,17 @@ namespace AJut.UX.Controls
         // ===========[ Helper Methods ]===================================
         // A reset says the source changed in bulk, so the items are rebuilt from it, keeping every item that was selected
         // and is still there.
-        private void RebuildFromSource (IList previous) => this.RebuildItems(m_source, previous);
+        private void RebuildFromSource (IList previous) => this.RebuildItems(m_source, previous, isCatchingUp: false);
 
-        // Rebuilds the items from the source, with their None and All choices, and selects those named in keep, or else the
-        // first item when the strip needs a selection. The strip hears of it as one change from the selection before the
-        // rebuild, whenever either holds anything, so a strip given a new source always hears what it now selects.
-        private void RebuildItems (IEnumerable? source, IList keep)
+        // Rebuilds the items from the source, with their None and All choices, and selects those named in keep (or in what is
+        // waited for), or else the first item when the strip needs a selection. The strip hears of it as one change from the
+        // selection before the rebuild, whenever either holds anything, so a strip given a new source always hears what it
+        // now selects. A strip catching up with the source it has only hears of a selection that is not the one it had.
+        private void RebuildItems (IEnumerable? source, IList keep, bool isCatchingUp)
         {
-            IList previous = this.CaptureSelection();
+            IList previous = this.ReportedSelection();
+            object? previousSelectedItem = m_selectedItem;
+            bool isSameSource = ReferenceEquals(source, m_source);
             m_source = source;
             m_selectedItem = null;
             this.Clear();
@@ -455,16 +566,37 @@ namespace AJut.UX.Controls
             }
 
             this.PlaceChoices();
-            List<TItem> toSelect = this.ItemsNamedBy(keep);
             TItem? firstValue = this.ValueItems.FirstOrDefault();
-            if ((toSelect.Count == 0) && (firstValue != null) && !this.IsEmptySelectionAllowed)
+            if (firstValue == null)
+            {
+                this.ShowSelection(new List<TItem>());
+                this.HandleEmptied(keep, previous, previousSelectedItem);
+                return;
+            }
+
+            if (isSameSource && (m_awaited != null))
+            {
+                m_selectedItem = previousSelectedItem;
+                this.SelectAwaited();
+                return;
+            }
+
+            object? preferredSelectedItem = m_awaited != null ? m_awaitedSelectedItem : null;
+            List<TItem> toSelect = this.ItemsNamedBy(m_awaited ?? keep);
+            m_awaited = null;
+            if ((toSelect.Count == 0) && !this.IsEmptySelectionAllowed)
             {
                 toSelect.Add(firstValue);
             }
 
-            if ((toSelect.Count > 0) || (previous.Count > 0))
+            if (isCatchingUp && IsSameData(previous, toSelect.Select(item => item.Data).ToList()))
             {
-                this.ApplySelection(toSelect, previous);
+                m_selectedItem = previousSelectedItem;
+                this.ShowSelection(toSelect);
+            }
+            else if ((toSelect.Count > 0) || (previous.Count > 0))
+            {
+                this.ApplySelection(toSelect, previous, preferredSelectedItem);
             }
             else
             {
@@ -472,6 +604,109 @@ namespace AJut.UX.Controls
                 this.ShowSelection(toSelect);
             }
         }
+
+        // Remembers what to select once every item for it is there; naming nothing waits for nothing
+        private void Await (List<object> named, object? selectedItem)
+        {
+            if (m_awaited == null)
+            {
+                m_reportedSelection = this.CaptureSelection();
+            }
+
+            m_awaited = named.Count > 0 ? named : null;
+            m_awaitedSelectedItem = selectedItem;
+        }
+
+        // Everything the strip has been told to select, whether or not there are items for it yet
+        private List<object> NamedSelection ()
+        {
+            if (m_awaited != null)
+            {
+                return new List<object>(m_awaited);
+            }
+
+            IList named = (this.ValueItems.Any() ? null : m_selectionList) ?? this.CaptureSelection();
+            return named.Cast<object>().ToList();
+        }
+
+        // The selection the strip last heard, which is what is lit (or what the caller says was) unless something is waited for
+        private IList ReportedSelection (IList? lit = null) => m_awaited != null ? m_reportedSelection : lit ?? this.CaptureSelection();
+
+        // The last item is gone. The strip hears that nothing is selected, and what was (or what was already waited for) is
+        // waited for, in case the source is being refilled.
+        private void HandleEmptied (IList selected, IList previous, object? selectedItem)
+        {
+            if (m_awaited == null)
+            {
+                this.Await(selected.Cast<object>().ToList(), selectedItem);
+            }
+
+            m_reportedSelection = new List<object>();
+            m_selectedItem = null;
+            if (previous.Count > 0)
+            {
+                this.TellHost(new ToggleStripSelectionChange(null, new List<object>(), previous, null, IsUserChange: false));
+            }
+        }
+
+        // Selects what is waited for once all of it is there, as one change. Until then, lights the part that is, or keeps
+        // what is lit, or lights the first item when the strip needs a selection, and reports nothing.
+        private void SelectAwaited ()
+        {
+            List<object> awaited = m_awaited!;
+            List<TItem> toSelect = this.ItemsNamedBy(awaited);
+            bool isAllThere = awaited.All(data => this.Any(item => Equals(item.Data, data)));
+            if (toSelect.Count == 0)
+            {
+                toSelect = this.SelectedValueItems();
+            }
+
+            if ((toSelect.Count == 0) && !this.IsEmptySelectionAllowed)
+            {
+                toSelect.Add(this.ValueItems.First());
+            }
+
+            if (!isAllThere)
+            {
+                this.ShowSelection(toSelect);
+                return;
+            }
+
+            m_awaited = null;
+            if (IsSameData(m_reportedSelection, toSelect.Select(item => item.Data).ToList()))
+            {
+                this.ShowSelection(toSelect);
+                m_selectedItem = toSelect.Any(item => Equals(item.Data, m_awaitedSelectedItem)) ? m_awaitedSelectedItem : toSelect.LastOrDefault()?.Data;
+            }
+            else
+            {
+                this.ApplySelection(toSelect, m_reportedSelection, m_awaitedSelectedItem);
+            }
+        }
+
+        // Every change that settles the selection goes to the strip through here, so nothing is waited for after it
+        private void Report (ToggleStripSelectionChange change)
+        {
+            m_awaited = null;
+            this.TellHost(change);
+        }
+
+        private void TellHost (ToggleStripSelectionChange change)
+        {
+            bool wasReporting = m_isReporting;
+            m_isReporting = true;
+            try
+            {
+                this.Host.OnSelectionChanged(change);
+            }
+            finally
+            {
+                m_isReporting = wasReporting;
+            }
+        }
+
+        private static bool IsSameData (IList first, IList second)
+            => (first.Count == second.Count) && first.Cast<object>().All(second.Contains);
 
         // The items whose data is named, in strip order. A single-select strip takes only the item named last that it has.
         // A None or All choice is never named: what it means is what selects it.
@@ -606,16 +841,20 @@ namespace AJut.UX.Controls
         }
 
         // Selects exactly toSelect, past the per-item rules (the caller has applied them to the whole change), and reports it
-        // as one change. The selected item becomes the last item newly selected, or stays where it was while that is still
-        // selected, or else moves to the last item selected.
-        private void ApplySelection (List<TItem> toSelect, IList previous)
+        // as one change. The selected item becomes preferredSelectedItem where that is selected, or the last item newly
+        // selected, or stays where it was while that is still selected, or else moves to the last item selected.
+        private void ApplySelection (List<TItem> toSelect, IList previous, object? preferredSelectedItem = null)
         {
             List<TItem> before = this.SelectedValueItems();
             TItem? lastNewlySelected = toSelect.LastOrDefault(item => !before.Contains(item));
             this.ShowSelection(toSelect);
 
             IList current = this.CaptureSelection();
-            if (lastNewlySelected != null)
+            if ((preferredSelectedItem != null) && current.Contains(preferredSelectedItem))
+            {
+                m_selectedItem = preferredSelectedItem;
+            }
+            else if (lastNewlySelected != null)
             {
                 m_selectedItem = lastNewlySelected.Data;
             }
@@ -624,7 +863,7 @@ namespace AJut.UX.Controls
                 m_selectedItem = current.Count > 0 ? current[current.Count - 1] : null;
             }
 
-            this.Host.OnSelectionChanged(new ToggleStripSelectionChange(m_selectedItem, current, previous, lastNewlySelected, IsUserChange: false));
+            this.Report(new ToggleStripSelectionChange(m_selectedItem, current, previous, lastNewlySelected, IsUserChange: false));
         }
 
         private void OnSelectionListChanged ()
@@ -635,40 +874,20 @@ namespace AJut.UX.Controls
             }
         }
 
-        // A source remove or replace that took away a selected item is a selection change. A strip that needs a selection
-        // selects its first item again when none is left; otherwise the change reports what is left.
+        // A source change that took away a selected item is a selection change. A strip that needs a selection selects its
+        // first item when none is left, or when it had none (its first items just arrived); otherwise the change reports
+        // what is left.
         private void ReportSelectionTakenAway (IList previous)
         {
             IList current = this.CaptureSelection();
-            if (current.Count == previous.Count)
+            if ((current.Count == 0) && !this.IsEmptySelectionAllowed)
             {
-                return;
+                this.ApplySelection(new List<TItem> { this.ValueItems.First() }, previous);
             }
-
-            TItem? firstValue = this.ValueItems.FirstOrDefault();
-            if ((current.Count == 0) && (firstValue != null) && !this.IsEmptySelectionAllowed)
+            else if (current.Count != previous.Count)
             {
-                m_previousOverride = previous;
-                m_isChangingFromCode = true;
-                try
-                {
-                    firstValue.IsSelected = true;
-                }
-                finally
-                {
-                    m_previousOverride = null;
-                    m_isChangingFromCode = false;
-                }
-
-                return;
+                this.ApplySelection(this.SelectedValueItems(), previous);
             }
-
-            if ((m_selectedItem != null) && !current.Contains(m_selectedItem))
-            {
-                m_selectedItem = current.Count > 0 ? current[current.Count - 1] : null;
-            }
-
-            this.Host.OnSelectionChanged(new ToggleStripSelectionChange(m_selectedItem, current, previous, null, IsUserChange: false));
         }
 
         // Inserts at index, which counts past the choices added before the items; an index outside the items puts the new

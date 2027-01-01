@@ -69,8 +69,10 @@ namespace AJut.UX.Controls
                 return new ToggleStripWrapLayout(Array.Empty<Slot>(), 0, double.IsNaN(fillLength) ? 0.0 : fillLength, 0.0);
             }
 
-            // 1. Split the rows
-            double splitLength = double.IsNaN(availableLength) ? double.PositiveInfinity : availableLength;
+            // 1. Split the rows. Every length has a separator's room in it, and the first item in a row won't use its own, so
+            //    a row can take that much more than the strip's length. Without it a row that just fits is a separator over,
+            //    and a strip at the length it asks for starts another row.
+            double splitLength = double.IsNaN(availableLength) ? double.PositiveInfinity : availableLength + separatorThickness;
             int[] rows = ToggleStripOverflowCalculator.ComputeWrapRows(itemLengths, splitLength);
             int rowCount = rows[count - 1] + 1;
 

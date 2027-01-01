@@ -391,6 +391,73 @@ namespace AJut.UX.Tests
             Assert.AreEqual(t.ChildA, t.Root.Children[2]);
         }
 
+        // ===========[ A dragged node's own children ]=============================
+        // With several rows selected, a parent and rows under it can be dragged together
+
+        [TestMethod]
+        public void Reorder_ParentWithItsSelectedChildren_KeepsThemUnderIt ()
+        {
+            var t = BuildTestTree();
+            var target = new FlatTreeDropTarget(t.Root, 3, 1);
+            FlatTreeDragDropManager.ExecuteReorder(new IObservableTreeNode[] { t.ChildA, t.GcA1, t.GcA2 }, target);
+
+            CollectionAssert.AreEqual(new[] { t.ChildB, t.ChildC, t.ChildA }, t.Root.Children.ToArray());
+            CollectionAssert.AreEqual(new[] { t.GcA1, t.GcA2 }, t.ChildA.Children.ToArray());
+        }
+
+        [TestMethod]
+        public void Reorder_GrandparentWithASelectedGrandchild_KeepsTheWholeSubtree ()
+        {
+            var t = BuildTestTree();
+            t.GcA1.CanHaveChildren = true;
+            TestNode deep = t.GcA1.AddChild("Deep");
+
+            // The grandchild was selected first, and the row between the two was not selected at all
+            var target = new FlatTreeDropTarget(t.Root, 3, 1);
+            FlatTreeDragDropManager.ExecuteReorder(new IObservableTreeNode[] { deep, t.ChildA }, target);
+
+            CollectionAssert.AreEqual(new[] { t.ChildB, t.ChildC, t.ChildA }, t.Root.Children.ToArray());
+            Assert.AreSame(t.ChildA, t.GcA1.Parent);
+            Assert.AreSame(t.GcA1, deep.Parent);
+        }
+
+        [TestMethod]
+        public void Reorder_SeveralParentsWithSelectedChildren_EachKeepsItsOwn ()
+        {
+            var t = BuildTestTree();
+            t.ChildC.CanHaveChildren = true;
+            var target = new FlatTreeDropTarget(t.ChildC, 0, 2);
+            FlatTreeDragDropManager.ExecuteReorder(new IObservableTreeNode[] { t.ChildA, t.GcA2, t.ChildB, t.GcB1 }, target);
+
+            CollectionAssert.AreEqual(new[] { t.ChildA, t.ChildB }, t.ChildC.Children.ToArray());
+            CollectionAssert.AreEqual(new[] { t.GcA1, t.GcA2 }, t.ChildA.Children.ToArray());
+            CollectionAssert.AreEqual(new[] { t.GcB1 }, t.ChildB.Children.ToArray());
+        }
+
+        [TestMethod]
+        public void ReorderEventArgs_ParentWithASelectedChild_CarryOnlyTheParent ()
+        {
+            var t = BuildTestTree();
+
+            // A handler that cancels and moves the items itself, for undo, would flatten the subtree if it were given both
+            var args = new FlatTreeReorderEventArgs(new IObservableTreeNode[] { t.GcA1, t.ChildA, t.GcB1 }, t.Root, 3);
+
+            CollectionAssert.AreEqual(new IObservableTreeNode[] { t.ChildA, t.GcB1 }, args.Items);
+        }
+
+        [TestMethod]
+        public void Validate_CustomPredicate_IsNotAskedAboutARowMovingWithItsParent ()
+        {
+            var t = BuildTestTree();
+            var dragged = new[] { FindFlatItem(t.Store, t.ChildA), FindFlatItem(t.Store, t.GcA1) };
+            var target = new FlatTreeDropTarget(t.Root, 3, 1);
+
+            // Grandchildren may not go under the root, and this one is not going there: it stays under Child A
+            bool valid = FlatTreeDragDropManager.ValidateDropTarget(dragged, target, (source, parent) => source != t.GcA1);
+
+            Assert.IsTrue(valid);
+        }
+
         // ===========[ FindParentStoreIndex Tests ]================================
 
         [TestMethod]

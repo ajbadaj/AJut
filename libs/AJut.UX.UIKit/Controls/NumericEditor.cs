@@ -331,14 +331,14 @@ namespace AJut.UX.Controls
             }
         }
 
-        /// <summary>The lowest allowed value; negative infinity (the default) is unconstrained. Like WinUI3's, it caps from the next edit on.</summary>
+        /// <summary>The lowest allowed value; negative infinity (the default) is unconstrained. It caps from the next edit on.</summary>
         public double Minimum
         {
             get => m_minimum;
             set => m_minimum = value;
         }
 
-        /// <summary>The highest allowed value; positive infinity (the default) is unconstrained. Like WinUI3's, it caps from the next edit on.</summary>
+        /// <summary>The highest allowed value; positive infinity (the default) is unconstrained. It caps from the next edit on.</summary>
         public double Maximum
         {
             get => m_maximum;

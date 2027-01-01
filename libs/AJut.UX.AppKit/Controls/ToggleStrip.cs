@@ -246,8 +246,8 @@ namespace AJut.UX.Controls
 
         /// <summary>
         /// The selected item's data (the last one selected, with AllowMultiSelect). Setting it selects the
-        /// matching item by Equals, under the strip's usual rules; null clears the selection where the strip
-        /// allows none.
+        /// matching item by Equals, under the strip's usual rules, or once that item arrives when there is none
+        /// yet; null clears the selection where the strip allows none.
         /// </summary>
         public object SelectedItem
         {
@@ -262,10 +262,15 @@ namespace AJut.UX.Controls
                 if (value == null)
                 {
                     m_items.SelectOnly(null);
+                    m_selectedItem = m_items.SelectedItem;
                     return;
                 }
 
-                m_items.SelectData(value);
+                // Kept for the items to select once they arrive, when none of them has it yet
+                if (!m_items.SelectData(value))
+                {
+                    m_selectedItem = value;
+                }
             }
         }
 

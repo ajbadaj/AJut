@@ -3,8 +3,8 @@ namespace AJut.UX.Controls
     using System;
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using System.Numerics;
-    using System.Text.RegularExpressions;
     using AJut;
     using AJut.Storage;
     using AJut.TypeManagement;
@@ -46,6 +46,10 @@ namespace AJut.UX.Controls
         private bool m_isTypeForced;
         private Type m_valueType;
 
+        // Whether typed text is what set the value. Only then does a commit cut it to the allowed decimal places: a value
+        //  the host gave with more places than that is not the user's edit, and focus passing through must not change it.
+        private bool m_isValueFromTypedText;
+
         // =====================[ Construction ]==========================
         public NumericEditorViewModel (INumericEditorSettings settings, object value, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type enforcedType = null)
         {
@@ -59,11 +63,20 @@ namespace AJut.UX.Controls
 
             if (value is string stringValue)
             {
-                if (NumericConversion.TryParseString(stringValue, enforcedType ?? typeof(float), out object castedValue))
+                // Text that doesn't parse as the enforced type ("2.5" for an int) converts the number it says instead. Text
+                //  that is no number at all is treated as no value.
+                if (NumericConversion.TryParseString(stringValue, enforcedType ?? typeof(float), out object castedValue)
+                    || ((enforcedType != null) && NumericConversion.TryParseString(stringValue, typeof(double), out castedValue)))
                 {
                     value = castedValue;
                 }
+                else
+                {
+                    value = null;
+                }
             }
+
+            bool wasGivenANumber = (value != null);
 
             if (value == null)
             {
@@ -75,6 +88,11 @@ namespace AJut.UX.Controls
             if (this.ValueType == null)
             {
                 this.ValueType = value.GetType();
+            }
+
+            if (wasGivenANumber)
+            {
+                this.GivenValue = NumericConversion.PerformSafeNumericCastToTarget(value, this.ValueType, out bool _, out bool _);
             }
 
             this.SetSourceValueOneWay(value);
@@ -106,11 +124,17 @@ namespace AJut.UX.Controls
             {
                 if (this.SetSourceValueOneWay(value))
                 {
+                    this.CutSourceValueToAllowedDecimalPlaces();
                     this.SetTextOneWay();
-                    this.TryCapTextToMaxDecimalPlaces();
                 }
             }
         }
+
+        /// <summary>
+        /// The number this view model was made from, in its <see cref="ValueType"/>, before the minimum and maximum capped it
+        /// into <see cref="SourceValue"/>. Null when it was made from no value, or from text that is not a number.
+        /// </summary>
+        internal object GivenValue { get; }
 
         private bool m_isAtMinimum;
         public bool IsAtMinimum
@@ -155,31 +179,25 @@ namespace AJut.UX.Controls
 
         // =====================[ Methods ]==============================
 
+        /// <summary>
+        /// Cuts the value to the allowed decimal places, toward zero, whether it was typed or set from code, and rewrites the
+        /// text from it. Call it when the allowed places change; ending an edit is <see cref="CommitEdit"/>. Out of bounds text
+        /// is left as typed under <see cref="eOutOfBoundsResponse.ErrorAndToolTip"/>, still flagged.
+        /// </summary>
+        /// <returns>False when the text is not a number of this editor's type, which leaves the text and value alone</returns>
         public bool TryCapTextToMaxDecimalPlaces ()
         {
-            Regex digitManagedParse;
-            int decimalPlacesAllowed = m_settings.DecimalPlacesAllowed;
-
-            if (decimalPlacesAllowed < 0)
-            {
-                digitManagedParse = new Regex(@"(-?\d+\.\d+)?(-?\d+)?");
-            }
-            else if (decimalPlacesAllowed == 0)
-            {
-                digitManagedParse = new Regex(@"(-?\d+)");
-            }
-            else
-            {
-                digitManagedParse = new Regex($@"(-?\d+\.?\d{{0,{decimalPlacesAllowed}}})");
-            }
-
-            Match output = digitManagedParse.Match(this.Text);
-            if (!output.Success)
+            if (!this.TryParseString(m_text, out object _))
             {
                 return false;
             }
 
-            this.Text = output.Captures[0].Value;
+            if (!this.ShouldShowError)
+            {
+                this.CutSourceValueToAllowedDecimalPlaces();
+                this.SetTextOneWay();
+            }
+
             return true;
         }
 
@@ -208,19 +226,26 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// Finalizes an edit session (lost focus, Enter). When the response is
-        /// <see cref="eOutOfBoundsResponse.FixOnCommit"/> the displayed text is snapped to the clamped
-        /// value; otherwise the out of bounds text is left in place to keep flagging the error. Text that
-        /// is not a number of this editor's type at all (a fraction on an integer type, letters) never
-        /// became the value, so it is always put back to the real value.
+        /// Finalizes an edit session (lost focus, Enter), and leaves the text showing what the value holds: a typed value is
+        /// cut to the allowed decimal places, and the text is rewritten from the value, so digits past those places, or past
+        /// what the type can hold, do not linger. Out of bounds text snaps to the clamped value under
+        /// <see cref="eOutOfBoundsResponse.FixOnCommit"/>, and stays as typed under
+        /// <see cref="eOutOfBoundsResponse.ErrorAndToolTip"/>, still flagged. Text that is not a number of this editor's type
+        /// at all (a fraction on an integer type, letters) never became the value, so it is always put back to the real value.
         /// </summary>
         public void CommitEdit ()
         {
-            if ((m_settings.OutOfBoundsResponse == eOutOfBoundsResponse.FixOnCommit)
-                || !this.TryParseString(m_text, out object _))
+            if (this.ShouldShowError && this.TryParseString(m_text, out object _))
             {
-                this.ResyncTextToSourceValue();
+                return;
             }
+
+            if (m_isValueFromTypedText)
+            {
+                this.CutSourceValueToAllowedDecimalPlaces();
+            }
+
+            this.ResyncTextToSourceValue();
         }
 
         /// <summary>
@@ -251,6 +276,59 @@ namespace AJut.UX.Controls
             return kCappers[this.ValueType](value, m_settings.Minimum, m_settings.Maximum, out wasBelowMin, out wasAboveMax);
         }
 
+        /// <summary>Cuts the value itself to the allowed decimal places. The text is left for the caller to rewrite.</summary>
+        private void CutSourceValueToAllowedDecimalPlaces ()
+        {
+            m_isValueFromTypedText = false;
+            object cutValue = this.CutToAllowedDecimalPlaces(m_sourceValue);
+            if (Equals(cutValue, m_sourceValue))
+            {
+                // The same number, though a decimal also carries its trailing zeros (0.8500), which equality ignores and the
+                //  text would show
+                m_sourceValue = cutValue;
+            }
+            else
+            {
+                this.SetSourceValueOneWay(cutValue);
+            }
+        }
+
+        /// <summary>
+        /// Cuts <paramref name="value"/> to the allowed decimal places, toward zero, boxed in this editor's type.
+        /// </summary>
+        private object CutToAllowedDecimalPlaces (object value)
+        {
+            // Math.Round throws for more places than a decimal can hold
+            const int kMostPlacesInADecimal = 28;
+
+            int decimalPlacesAllowed = m_settings.DecimalPlacesAllowed;
+            if (decimalPlacesAllowed < 0)
+            {
+                return value;
+            }
+
+            // The cut is made in decimal, on the digits the value shows as. A double can't be cut in its own arithmetic:
+            //  0.29 * 100 is 28.999999999999996, so truncating that and dividing again turns an untouched 0.29 into 0.28.
+            //  Cutting the typed text instead would have to understand everything that parses (".567", "1E-05", a comma
+            //  for the decimal point).
+            //
+            // A number too large for a decimal, past about 7.9E+28, has no decimal places to cut.
+            if (!decimal.TryParse(value.ToString(), NumberStyles.Float, NumberFormatInfo.CurrentInfo, out decimal exactValue))
+            {
+                return value;
+            }
+
+            decimal cutValue = Math.Round(exactValue, Math.Min(decimalPlacesAllowed, kMostPlacesInADecimal), MidpointRounding.ToZero);
+            if (cutValue == decimal.Zero)
+            {
+                // A negative cut to nothing keeps its sign, and would show as "-0"
+                cutValue = decimal.Zero;
+            }
+
+            // Back through text, as typing the cut number would go, which lands on the nearest value the type has
+            return this.TryParseString(cutValue.ToString(), out object castedValue) ? castedValue : value;
+        }
+
         /// <summary>Set Text without triggering a source-value update.</summary>
         private void SetTextOneWay ()
         {
@@ -264,6 +342,7 @@ namespace AJut.UX.Controls
             {
                 if (updateSourceValue)
                 {
+                    m_isValueFromTypedText = true;
                     this.SetSourceValueOneWay(sourceValue);
                 }
 
@@ -315,24 +394,22 @@ namespace AJut.UX.Controls
         internal delegate object NumericValueCapper (object value, object min, object max, out bool hadToCapAtMin, out bool hadToCapAtMax);
         internal delegate int NumericValueComparer (object first, object second);
 
-        // Each nudge adds in the type C#'s own arithmetic would use for the value's type (see RunNudge), so the capper
-        // sees exactly what it saw when this arithmetic was done with dynamic: the small integer types add as int, as
-        // C# promotes them, and a uint stepping down goes through long, as unary minus on a uint does. The one change
-        // is ulong stepping down, which dynamic could not do at all (there is no unary minus on ulong); it goes
-        // through decimal, which holds the whole ulong range, and the capper stops it at zero.
+        // An integer adds in Int128, which holds the sum of any two integer values, so a step past the end of the type is
+        // capped there rather than wrapping round to the other end (see RunIntegerNudge). Float and double add in decimal,
+        // so a step does not drift (see RunFloatingPointNudge).
         private static readonly Dictionary<Type, NumericValueNudger> kNudgers = new Dictionary<Type, NumericValueNudger>
         {
-            { typeof(byte),    RunNudge<byte, int, int> },
-            { typeof(short),   RunNudge<short, int, int> },
-            { typeof(int),     RunNudge<int, int, int> },
-            { typeof(long),    RunNudge<long, long, long> },
-            { typeof(float),   RunNudge<float, float, float> },
-            { typeof(double),  RunNudge<double, double, double> },
-            { typeof(decimal), RunNudge<decimal, decimal, decimal> },
-            { typeof(sbyte),   RunNudge<sbyte, int, int> },
-            { typeof(uint),    RunNudge<uint, uint, long> },
-            { typeof(ushort),  RunNudge<ushort, int, int> },
-            { typeof(ulong),   RunNudge<ulong, ulong, decimal> },
+            { typeof(byte),    RunIntegerNudge<byte> },
+            { typeof(short),   RunIntegerNudge<short> },
+            { typeof(int),     RunIntegerNudge<int> },
+            { typeof(long),    RunIntegerNudge<long> },
+            { typeof(float),   RunFloatingPointNudge<float> },
+            { typeof(double),  RunFloatingPointNudge<double> },
+            { typeof(decimal), RunDecimalNudge },
+            { typeof(sbyte),   RunIntegerNudge<sbyte> },
+            { typeof(uint),    RunIntegerNudge<uint> },
+            { typeof(ushort),  RunIntegerNudge<ushort> },
+            { typeof(ulong),   RunIntegerNudge<ulong> },
         };
 
         // Compares two values boxed in the same numeric type, in that type's own arithmetic (a NaN is neither above
@@ -373,21 +450,89 @@ namespace AJut.UX.Controls
             return NumericConversion.PerformNumericTypeSafeCapping<T>(value, min, max, out hadToCapAtMin, out hadToCapAtMax);
         }
 
-        // The value and the step are both cast to T first, then added (or the step subtracted) in TUp for a step up and
-        // TDown for a step down, and the result is handed to the capper as it comes out, which brings it back into T.
-        private static object RunNudge<T, TUp, TDown> (bool positive, object original, object nudge)
+        /// <summary>
+        /// Nudges an integer by a whole step. The result can be past either end of <typeparamref name="T"/>, and is handed to
+        /// the capper that way, which stops it at the type's limit and flags it.
+        /// </summary>
+        private static object RunIntegerNudge<T> (bool positive, object original, object nudge)
             where T : INumber<T>
-            where TUp : INumber<TUp>
-            where TDown : INumber<TDown>
         {
-            T castedOriginal = (T)NumericConversion.PerformSafeNumericCastToTarget(original, typeof(T), out _, out _);
-            T castedNudge = (T)NumericConversion.PerformSafeNumericCastToTarget(ToWholeStepIfIntegral<T>(nudge), typeof(T), out _, out _);
-            if (positive)
+            Int128 castedOriginal = Int128.CreateChecked((T)NumericConversion.PerformSafeNumericCastToTarget(original, typeof(T), out _, out _));
+            Int128 minimum = Int128.CreateChecked(NumericConversion.MinFor<T>());
+            Int128 maximum = Int128.CreateChecked(NumericConversion.MaxFor<T>());
+
+            // A step as long as the type's whole range reaches the far limit from anywhere, so a longer one is cut to that.
+            //  Cutting it to the type's maximum would be too short for a signed type: an sbyte at -100 nudged up by 200 is 100.
+            Int128 step = Int128.Clamp(Int128.CreateSaturating(ToWholeStep(nudge)), minimum, maximum - minimum);
+            Int128 sum = positive ? castedOriginal + step : castedOriginal - step;
+
+            // The capper converts with Convert, which can't take an Int128. A decimal holds any of these sums exactly.
+            return (decimal)sum;
+        }
+
+        /// <summary>Nudges a decimal, which throws if it is added past its own limits, so the limit is checked for first.</summary>
+        private static object RunDecimalNudge (bool positive, object original, object nudge)
+        {
+            decimal castedOriginal = (decimal)NumericConversion.PerformSafeNumericCastToTarget(original, typeof(decimal), out _, out _);
+            decimal castedNudge = (decimal)NumericConversion.PerformSafeNumericCastToTarget(nudge, typeof(decimal), out _, out _);
+            decimal change = positive ? castedNudge : -castedNudge;
+
+            // No decimal is past the limit, so an infinity says so, and the capper stops it at the limit and flags it
+            if ((change > 0) && (castedOriginal > decimal.MaxValue - change))
             {
-                return TUp.CreateTruncating(castedOriginal) + TUp.CreateTruncating(castedNudge);
+                return double.PositiveInfinity;
             }
 
-            return TDown.CreateTruncating(castedOriginal) - TDown.CreateTruncating(castedNudge);
+            if ((change < 0) && (castedOriginal < decimal.MinValue - change))
+            {
+                return double.NegativeInfinity;
+            }
+
+            return castedOriginal + change;
+        }
+
+        /// <summary>
+        /// Nudges a float or double by adding the digits it and the step show as, so 0.35 up by 0.05 is 0.4. A number a decimal
+        /// can't hold steps in the type's own arithmetic instead.
+        /// </summary>
+        private static object RunFloatingPointNudge<T> (bool positive, object original, object nudge)
+            where T : INumber<T>
+        {
+            // A step such as 0.05 has no exact binary form, so adding it in binary drifts: 0.35 + 0.05 is 0.39999999999999997.
+            //  Cut to 2 decimal places that is 0.39, a hundredth short, and the next nudge starts from there. A decimal holds
+            //  the digits exactly as they show, so the sum is made there and brought back to the nearest value the type has.
+            T castedOriginal = (T)NumericConversion.PerformSafeNumericCastToTarget(original, typeof(T), out _, out _);
+            T castedNudge = (T)NumericConversion.PerformSafeNumericCastToTarget(nudge, typeof(T), out _, out _);
+            if (!TryGetShownDigits(castedOriginal, out decimal exactOriginal)
+                || !TryGetShownDigits(castedNudge, out decimal exactNudge))
+            {
+                return positive ? castedOriginal + castedNudge : castedOriginal - castedNudge;
+            }
+
+            decimal sum = positive ? exactOriginal + exactNudge : exactOriginal - exactNudge;
+
+            if (sum == decimal.Zero)
+            {
+                // A decimal zero can carry a minus sign, which would show as "-0"
+                return T.Zero;
+            }
+
+            return T.Parse(sum.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Gets the number <paramref name="value"/> shows as, exactly. False when a decimal can't hold it: NaN, an infinity, a
+        /// number too large, or one so small that a decimal drops some of its digits.
+        /// </summary>
+        private static bool TryGetShownDigits<T> (T value, out decimal exactValue)
+            where T : INumber<T>
+        {
+            // Under half of the most a decimal holds (about 7.9E+28), so two of these always add up to something it can hold
+            const decimal kLargestMagnitude = 1E+28m;
+
+            return decimal.TryParse(value.ToString(null, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out exactValue)
+                && (Math.Abs(exactValue) <= kLargestMagnitude)
+                && (T.Parse(exactValue.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) == value);
         }
 
         private static int CompareIn<T> (object first, object second) where T : INumber<T>
@@ -403,13 +548,13 @@ namespace AJut.UX.Controls
         }
 
         /// <summary>
-        /// For an integer type, turns a fractional step into a whole one: rounded away from zero, and never smaller
-        /// than 1 (a zero step stays zero). A floating point step is returned as is.
+        /// Turns a fractional step into a whole one, for an integer type: rounded away from zero, and never smaller than 1
+        /// (a zero step stays zero).
         /// </summary>
-        private static object ToWholeStepIfIntegral<T> (object nudge)
+        private static double ToWholeStep (object nudge)
         {
-            // The cast to T below goes through Convert.ChangeType, and converting a double to an integer type that way
-            // rounds half to even (banker's rounding): 0.5 becomes 0, 1.5 becomes 2, 2.5 becomes 2. See
+            // Converting a double to an integer type with Convert rounds half to even (banker's rounding): 0.5 becomes 0,
+            // 1.5 becomes 2, 2.5 becomes 2. See
             // https://learn.microsoft.com/dotnet/api/system.convert.toint32#system-convert-toint32(system-double).
             // That made the default SmallNudge of 0.5 a step of nothing on any integer editor, so a Shift-nudge did
             // not move the value at all.
@@ -417,14 +562,6 @@ namespace AJut.UX.Controls
             // An integer cannot move by less than 1, and a nudge that does nothing reads as broken, so a fractional
             // step on an integer type rounds away from zero (0.5 steps by 1, 2.5 by 3, the way anybody typing the
             // number expects) and is held to at least 1. Floating point types keep the step exactly as given.
-            Type type = typeof(T);
-            if ((type == typeof(float))
-                || (type == typeof(double))
-                || (type == typeof(decimal)))
-            {
-                return nudge;
-            }
-
             double step = Convert.ToDouble(nudge);
             if (step == 0.0)
             {

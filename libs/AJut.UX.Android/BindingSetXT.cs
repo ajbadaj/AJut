@@ -168,15 +168,18 @@ namespace AJut.UX.CodeBinding
         /// <remarks>
         /// A spinner reports a selection when it next lays one out, one set from code included, so a model push comes back
         /// as an edit after the push has finished. It writes the position the model already holds, which changes nothing.
+        /// While the model holds a position outside the spinner's items (-1 for none, say) the spinner stays where it is, and
+        /// its report of that position is not taken as a pick.
         /// </remarks>
         public static BindingSet.TwoWayChannel BindSelectedPosition (this BindingSet set, Spinner spinner, INotifyPropertyChanged source, string propertyName, Func<int> read, Action<int> write)
         {
+            var position = new SpinnerPosition(spinner);
             return set.BindView<Spinner, AdapterView.ItemSelectedEventArgs, int>(
                 spinner,
                 _HookItemSelected,
                 _UnhookItemSelected,
-                _ReadSelectedPosition,
-                _WriteSelectedPosition,
+                _ => position.Read(),
+                (_, value) => position.Write(value),
                 source,
                 propertyName,
                 read,
@@ -322,16 +325,6 @@ namespace AJut.UX.CodeBinding
 
         private static void _HookItemSelected (Spinner spinner, EventHandler<AdapterView.ItemSelectedEventArgs> handler) => spinner.ItemSelected += handler;
         private static void _UnhookItemSelected (Spinner spinner, EventHandler<AdapterView.ItemSelectedEventArgs> handler) => spinner.ItemSelected -= handler;
-        private static int _ReadSelectedPosition (Spinner spinner) => spinner.SelectedItemPosition;
-
-        private static void _WriteSelectedPosition (Spinner spinner, int value)
-        {
-            if ((value >= 0) && (value < (spinner.Adapter?.Count ?? 0)))
-            {
-                spinner.SetSelection(value, false);
-            }
-        }
-
         private static object? _BoxNumber<T> (T value) where T : struct, IConvertible => value;
 
         private static bool _TryConvertNumber<T> (object? target, out T value) where T : struct, IConvertible
@@ -392,6 +385,48 @@ namespace AJut.UX.CodeBinding
             public void Dispose () => m_unhookEdited(m_view, this.OnEdited);
 
             private void OnEdited (object? sender, TArgs e) => m_channel.OnTargetEdited();
+        }
+
+        // A spinner's position as its model holds it. A spinner with items always sits on one of them and reports it when it
+        // lays out, so for a model position outside its items this remembers where the spinner sat then, and reads that as
+        // the model's position until the spinner moves.
+        private sealed class SpinnerPosition
+        {
+            private readonly Spinner m_spinner;
+            private int? m_positionOutsideItems;
+            private int m_satAt;
+
+            public SpinnerPosition (Spinner spinner)
+            {
+                m_spinner = spinner;
+            }
+
+            public int Read ()
+            {
+                int current = m_spinner.SelectedItemPosition;
+                if (m_positionOutsideItems.HasValue && (current == m_satAt))
+                {
+                    return m_positionOutsideItems.Value;
+                }
+
+                // It moved, so coming back to where it sat is a pick like any other
+                m_positionOutsideItems = null;
+                return current;
+            }
+
+            public void Write (int value)
+            {
+                if ((value >= 0) && (value < (m_spinner.Adapter?.Count ?? 0)))
+                {
+                    m_positionOutsideItems = null;
+                    m_spinner.SetSelection(value, false);
+                }
+                else
+                {
+                    m_positionOutsideItems = value;
+                    m_satAt = m_spinner.SelectedItemPosition;
+                }
+            }
         }
 
         private sealed class ClickLink : IDisposable
