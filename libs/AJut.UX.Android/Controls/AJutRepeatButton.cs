@@ -12,7 +12,8 @@ namespace AJut.UX.Controls
     /// every <see cref="Interval"/> until it is let go, on AJut.UX's <see cref="RepeatClickSchedule"/>, the timing every
     /// AJut stack's repeat button shares. A held hardware keyboard Space repeats the same way; Enter clicks once. A finger
     /// that slides off pauses the repeats, and coming back on goes on at the interval with no new delay; letting go off the
-    /// button clicks nothing.
+    /// button clicks nothing. Disabling the button ends the hold for good: enabled again with the finger or key still down,
+    /// it clicks nothing until it is let go and pressed again.
     /// </summary>
     /// <remarks>
     /// The timing is the button's own Delay and Interval, or, left null, the shared defaults, which
@@ -28,6 +29,7 @@ namespace AJut.UX.Controls
         private Java.Lang.Runnable? m_clearPressClick;
         private int m_touchSlop;
         private bool m_wasPressed;
+        private bool m_isPressSpent;
         private bool m_isFingerDown;
         private bool m_isEnterDown;
         private bool m_isPressClickPending;
@@ -117,6 +119,13 @@ namespace AJut.UX.Controls
                 case MotionEventActions.Up:
                 case MotionEventActions.Cancel:
                     m_isFingerDown = false;
+                    if (!this.Enabled && this.Pressed)
+                    {
+                        // Android lets go of a disabled button for a lifted finger but not for a canceled touch, which would
+                        //  leave it pressed once it is enabled, with nothing touching it
+                        this.Pressed = false;
+                    }
+
                     if (m_schedule.IsPaused)
                     {
                         // The press already went when the finger slid off, so nothing else will end this hold
@@ -201,6 +210,10 @@ namespace AJut.UX.Controls
         //  resumes, and losing it otherwise ends the hold. Letting go clears the skipped release click only once the queue
         //  has run, since a key's release drops the press before it sends its click, where a touch's release sends its
         //  click first.
+        //
+        // Android keeps the view pressed while it is disabled, for as long as the finger or key is down. That press is
+        //  spent: enabling the button again would otherwise look like a new press, and click once for every time a handler
+        //  or a command turned the button off and on, or without end when it does both before it returns.
         private void TrackPress ()
         {
             // Android calls this from inside the Button constructor, before the runnables exist
@@ -209,7 +222,26 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            bool isPressed = this.Pressed && this.Enabled;
+            if (!this.Enabled && m_schedule.IsPaused)
+            {
+                // The finger is off the button, so there is no press to lose, and coming back would resume the hold
+                this.EndHold();
+            }
+
+            if (!this.Pressed)
+            {
+                if (m_isPressSpent)
+                {
+                    m_isPressSpent = false;
+                    this.PostClearPressClick();
+                }
+            }
+            else if (!this.Enabled)
+            {
+                m_isPressSpent = true;
+            }
+
+            bool isPressed = this.Pressed && !m_isPressSpent;
             if (isPressed == m_wasPressed)
             {
                 return;
@@ -244,12 +276,22 @@ namespace AJut.UX.Controls
         private void EndHold ()
         {
             m_schedule.Release();
+
+            // A spent press has not been let go of yet, and Android still sends its click when it is
+            if (!m_isPressSpent)
+            {
+                this.PostClearPressClick();
+            }
+
+            this.ScheduleRepeatTick();
+        }
+
+        private void PostClearPressClick ()
+        {
             if (m_clearPressClick != null)
             {
                 this.Post(m_clearPressClick);
             }
-
-            this.ScheduleRepeatTick();
         }
 
         private void ScheduleRepeatTick ()

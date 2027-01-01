@@ -10,9 +10,11 @@ namespace AJut.UX.Controls
     using Android.Content.Res;
     using Android.Graphics;
     using Android.Graphics.Drawables;
+    using Android.OS;
     using Android.Runtime;
     using Android.Util;
     using Android.Views;
+    using Android.Views.InputMethods;
     using Android.Widget;
     using Orientation = Android.Widget.Orientation;
 
@@ -41,6 +43,11 @@ namespace AJut.UX.Controls
     // accessibility, and one that can't be seen at all is invisible. Across the stack it is as thick as its thickest page
     // measured at the page length (plus the page padding and the dot strip); along the stack it takes the room it is given.
     //
+    // Leaving a page: the keyboard, when it is somewhere on that page, goes to the stack itself, or to nothing while the
+    // screen is being touched, and the soft keyboard closes, so nothing typed after goes into a page nobody can see. A
+    // touch still under way there is canceled, so a button held on it stops repeating. A stack that is disabled shows no
+    // page as far as this goes.
+    //
     // Swiping (IsSwipeEnabled, on by default): a drag that goes further along the stack than across it, past the touch
     // slop, is taken from whatever is under the finger (OnInterceptTouchEvent), and the parents are asked not to take it
     // back, so a swipe that starts on a page's own button still pages. The pages then follow the finger from wherever they
@@ -63,6 +70,12 @@ namespace AJut.UX.Controls
     // which runs only while a dot is easing and is let go of the same ways. Each callback holds the stack weakly, since
     // the Choreographer holds the callback while it is posted. The stack's handler on its own Children collection, and
     // each button's and dot's handler on its own Click, are self-subscriptions.
+    //
+    // The page is kept over a rotation the way Android's own views keep their state: SelectedIndex goes in the stack's
+    // instance state, and comes back when Android restores the view tree after OnCreate. It is saved as it was given, not
+    // as the page it showed, so pages added later than the restore still land on it. A restore jumps, since the person
+    // was already on that page, and raises SelectedIndexChanged when it moves the stack, so whatever follows the page is
+    // told, as a restored CheckBox tells its listener.
     /// <summary>
     /// Shows one of its children at a time as a page, with a page button at each end and an optional dot strip, and runs an
     /// animated transition to whichever page is picked or swiped to. The neighbor pages peek in, faded, past the page
@@ -77,6 +90,12 @@ namespace AJut.UX.Controls
     /// ajutProgressionButtonPropagatedAccentColor, ajutBackButtonContent and ajutForwardButtonContent (drawables) set the
     /// matching properties, and android:enabled disables the stack. Lengths are in pixels, as every Android view's are;
     /// the defaults are given in dp.
+    /// <para>
+    /// The stack keeps its page when Android tears its activity down and makes it again, as on a rotation. That needs an
+    /// android:id, one no other view in the activity has: Android saves nothing for a view without one. The restore comes
+    /// after OnCreate, so it takes over a page set there. An app that keeps the page itself sets SaveEnabled to false, as
+    /// a two-way BindView does.
+    /// </para>
     /// </remarks>
     [Register("ajut.ux.controls.PageStack")]
     public class PageStack : ViewGroup
@@ -92,6 +111,8 @@ namespace AJut.UX.Controls
         private const double kDefaultInactivePageOpacity = 0.25;
         private const int kDefaultTransitionMilliseconds = 600;
         private const int kVelocityUnitsPerSecond = 1000;
+        private const string kSavedBaseStateKey = "ajut_page_stack_base_state";
+        private const string kSavedSelectedIndexKey = "ajut_page_stack_selected_index";
 
         // The unthemed look of the dots and the page count is WinUI3's unthemed PageStack's: the secondary text for the
         //  dots and the count, and the primary text for the current dot. The progression buttons are AJutButtons, which
@@ -328,8 +349,8 @@ namespace AJut.UX.Controls
 
         // ===========[ Events ]================================================
         /// <summary>
-        /// Raised when <see cref="SelectedIndex"/> changes, whether set from code, a tap, a swipe, a key, or a page added or
-        /// removed
+        /// Raised when <see cref="SelectedIndex"/> changes, whether set from code, a tap, a swipe, a key, a page added or
+        /// removed, or the page coming back after a rotation
         /// </summary>
         public event EventHandler<EventArgs>? SelectedIndexChanged;
 
@@ -528,16 +549,7 @@ namespace AJut.UX.Controls
             get => m_selectedIndex;
             set
             {
-                if (m_selectedIndex != value)
-                {
-                    // A set mid swipe wins, so the finger's next move or lift doesn't fight it
-                    this.EndSwipeTracking();
-                    m_selectedIndex = value;
-                    this.BeginTransitionTo(this.EffectiveSelectedIndex);
-                    this.RefreshDots(slideDots: m_isTransitioning);
-                    this.RefreshPageCount();
-                    this.SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
-                }
+                this.ChangeSelectedIndex(value, isAnimated: true);
             }
         }
 
@@ -1016,6 +1028,65 @@ namespace AJut.UX.Controls
             this.PlaceDots();
         }
 
+        // The index goes in a Bundle beside the base view's own state, which has to be handed back to it. A state class of
+        //  the stack's own would need a Java CREATOR field to be read back once the process was killed; a Bundle has one.
+        protected override IParcelable? OnSaveInstanceState ()
+        {
+            IParcelable? baseState = base.OnSaveInstanceState();
+            if (m_backButton == null)
+            {
+                return baseState;
+            }
+
+            var saved = new Bundle();
+            saved.PutParcelable(kSavedBaseStateKey, baseState);
+            saved.PutInt(kSavedSelectedIndexKey, m_selectedIndex);
+            return saved;
+        }
+
+        protected override void OnRestoreInstanceState (IParcelable? state)
+        {
+            // Anything else was saved by another view with the same id, which is the base view's to accept or refuse
+            if ((state is not Bundle saved) || !saved.ContainsKey(kSavedSelectedIndexKey))
+            {
+                base.OnRestoreInstanceState(state);
+                return;
+            }
+
+#pragma warning disable CA1422 // The replacement needs Android 13, and this one still works there
+            base.OnRestoreInstanceState(saved.GetParcelable(kSavedBaseStateKey) as IParcelable);
+#pragma warning restore CA1422
+            if (m_backButton != null)
+            {
+                this.ChangeSelectedIndex(saved.GetInt(kSavedSelectedIndexKey), isAnimated: false);
+            }
+        }
+
+        // Goes to the page at an index, by a transition or at once
+        private void ChangeSelectedIndex (int selectedIndex, bool isAnimated)
+        {
+            if (m_selectedIndex == selectedIndex)
+            {
+                return;
+            }
+
+            // A change mid swipe wins, so the finger's next move or lift doesn't fight it
+            this.EndSwipeTracking();
+            m_selectedIndex = selectedIndex;
+            if (isAnimated)
+            {
+                this.BeginTransitionTo(this.EffectiveSelectedIndex);
+            }
+            else
+            {
+                this.JumpTo(this.EffectiveSelectedIndex);
+            }
+
+            this.RefreshDots(slideDots: m_isTransitioning);
+            this.RefreshPageCount();
+            this.SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         // Picks a page as a person does, through a page button, a dot or a key: false when there is no such page, or the
         //  stack already shows it
         private bool GoTo (int pageIndex)
@@ -1479,6 +1550,10 @@ namespace AJut.UX.Controls
                 return;
             }
 
+            // Before anything is placed. Leaving a page can run the app's handlers, and those can pick yet another page. And a
+            //  page is hidden below once it can't be seen, which takes the focus off it before it could be handed on.
+            this.RefreshShownPage();
+
             int pageCount = this.Children.Count;
             int shownPage = this.EffectiveSelectedIndex;
 
@@ -1499,7 +1574,6 @@ namespace AJut.UX.Controls
                 host.TranslationX = this.IsHorizontal ? offset : 0f;
                 host.TranslationY = this.IsHorizontal ? 0f : offset;
                 host.Alpha = (float)PageStackRules.PageOpacity(i, m_position, m_inactivePageOpacity);
-                host.IsShownPage = (i == shownPage) && this.Enabled;
 
                 // A page past its neighbors' peeks can't be seen at all
                 host.Visibility = Math.Abs(i - m_position) > 1.0 ? ViewStates.Invisible : ViewStates.Visible;
@@ -1510,6 +1584,57 @@ namespace AJut.UX.Controls
             m_forwardButton.Visibility = buttonVisibility;
             m_backButton.Enabled = this.Enabled && PageStackRules.CanGoBack(shownPage);
             m_forwardButton.Enabled = this.Enabled && PageStackRules.CanGoForward(shownPage, pageCount);
+        }
+
+        // Settles which page takes touches and the keyboard, and leaves the one that no longer does. Every page is settled
+        //  before any is left, since leaving one can run the app's handlers, and those can come back here.
+        private void RefreshShownPage ()
+        {
+            int shownPage = this.Enabled ? this.EffectiveSelectedIndex : -1;
+            List<PageHost>? left = null;
+            for (int i = 0; i < m_pageHosts.Count; ++i)
+            {
+                PageHost host = m_pageHosts[i];
+                if (host.IsShownPage && (i != shownPage))
+                {
+                    left ??= new List<PageHost>();
+                    left.Add(host);
+                }
+
+                host.IsShownPage = i == shownPage;
+            }
+
+            if (left == null)
+            {
+                return;
+            }
+
+            foreach (PageHost host in left)
+            {
+                this.LeavePage(host);
+            }
+        }
+
+        private void LeavePage (PageHost host)
+        {
+            // A handler run for a page left before this one may have come back to this one, which then keeps the keyboard
+            if (!host.IsShownPage && host.HasFocus)
+            {
+                // The soft keyboard goes on typing into the field it opened for until it closes, whether or not that field
+                //  still has the focus
+                var keyboard = this.Context!.GetSystemService(Context.InputMethodService) as InputMethodManager;
+                keyboard?.HideSoftInputFromWindow(this.WindowToken, HideSoftInputFlags.None);
+
+                // While the screen is being touched the stack takes no focus, and asking it to would pass the focus on to
+                //  the first field of the page now shown. (Android 8 looks for another view to focus whenever one lets go,
+                //  so there a field may still get the focus, with the soft keyboard closed.)
+                if (this.IsInTouchMode || !this.RequestFocus())
+                {
+                    host.ClearFocus();
+                }
+            }
+
+            host.EndTouch();
         }
 
         // Moves each dot along its clip for how far the strip has slid
@@ -1854,6 +1979,9 @@ namespace AJut.UX.Controls
         private sealed class PageHost : FrameLayout
         {
             private bool m_isShownPage = true;
+            private bool m_isTouchUnderWay;
+            private bool m_isDispatchingTouch;
+            private bool m_isTouchEndDue;
 
             public PageHost (Context context) : base(context)
             {
@@ -1879,7 +2007,70 @@ namespace AJut.UX.Controls
                 }
             }
 
-            public override bool DispatchTouchEvent (MotionEvent? e) => m_isShownPage && base.DispatchTouchEvent(e);
+            /// <summary>
+            /// Cancels a touch under way on the page. The host passes nothing on once its page is not the shown one, the
+            /// finger's lift included, so without this whatever is held there would stay held.
+            /// </summary>
+            public void EndTouch ()
+            {
+                // From inside the touch's own dispatch (a page that pages on the press) it waits for that to end: until
+                //  then Android has not noted which view took the touch, and there is nobody to cancel it for
+                if (m_isDispatchingTouch)
+                {
+                    m_isTouchEndDue = true;
+                    return;
+                }
+
+                if (!m_isTouchUnderWay)
+                {
+                    return;
+                }
+
+                m_isTouchUnderWay = false;
+                long now = SystemClock.UptimeMillis();
+                using MotionEvent cancel = MotionEvent.Obtain(now, now, MotionEventActions.Cancel, 0f, 0f, 0)!;
+                cancel.SetSource(InputSourceType.Touchscreen);
+                base.DispatchTouchEvent(cancel);
+                cancel.Recycle();
+            }
+
+            public override bool DispatchTouchEvent (MotionEvent? e)
+            {
+                if (!m_isShownPage || (e == null))
+                {
+                    return false;
+                }
+
+                MotionEventActions action = e.ActionMasked;
+                bool isTaken;
+                m_isTouchEndDue = false;
+                m_isDispatchingTouch = true;
+                try
+                {
+                    isTaken = base.DispatchTouchEvent(e);
+                }
+                finally
+                {
+                    m_isDispatchingTouch = false;
+                }
+
+                if (action == MotionEventActions.Down)
+                {
+                    m_isTouchUnderWay = isTaken;
+                }
+                else if ((action == MotionEventActions.Up) || (action == MotionEventActions.Cancel))
+                {
+                    m_isTouchUnderWay = false;
+                }
+
+                if (m_isTouchEndDue)
+                {
+                    m_isTouchEndDue = false;
+                    this.EndTouch();
+                }
+
+                return isTaken;
+            }
         }
 
         // A progression button: an AJutButton, so it takes AJut's button look in every state, IsGhost and the accent. It

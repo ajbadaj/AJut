@@ -4,6 +4,9 @@ namespace AJut.UX.Tests
     using System.ComponentModel;
     using System.Threading.Tasks;
     using AJut.UX.CodeBinding;
+    using AJut.UX.Controls;
+    using Android.Util;
+    using Android.Views;
     using Android.Widget;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -127,6 +130,48 @@ namespace AJut.UX.Tests
             static void _UnhookRatingChange (RatingBar view, EventHandler<RatingBar.RatingBarChangeEventArgs> handler) => view.RatingBarChange -= handler;
             static float _ReadRating (RatingBar view) => view.Rating;
             static void _WriteRating (RatingBar view, float value) => view.Rating = value;
+        }
+
+        [TestMethod]
+        public void BindView_PageStack_KeepsTheModelsPageOverARestore ()
+        {
+            PageStack before = _MakeBoundStack();
+            before.SelectedIndex = 3;
+            var views = new SparseArray();
+            before.SaveHierarchyState(views);
+
+            // The model moves on while the views are gone
+            m_model.Index = 2;
+            PageStack after = _MakeBoundStack();
+            after.RestoreHierarchyState(views);
+
+            Assert.AreEqual(2, after.SelectedIndex, "Bound, the page is the model's and not the one from before");
+            Assert.AreEqual(2, m_model.Index, "And the one from before never reaches the model");
+
+            PageStack _MakeBoundStack ()
+            {
+                const int kStackId = 1001;
+                const int kPageCount = 4;
+                var stack = new PageStack(TestHost.RequiredContext) { Id = kStackId };
+                for (int index = 0; index < kPageCount; ++index)
+                {
+                    stack.Children.Add(new View(TestHost.RequiredContext));
+                }
+
+                // Each activity binds its own views, and undoes that as it goes
+                m_bindings.Dispose();
+                m_bindings = new BindingSet();
+                m_bindings.BindView<PageStack, EventArgs, int>(
+                    stack, _HookSelectedIndexChanged, _UnhookSelectedIndexChanged, _ReadSelectedIndex, _WriteSelectedIndex,
+                    m_model, nameof(Model.Index), () => m_model.Index, v => m_model.Index = v
+                );
+                return stack;
+            }
+
+            static void _HookSelectedIndexChanged (PageStack view, EventHandler<EventArgs> handler) => view.SelectedIndexChanged += handler;
+            static void _UnhookSelectedIndexChanged (PageStack view, EventHandler<EventArgs> handler) => view.SelectedIndexChanged -= handler;
+            static int _ReadSelectedIndex (PageStack view) => view.SelectedIndex;
+            static void _WriteSelectedIndex (PageStack view, int value) => view.SelectedIndex = value;
         }
 
         [TestMethod]
