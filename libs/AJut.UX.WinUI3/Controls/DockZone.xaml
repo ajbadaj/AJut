@@ -20,7 +20,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:DockZone">
-                    <Grid Background="Transparent"
+                    <!-- This background is what shows between docked panels and beside their tabs, since the
+                         splitters and the tab strip are clear. Clear in dark and with the AJut theme, so the
+                         window's own shows there; with no theme in light it is a gray the panels stand out from. -->
+                    <Grid Background="{ThemeResource AJut_DockZone_Background}"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch">
 

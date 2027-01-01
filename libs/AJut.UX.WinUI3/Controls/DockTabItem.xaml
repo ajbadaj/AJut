@@ -19,28 +19,13 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
 
-        <!-- Default colors - override in a theme Style (no template redefinition needed). The
-             selected tab takes the panel's color so it joins the panel; the others sit a level darker. -->
-        <Setter Property="Background">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF1E1E1E"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="SelectedBackground">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF2B2B2B"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="BorderBrush">
-            <Setter.Value>
-                <SolidColorBrush Color="#FF4A4A4A"/>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="PointerOverBackground">
-            <Setter.Value>
-                <SolidColorBrush Color="#CC1166FF"/>
-            </Setter.Value>
-        </Setter>
+        <!-- Default colors - override the keys, or set these in a Style (no template redefinition needed).
+             The unthemed defaults are per theme, beside DockLeafLayout's. The selected tab takes the
+             panel's color so it joins the panel; the others sit a level darker. -->
+        <Setter Property="Background" Value="{ThemeResource AJut_DockZone_TabBackground}"/>
+        <Setter Property="SelectedBackground" Value="{ThemeResource AJut_DockZone_SelectedTabBackground}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AJut_DockZone_PanelBorderBrush}"/>
+        <Setter Property="PointerOverBackground" Value="{ThemeResource AJut_DockZone_TabPointerOverBackground}"/>
 
         <Setter Property="Template">
             <Setter.Value>
