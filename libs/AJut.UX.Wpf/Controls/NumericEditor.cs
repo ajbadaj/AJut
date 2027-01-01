@@ -531,7 +531,7 @@ namespace AJut.UX.Controls
             }
         }
 
-        // A limit cut the value down, and Value is bound. Going from one object to the next, WPF hands the bindings the new object one after
+        // Applies when a limit changes the value while Value is bound. Going from one object to the next, WPF hands the bindings the new object one after
         //  another, so the limit can be the next object's while Value still holds the last one's number, and is still bound to that one. Written
         //  now, the cut number would land in the object that was shown before. So it shows at once, and is written once the bindings have all been
         //  through: they run in the change itself, or at DataBind priority, and Loaded comes after both and before any input. A Value that arrives
