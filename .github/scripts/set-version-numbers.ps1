@@ -17,8 +17,8 @@ param (
 # Every package shares the major and minor, so a minor or major bump, or -version, moves the whole set and sets every
 #  patch back to 0. The patch is per package. -package names the packages a fix is in (comma separated for a release
 #  with fixes in several), and every package built on one of them is bumped with it, since its dependency on the fixed
-#  package asks for the fixed version only once it's repacked. So a fix in AJut.Core moves all seven packages, one in
-#  AJut.UX moves AJut.UX and the five platform packages, and one in a platform package moves only that package. Which
+#  package asks for the fixed version only once it's repacked. So a fix in AJut.Core moves every package, one in
+#  AJut.UX moves AJut.UX and every platform package, and one in a platform package moves only that package. Which
 #  package is built on which comes from the ProjectReferences in each library's csproj. A package gets one bump however
 #  many of the named packages it's built on.
 #

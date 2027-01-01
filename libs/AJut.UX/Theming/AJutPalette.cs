@@ -170,6 +170,26 @@ namespace AJut.UX.Theming
                 return false;
             }
 
+            /// <summary>
+            /// This table with some of its keys set to other colors, and everything that takes one of those keys following it: an alias,
+            /// its opacity still applied, and a gradient's stop. A key the table doesn't have is added. This table stays as it is.
+            /// </summary>
+            /// <remarks>
+            /// AJut.UX.Gtk calls this for the colors an app sets, and it is a package of its own. A patch of AJut.UX that changes or
+            /// removes this method breaks an AJut.UX.Gtk that is already installed, at run time.
+            /// </remarks>
+            internal Table WithColors (IEnumerable<KeyValuePair<string, ColorArgb>> colors)
+            {
+                // A lookup goes through a table's own entries ahead of AJutThemeKeys', so an entry here is enough for a control key too
+                var entries = new Dictionary<string, AJutThemeEntry>(m_entries);
+                foreach (KeyValuePair<string, ColorArgb> pair in colors)
+                {
+                    entries[pair.Key] = AJutThemeEntry.Solid(pair.Value);
+                }
+
+                return new Table(this.ThemeName, entries);
+            }
+
             // ===========[ Helper Methods ]===================================
             // A key is this theme's own palette entry, or one of the theme independent control and stock keys.
             private bool TryFindEntry (string key, [NotNullWhen(true)] out AJutThemeEntry? entry)
@@ -299,6 +319,9 @@ namespace AJut.UX.Theming
         // ===========[ Public Interface Methods ]===================================
         /// <summary>A solid color, from 0xAARRGGBB.</summary>
         public static AJutThemeEntry Solid (uint argb, double opacity = 1.0) => new AJutThemeEntry(new AJutThemePaint(_Unpack(argb)), null, opacity, null);
+
+        /// <summary>A solid color.</summary>
+        public static AJutThemeEntry Solid (ColorArgb color) => new AJutThemeEntry(new AJutThemePaint(color), null, 1.0, null);
 
         /// <summary>A top to bottom gradient. One whose stops all have their own colors is the same in every theme.</summary>
         public static AJutThemeEntry Gradient (params AJutThemeStop[] stops)

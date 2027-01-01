@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Linux showroom. It builds anywhere, and runs on Linux with GTK 4 (libgtk-4-1) installed: dotnet run -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AJutShowRoomGtk</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- GirCore writes unsafe code for each widget class declared here -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\libs\AJut.Core\AJut.Core.csproj" />
+    <ProjectReference Include="..\..\libs\AJut.UX\AJut.UX.csproj" />
+    <ProjectReference Include="..\..\libs\AJut.UX.Gtk\AJut.UX.Gtk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The penguin the WPF showroom's Svg page draws, the same file, so the two can be held side by side -->
+    <EmbeddedResource Include="..\wpf\Images\PenguinExample.svg" LogicalName="PenguinExample.svg" />
+  </ItemGroup>
+
+</Project>
