@@ -27,9 +27,10 @@ namespace AJut.UX
         // ===========[ Public Interface Methods ]===================================
 
         /// <summary>The whole message, header included</summary>
-        public static byte[] Write (IReadOnlyList<string> arguments, string workingFolder)
+        /// <param name="hasAttachment">Something more goes to the running copy by another way, see <see cref="AJutSingleInstanceAppCore.FindAttachment"/></param>
+        public static byte[] Write (IReadOnlyList<string> arguments, string workingFolder, bool hasAttachment = false)
         {
-            int bodySize = sizeof(int) + SizeOf(workingFolder);
+            int bodySize = (2 * sizeof(int)) + SizeOf(workingFolder);
             foreach (string argument in arguments)
             {
                 bodySize += SizeOf(argument);
@@ -39,6 +40,7 @@ namespace AJut.UX
             Span<byte> remaining = message;
             WriteInt(ref remaining, kMarker);
             WriteInt(ref remaining, bodySize);
+            WriteInt(ref remaining, hasAttachment ? 1 : 0);
             WriteText(ref remaining, workingFolder);
             WriteInt(ref remaining, arguments.Count);
             foreach (string argument in arguments)
@@ -61,10 +63,14 @@ namespace AJut.UX
         }
 
         /// <summary>The launch a body holds, or false for a body that does not add up</summary>
-        public static bool TryReadBody (ReadOnlySpan<byte> body, [NotNullWhen(true)] out AnotherLaunchEventArgs? launch)
+        public static bool TryReadBody (ReadOnlySpan<byte> body, [NotNullWhen(true)] out AnotherLaunchEventArgs? launch, out bool hasAttachment)
         {
             launch = null;
-            if (!TryReadText(ref body, out string? workingFolder) || !TryReadInt(ref body, out int argumentCount))
+            bool isLongEnough = TryReadInt(ref body, out int attachmentFlag);
+            hasAttachment = attachmentFlag == 1;
+            if (!isLongEnough
+                || !TryReadText(ref body, out string? workingFolder)
+                || !TryReadInt(ref body, out int argumentCount))
             {
                 return false;
             }

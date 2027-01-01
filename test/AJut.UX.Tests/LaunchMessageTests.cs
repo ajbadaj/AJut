@@ -60,7 +60,7 @@ namespace AJut.UX.Tests
             byte[] body = LaunchMessage.Write(new[] { "one", "two" }, @"C:\").AsSpan(LaunchMessage.kHeaderSize).ToArray();
             for (int length = 0; length < body.Length; ++length)
             {
-                Assert.IsFalse(LaunchMessage.TryReadBody(body.AsSpan(0, length), out _), $"The first {length} bytes were read as a launch");
+                Assert.IsFalse(LaunchMessage.TryReadBody(body.AsSpan(0, length), out _, out _), $"The first {length} bytes were read as a launch");
             }
         }
 
@@ -72,9 +72,9 @@ namespace AJut.UX.Tests
         {
             const string kFolder = @"C:\";
             byte[] body = LaunchMessage.Write(new[] { "one", "two" }, kFolder).AsSpan(LaunchMessage.kHeaderSize).ToArray();
-            int countOffset = sizeof(int) + (kFolder.Length * sizeof(char));
+            int countOffset = (2 * sizeof(int)) + (kFolder.Length * sizeof(char));
             BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(countOffset), argumentCount);
-            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _));
+            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _));
         }
 
         [TestMethod]
@@ -82,7 +82,7 @@ namespace AJut.UX.Tests
         {
             byte[] body = LaunchMessage.Write(new[] { "one" }, @"C:\").AsSpan(LaunchMessage.kHeaderSize).ToArray();
             Array.Resize(ref body, body.Length + 1);
-            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _));
+            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _));
         }
 
         private static bool TryRead (byte[] message, out AnotherLaunchEventArgs launch)
@@ -90,7 +90,7 @@ namespace AJut.UX.Tests
             launch = null;
             return LaunchMessage.TryReadHeader(message.AsSpan(0, LaunchMessage.kHeaderSize), out int bodySize)
                 && (bodySize == message.Length - LaunchMessage.kHeaderSize)
-                && LaunchMessage.TryReadBody(message.AsSpan(LaunchMessage.kHeaderSize), out launch);
+                && LaunchMessage.TryReadBody(message.AsSpan(LaunchMessage.kHeaderSize), out launch, out _);
         }
     }
 }

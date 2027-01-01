@@ -210,6 +210,111 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void AJutSingleInstanceApp_LaunchWithAnAttachment_IsSentOnceTheFirstIsReadyAndStaysUntilItIsHandled ()
+        {
+            string key = NewKey();
+            string sent = null;
+            bool isReady = false;
+            bool wasReadyWhenSent = false;
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key))
+            {
+                ReceiveAttachment = async (launch, letItBeSent) =>
+                {
+                    isReady = true;
+                    await letItBeSent();
+                    return new AnotherLaunchEventArgs(new[] { sent }, launch.WorkingFolder);
+                },
+            };
+
+            var uiThread = new BlockingCollection<Action>();
+            first.StartDelivering(uiThread.Add);
+            Assert.IsTrue(first.TryClaim());
+
+            using var second = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key) { AnswerTimeout = kPlentyOfTime }, Array.Empty<string>(), @"C:\")
+            {
+                FindAttachment = () => processId =>
+                {
+                    wasReadyWhenSent = isReady;
+                    sent = $"for {processId}";
+                    return Task.CompletedTask;
+                },
+            };
+
+            Task<bool> secondClaim = Task.Factory.StartNew(second.TryClaim, TaskCreationOptions.LongRunning);
+            bool wasSecondStillThere = false;
+            string arrived = null;
+            first.AnotherLaunchArrived += (sender, e) =>
+            {
+                arrived = e.Arguments.Single();
+                wasSecondStillThere = !secondClaim.IsCompleted;
+            };
+            uiThread.Take()();
+
+            Assert.IsFalse(secondClaim.GetAwaiter().GetResult());
+            Assert.AreEqual($"for {Environment.ProcessId}", arrived);
+            Assert.IsTrue(wasReadyWhenSent, "The attachment was sent before the first copy was ready for it");
+            Assert.IsTrue(wasSecondStillThere, "The second copy left while its attachment was in use");
+        }
+
+        [TestMethod]
+        public void AJutSingleInstanceApp_CopySlowToReadItsAnswer_StillGetsIt ()
+        {
+            // A copy that misses its answer hands the same launch over a second time. This one sends by hand, to be slower
+            //  than the real thing: the first copy is long done with the launch by the time the answer is read.
+            TimeSpan kSlowness = TimeSpan.FromMilliseconds(100);
+            const byte kAttachmentDone = 1;
+            byte[] kAnswers = { 2, 1, 3 }; // send the attachment, the launch is taken, the handlers are done with it
+
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(NewKey()))
+            {
+                StuckClientLimit = kPlentyOfTime,
+                ReceiveAttachment = async (launch, letItBeSent) =>
+                {
+                    await letItBeSent();
+                    return launch;
+                },
+            };
+            BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
+            first.StartDelivering(kRunRightAway);
+            Assert.IsTrue(first.TryClaim());
+
+            using var slow = new NamedPipeClientStream(".", first.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+            slow.Connect(kPlentyOfTime);
+            slow.Write(LaunchMessage.Write(new[] { "real" }, @"C:\", hasAttachment: true));
+            var answers = new List<byte> { (byte)slow.ReadByte() };
+            slow.WriteByte(kAttachmentDone);
+
+            launches.Take();
+            Thread.Sleep(kSlowness);
+            answers.Add((byte)slow.ReadByte());
+            answers.Add((byte)slow.ReadByte());
+            CollectionAssert.AreEqual(kAnswers, answers);
+        }
+        [TestMethod]
+        public void AJutSingleInstanceApp_AttachmentThatCannotBeSent_TheLaunchStillArrives ()
+        {
+            string key = NewKey();
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key))
+            {
+                ReceiveAttachment = async (launch, letItBeSent) =>
+                {
+                    await letItBeSent();
+                    return launch;
+                },
+            };
+            BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
+            first.StartDelivering(kRunRightAway);
+            Assert.IsTrue(first.TryClaim());
+
+            using var second = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key) { AnswerTimeout = kPlentyOfTime }, new[] { "real" }, @"C:\")
+            {
+                FindAttachment = () => processId => throw new InvalidOperationException("Nobody to send it to"),
+            };
+            Assert.IsFalse(second.TryClaim());
+            Assert.AreEqual("real", launches.Take().Arguments.Single());
+        }
+
+        [TestMethod]
         public void AJutSingleInstanceApp_JunkOnThePipe_IsDroppedAndTheNextLaunchArrives ()
         {
             string key = NewKey();

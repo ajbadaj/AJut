@@ -25,8 +25,14 @@ namespace AJut.UX
     {
         private const string kLogTag = "[SINGLE-INSTANCE]";
 
-        // The one byte the running copy sends back, once its UI thread has the launch
+        // What the running copy sends back: its UI thread has the launch, it's ready for the launch's attachment, or its
+        //  event handlers are done with that attachment
         private const byte kTakenReply = 1;
+        private const byte kSendAttachmentReply = 2;
+        private const byte kAttachmentHandledReply = 3;
+
+        // What the second copy sends back once it has sent the attachment, or couldn't
+        private const byte kAttachmentDone = 1;
 
         private readonly AJutSingleInstanceAppConfig m_config;
         private readonly IReadOnlyList<string> m_arguments;
@@ -64,6 +70,19 @@ namespace AJut.UX
         public event EventHandler<AnotherLaunchEventArgs>? AnotherLaunchArrived;
 
         // ===========[ Properties ]===================================
+
+        /// <summary>
+        /// For a stack whose launches can come with something the pipe can't carry, such as a live COM object, and which has
+        /// its own way to get it across. Called in a second copy, this finds what there is to send and returns what sends it
+        /// to the running copy's process, or null when this launch has nothing of the kind.
+        /// </summary>
+        public Func<Func<int, Task>?>? FindAttachment { get; init; }
+
+        /// <summary>
+        /// The running copy's side of <see cref="FindAttachment"/>. Given a launch that has an attachment, it gets ready for
+        /// it, calls what it's given to have it sent, and returns the launch with what arrived. The launch is raised either way.
+        /// </summary>
+        public Func<AnotherLaunchEventArgs, Func<Task>, Task<AnotherLaunchEventArgs>>? ReceiveAttachment { get; init; }
 
         internal string PipeName { get; }
 
@@ -165,7 +184,8 @@ namespace AJut.UX
             //  noticed about as quickly as a person would notice
             TimeSpan kRetryPause = TimeSpan.FromMilliseconds(20);
 
-            byte[] message = LaunchMessage.Write(m_arguments, m_workingFolder);
+            byte[]? message = null;
+            Func<int, Task>? sendAttachment = null;
             var unanswered = new UnansweredLaunch(eUnansweredLaunchReason.TimedOut, null);
             using var timeUp = new CancellationTokenSource(m_config.AnswerTimeout);
             try
@@ -176,6 +196,12 @@ namespace AJut.UX
                     if (this.TryStartListening())
                     {
                         return new Attempt(eOutcome.Claimed);
+                    }
+
+                    if (message == null)
+                    {
+                        sendAttachment = this.FindAttachment?.Invoke();
+                        message = LaunchMessage.Write(m_arguments, m_workingFolder, hasAttachment: sendAttachment != null);
                     }
 
                     // 2. Somebody does, so give them the launch. This copy's end of the pipe has to be closed before the next
@@ -197,7 +223,7 @@ namespace AJut.UX
                         {
                             int? runningProcessId = PipeDllImports.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint id) ? (int)id : null;
                             unanswered = new UnansweredLaunch(eUnansweredLaunchReason.TimedOut, runningProcessId);
-                            if (await TryHandOverAsync(pipe, message, runningProcessId, timeUp.Token).ConfigureAwait(false))
+                            if (await this.TryHandOverAsync(pipe, message, sendAttachment, runningProcessId, timeUp.Token).ConfigureAwait(false))
                             {
                                 return new Attempt(eOutcome.HandedOver);
                             }
@@ -242,7 +268,7 @@ namespace AJut.UX
             }
         }
 
-        private static async Task<bool> TryHandOverAsync (NamedPipeClientStream pipe, byte[] message, int? runningProcessId, CancellationToken timeUp)
+        private async Task<bool> TryHandOverAsync (NamedPipeClientStream pipe, byte[] message, Func<int, Task>? sendAttachment, int? runningProcessId, CancellationToken timeUp)
         {
             // Windows only lets a process take the foreground if it has the right to, and it's this copy the user just
             //  started. Passed on before the launch is sent, so the running copy has it by the time its event is raised.
@@ -256,12 +282,62 @@ namespace AJut.UX
             {
                 byte[] reply = new byte[1];
                 await pipe.WriteAsync(message, timeUp).ConfigureAwait(false);
-                return (await pipe.ReadAsync(reply, timeUp).ConfigureAwait(false) == 1)
-                    && (reply[0] == kTakenReply);
+                while (await pipe.ReadAsync(reply, timeUp).ConfigureAwait(false) == 1)
+                {
+                    switch (reply[0])
+                    {
+                        case kTakenReply:
+                            if (sendAttachment != null)
+                            {
+                                await this.StayForAttachmentAsync(pipe).ConfigureAwait(false);
+                            }
+
+                            return true;
+
+                        case kSendAttachmentReply when (sendAttachment != null) && (runningProcessId is int receiverId):
+                            await TrySendAttachmentAsync(sendAttachment, receiverId, timeUp).ConfigureAwait(false);
+                            await pipe.WriteAsync(new byte[] { kAttachmentDone }, timeUp).ConfigureAwait(false);
+                            break;
+
+                        default:
+                            return false;
+                    }
+                }
+
+                return false;
             }
             catch (IOException)
             {
                 return false;
+            }
+        }
+
+        private static async Task TrySendAttachmentAsync (Func<int, Task> sendAttachment, int runningProcessId, CancellationToken timeUp)
+        {
+            try
+            {
+                await sendAttachment(runningProcessId).WaitAsync(timeUp).ConfigureAwait(false);
+            }
+            catch (Exception exc) when (exc is not OperationCanceledException)
+            {
+                // The arguments and folder are still worth having
+                Logger.LogError($"{kLogTag} This launch goes to the running copy without what came with it, which could not be sent", exc);
+            }
+        }
+
+        private async Task StayForAttachmentAsync (NamedPipeClientStream pipe)
+        {
+            // An attachment can be an object that lives in this process, which the running copy only has a way to call. It says
+            //  so once its event handlers have returned (kAttachmentHandledReply, the only thing left for it to send), and until
+            //  then this process has to be here to be called.
+            using var limit = new CancellationTokenSource(this.StuckClientLimit);
+            try
+            {
+                await pipe.ReadAsync(new byte[1], limit.Token).ConfigureAwait(false);
+            }
+            catch (Exception exc) when (exc is OperationCanceledException or IOException)
+            {
+                // Long enough, or gone
             }
         }
 
@@ -342,10 +418,11 @@ namespace AJut.UX
         {
             // 1. Read what it was started with
             AnotherLaunchEventArgs? launchArgs;
+            bool hasAttachment;
             using (var readLimit = CancellationTokenSource.CreateLinkedTokenSource(closing))
             {
                 readLimit.CancelAfter(this.StuckClientLimit);
-                launchArgs = await ReadLaunchAsync(pipe, readLimit.Token).ConfigureAwait(false);
+                (launchArgs, hasAttachment) = await ReadLaunchAsync(pipe, readLimit.Token).ConfigureAwait(false);
             }
 
             if (launchArgs == null)
@@ -354,12 +431,26 @@ namespace AJut.UX
                 return;
             }
 
-            // 2. Give it to the UI thread, for as long as the other copy is waiting. It sends nothing more, so a read only
-            //     finishes when it has gone.
+            // 2. From here the other copy only waits, apart from saying when its attachment is sent. So besides that one byte,
+            //     a read finishes when it has gone.
             using var doneWatching = CancellationTokenSource.CreateLinkedTokenSource(closing);
-            Task clientLeft = WatchForClientLeavingAsync(pipe, doneWatching.Token);
+            var attachmentDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task clientLeft = WatchClientAsync(pipe, attachmentDone, doneWatching.Token);
             try
             {
+                if (hasAttachment && (this.ReceiveAttachment != null))
+                {
+                    try
+                    {
+                        launchArgs = await this.ReceiveAttachment(launchArgs, LetAttachmentBeSentAsync).ConfigureAwait(false);
+                    }
+                    catch (Exception exc) when (!closing.IsCancellationRequested)
+                    {
+                        Logger.LogError($"{kLogTag} What came with a launch could not be received, so the launch goes on without it", exc);
+                    }
+                }
+
+                // 3. Give it to the UI thread, for as long as the other copy is waiting
                 var launch = new WaitingLaunch(launchArgs);
                 if (await Task.WhenAny(m_runOnUIThread.Task, clientLeft).ConfigureAwait(false) == clientLeft)
                 {
@@ -371,16 +462,24 @@ namespace AJut.UX
                 runOnUIThread(() => this.Deliver(launch));
                 await Task.WhenAny(launch.Taken, clientLeft).ConfigureAwait(false);
 
-                // 3. Gone first means its app has already decided what to do about it, so it must not be raised late
+                // 4. Gone first means its app has already decided what to do about it, so it must not be raised late
                 if (launch.TryGiveUp())
                 {
                     Logger.LogInfo($"{kLogTag} [WARNING] A launch gave up before the UI thread got to it");
                     return;
                 }
 
-                // 4. Answer, and let the other copy read that before the pipe is pulled out from under it
+                // 5. Answer. One that sent an attachment stays until the handlers are done with it, and is told when they are.
+                Task tooLong = Task.Delay(this.StuckClientLimit, doneWatching.Token);
                 await pipe.WriteAsync(new byte[] { kTakenReply }, closing).ConfigureAwait(false);
-                await Task.WhenAny(clientLeft, Task.Delay(this.StuckClientLimit, closing)).ConfigureAwait(false);
+                if (hasAttachment && (await Task.WhenAny(launch.Raised, clientLeft, tooLong).ConfigureAwait(false) == launch.Raised))
+                {
+                    await pipe.WriteAsync(new byte[] { kAttachmentHandledReply }, closing).ConfigureAwait(false);
+                }
+
+                // 6. The other copy is always the one to leave. Disconnecting throws away whatever it hasn't read yet, and a copy
+                //     that never saw its answer would hand the same launch over again.
+                await Task.WhenAny(clientLeft, tooLong).ConfigureAwait(false);
             }
             finally
             {
@@ -388,27 +487,38 @@ namespace AJut.UX
                 doneWatching.Cancel();
                 await clientLeft.ConfigureAwait(false);
             }
+
+            async Task LetAttachmentBeSentAsync ()
+            {
+                await pipe.WriteAsync(new byte[] { kSendAttachmentReply }, closing).ConfigureAwait(false);
+                await Task.WhenAny(attachmentDone.Task, clientLeft, Task.Delay(this.StuckClientLimit, doneWatching.Token)).ConfigureAwait(false);
+            }
         }
 
-        private static async Task<AnotherLaunchEventArgs?> ReadLaunchAsync (NamedPipeServerStream pipe, CancellationToken timeUp)
+        private static async Task<ReceivedLaunch> ReadLaunchAsync (NamedPipeServerStream pipe, CancellationToken timeUp)
         {
             byte[] header = new byte[LaunchMessage.kHeaderSize];
             await pipe.ReadExactlyAsync(header, timeUp).ConfigureAwait(false);
             if (!LaunchMessage.TryReadHeader(header, out int bodySize))
             {
-                return null;
+                return default;
             }
 
             byte[] body = new byte[bodySize];
             await pipe.ReadExactlyAsync(body, timeUp).ConfigureAwait(false);
-            return LaunchMessage.TryReadBody(body, out AnotherLaunchEventArgs? launch) ? launch : null;
+            return LaunchMessage.TryReadBody(body, out AnotherLaunchEventArgs? launch, out bool hasAttachment) ? new ReceivedLaunch(launch, hasAttachment) : default;
         }
 
-        private static async Task WatchForClientLeavingAsync (NamedPipeServerStream pipe, CancellationToken doneWatching)
+        private static async Task WatchClientAsync (NamedPipeServerStream pipe, TaskCompletionSource attachmentDone, CancellationToken doneWatching)
         {
             try
             {
-                await pipe.ReadAsync(new byte[1], doneWatching).ConfigureAwait(false);
+                byte[] received = new byte[1];
+                if (await pipe.ReadAsync(received, doneWatching).ConfigureAwait(false) == 1)
+                {
+                    attachmentDone.SetResult();
+                    await pipe.ReadAsync(received, doneWatching).ConfigureAwait(false);
+                }
             }
             catch (Exception exc) when (exc is OperationCanceledException or IOException or ObjectDisposedException)
             {
@@ -421,7 +531,14 @@ namespace AJut.UX
             EventHandler<AnotherLaunchEventArgs>? handlers = this.AnotherLaunchArrived;
             if ((handlers != null) && launch.TryTake())
             {
-                handlers(this, launch.Args);
+                try
+                {
+                    handlers(this, launch.Args);
+                }
+                finally
+                {
+                    launch.SetRaised();
+                }
             }
         }
 
@@ -436,12 +553,15 @@ namespace AJut.UX
 
         private readonly record struct Attempt (eOutcome Outcome, UnansweredLaunch Unanswered = default);
 
+        private readonly record struct ReceivedLaunch (AnotherLaunchEventArgs? Args, bool HasAttachment);
+
         /// <summary>
         /// A launch on its way to the UI thread. Exactly one of taking it and giving it up happens, whichever thread is first.
         /// </summary>
         private sealed class WaitingLaunch
         {
             private readonly TaskCompletionSource m_taken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource m_raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             private int m_isSettled;
 
             public WaitingLaunch (AnotherLaunchEventArgs args)
@@ -450,7 +570,12 @@ namespace AJut.UX
             }
 
             public AnotherLaunchEventArgs Args { get; }
+
+            /// <summary>The UI thread has it, and is about to raise the event</summary>
             public Task Taken => m_taken.Task;
+
+            /// <summary>The event's handlers have returned</summary>
+            public Task Raised => m_raised.Task;
 
             public bool TryTake ()
             {
@@ -462,6 +587,8 @@ namespace AJut.UX
                 m_taken.SetResult();
                 return true;
             }
+
+            public void SetRaised () => m_raised.SetResult();
 
             public bool TryGiveUp () => this.TrySettle();
 
