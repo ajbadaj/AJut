@@ -4,9 +4,9 @@ namespace AJutShowRoomGtk.UI.Controls
     using AJut.UX.Controls;
 
     /// <summary>
-    /// The SimpleWrapPanel demo, as WinUI3's: uneven chips in a narrow panel, flowing and wrapping, with one that starts hidden so
-    /// bringing it back has a widget join the flow. A second panel, across the page, holds stock widgets at their own size and
-    /// wraps again as the window narrows.
+    /// The SimpleWrapPanel demo: uneven chips, enough of them to take several lines at any size of the window, with one that starts
+    /// hidden so bringing it back has a widget join the flow. A second panel holds stock widgets at their own size. Both are as wide as
+    /// the page and wrap again as the window narrows.
     /// </summary>
     public sealed class SimpleWrapPanelPage : ShowroomPage
     {
@@ -17,18 +17,22 @@ namespace AJutShowRoomGtk.UI.Controls
         public SimpleWrapPanelPage ()
             : base("SimpleWrapPanel", "Flows its widgets left to right at their own size and wraps to the next line when the next one would run past the width. HorizontalSpacing and VerticalSpacing gap them, and one that isn't visible takes no place.")
         {
-            const int kChipPanelWidth = 300;
             const int kFramePadding = 8;
             const string kHiddenChip = "Epsilon";
 
-            this.AddHeading("Chips in a fixed width");
-            this.AddText("Epsilon starts hidden: the button brings it back into the flow between Delta and Zeta.");
+            this.AddHeading("Chips across the page");
+            this.AddText("Change the window's width and they wrap again. Epsilon starts hidden: the button brings it back into the flow between Delta and Zeta.");
             m_toggle.Title = "Show or hide Epsilon";
             m_toggle.Clicked += this.OnToggleEpsilon;
             this.AddDemo(m_toggle);
 
             SimpleWrapPanel chips = SimpleWrapPanel.New();
-            foreach (string name in new[] { "Alpha", "Beta", "Gamma", "Delta", kHiddenChip, "Zeta", "Eta", "Theta", "Iota", "Kappa" })
+            string[] names =
+            {
+                "Alpha", "Beta", "Gamma", "Delta", kHiddenChip, "Zeta", "Eta", "Theta", "Iota", "Kappa", "Lambda", "Mu",
+                "Nu", "Xi", "Omicron", "Pi", "Rho", "Sigma", "Tau", "Upsilon", "Phi", "Chi", "Psi", "Omega",
+            };
+            foreach (string name in names)
             {
                 Gtk.Widget chip = AutoBrushPage.MakePill(name);
                 chips.Append(chip);
@@ -39,7 +43,7 @@ namespace AJutShowRoomGtk.UI.Controls
                 }
             }
 
-            this.AddDemo(ShowroomStyle.Card(ShowroomStyle.PageBackground, ShowroomStyle.TightRoom(chips, kChipPanelWidth, -1).WithMargin(kFramePadding)));
+            this.AddDemo(ShowroomStyle.Card(ShowroomStyle.PageBackground, chips.WithMargin(kFramePadding)), Gtk.Align.Fill);
 
             this.AddHeading("Stock widgets across the page");
             this.AddText("Each widget at its own size. Narrow the window and the line wraps.");

@@ -92,6 +92,7 @@ namespace AJut.UX.Controls
             {
                 m_menu = Gtk.Popover.New();
                 m_menu.SetPosition(Gtk.PositionType.Bottom);
+                m_menu.LetGoOfWindowOnceClosed();
                 m_menu.SetParent(this);
             }
 

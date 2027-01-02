@@ -11,7 +11,7 @@ namespace AJutShowRoomGtk.UI.ContentFlows
     /// <summary>
     /// The docking framework demo. The DockingManager is rooted to the showroom window, with registered panel types and layout save and
     /// load. Drag a panel by its header or its tab: onto one of the arrows it docks there, anywhere else it opens in a window of its
-    /// own, and Escape leaves it where it was.
+    /// own, and Escape puts it back where it was.
     /// </summary>
     public sealed class DockingFrameworkPage : ShowroomPage
     {
@@ -27,7 +27,7 @@ namespace AJutShowRoomGtk.UI.ContentFlows
 
         // ===========[ Setup/Construction/Teardown ]===========================
         public DockingFrameworkPage ()
-            : base("Docking Framework", "Panels in tabs and splits. Drag one by its header or its tab: let it go on one of the arrows to dock it there, or anywhere else to open it in a window of its own. Escape during a drag leaves it where it was. A tear-off docks back by its panel's header. Its title bar only moves the window. The toolbar at the right adds another panel, and shows or hides the single instance one.")
+            : base("Docking Framework", "Panels in tabs and splits. Drag one by its header or its tab: let it go on one of the arrows to dock it there, or anywhere else to open it in a window of its own. Escape during a drag puts it back where it was. A tear-off docks back by its panel's header. Its title bar only moves the window. The toolbar at the right adds another panel, and shows or hides the single instance one.")
         {
             // 1. The strip across the top: the File menu, and the panel toolbar at the right
             m_fileMenu.ButtonContent = "File";

@@ -275,6 +275,7 @@ namespace AJut.UX.Controls
                 m_menu.SetHalign(Gtk.Align.Start);
                 m_menu.SetPosition(Gtk.PositionType.Bottom);
                 m_menu.SetChild(m_setToDefault);
+                m_menu.LetGoOfWindowOnceClosed();
                 m_menu.SetParent(this);
             }
 

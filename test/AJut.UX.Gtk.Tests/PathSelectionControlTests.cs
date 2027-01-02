@@ -5,6 +5,7 @@ namespace AJut.UX.Tests
     using System.IO;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
+    using AJut.UX.Docking;
     using AJut.UX.Theming;
     using AJutShowRoomGtk.UI.Controls;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -17,6 +18,9 @@ namespace AJut.UX.Tests
     [OSCondition(OperatingSystems.Linux)]
     public class PathSelectionControlTests
     {
+        // Farther across and down the hidden display than the test window reaches
+        private const int kClearOfTheWindow = 560;
+
         private const string kFileName = "notes.txt";
         private const string kFolderName = "sub";
 
@@ -279,6 +283,25 @@ namespace AJut.UX.Tests
             GtkTestThread.WaitUntil(() => m_control.SelectedPath != there, "the pick");
             Assert.AreEqual(Path.Combine(m_folder, "newer.txt"), GtkTestThread.Run(() => m_control.SelectedPath));
             Assert.IsTrue(GtkTestThread.Run(() => m_control.IsPathValid && !m_control.DoesPathExist));
+        }
+
+        [TestMethod]
+        public void DialogOpen_TheWindowBehindStillTakesClicks_AndAClickOnBrowseOpensItAgain ()
+        {
+            this.Show(control => control.SelectedPath = m_file);
+            HiddenPointer.Click(m_control.BrowseButton);
+            Gtk.FileChooserDialog first = this.WaitForDialog(m_root);
+
+            // A desktop can put the window in front of its dialog, as WSL's does, and the dialog is then out of sight
+            GtkTestThread.Run(() => WindowPlacement.Current.Move(first, new DockPoint(kClearOfTheWindow, kClearOfTheWindow)));
+            HiddenPointer.Click(m_other);
+            GtkTestThread.WaitUntil(() => m_window.Window.GetFocus()?.IsAncestor(m_other) == true, "the entry behind the dialog was clicked");
+
+            HiddenPointer.Click(m_control.BrowseButton);
+            GtkTestThread.WaitUntil(() => (FindDialog() is Gtk.Window dialog) && (dialog != first) && dialog.GetMapped() && !first.GetMapped(), "a dialog in front took the place of the first");
+            GtkTestThread.Run(() => FindDialog().Close());
+            GtkTestThread.WaitUntil(() => FindDialog() == null, "the dialog closed");
+            Assert.AreEqual(m_file, GtkTestThread.Run(() => m_control.SelectedPath));
         }
 
         [TestMethod]

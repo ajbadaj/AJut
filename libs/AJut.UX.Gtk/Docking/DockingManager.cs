@@ -16,9 +16,14 @@ namespace AJut.UX.Docking
     //
     // How dragging differs. On Windows and the Mac what is dragged is torn off into a window straight away, and that window follows
     // the pointer. On Wayland an app can neither move its windows nor know where they or the pointer are, so here a drag is GTK's own
-    // drag and drop, on X11 too: what is dragged stays where it is, faded, a small picture of it follows the pointer, and it moves
-    // once it is let go. That is into a zone when it is let go on one of the zone's insertion widgets, and into a window of its own
-    // when it is let go anywhere else. Escape leaves it where it was.
+    // drag and drop, on X11 too. What is dragged leaves its zone straight away here as well, and a small picture of it follows the
+    // pointer. Let go on one of a zone's insertion widgets it goes there, and anywhere else into a window of its own. Escape puts it
+    // back where it was.
+    //
+    // While it is dragged it is in a zone that is in no window, so nothing that goes through the windows finds it. A layout waits to
+    // save itself until the drag is over, and a drag that the root window's closing ends puts it back first.
+    //
+    // All there is in a tearoff, dragged by its header, stays in its window until it is let go: GTK runs the drag from that window.
     //
     // The title bar of a tearoff moves its window and can't dock it, since the desktop does the moving. Drag its panel's header, or a
     // tab, to dock it.
@@ -44,6 +49,8 @@ namespace AJut.UX.Docking
         private eTearoffWindowTitleStyle m_tearoffWindowTitleStyle = eTearoffWindowTitleStyle.Summary;
         private string m_fixedTearoffWindowTitle = String.Empty;
         private int m_tearoffWindowTitleSummaryLimit = DockTearoffWindowTitle.kDefaultSummaryLimit;
+        private Action m_saveAfterDrag;
+        private bool m_isLeavingWindowsAlone;
 
         // ===========[ Setup/Construction/Teardown ]===========================
         /// <summary>
@@ -69,8 +76,8 @@ namespace AJut.UX.Docking
         protected override void OnDisposing ()
         {
             // Let go of alone it would go on by itself, holding this and the zones, until the button came up
-            this.LiveDrag?.CallOff();
-            this.LiveDrag = null;
+            m_saveAfterDrag = null;
+            this.CallOffLiveDragNow();
             this.Windows.WindowHidden = null;
             this.Windows.Dispose();
             this.RootWindow.OnUnrealize -= m_rootWindowClosed;
@@ -95,7 +102,7 @@ namespace AJut.UX.Docking
         //  going until the tearoff closed, so it is taken back out first.
         private static void OnRootWindowClosed (DockingManager self, Gtk.Widget sender)
         {
-            self.LiveDrag?.CallOff();
+            self.CallOffLiveDragNow();
             self.MarkRootWindowClosing();
             foreach (Gtk.Window tearoff in self.m_tearoffWindows.Keys.ToList())
             {
@@ -289,17 +296,17 @@ namespace AJut.UX.Docking
             if (panel.CanTearoff && (panel.Display != null))
             {
                 DockPoint? pointer = WindowPlacement.Current.TryGetPointer(out DockPoint at) ? at : null;
-                this.TearOff(panel, panel.Location, pointer, null);
+                this.DoTearoffCore(panel.Display, this.PlaceTearoff(panel.Location.UI?.RenderSize ?? DockDragRules.kFallbackPanelSize, pointer, null));
             }
         }
 
-        /// <summary>A tab dragged out of its strip. <paramref name="tab"/> is what to fade while it is.</summary>
-        internal void DragPanel (DockZoneView zoneView, DockingContentAdapterModel panel, Gtk.Widget tab, Gtk.GestureDrag gesture)
+        /// <summary>A tab dragged out of its strip</summary>
+        internal void DragPanel (DockZoneView zoneView, DockingContentAdapterModel panel, Gtk.GestureDrag gesture)
         {
             if (panel.CanTearoff && (panel.Display != null))
             {
                 Gtk.Window window = this.GetWindowForZone(zoneView);
-                this.BeginDrag(new DockDrag.Subject(zoneView.ViewModel, panel, window, false, null, DockZoneView.ReadTitle(panel)), tab, gesture);
+                this.BeginDrag(new DockDrag.Subject(zoneView.ViewModel, panel, window, false, null, DockZoneView.ReadTitle(panel)), null, gesture);
             }
         }
 
@@ -321,7 +328,7 @@ namespace AJut.UX.Docking
                 && ((tearoffRoot == zone) || (DockDragRules.ChooseHeaderDragSubject(zone, isInTearoff, tearoffRoot) == eHeaderDragSubject.TearoffRoot));
             if (isWholeTearoff || (DockDragRules.ChooseHeaderDragSubject(zone, isInTearoff, tearoffRoot) == eHeaderDragSubject.ThisZone))
             {
-                this.BeginDrag(new DockDrag.Subject(isWholeTearoff ? tearoffRoot : zone, null, window, isWholeTearoff, pressInZone, zoneView.Leaf?.Header.Title), zoneView, gesture);
+                this.BeginDrag(new DockDrag.Subject(isWholeTearoff ? tearoffRoot : zone, null, window, isWholeTearoff, pressInZone, zoneView.Leaf?.Header.Title), isWholeTearoff ? zoneView : null, gesture);
             }
         }
 
@@ -402,7 +409,15 @@ namespace AJut.UX.Docking
                 // An exception let out of an idle callback ends the app
                 try
                 {
-                    save();
+                    // What is being dragged is in no window to be saved with
+                    if (this.LiveDrag != null)
+                    {
+                        m_saveAfterDrag = save;
+                    }
+                    else
+                    {
+                        save();
+                    }
                 }
                 catch (Exception exc)
                 {
@@ -421,7 +436,13 @@ namespace AJut.UX.Docking
         protected override void CloseWindow (Gtk.Window window) => window.Destroy();
 
         // Through the window manager, so the activation order it keeps follows it
-        protected override void ActivateWindow (Gtk.Window window) => this.Windows.BringToFront(window);
+        protected override void ActivateWindow (Gtk.Window window)
+        {
+            if (!m_isLeavingWindowsAlone)
+            {
+                this.Windows.BringToFront(window);
+            }
+        }
 
         protected override Result<Gtk.Window> CreateAndStockTearoffWindow (DockZoneViewModel rootZone, DockWindowBounds bounds)
         {
@@ -522,7 +543,7 @@ namespace AJut.UX.Docking
         // ===========[ Helper Methods ]========================================
         private void BeginDrag (DockDrag.Subject subject, Gtk.Widget dimmed, Gtk.GestureDrag gesture)
         {
-            this.LiveDrag?.CallOff();
+            this.CallOffLiveDragNow();
             if (subject.SourceWindow == null)
             {
                 return;
@@ -535,12 +556,78 @@ namespace AJut.UX.Docking
             {
                 this.LiveDrag = null;
                 this.IsZoneDragDropUnderway = false;
+                return;
+            }
+
+            // The tab or header this takes away is the one whose drag GTK is telling about right now, so it waits for the main loop
+            if (!subject.IsWholeTearoff)
+            {
+                GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_DEFAULT, _LiftDragged);
+            }
+
+            bool _LiftDragged ()
+            {
+                // An exception let out of an idle callback ends the app
+                try
+                {
+                    this.LiftDragged(drag);
+                }
+                catch (Exception exc)
+                {
+                    Logger.LogError("DockingManager: Could not take what is dragged out of its zone", exc);
+                }
+
+                return GLib.Constants.SOURCE_REMOVE;
+            }
+        }
+
+        private void LiftDragged (DockDrag drag)
+        {
+            // The app can have closed it already, or ended the drag
+            DockingContentAdapterModel panel = drag.Dragged.Panel;
+            DockZoneViewModel source = (panel != null) ? panel.Location : drag.Dragged.Zone;
+            if ((this.LiveDrag != drag) || (source == null) || !this.IsInAnyTree(source))
+            {
+                return;
+            }
+
+            DockDragOrigin origin = (panel != null) ? DockDragOrigin.ForPanel(panel) : DockDragOrigin.ForZone(source);
+            DockZoneSize size = source.UI?.RenderSize ?? DockDragRules.kFallbackPanelSize;
+
+            // The keyboard is most likely in what is about to go, and a window whose keyboard went with it hears no Escape
+            drag.Dragged.SourceWindow.SetFocus(null);
+            DockZoneViewModel lifted = this.Lift(source, panel);
+            if (lifted != null)
+            {
+                drag.Lift(lifted, origin, size);
+            }
+        }
+
+        // Calls off the drag going on, if there is one, and puts back what is dragged before it returns. A drag that ends by itself waits
+        //  for the main loop, which is too late for whatever comes next here. The windows are left as they are: one can be closing.
+        private void CallOffLiveDragNow ()
+        {
+            DockDrag drag = this.LiveDrag;
+            if (drag == null)
+            {
+                return;
+            }
+
+            drag.CallOff();
+            m_isLeavingWindowsAlone = true;
+            try
+            {
+                this.OnDragOver(drag);
+            }
+            finally
+            {
+                m_isLeavingWindowsAlone = false;
             }
         }
 
         private void OnDragOver (DockDrag drag)
         {
-            // One that was called off by the start of another has nothing left to do, and must not end the other
+            // One that was called off at once has been through here already
             if (this.LiveDrag != drag)
             {
                 return;
@@ -549,51 +636,89 @@ namespace AJut.UX.Docking
             this.LiveDrag = null;
             try
             {
-                // What is dragged stays docked until now, so the app can have closed it, or moved it to another zone, in the meantime
-                DockZoneViewModel source = (drag.Dragged.Panel != null) ? drag.Dragged.Panel.Location : drag.Dragged.Zone;
-                if ((source == null) || !this.IsInAnyTree(source))
+                if (drag.Dragged.IsWholeTearoff)
                 {
-                    Logger.LogInfo("DockingManager: What was dragged closed before it was let go, so there is nothing to move");
-                    return;
+                    this.EndTearoffDrag(drag);
                 }
-
-                switch (drag.Outcome)
+                else
                 {
-                    case eDockDragOutcome.Dock:
-                        this.Dock(drag, source);
-                        break;
-
-                    case eDockDragOutcome.TearOff when drag.Dragged.IsWholeTearoff:
-                        this.MoveTearoff(drag);
-                        break;
-
-                    case eDockDragOutcome.TearOff:
-                        this.TearOff(drag.Dragged.Panel, source, drag.ReleasedAt, drag.Dragged.PressInZone);
-                        break;
+                    this.PutDown(drag);
                 }
             }
             finally
             {
                 this.IsZoneDragDropUnderway = false;
+                Action save = m_saveAfterDrag;
+                m_saveAfterDrag = null;
+                if (save != null)
+                {
+                    this.RunAfterLayoutChangesSettle(save);
+                }
             }
         }
 
-        // Tears a panel off, or with none the whole zone, into a window at the pointer
-        private void TearOff (DockingContentAdapterModel panel, DockZoneViewModel zone, DockPoint? pointer, DockPoint? pressInZone)
+        // All there is in a tearoff window, which is still in it
+        private void EndTearoffDrag (DockDrag drag)
+        {
+            if (!this.IsInAnyTree(drag.Dragged.Zone))
+            {
+                Logger.LogInfo("DockingManager: What was dragged closed before it was let go, so there is nothing to move");
+            }
+            else if (drag.Outcome == eDockDragOutcome.TearOff)
+            {
+                this.MoveTearoff(drag);
+            }
+            else if ((drag.Outcome == eDockDragOutcome.Dock) && (drag.DropWindow != drag.Dragged.SourceWindow))
+            {
+                // Onto itself is nowhere new
+                this.CommitDrop(drag.DropZone, drag.Dragged.Zone, drag.DropDirection, drag.Dragged.SourceWindow, drag.DropWindow);
+            }
+        }
+
+        // What was lifted out of its zone as the drag started goes where it was let go: into a zone, into a window, or back. Nothing is left in
+        //  it when the app closed it in the meantime.
+        private void PutDown (DockDrag drag)
+        {
+            DockZoneViewModel lifted = drag.Lifted;
+            if ((lifted == null) || (lifted.DockedContent.Count == 0))
+            {
+                Logger.LogInfo("DockingManager: What was dragged closed before it was let go, so there is nothing to move");
+                return;
+            }
+
+            // The window it was dragged from still has whatever else was in it, so there is none to close: the root window stands for none,
+            //  since a drop never closes that
+            if ((drag.Outcome == eDockDragOutcome.Dock) && this.IsInAnyTree(drag.DropZone))
+            {
+                this.CommitDrop(drag.DropZone, lifted, drag.DropDirection, this.RootWindow, drag.DropWindow);
+                return;
+            }
+
+            if ((drag.Outcome == eDockDragOutcome.TearOff)
+                && this.OpenTearoff(lifted, drag.LiftedSize, drag.ReleasedAt, drag.Dragged.PressInZone))
+            {
+                return;
+            }
+
+            // Called off, or there was no getting it to where it was let go. Where it was can be gone as well, closed by the app.
+            if (!this.ReturnCanceledDrag(drag.Origin, lifted, this.RootWindow))
+            {
+                this.OpenTearoff(lifted, drag.LiftedSize, drag.ReleasedAt, drag.Dragged.PressInZone);
+            }
+        }
+
+        // Opens a window at the pointer for a zone that is in none
+        private bool OpenTearoff (DockZoneViewModel zone, DockZoneSize size, DockPoint? pointer, DockPoint? pressInZone)
+        {
+            return !this.DoGroupTearoffCore(zone, this.PlaceTearoff(size, pointer, pressInZone)).HasErrors;
+        }
+
+        private DockWindowBounds PlaceTearoff (DockZoneSize size, DockPoint? pointer, DockPoint? pressInZone)
         {
             // The header is the top of the zone, which sits under the new window's title bar
             DockPoint? cursorOffset = pressInZone.HasValue ? new DockPoint(pressInZone.Value.X, pressInZone.Value.Y + MeasureTearoffTitleBar()) : null;
-            DockZoneSize size = zone.UI?.RenderSize ?? DockDragRules.kFallbackPanelSize;
             DockTearoffPlacement placement = DockDragRules.PlaceTearoff(size, pointer ?? default, cursorOffset, this.RootWindow.GetScaleFactor());
-            var bounds = new DockWindowBounds(placement.Origin.X, placement.Origin.Y, placement.Width, placement.Height);
-            if (panel != null)
-            {
-                this.DoTearoffCore(panel.Display, bounds);
-            }
-            else
-            {
-                this.DoGroupTearoffCore(zone, bounds);
-            }
+            return new DockWindowBounds(placement.Origin.X, placement.Origin.Y, placement.Width, placement.Height);
         }
 
         // A tearoff let go away from every zone is already a window of its own, so it only goes to where it was let go
@@ -606,62 +731,6 @@ namespace AJut.UX.Docking
                 DockPoint press = drag.Dragged.PressInZone.Value;
                 var topLeft = new DockPoint(drag.ReleasedAt.Value.X - (press.X * scale), drag.ReleasedAt.Value.Y - ((press.Y + MeasureTitleBar(window)) * scale));
                 WindowPlacement.Current.Move(window, topLeft);
-            }
-        }
-
-        // The other stacks tear what is dragged off as the drag starts, so by the drop it is the root zone of a window, and the drop puts
-        //  that zone into the target and closes the window. Here it is still in its zone. It is taken out into a zone of its own first,
-        //  with no window, and goes the same way from there.
-        private void Dock (DockDrag drag, DockZoneViewModel source)
-        {
-            DockZoneViewModel target = drag.DropZone;
-            if (drag.Dragged.IsWholeTearoff)
-            {
-                // Onto itself is nowhere new
-                if (drag.DropWindow != drag.Dragged.SourceWindow)
-                {
-                    this.CommitDrop(target, source, drag.DropDirection, drag.Dragged.SourceWindow, drag.DropWindow);
-                }
-
-                return;
-            }
-
-            // 1. A zone, or the only panel in one, dropped on that same zone is where it already is
-            DockingContentAdapterModel panel = drag.Dragged.Panel;
-            if ((target == source) && ((panel == null) || (source.DockedContent.Count == 1)))
-            {
-                return;
-            }
-
-            // 2. A zone leaving a split of two folds that split away. What is left of it, the other half, takes the split's place. In the
-            //     root of a window it is the other way around: that zone stays, and takes in what the other half held. A drop on whichever
-            //     of the two goes is one on the other.
-            DockZoneViewModel split = ((panel == null) || (source.DockedContent.Count == 1)) ? source.Parent : null;
-            DockZoneViewModel otherHalf = (split?.Children.Count == 2) ? split.Children.First(z => z != source) : null;
-            DockDragOrigin origin = (panel != null) ? DockDragOrigin.ForPanel(panel) : DockDragOrigin.ForZone(source);
-            DockZoneViewModel lifted = this.Lift(source, panel);
-            if (lifted == null)
-            {
-                return;
-            }
-
-            if ((otherHalf != null) && !this.IsInAnyTree(target))
-            {
-                target = (target == otherHalf) ? split
-                    : (target == split) ? otherHalf
-                    : target;
-            }
-
-            // 3. The window it was dragged from still has whatever else was in it, so there is none to close: the root window stands for
-            //     none, since a drop never closes that
-            if (this.IsInAnyTree(target))
-            {
-                this.CommitDrop(target, lifted, drag.DropDirection, this.RootWindow, drag.DropWindow);
-            }
-            else
-            {
-                Logger.LogError("DockingManager: The zone a panel was dropped on is gone, so the panel goes back where it was");
-                this.ReturnCanceledDrag(origin, lifted, this.RootWindow);
             }
         }
 

@@ -12,8 +12,9 @@ namespace AJut.UX.Docking
     /// what GTK says how the drag ended (<see cref="DockDragOutcome"/>). The docking manager does what follows from that.
     /// </summary>
     /// <remarks>
-    /// What is dragged stays where it is, faded, until the drag is over, and a small picture of its title follows the pointer. A
-    /// window that followed the pointer, as on the other stacks, can't be done where an app may not place its windows.
+    /// A small picture of its title follows the pointer, rather than a window of its own as on the other stacks, which can't be done
+    /// where an app may not place its windows. The docking manager takes what is dragged out of its zone as the drag starts
+    /// (<see cref="Lift"/>). A whole tearoff window stays where it is, faded, since it is its surface that GTK runs the drag from.
     /// </remarks>
     internal sealed class DockDrag : IDockDragSessionHost<DockZoneView, DockDropOverlayView.InsertionWidget, Gtk.Window>
     {
@@ -23,7 +24,7 @@ namespace AJut.UX.Docking
         // GNOME's compositor takes a drop of this over the empty desktop, where it would otherwise look like the drag was refused
         private const string kDesktopDropType = "application/x-rootwindow-drop";
 
-        // What is dragged fades to this where it is
+        // A whole tearoff fades to this where it is
         private const double kSourceOpacity = 0.65;
 
         // The rate the shared session counts its ticks at
@@ -33,6 +34,7 @@ namespace AJut.UX.Docking
         private readonly DockDragOutcome m_outcome;
         private readonly Action<DockDrag> m_onOver;
         private readonly Gtk.Widget m_dimmed;
+        private readonly IDockingManager m_manager;
         private DragHold m_hold;
         private Gtk.Widget m_picture;
         private Gtk.Window m_pointerWindow;
@@ -42,13 +44,16 @@ namespace AJut.UX.Docking
 
         // ===========[ Setup/Construction/Teardown ]===================================
         /// <param name="subject">What is dragged</param>
-        /// <param name="dimmed">What to fade while it is</param>
+        /// <param name="dimmed">What to fade while it is, or null for nothing</param>
         /// <param name="onOver">Told once, on the main loop, after the drag is over. Read <see cref="Outcome"/> and the drop from it.</param>
         public DockDrag (Subject subject, Gtk.Widget dimmed, Action<DockDrag> onOver)
         {
             this.Dragged = subject;
             m_dimmed = dimmed;
             m_onOver = onOver;
+
+            // A zone that folds away as it is dragged no longer knows its manager
+            m_manager = subject.Zone.Manager;
             m_session = new DockDragSession<DockZoneView, DockDropOverlayView.InsertionWidget, Gtk.Window>(this);
             m_outcome = new DockDragOutcome(WindowPlacement.Current.CanPlaceWindows);
         }
@@ -86,7 +91,7 @@ namespace AJut.UX.Docking
                 icon.SetChild(m_picture);
             }
 
-            m_dimmed.SetOpacity(kSourceOpacity);
+            m_dimmed?.SetOpacity(kSourceOpacity);
             GLib.Functions.TimeoutAdd(GLib.Constants.PRIORITY_DEFAULT, kTickMilliseconds, this.OnTick);
             return true;
         }
@@ -130,6 +135,15 @@ namespace AJut.UX.Docking
         /// <summary>What is dragged</summary>
         public Subject Dragged { get; }
 
+        /// <summary>What was dragged, once it is out of its zone, in a zone of its own that is in no window. Null until then, and for a whole tearoff.</summary>
+        public DockZoneViewModel Lifted { get; private set; }
+
+        /// <summary>Where <see cref="Lifted"/> was, for a drag that is called off</summary>
+        public DockDragOrigin Origin { get; private set; }
+
+        /// <summary>How big the zone it was in was, for a window of its own</summary>
+        public DockZoneSize LiftedSize { get; private set; }
+
         /// <summary>How it ended</summary>
         public eDockDragOutcome Outcome => m_outcome.Outcome;
 
@@ -146,6 +160,14 @@ namespace AJut.UX.Docking
         public DockPoint? ReleasedAt { get; private set; }
 
         // ===========[ Public Interface Methods ]===================================
+        /// <summary>What is dragged was taken out of its zone</summary>
+        public void Lift (DockZoneViewModel lifted, DockDragOrigin origin, DockZoneSize size)
+        {
+            this.Lifted = lifted;
+            this.Origin = origin;
+            this.LiftedSize = size;
+        }
+
         /// <summary>It came over one of the docking windows, which GTK makes a new drop of each time. That is kept until the drag is over.</summary>
         public void Enter (Gdk.Drop drop) => m_hold.Keep(drop);
 
@@ -208,7 +230,7 @@ namespace AJut.UX.Docking
         public void ShowDropTarget (DockZoneView zone, bool isTarget) => zone.ShowDropOverlay(isTarget);
         public void EngageWidget (DockDropOverlayView.InsertionWidget widget, bool isEngaged) => widget.IsEngaged = isEngaged;
 
-        // There is no window following the pointer to see through. What is dragged is faded for the whole drag instead.
+        // There is no window following the pointer to see through
         public void DimDragSource (bool isDimmed)
         {
         }
@@ -239,7 +261,7 @@ namespace AJut.UX.Docking
         {
             inZone = default;
             Gtk.Widget widget = window.Pick(point.X, point.Y, Gtk.PickFlags.Insensitive);
-            while ((widget != null) && ((widget is not DockZoneView candidate) || (candidate.ViewModel.Manager != this.Dragged.Zone.Manager)))
+            while ((widget != null) && ((widget is not DockZoneView candidate) || (candidate.ViewModel.Manager != m_manager)))
             {
                 widget = widget.GetParent();
             }
@@ -275,7 +297,7 @@ namespace AJut.UX.Docking
             m_isOver = true;
             this.ReleasedAt = WindowPlacement.Current.TryGetPointer(out DockPoint pointer) ? pointer : null;
             m_session.End();
-            m_dimmed.SetOpacity(1.0);
+            m_dimmed?.SetOpacity(1.0);
 
             // After Escape GTK carries on with its drag until the button comes up, with nothing left to show for it
             m_picture.SetVisible(false);

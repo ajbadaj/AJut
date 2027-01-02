@@ -71,6 +71,7 @@ namespace AJut.UX.Controls
             m_popover.SetHasArrow(false);
             m_popover.SetHalign(Gtk.Align.Start);
             m_popover.SetPointingTo(new Gdk.Rectangle { X = (int)x, Y = (int)y, Width = 1, Height = 1 });
+            m_popover.LetGoOfWindowOnceClosed();
             m_popover.SetParent(m_owner);
             m_popover.Popup();
         }

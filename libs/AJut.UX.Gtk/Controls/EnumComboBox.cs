@@ -42,6 +42,12 @@ namespace AJut.UX.Controls
             m_dropDown = Gtk.DropDown.New(m_names, null);
             m_dropDown.OnNotify += WeakRelay.For<EnumComboBox, GObject.Object, GObject.Object.NotifySignalArgs>(this, OnDropDownNotify);
             m_dropDown.SetParent(this);
+
+            // GTK's drop-down makes its list with itself, and keeps it
+            for (Gtk.Widget child = m_dropDown.GetFirstChild(); child != null; child = child.GetNextSibling())
+            {
+                (child as Gtk.Popover)?.LetGoOfWindowOnceClosed();
+            }
         }
 
         // ===========[ Events ]================================================

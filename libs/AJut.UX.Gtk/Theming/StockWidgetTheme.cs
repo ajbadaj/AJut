@@ -248,6 +248,13 @@ namespace AJut.UX.Theming
             window.ajut-window.ajut-close-hover.csd:not(.maximized):not(.fullscreen):not(.solid-csd) {
               box-shadow: 0 3px 9px 1px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--ajut-AJut_ThemedWindowRootControl_CloseHoverBorderBrush);
             }
+            /* GTK's own dialogs. Their edge is black in dark, which runs together with the shadow into one thick border. */
+            window.csd:not(.ajut-window):not(.popup):not(.maximized):not(.fullscreen):not(.solid-csd) {
+              box-shadow: 0 3px 9px 1px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--ajut-AJut_Brush_WindowGlowBorder);
+            }
+            window.csd:backdrop:not(.ajut-window):not(.popup):not(.maximized):not(.fullscreen):not(.solid-csd) {
+              box-shadow: 0 3px 9px 1px rgba(0, 0, 0, 0.2), 0 0 0 1px var(--ajut-AJut_ThemedWindowRootControl_InactiveBorderBrush);
+            }
             window.ajut-window.solid-csd {
               border-color: var(--ajut-AJut_Brush_WindowGlowBorder);
               box-shadow: inset 0 0 0 4px var(--ajut-AJut_Brush_TitleBarBackground);

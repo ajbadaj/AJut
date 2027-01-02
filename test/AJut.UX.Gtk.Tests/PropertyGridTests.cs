@@ -317,6 +317,21 @@ namespace AJut.UX.Tests
         }
 
         [TestMethod]
+        public void PropertyGrid_RowMenuClosed_LetsGoOfItsWindowAndOpensAgain ()
+        {
+            this.ShowSettings();
+            GtkTestThread.Run(() => m_settings.Count = 9);
+            for (int opening = 0; opening < 2; ++opening)
+            {
+                Assert.IsTrue(GtkTestThread.Run(() => this.FindRowNow("Count").ShowMenu()));
+                GtkTestThread.WaitUntil(() => this.FindRowNow("Count").Menu.GetMapped(), "the menu opened");
+                GtkTestThread.Run(() => this.FindRowNow("Count").Menu.Popdown());
+                GtkTestThread.WaitUntil(() => !this.FindRowNow("Count").Menu.GetMapped(), "the menu closed");
+                PopoverCheck.WaitUntilClosedOnesAreLetGo(GtkTestThread.Run(() => this.FindRowNow("Count")));
+            }
+        }
+
+        [TestMethod]
         public void PropertyGrid_SetToDefault_FollowsTheValueAsItIsWhenTheMenuOpens ()
         {
             this.ShowSettings();

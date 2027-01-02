@@ -24,6 +24,12 @@ namespace AJut.UX.Controls
     // item's, as when a list reuses its rows, so it leaves no canceled edit behind for that item to
     // start from, even when the two items have the same text.
     //
+    // An edit goes on when the control is bound to another item under it, and a cancel then puts back
+    // that item's text. Only a binding can say so. Any other text set during an edit may be the same
+    // item's, written another way by its source, so a cancel still puts back what was there before
+    // the edit. To show another item without a binding, end the edit first. A new object made for the
+    // same item counts as another item, so a cancel then keeps what was typed until it was bound.
+    //
     // A read only EditableTextBlock never edits, and its text can still be selected and copied. With
     // no text the label shows NoTextSetMessage, faded and italic, and an edit that starts empty shows
     // it as the field's placeholder. While editing, the control is a text box well, outlined in the
@@ -59,6 +65,8 @@ namespace AJut.UX.Controls
         private bool m_isShowingText;
         private bool m_isComposing;
         private bool m_shouldFocusOnceShown;
+        private WeakReference<object> m_itemSource;
+        private string m_itemProperty;
         private string m_noTextSetMessage = kDefaultNoTextSetMessage;
         private eEditTextInstigator m_editTextInstigatorAction = eEditTextInstigator.DoubleClick;
 
@@ -243,7 +251,8 @@ namespace AJut.UX.Controls
         // ===========[ Properties ]============================================
         /// <summary>
         /// The text. While editing it follows every keystroke, as WPF's does. Set from code while not editing, it is a new item's text, and
-        /// an edit canceled before is not offered again.
+        /// an edit canceled before is not offered again. Set while editing, it shows in the field, and a cancel still puts back the text from
+        /// before the edit.
         /// </summary>
         public string Text
         {
@@ -445,6 +454,32 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        /// <summary>
+        /// Says that the text shown is <paramref name="source"/>'s <paramref name="propertyName"/>. When that is another item than the last one,
+        /// an edit going on goes back to this text, and not to the last item's.
+        /// </summary>
+        internal void NoteItem (object source, string propertyName)
+        {
+            bool isSameItem = (m_itemSource != null)
+                && m_itemSource.TryGetTarget(out object lastSource)
+                && ReferenceEquals(lastSource, source)
+                && (m_itemProperty == propertyName);
+            if (isSameItem)
+            {
+                return;
+            }
+
+            // Weak, or a control that is kept would keep the last item it showed
+            m_itemSource = new WeakReference<object>(source);
+            m_itemProperty = propertyName;
+            if (m_state.IsEditing)
+            {
+                m_state = new EditableTextState { Text = m_state.Text };
+                m_state.TryBeginEdit(isReadOnly: false);
+                this.RefreshPlaceholder();
+            }
+        }
+
         /// <summary>Has the next edit start from <see cref="Text"/>, not from what was typed in the last canceled one. An edit going on stays.</summary>
         internal void ForgetCanceledEdit ()
         {

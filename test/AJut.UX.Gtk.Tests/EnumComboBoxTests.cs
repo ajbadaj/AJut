@@ -1,6 +1,7 @@
 namespace AJut.UX.Tests
 {
     using System;
+    using System.Linq;
     using AJut.UX.CodeBinding;
     using AJut.UX.Controls;
     using AJut.UX.Theming;
@@ -51,6 +52,18 @@ namespace AJut.UX.Tests
             GtkTestThread.WaitUntil(() => Equals(m_comboBox.SelectedItem, eSampleShape.Triangle), "the pick selected it");
             Assert.AreEqual("Triangle", this.ReadShownText());
             Assert.AreEqual(1, m_changes);
+        }
+
+        [TestMethod]
+        public void List_Closed_LetsGoOfItsWindowAndOpensAgain ()
+        {
+            this.Show(eSampleShape.Square);
+            foreach (string name in new[] { "Triangle", "Circle" })
+            {
+                this.Pick(name);
+                GtkTestThread.WaitUntil(() => PopoverCheck.FindPopovers(m_comboBox).All(list => !list.GetMapped()), "the list closed");
+                PopoverCheck.WaitUntilClosedOnesAreLetGo(m_comboBox);
+            }
         }
 
         [TestMethod]
