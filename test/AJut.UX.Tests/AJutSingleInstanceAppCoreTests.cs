@@ -16,8 +16,6 @@ namespace AJut.UX.Tests
     /// care whether its two ends are in one process
     /// </summary>
     [TestClass]
-    [OSCondition(OperatingSystems.Windows)]
-    [SupportedOSPlatform("windows")]
     public class AJutSingleInstanceAppCoreTests
     {
         // Far longer than any of it takes, so a slow machine is only slower
@@ -28,10 +26,25 @@ namespace AJut.UX.Tests
 
         private static readonly Action<Action> kRunRightAway = action => action();
 
+        private readonly List<string> m_keys = new List<string>();
+
+        [TestCleanup]
+        public void Cleanup ()
+        {
+            // An app has one lock file and leaves it. These would leave one each, for every run.
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (string key in m_keys)
+                {
+                    File.Delete($"{UnixInstanceLock.BuildPipePath(key)}.lock");
+                }
+            }
+        }
+
         [TestMethod]
         public void AJutSingleInstanceApp_SecondCopy_GivesItsLaunchToTheFirstAndEnds ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
             first.StartDelivering(kRunRightAway);
@@ -48,8 +61,8 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_DifferentKeys_AreDifferentApps ()
         {
-            using AJutSingleInstanceAppCore one = MakeCopy(NewKey(), kShortTimeout);
-            using AJutSingleInstanceAppCore other = MakeCopy(NewKey(), kShortTimeout);
+            using AJutSingleInstanceAppCore one = MakeCopy(this.NewKey(), kShortTimeout);
+            using AJutSingleInstanceAppCore other = MakeCopy(this.NewKey(), kShortTimeout);
             Assert.IsTrue(one.TryClaim());
             Assert.IsTrue(other.TryClaim());
         }
@@ -58,7 +71,7 @@ namespace AJut.UX.Tests
         public void AJutSingleInstanceApp_CopiesStartedTogether_ExactlyOneIsFirstAndHearsFromTheRest ()
         {
             const int kCopyCount = 8;
-            string key = NewKey();
+            string key = this.NewKey();
             var launches = new BlockingCollection<AnotherLaunchEventArgs>();
             AJutSingleInstanceAppCore[] copies = Enumerable.Range(0, kCopyCount)
                 .Select(index => MakeCopy(key, kPlentyOfTime, index.ToString()))
@@ -91,7 +104,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public async Task AJutSingleInstanceApp_LaunchBeforeTheAppIsListening_IsHeldUntilItIs ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             Assert.IsTrue(first.TryClaim());
 
@@ -107,7 +120,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_HungApp_IsReportedAndItsLateLaunchIsNotRaised ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             var hungUIThread = new BlockingCollection<Action>();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
@@ -135,7 +148,7 @@ namespace AJut.UX.Tests
         [DataRow(eUnansweredLaunchResponse.RunAnyway, true)]
         public void AJutSingleInstanceApp_HungApp_TheCallbackDecides (eUnansweredLaunchResponse response, bool startsUp)
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using AJutSingleInstanceAppCore first = MakeCopy(key, kShortTimeout);
             Assert.IsTrue(first.TryClaim());
 
@@ -157,7 +170,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_TryAgainAfterTheHungAppIsGone_IsFirst ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             AJutSingleInstanceAppCore first = MakeCopy(key, kShortTimeout);
             Assert.IsTrue(first.TryClaim());
 
@@ -183,7 +196,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_RunningCopyClosesWhileAsked_TheNewOneTakesOver ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             var closingUIThread = new BlockingCollection<Action>();
             var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             CollectLaunches(first);
@@ -212,7 +225,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_LaunchWithAnAttachment_IsSentOnceTheFirstIsReadyAndStaysUntilItIsHandled ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             string sent = null;
             bool isReady = false;
             bool wasReadyWhenSent = false;
@@ -265,7 +278,7 @@ namespace AJut.UX.Tests
             const byte kAttachmentDone = 1;
             byte[] kAnswers = { 2, 1, 3 }; // send the attachment, the launch is taken, the handlers are done with it
 
-            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(NewKey()))
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(this.NewKey()))
             {
                 StuckClientLimit = kPlentyOfTime,
                 ReceiveAttachment = async (launch, letItBeSent) =>
@@ -290,10 +303,11 @@ namespace AJut.UX.Tests
             answers.Add((byte)slow.ReadByte());
             CollectionAssert.AreEqual(kAnswers, answers);
         }
+
         [TestMethod]
         public void AJutSingleInstanceApp_AttachmentThatCannotBeSent_TheLaunchStillArrives ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key))
             {
                 ReceiveAttachment = async (launch, letItBeSent) =>
@@ -317,7 +331,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_JunkOnThePipe_IsDroppedAndTheNextLaunchArrives ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
             first.StartDelivering(kRunRightAway);
@@ -339,7 +353,7 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void AJutSingleInstanceApp_ClientThatConnectsAndSendsNothing_IsDroppedForTheNextLaunch ()
         {
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key)) { StuckClientLimit = kShortTimeout };
             BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
             first.StartDelivering(kRunRightAway);
@@ -358,7 +372,7 @@ namespace AJut.UX.Tests
         public void AJutSingleInstanceApp_ClientsThatConnectAndLeave_DoNotStopLaterLaunches ()
         {
             const int kVisitCount = 10;
-            string key = NewKey();
+            string key = this.NewKey();
             using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key));
             BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
             first.StartDelivering(kRunRightAway);
@@ -374,10 +388,12 @@ namespace AJut.UX.Tests
             Assert.AreEqual("real", launches.Single().Arguments.Single());
         }
 
+        // Only Windows holds a client's leaving against the next one
         [TestMethod]
+        [OSCondition(OperatingSystems.Windows)]
         public async Task AJutSingleInstanceApp_ClientThatLeftBeforeTheFirstWait_DoesNotStopLaterOnes ()
         {
-            string pipeName = NewKey();
+            string pipeName = this.NewKey();
             using var pipe = new NamedPipeServerStream(
                 pipeName,
                 PipeDirection.InOut,
@@ -395,7 +411,156 @@ namespace AJut.UX.Tests
             await nextClient;
         }
 
-        private static string NewKey () => $"AJut tests {Guid.NewGuid()}";
+        // ------ The Mac and Linux, where a lock file decides who is first and the pipe is a file too
+
+        [TestMethod]
+        [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+        [UnsupportedOSPlatform("windows")]
+        public void AJutSingleInstanceApp_FilesLeftByACopyThatWasKilled_AreTakenOver ()
+        {
+            string key = this.NewKey();
+            using AJutSingleInstanceAppCore next = MakeCopy(key, kShortTimeout);
+            File.WriteAllText(next.PipeName, String.Empty);
+            File.WriteAllText($"{next.PipeName}.lock", String.Empty);
+
+            // As far as this copy can use it, what one run with sudo leaves
+            File.SetUnixFileMode($"{next.PipeName}.lock", UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            Assert.IsTrue(next.TryClaim());
+
+            BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(next);
+            next.StartDelivering(kRunRightAway);
+            using AJutSingleInstanceAppCore second = MakeCopy(key, kPlentyOfTime, "real");
+            Assert.IsFalse(second.TryClaim());
+            Assert.AreEqual("real", launches.Take().Arguments.Single());
+        }
+
+        [TestMethod]
+        [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+        [DataRow("no such folder/app", DisplayName = "The folder isn't there")]
+        [DataRow("a name that is far too long for the address of a socket, which has room for about a hundred characters with the folder", DisplayName = "No socket can have the name")]
+        public void AJutSingleInstanceApp_NowhereToKeepTheFiles_TheAppStartsAnyway (string name)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()} {name}");
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(this.NewKey())) { PipeName = path };
+            using var second = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(this.NewKey())) { PipeName = path };
+            try
+            {
+                Assert.IsTrue(first.TryClaim());
+                Assert.IsTrue(second.TryClaim());
+            }
+            finally
+            {
+                if (File.Exists($"{path}.lock"))
+                {
+                    File.Delete($"{path}.lock");
+                }
+            }
+        }
+
+        [TestMethod]
+        [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+        [UnsupportedOSPlatform("windows")]
+        public void AJutSingleInstanceApp_LockFileOfAnotherUser_IsReportedAsAccessDenied ()
+        {
+            if (Environment.IsPrivilegedProcess)
+            {
+                Assert.Inconclusive("Nothing is off limits to root");
+            }
+
+            var calls = new List<UnansweredLaunch>();
+            using var copy = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(this.NewKey())
+            {
+                AnswerTimeout = kShortTimeout,
+                OnRunningAppNotAnswering = unanswered =>
+                {
+                    calls.Add(unanswered);
+                    return eUnansweredLaunchResponse.EndThisCopy;
+                },
+            });
+
+            // What a file made by root with these rights is to anybody else
+            string lockFile = $"{copy.PipeName}.lock";
+            File.WriteAllText(lockFile, String.Empty);
+            File.SetUnixFileMode(lockFile, UnixFileMode.None);
+            try
+            {
+                Assert.IsFalse(copy.TryClaim());
+                Assert.AreEqual(new UnansweredLaunch(eUnansweredLaunchReason.AccessDenied, null), calls.Single());
+            }
+            finally
+            {
+                File.Delete(lockFile);
+            }
+        }
+
+        [TestMethod]
+        [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+        public void AJutSingleInstanceApp_LaunchThatGaveUpWhileInLine_IsNotRaised ()
+        {
+            string key = this.NewKey();
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key)) { StuckClientLimit = kPlentyOfTime };
+            BlockingCollection<AnotherLaunchEventArgs> launches = CollectLaunches(first);
+            first.StartDelivering(kRunRightAway);
+            Assert.IsTrue(first.TryClaim());
+
+            // Everything the one in line sent is there to be read once the one ahead of it lets go, though it has left
+            using (var ahead = new NamedPipeClientStream(".", first.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly))
+            {
+                ahead.Connect(kPlentyOfTime);
+                SendRaw(first.PipeName, LaunchMessage.Write(new[] { "gave up" }, "/"));
+            }
+
+            using AJutSingleInstanceAppCore second = MakeCopy(key, kPlentyOfTime, "real");
+            Assert.IsFalse(second.TryClaim());
+            Assert.AreEqual("real", launches.Single().Arguments.Single());
+        }
+
+        [TestMethod]
+        public void AJutSingleInstanceApp_StartupToken_IsInUseByTheTimeTheEventIsRaised ()
+        {
+            string key = this.NewKey();
+            string tokenInUse = null;
+            string tokenWhenRaised = null;
+            using var first = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key)) { UseStartupToken = token => tokenInUse = token };
+            first.AnotherLaunchArrived += (sender, e) => tokenWhenRaised = tokenInUse;
+            first.StartDelivering(kRunRightAway);
+            Assert.IsTrue(first.TryClaim());
+
+            using var second = new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key) { AnswerTimeout = kPlentyOfTime }, new[] { "real" }, "/")
+            {
+                FindStartupToken = () => "the token",
+            };
+            Assert.IsFalse(second.TryClaim());
+            Assert.AreEqual("the token", tokenWhenRaised);
+        }
+
+        [TestMethod]
+        [DataRow("/Apps/My.app", "/Apps/My.app/Contents/MonoBundle/", true, DisplayName = "A Mac app, moved to its .app folder")]
+        [DataRow("/", "/Apps/My.app/Contents/MonoBundle/", false, DisplayName = "A Mac app that wasn't moved")]
+        [DataRow("/Apps/My.app", "/Apps/My.app.old/Contents/MonoBundle/", false, DisplayName = "Another app's folder")]
+        [DataRow("/usr/share", "/opt/my-app/", false, DisplayName = "Linux")]
+        public void AJutSingleInstanceApp_WorkingFolder_IsWhereTheStarterWasOnlyWhenTheAppWasMoved (string current, string program, bool isStarters)
+        {
+            string starters = Path.GetTempPath();
+            Assert.AreEqual(isStarters ? starters : current, AJutSingleInstanceAppCore.DetermineWorkingFolder(current, program, starters));
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("not/rooted")]
+        [DataRow("/no such folder")]
+        public void AJutSingleInstanceApp_WorkingFolderTheStarterDidNotGive_IsLeftAsItIs (string starters)
+        {
+            const string kCurrent = "/Apps/My.app";
+            Assert.AreEqual(kCurrent, AJutSingleInstanceAppCore.DetermineWorkingFolder(kCurrent, "/Apps/My.app/Contents/MonoBundle/", starters));
+        }
+
+        private string NewKey ()
+        {
+            string key = $"AJut tests {Guid.NewGuid()}";
+            m_keys.Add(key);
+            return key;
+        }
 
         private static AJutSingleInstanceAppCore MakeCopy (string key, TimeSpan answerTimeout, params string[] arguments)
             => new AJutSingleInstanceAppCore(new AJutSingleInstanceAppConfig(key) { AnswerTimeout = answerTimeout }, arguments, @"C:\from here");

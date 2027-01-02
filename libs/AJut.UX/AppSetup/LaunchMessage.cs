@@ -16,21 +16,30 @@ namespace AJut.UX
         public const int kHeaderSize = 2 * sizeof(int);
 
         /// <summary>
-        /// The most a body can be. Windows stops a command line at 32,767 characters and a folder's path at about the same,
-        /// at two bytes each, and every argument adds the four bytes of its length: all of it fits with room over.
+        /// The most a body can be. Linux has the longest command lines: 6 MB at most, which it counts as a byte or more for each
+        /// character and nine for each argument. Here those are two and four, so none of them comes to more than 12 MB.
         /// </summary>
-        public const int kMaxBodySize = 256 * 1024;
+        public const int kMaxBodySize = 16 * 1024 * 1024;
 
-        // "AJL1". The last character is the format's version, since two builds of an app can have different AJut versions.
+        // "AJL1". The last character is the format's version, since two builds of an app can have different AJut versions, such as
+        //  while it is being updated. A running copy drops what it can't read and goes on, and the copy that sent it gets no
+        //  answer, which its AnswerTimeout is for. So neither can harm the other, but a change to what every launch sends still
+        //  has to be one that older versions can read.
         private const int kMarker = 0x314C4A41;
+
+        // What the first number in the body says about the rest. Windows never sends a startup token, so what it sends is what
+        //  versions from before there were any expect.
+        private const int kHasAttachment = 1;
+        private const int kHasStartupToken = 2;
 
         // ===========[ Public Interface Methods ]===================================
 
         /// <summary>The whole message, header included</summary>
         /// <param name="hasAttachment">Something more goes to the running copy by another way, see <see cref="AJutSingleInstanceAppCore.FindAttachment"/></param>
-        public static byte[] Write (IReadOnlyList<string> arguments, string workingFolder, bool hasAttachment = false)
+        /// <param name="startupToken">See <see cref="AJutSingleInstanceAppCore.FindStartupToken"/></param>
+        public static byte[] Write (IReadOnlyList<string> arguments, string workingFolder, bool hasAttachment = false, string? startupToken = null)
         {
-            int bodySize = (2 * sizeof(int)) + SizeOf(workingFolder);
+            int bodySize = (2 * sizeof(int)) + SizeOf(workingFolder) + ((startupToken == null) ? 0 : SizeOf(startupToken));
             foreach (string argument in arguments)
             {
                 bodySize += SizeOf(argument);
@@ -40,12 +49,17 @@ namespace AJut.UX
             Span<byte> remaining = message;
             WriteInt(ref remaining, kMarker);
             WriteInt(ref remaining, bodySize);
-            WriteInt(ref remaining, hasAttachment ? 1 : 0);
+            WriteInt(ref remaining, (hasAttachment ? kHasAttachment : 0) | ((startupToken == null) ? 0 : kHasStartupToken));
             WriteText(ref remaining, workingFolder);
             WriteInt(ref remaining, arguments.Count);
             foreach (string argument in arguments)
             {
                 WriteText(ref remaining, argument);
+            }
+
+            if (startupToken != null)
+            {
+                WriteText(ref remaining, startupToken);
             }
 
             return message;
@@ -63,11 +77,12 @@ namespace AJut.UX
         }
 
         /// <summary>The launch a body holds, or false for a body that does not add up</summary>
-        public static bool TryReadBody (ReadOnlySpan<byte> body, [NotNullWhen(true)] out AnotherLaunchEventArgs? launch, out bool hasAttachment)
+        public static bool TryReadBody (ReadOnlySpan<byte> body, [NotNullWhen(true)] out AnotherLaunchEventArgs? launch, out bool hasAttachment, out string? startupToken)
         {
             launch = null;
-            bool isLongEnough = TryReadInt(ref body, out int attachmentFlag);
-            hasAttachment = attachmentFlag == 1;
+            startupToken = null;
+            bool isLongEnough = TryReadInt(ref body, out int whatElse);
+            hasAttachment = (whatElse & kHasAttachment) != 0;
             if (!isLongEnough
                 || !TryReadText(ref body, out string? workingFolder)
                 || !TryReadInt(ref body, out int argumentCount))
@@ -90,6 +105,11 @@ namespace AJut.UX
                 }
 
                 arguments[index] = argument;
+            }
+
+            if (((whatElse & kHasStartupToken) != 0) && !TryReadText(ref body, out startupToken))
+            {
+                return false;
             }
 
             if (!body.IsEmpty)
