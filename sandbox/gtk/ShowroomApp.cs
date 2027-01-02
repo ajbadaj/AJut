@@ -1,5 +1,6 @@
 namespace AJutShowRoomGtk
 {
+    using System.Collections.ObjectModel;
     using AJut;
     using AJut.UX;
     using AJut.UX.Theming;
@@ -30,6 +31,9 @@ namespace AJutShowRoomGtk
                 }
             }
         }
+
+        /// <summary>What other copies of the showroom were started with, newest first, for the Single Instance page</summary>
+        public static ObservableCollection<string> OtherLaunches { get; } = new ObservableCollection<string>();
 
         // ===========[ Public Interface Methods ]==============================
         /// <summary>App setup: the app data folder (shared with the other showrooms), logging and exception reporting</summary>
