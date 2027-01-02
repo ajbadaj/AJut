@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Shows a control on this page, takes it out, drops it without Dispose, and says whether it was collected. Collected is the pass; still alive means something it holds leads back to it." />
+            android:text="Shows ten of a control on this page, one after another, takes each out, drops it without Dispose, and says how many are still alive. None is the pass. About ten, all three times, means something they hold leads back to them. One that goes once another text field has the focus was the input method's, not a leak." />
 
         <!-- A button per probe, from LeakProbePage's list -->
         <LinearLayout

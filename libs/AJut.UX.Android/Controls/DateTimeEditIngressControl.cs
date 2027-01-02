@@ -588,6 +588,7 @@ namespace AJut.UX.Controls
                     m_dateListener = new DateListener(this);
                     m_calendar = new DatePicker(context);
                     m_calendar.Init(shown.Year, shown.Month - 1, shown.Day, m_dateListener);
+                    FillWidth(m_calendar);
                     content.AddView(m_calendar);
                 }
 
@@ -597,7 +598,8 @@ namespace AJut.UX.Controls
                     // The clock the text is shown on, decided the same way, rather than the system's own 24-hour setting
                     m_timePicker.SetIs24HourView(Java.Lang.Boolean.ValueOf(!owner.m_controller.UsesTwelveHourClock));
                     this.ShowTimeOfDay(shown);
-                    var layout = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+                    FillWidth(m_timePicker);
+                    var layout = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
                     if (showsDate)
                     {
                         layout.TopMargin = (int)(MobileLook.DateTimeEditIngressControl.PickerSpacing * density);
@@ -609,16 +611,42 @@ namespace AJut.UX.Controls
 
                 this.ShowReadOnly(isReadOnly);
 
-                var scroller = new ScrollView(context);
-                scroller.AddView(content);
-
                 // 2. The dialog. However it goes away (Done, back, a tap outside, the control closing it) the dismiss
                 //    handler ends the edit.
+                //
+                // Android's TimePicker, and its DatePicker with the screen sideways, hold a place for a button row in their own
+                //  layout, for the platform's dialogs. A dialog that finds one in its view puts its buttons there in place of its
+                //  own row. With one picker that is where they belong: Done sits at the picker's foot, beside the time picker's
+                //  keyboard button. With both, the place found is somewhere in all that scrolls, and Done was off the screen. So
+                //  both go in only once the dialog has made its own row (Create), which stays under the scroller.
+                //  https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/com/android/internal/app/AlertController.java (resolvePanel)
+                bool needsItsOwnButtonRow = showsDate && showsTime;
+                var scroller = new ScrollView(context);
+                if (!needsItsOwnButtonRow)
+                {
+                    scroller.AddView(content);
+                }
+
                 m_dialog = new AlertDialog.Builder(context)
                     .SetView(scroller)!
                     .SetPositiveButton("Done", this.OnDoneClicked)!
                     .Create()!;
                 m_dialog.DismissEvent += this.OnDialogDismissed;
+
+                if (needsItsOwnButtonRow)
+                {
+                    m_dialog.Create();
+                    scroller.AddView(content);
+
+                    // A dialog looks at its view as it is made, and this one's was empty, so what it would have done for the
+                    //  pickers is done here: letting the keyboard come up, for the time picker's typed mode, and starting the
+                    //  focus in them while keys are in use
+                    m_dialog.Window?.ClearFlags(WindowManagerFlags.AltFocusableIm);
+                    if (!scroller.IsInTouchMode)
+                    {
+                        content.RequestFocus();
+                    }
+                }
             }
 
             public DatePicker? Calendar => m_calendar;
@@ -669,6 +697,33 @@ namespace AJut.UX.Controls
                 finally
                 {
                     m_isSyncing = false;
+                }
+            }
+
+            // Android's pickers are as wide as they want to be, so in a wider dialog a header stopped short of the far side, or
+            //  had a blank strip on both. Each picker is one layout in a frame, the header over the days or the clock, or beside
+            //  them with the screen sideways. That layout takes the whole width. Over, the header follows it and what is under it
+            //  is centered. Beside, a header that is only as wide as its text (the time's) takes what the clock leaves.
+            private static void FillWidth (FrameLayout picker)
+            {
+                if ((picker.GetChildAt(0) is not LinearLayout inside) || (inside.LayoutParameters is not ViewGroup.LayoutParams layout))
+                {
+                    return;
+                }
+
+                layout.Width = ViewGroup.LayoutParams.MatchParent;
+                inside.LayoutParameters = layout;
+                if (inside.Orientation == Android.Widget.Orientation.Vertical)
+                {
+                    inside.SetGravity(GravityFlags.CenterHorizontal);
+                }
+                else if ((inside.GetChildAt(0) is View header)
+                    && (header.LayoutParameters is LinearLayout.LayoutParams rest)
+                    && (rest.Width == ViewGroup.LayoutParams.WrapContent))
+                {
+                    rest.Width = 0;
+                    rest.Weight = 1f;
+                    header.LayoutParameters = rest;
                 }
             }
 
