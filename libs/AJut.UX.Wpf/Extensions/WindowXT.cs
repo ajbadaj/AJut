@@ -11,6 +11,56 @@ namespace AJut.UX
 
     public static class WindowXT
     {
+        private static readonly APUtilsRegistrationHelper APUtils = new APUtilsRegistrationHelper(typeof(WindowXT));
+
+        // Set from MinimizeToTray until the window next shows, whatever shows it
+        private static readonly DependencyProperty IsMarkedInTrayProperty = APUtils.Register(GetIsMarkedInTray, SetIsMarkedInTray);
+        private static bool GetIsMarkedInTray (DependencyObject obj) => (bool)obj.GetValue(IsMarkedInTrayProperty);
+        private static void SetIsMarkedInTray (DependencyObject obj, bool value) => obj.SetValue(IsMarkedInTrayProperty, value);
+
+        /// <summary>
+        /// Hides the window and its taskbar button, leaving the app running. The child windows of a <see cref="WindowManager"/>
+        /// built around it go with it. Does nothing to a window that isn't shown.
+        /// </summary>
+        /// <remarks>
+        /// To bring it back, such as when a <see cref="TrayIcon"/> is clicked, call <see cref="Window.Show"/> and then
+        /// <see cref="Window.Activate"/>. A maximized window is still maximized. Don't use
+        /// <see cref="SystemCommands.RestoreWindow"/>: WPF doesn't hear of it for a hidden window, and the window comes up empty.
+        /// </remarks>
+        public static void MinimizeToTray (this Window window)
+        {
+            if (!window.IsVisible)
+            {
+                return;
+            }
+
+            SetIsMarkedInTray(window, true);
+            window.IsVisibleChanged -= TrayWindow_OnIsVisibleChanged;
+            window.IsVisibleChanged += TrayWindow_OnIsVisibleChanged;
+            window.Hide();
+        }
+
+        /// <summary>Whether the window is minimized to the tray: hidden by <see cref="MinimizeToTray"/>, and not shown since</summary>
+        public static bool IsMinimizedToTray (this Window window) => GetIsMarkedInTray(window) && !window.IsVisible;
+
+        private static void TrayWindow_OnIsVisibleChanged (object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if ((bool)e.NewValue)
+            {
+                var window = (Window)sender;
+                window.IsVisibleChanged -= TrayWindow_OnIsVisibleChanged;
+                SetIsMarkedInTray(window, false);
+
+                // It can go to the tray while it is minimized, by Close in the taskbar's menu, and WPF shows it again as it
+                //  was. Nobody brings a window back to see it minimized. Setting WindowState would lose whether it was
+                //  maximized before that.
+                if (window.WindowState == WindowState.Minimized)
+                {
+                    SystemCommands.RestoreWindow(window);
+                }
+            }
+        }
+
         public static IntPtr GetHwnd (this DependencyObject src)
         {
             try

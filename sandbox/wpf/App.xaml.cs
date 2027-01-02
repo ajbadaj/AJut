@@ -23,6 +23,7 @@ namespace TheAJutShowRoom
         private ResourceDictionary m_controlThemes;
         private ResourceDictionary m_themesAreOff;
         private bool m_useThemes = true;
+        private bool m_showMinimizeToTrayButton;
 
         // ==================[ Construction ]========================
         static App ()
@@ -123,12 +124,28 @@ namespace TheAJutShowRoom
             }
         }
 
+        /// <summary>Whether the main window's button strip has its minimize to tray button, which the tray icon page turns on</summary>
+        public bool ShowMinimizeToTrayButton
+        {
+            get => m_showMinimizeToTrayButton;
+            set
+            {
+                if (m_showMinimizeToTrayButton != value)
+                {
+                    m_showMinimizeToTrayButton = value;
+                    this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowMinimizeToTrayButton)));
+                }
+            }
+        }
+
         // ==================[ Private Utilities ]========================
         private void OnAnotherLaunchArrived (object? sender, AnotherLaunchEventArgs e)
         {
             OtherLaunches.Insert(0, $"{DateTime.Now:T}   {e.Arguments.Count} argument(s): [{String.Join("] [", e.Arguments)}]   from {e.WorkingFolder}");
             if (this.MainWindow is Window window)
             {
+                // It may be in the tray, where activating it alone would give the focus to a window nobody can see
+                window.Show();
                 if (window.WindowState == WindowState.Minimized)
                 {
                     SystemCommands.RestoreWindow(window);

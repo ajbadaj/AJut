@@ -10,8 +10,25 @@
     <sys:String x:Key="AJut_Symbol_ChromeMinimize">&#xE921;</sys:String>
     <sys:String x:Key="AJut_Symbol_ChromeRestore" >&#xE923;</sys:String>
     <sys:String x:Key="AJut_Symbol_ChromeClose"   >&#xE8BB;</sys:String>
+    <sys:String x:Key="AJut_Symbol_ChromeMinimizeToTray">&#xE896;</sys:String>
     <sys:String x:Key="AJut_Symbol_ExitFullscreen">&#xE73F;</sys:String>
     <sys:String x:Key="AJut_Symbol_EnterFullscreen">&#xE740;</sys:String>
+
+    <!-- What draws every button's glyph. The minimize to tray glyph is as tall as the others but only 6 tenths as wide, so it is drawn
+         larger to read at their size. A render transform, so its button stays the size the others are. -->
+    <DataTemplate x:Key="AJut_DataTemplate_WindowChromeGlyph">
+        <TextBlock x:Name="Glyph" Text="{Binding}" RenderTransformOrigin="0.5,0.5"
+                   Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}"/>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding}" Value="{StaticResource AJut_Symbol_ChromeMinimizeToTray}">
+                <Setter TargetName="Glyph" Property="RenderTransform">
+                    <Setter.Value>
+                        <ScaleTransform ScaleX="1.4" ScaleY="1.4"/>
+                    </Setter.Value>
+                </Setter>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
 
     <Style x:Key="AJut_Style_WindowChromeButton" TargetType="{x:Type Button}">
         <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
@@ -35,13 +52,8 @@
                                           Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Center"
-                                          Content="{TemplateBinding Content}">
-                            <ContentPresenter.ContentTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
-                                </DataTemplate>
-                            </ContentPresenter.ContentTemplate>
-                        </ContentPresenter>
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{StaticResource AJut_DataTemplate_WindowChromeGlyph}"/>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -67,6 +79,7 @@
     <Style TargetType="{x:Type local:WindowChromeButtonStrip}">
 
         <Setter Property="CloseButtonGlyph" Value="{StaticResource AJut_Symbol_ChromeClose}"/>
+        <Setter Property="MinimizeToTrayButtonGlyph" Value="{StaticResource AJut_Symbol_ChromeMinimizeToTray}"/>
 
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="ButtonPadding" Value="12,6"/>
@@ -91,12 +104,15 @@
         <Setter Property="AllowMinimize" Value="True"/>
         <Setter Property="AllowMaximizeRestore" Value="True"/>
         <Setter Property="AllowFullscreen" Value="True"/>
+        <Setter Property="AllowMinimizeToTray" Value="False"/>
         <Setter Property="MinimizeToolTip" Value="Minimize"/>
         <Setter Property="MaximizeWindowedToolTip" Value="Maximize"/>
         <Setter Property="RestoreMaximizedWindowToolTip" Value="Restore Down"/>
         <Setter Property="EnterFullscreenToolTip" Value="Enter Fullscreen (cover all, including the task bar)"/>
         <Setter Property="LeaveFullscreenToolTip" Value="Exit Fullscreen"/>
         <Setter Property="CloseToolTip" Value="Close"/>
+        <Setter Property="MinimizeToTrayToolTip" Value="Minimize to tray"/>
+        <Setter Property="MinimizeToTrayUnavailableReason" Value="Not available while the app has no tray icon showing"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:WindowChromeButtonStrip}">
@@ -107,6 +123,54 @@
                         
                         <!-- =============[ Min\Max\Restore\Fullscren\Close ]============ -->
                         <StackPanel Margin="{TemplateBinding Padding}" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
+                            <!-- ==========[ Minimize to tray ]============== -->
+                            <!-- The title bar takes the mouse over anything disabled, whatever it is marked as, and no tooltip shows there.
+                                 So what is marked is this grid, which is never disabled. -->
+                            <Grid WindowChrome.IsHitTestVisibleInChrome="True">
+                                <Button Command="{x:Static ajap:WindowXTA.MinimizeToTrayCommand}" ToolTipService.ShowOnDisabled="True">
+                                    <Button.ToolTip>
+                                        <!-- A tooltip is outside of the strip's tree, and its target is the button, whose templated parent is the strip -->
+                                        <ToolTip DataContext="{Binding RelativeSource={RelativeSource Self}, Path=PlacementTarget}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Path=TemplatedParent.MinimizeToTrayToolTip}"/>
+                                                <TextBlock Text="{Binding Path=TemplatedParent.MinimizeToTrayUnavailableReason}" Opacity="0.7">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Path=IsEnabled}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Path=TemplatedParent.MinimizeToTrayUnavailableReason}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Path=TemplatedParent.MinimizeToTrayUnavailableReason}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </ToolTip>
+                                    </Button.ToolTip>
+                                    <Button.Style>
+                                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource AJut_Style_WindowChromeButton}">
+                                            <Setter Property="Content" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=MinimizeToTrayButtonGlyph}"/>
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=AllowMinimizeToTray}" Value="True"/>
+                                                        <Condition Binding="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}, Path=(ajap:WindowXTA.CloseMinimizesToTray)}" Value="False"/>
+                                                        <Condition Binding="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}, Path=(ajap:WindowXTA.IsFullscreen)}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
                             <!-- ==========[ Minimize ]============== -->
                             <Grid Visibility="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}, Path=(ajap:WindowXTA.IsFullscreen), Converter={ajc:BooleanToVisibilityConverter TrueValue=Collapsed, FalseValue=Visible}}">
                                 <Button Style="{StaticResource AJut_Style_WindowChromeButton}"
@@ -151,12 +215,12 @@
                                 <Button.Style>
                                     <Style TargetType="{x:Type Button}" BasedOn="{StaticResource AJut_Style_WindowChromeButton}">
                                         <Setter Property="Content" Value="{StaticResource AJut_Symbol_EnterFullscreen}" />
-                                        <Setter Property="ToolTip" Value="Go to fullscreen (this will cover everything else including the task bar)"/>
+                                        <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=EnterFullscreenToolTip}"/>
                                         <Setter Property="Margin" Value="0,0,7,0"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=(ajap:WindowXTA.IsFullscreen)}" Value="True">
                                                 <Setter Property="Content" Value="{StaticResource AJut_Symbol_ExitFullscreen}" />
-                                                <Setter Property="ToolTip" Value="Exit fullscreen"/>
+                                                <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=LeaveFullscreenToolTip}"/>
                                                 <Setter Property="Margin" Value="0,0,-3,0"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -175,10 +239,21 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Grid.Style>
-                                <Button x:Name="PART_ChromeCloseButton" Style="{StaticResource AJut_Style_WindowChromeButton}" 
-                                        Content="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=CloseButtonGlyph, Mode=OneWay}"
-                                        WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Close"
+                                <Button x:Name="PART_ChromeCloseButton"
+                                        WindowChrome.IsHitTestVisibleInChrome="True"
                                         Command="{x:Static SystemCommands.CloseWindowCommand}">
+                                    <Button.Style>
+                                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource AJut_Style_WindowChromeButton}">
+                                            <Setter Property="Content" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=CloseButtonGlyph}"/>
+                                            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=CloseToolTip}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}, Path=(ajap:WindowXTA.CloseMinimizesToTray)}" Value="True">
+                                                    <Setter Property="Content" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=MinimizeToTrayButtonGlyph}"/>
+                                                    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:WindowChromeButtonStrip}}, Path=MinimizeToTrayToolTip}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                     <Button.Template>
                                         <ControlTemplate TargetType="{x:Type ButtonBase}">
                                             <Border x:Name="ChromeButtonBorder" 
@@ -192,13 +267,8 @@
                                                                   Margin="{TemplateBinding Padding}"
                                                                   VerticalAlignment="Center"
                                                                   HorizontalAlignment="Center"
-                                                                  Content="{TemplateBinding Content}">
-                                                    <ContentPresenter.ContentTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Text="{Binding}" Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}"/>
-                                                        </DataTemplate>
-                                                    </ContentPresenter.ContentTemplate>
-                                                </ContentPresenter>
+                                                                  Content="{TemplateBinding Content}"
+                                                                  ContentTemplate="{StaticResource AJut_DataTemplate_WindowChromeGlyph}"/>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">

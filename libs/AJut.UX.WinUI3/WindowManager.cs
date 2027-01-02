@@ -69,7 +69,12 @@ namespace AJut.UX
         {
             if (e.Visible)
             {
+                this.OnRootRestoredFromTray();
                 this.OnRootRestored();
+            }
+            else if (this.Root.IsMinimizedToTray())
+            {
+                this.OnRootMinimizedToTray();
             }
             else
             {
@@ -208,6 +213,20 @@ namespace AJut.UX
         protected override void HideWindow (Window window) => window.Hide();
         protected override void CloseWindow (Window window) => window.Close();
         protected override bool IsWindowVisible (Window window) => window.AppWindow.IsVisible && (window.GetWindowState() != eWindowState.Minimized);
+
+        // A minimized window still has its taskbar button, so it is hidden as well, and comes back minimized
+        protected override bool MinimizeWindowToTray (Window window)
+        {
+            if (!window.AppWindow.IsVisible)
+            {
+                return false;
+            }
+
+            window.AppWindow.Hide();
+            return true;
+        }
+
+        protected override void RestoreWindowFromTray (Window window) => window.AppWindow.Show(false);
 
         // Deactivating one window comes before activating the next, so the check waits for the dispatcher to get past both
         protected override void RunAfterActivationSettles (Action action)

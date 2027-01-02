@@ -25,6 +25,7 @@
             <NavigationViewItem Content="Code Helpers" Tag="AJutShowRoomWinUI.UI.UxUtils.CodeHelpersPage"/>
             <NavigationViewItem Content="Dialog Service" Tag="AJutShowRoomWinUI.UI.UxUtils.DialogServicePage"/>
             <NavigationViewItem Content="Single Instance" Tag="AJutShowRoomWinUI.UI.UxUtils.AJutSingleInstanceAppPage"/>
+            <NavigationViewItem Content="Tray Icon" Tag="AJutShowRoomWinUI.UI.UxUtils.TrayIconPage"/>
         </NavigationView.MenuItems>
         <NavigationView.PaneFooter>
             <TextBlock Margin="12,4,12,12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Opacity="0.6" FontSize="12"

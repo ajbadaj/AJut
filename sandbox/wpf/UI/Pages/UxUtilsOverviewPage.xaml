@@ -21,5 +21,8 @@
         <TabItem Header="Single Instance">
             <uxutils:AJutSingleInstanceAppExample />
         </TabItem>
+        <TabItem Header="Tray Icon">
+            <uxutils:TrayIconExample />
+        </TabItem>
     </TabControl>
 </UserControl>

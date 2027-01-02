@@ -63,6 +63,18 @@ namespace AJut.UX
             }
         }
 
+        private void OnRootIsVisibleChanged (object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if ((bool)e.NewValue)
+            {
+                this.OnRootRestoredFromTray();
+            }
+            else if (this.Root.IsMinimizedToTray())
+            {
+                this.OnRootMinimizedToTray();
+            }
+        }
+
         // ===========[ Properties ]============================================
         /// <summary>
         /// Indicates if each child window's <see cref="Window.Owner"/> should be set as root (default is true). When owner
@@ -151,11 +163,13 @@ namespace AJut.UX
         protected override void OnRootSetup (Window root)
         {
             root.StateChanged += this.OnRootStateChanged;
+            root.IsVisibleChanged += this.OnRootIsVisibleChanged;
         }
 
         protected override void OnRootTeardown (Window root)
         {
             root.StateChanged -= this.OnRootStateChanged;
+            root.IsVisibleChanged -= this.OnRootIsVisibleChanged;
         }
 
         protected override void OnChildTracked (Window window)

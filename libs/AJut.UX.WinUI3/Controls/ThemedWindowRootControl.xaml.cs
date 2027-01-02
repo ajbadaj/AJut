@@ -908,6 +908,14 @@ namespace AJut.UX.Controls
 
             this.IsFullScreened = m_owner.IsFullScreened();
 
+            // A hidden window went from under the pointer, often from a click on its close button, and no exit is sure to
+            //  come for that. Without this it would come back looking hovered.
+            if (args.DidVisibilityChange && !sender.IsVisible)
+            {
+                m_chrome.ClearTitleBarHover();
+                this.ApplyCaptionRegion(null, null);
+            }
+
             if (args.DidPresenterChange)
             {
                 // Presenter kind flipped (fullscreen enter/exit). Recompute the chrome now, then

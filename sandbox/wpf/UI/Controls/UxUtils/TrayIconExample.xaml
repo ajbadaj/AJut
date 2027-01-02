@@ -1,0 +1,82 @@
+<UserControl x:Class="TheAJutShowRoom.UI.Controls.UxUtils.TrayIconExample"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:ctrls="clr-namespace:TheAJutShowRoom.UI.Controls"
+             xmlns:ajut="clr-namespace:AJut.UX.Controls;assembly=AJut.UX.Wpf"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800"
+             x:Name="Self">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0">
+            <TextBlock Text="TrayIcon" FontSize="18"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,5,0,0"
+                       Text="An icon in the Windows notification area, beside the clock. It needs no window, so an app can start with only its icon. Show it, then click it, right click it, or reach it with Windows+B and press Space, Enter or the menu key. Windows may put a new icon behind the arrow. The icon goes when you leave this page."/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="10">
+
+                <GroupBox Header="In and out of the tray" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal">
+                        <ajut:AJutButton Content="Show" Click="Show_OnClick"/>
+                        <ajut:AJutButton Content="Hide" Margin="5,0,0,0" Click="Hide_OnClick"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Minimizing this window to the tray" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Text="A window that is minimized to the tray leaves the screen and the taskbar, and the app keeps running. Click the icon to bring it back, or pick Quit in the icon's menu to end the app. Each of these shows the icon first. Hide the icon and the button is disabled until it is shown again, since there would be nothing to bring the window back with."/>
+                        <CheckBox x:Name="CloseToTrayCheck" Content="Closing this window minimizes it to the tray (the X, Alt+F4, and Close in the taskbar)" Margin="0,5,0,0" Click="TrayCheck_OnClick"/>
+                        <CheckBox x:Name="TrayButtonCheck" Content="Show the minimize to tray button beside Minimize" Margin="0,5,0,0" Click="TrayCheck_OnClick"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <ajut:AJutButton Content="Minimize to the tray now" Click="MinimizeToTrayNow_OnClick"/>
+                            <ajut:AJutButton Content="Open a tool window, to go with it" Margin="5,0,0,0" Click="OpenToolWindow_OnClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Count badge" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Text="A small count over the icon, whichever image it has. More than 9 reads 9+."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <ajut:AJutButton Content="Count one more" Click="CountOneMore_OnClick"/>
+                            <ajut:AJutButton Content="Clear the count" Margin="5,0,0,0" Click="ClearCount_OnClick"/>
+                            <ajut:AJutButton Content="Blue or red" Margin="5,0,0,0" Click="OtherColor_OnClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Image and tooltip" Margin="0,0,0,10">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <ajut:AJutButton Content="Use a drawn image" Click="DrawnImage_OnClick"/>
+                            <ajut:AJutButton Content="Back to the app's icon" Margin="5,0,0,0" Click="AppIcon_OnClick"/>
+                        </StackPanel>
+                        <DockPanel Margin="0,5,0,0" MaxWidth="400" HorizontalAlignment="Left">
+                            <TextBlock Text="Tooltip:" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBox x:Name="ToolTipText" Width="300" MaxLength="127" Text="AJut Showroom" TextChanged="ToolTipText_OnTextChanged"/>
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Menu" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Text="The menu starts with an item, a disabled one, a check and a submenu."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <ajut:AJutButton Content="Add an item" Click="AddItem_OnClick"/>
+                            <ajut:AJutButton Content="Add a separator" Margin="5,0,0,0" Click="AddSeparator_OnClick"/>
+                            <ajut:AJutButton Content="Empty the menu" Margin="5,0,0,0" Click="EmptyMenu_OnClick"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Events, newest first" Margin="0,0,0,10">
+                    <ListBox x:Name="EventList" Height="160"/>
+                </GroupBox>
+
+                <ctrls:BasicCodeDisplay CodeText="{Binding ElementName=Self, Path=TrayIconCode, Mode=OneWay}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

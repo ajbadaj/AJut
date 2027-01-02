@@ -29,10 +29,12 @@
                 new CommandBinding(SystemCommands.MaximizeWindowCommand, this.OnMaximizeWindow, this.OnCanMaximizeWindow),
                 new CommandBinding(SystemCommands.RestoreWindowCommand, this.OnRestoreWindow, this.OnCanRestoreWindow),
                 new CommandBinding(WindowXTA.ToggleFullscreenCommand, this.OnToggleFullscreen, this.OnCanToggleFullscreen),
+                new CommandBinding(WindowXTA.MinimizeToTrayCommand, this.OnMinimizeWindowToTray, this.OnCanMinimizeWindowToTray),
                 new CommandBinding(SystemCommands.CloseWindowCommand, this.OnCloseWindow, this.OnCanCloseWindow),
             };
 
             this.Loaded += this.OnLoaded;
+            this.IsVisibleChanged += this.OnIsVisibleChanged;
         }
 
 
@@ -55,6 +57,14 @@
             {
                 m_window.CommandBindings.AddEach(m_windowControlCommands);
             }
+        }
+
+        // Whether the buttons can be pressed goes by whether the strip is visible, and WPF only asks again on input or a change of
+        //  focus. Hiding the window moves the focus, so the buttons are disabled then. Showing it again needn't, and they would
+        //  stay disabled until the next time the focus moved.
+        private void OnIsVisibleChanged (object sender, DependencyPropertyChangedEventArgs e)
+        {
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void OnCanMinimizeWindow (object sender, CanExecuteRoutedEventArgs e)
@@ -97,6 +107,16 @@
             WindowXTA.ToggleIsFullscreen(m_window);
         }
 
+        private void OnCanMinimizeWindowToTray (object sender, CanExecuteRoutedEventArgs e)
+        {
+            e.CanExecute = this.IsVisible && this.AllowMinimizeToTray && WindowXTA.HasWayBackFromTray(m_window);
+        }
+
+        private void OnMinimizeWindowToTray (object sender, ExecutedRoutedEventArgs e)
+        {
+            m_window.MinimizeToTray();
+        }
+
         private void OnCanCloseWindow (object sender, CanExecuteRoutedEventArgs e)
         {
             e.CanExecute = true;
@@ -104,6 +124,13 @@
 
         private void OnCloseWindow (object sender, ExecutedRoutedEventArgs e)
         {
+            if (WindowXTA.TryMinimizeToTrayOnClose(m_window))
+            {
+                // The window went from under the pointer, so it must not come back looking hovered
+                SetIsMouseOverClose(m_window, false);
+                return;
+            }
+
             m_window.Close();
         }
 
@@ -165,6 +192,17 @@
         {
             get => (string)this.GetValue(CloseButtonGlyphProperty);
             set => this.SetValue(CloseButtonGlyphProperty, value);
+        }
+
+        /// <summary>
+        /// The glyph of the minimize to tray button, and of the close button while <see cref="WindowXTA.CloseMinimizesToTrayProperty"/>
+        /// is on for the window. An arrow down onto a bar by default.
+        /// </summary>
+        public static readonly DependencyProperty MinimizeToTrayButtonGlyphProperty = DPUtils.Register(_ => _.MinimizeToTrayButtonGlyph);
+        public string MinimizeToTrayButtonGlyph
+        {
+            get => (string)this.GetValue(MinimizeToTrayButtonGlyphProperty);
+            set => this.SetValue(MinimizeToTrayButtonGlyphProperty, value);
         }
 
         // == Glyph Foreground
@@ -280,6 +318,19 @@
             set => this.SetValue(AllowFullscreenProperty, value);
         }
 
+        /// <summary>
+        /// Whether there is a button that minimizes the window to the tray (see <see cref="WindowXT.MinimizeToTray"/>), false by
+        /// default. It is disabled while the app has no tray icon shown to bring the window back with (see
+        /// <see cref="WindowXTA.CloseWithNoTrayIconProperty"/>). It isn't there at all while
+        /// <see cref="WindowXTA.CloseMinimizesToTrayProperty"/> is on for the window, since the close button does the same then.
+        /// </summary>
+        public static readonly DependencyProperty AllowMinimizeToTrayProperty = DPUtils.Register(_ => _.AllowMinimizeToTray);
+        public bool AllowMinimizeToTray
+        {
+            get => (bool)this.GetValue(AllowMinimizeToTrayProperty);
+            set => this.SetValue(AllowMinimizeToTrayProperty, value);
+        }
+
         public static readonly DependencyProperty MinimizeToolTipProperty = DPUtils.Register(_ => _.MinimizeToolTip);
         public string MinimizeToolTip
         {
@@ -320,6 +371,25 @@
         {
             get => (string)this.GetValue(CloseToolTipProperty);
             set => this.SetValue(CloseToolTipProperty, value);
+        }
+
+        /// <summary>The tooltip of the minimize to tray button, and of the close button while closing minimizes to the tray</summary>
+        public static readonly DependencyProperty MinimizeToTrayToolTipProperty = DPUtils.Register(_ => _.MinimizeToTrayToolTip);
+        public string MinimizeToTrayToolTip
+        {
+            get => (string)this.GetValue(MinimizeToTrayToolTipProperty);
+            set => this.SetValue(MinimizeToTrayToolTipProperty, value);
+        }
+
+        /// <summary>
+        /// Why the minimize to tray button can't be pressed, shown under <see cref="MinimizeToTrayToolTip"/> while it is disabled
+        /// for want of a tray icon (see <see cref="WindowXTA.CloseWithNoTrayIconProperty"/>). Empty for no reason given.
+        /// </summary>
+        public static readonly DependencyProperty MinimizeToTrayUnavailableReasonProperty = DPUtils.Register(_ => _.MinimizeToTrayUnavailableReason);
+        public string MinimizeToTrayUnavailableReason
+        {
+            get => (string)this.GetValue(MinimizeToTrayUnavailableReasonProperty);
+            set => this.SetValue(MinimizeToTrayUnavailableReasonProperty, value);
         }
     }
 }
