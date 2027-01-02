@@ -1,5 +1,7 @@
 namespace AJutShowRoomAppKit
 {
+    using System;
+    using System.Collections.ObjectModel;
     using AJut;
     using AJut.UX;
     using AJut.UX.Controls;
@@ -44,6 +46,9 @@ namespace AJutShowRoomAppKit
         /// <summary>The showroom window, for the page that minimizes it to the tray</summary>
         public static ThemedWindow MainWindow => ((AppDelegate)NSApplication.SharedApplication.Delegate).m_window;
 
+        /// <summary>What other copies of the showroom were started with, newest first, for the Single Instance page</summary>
+        public static ObservableCollection<string> OtherLaunches { get; } = new ObservableCollection<string>();
+
         // ===========[ Public Interface Methods ]==============================
         public override void DidFinishLaunching (NSNotification notification)
         {
@@ -69,14 +74,20 @@ namespace AJutShowRoomAppKit
             m_window.Center();
             m_window.MakeKeyAndOrderFront(this);
             NSApplication.SharedApplication.Activate();
+
+            // 4. Copies started while this one runs. Lives as long as the app, so it's never unsubscribed.
+            AJutSingleInstanceApp.AnotherLaunchArrived += this.OnAnotherLaunchArrived;
         }
 
         // A window that is minimized to the tray is hidden, not closed, and the tray icon page brings it back
         public override bool ApplicationShouldTerminateAfterLastWindowClosed (NSApplication sender) => !m_window.IsMinimizedToTray;
 
-        // A click on the Dock icon
+        /// <summary>The Mac's own: the showroom was opened again in Finder or the Dock, which starts no second copy</summary>
         public override bool ApplicationShouldHandleReopen (NSApplication sender, bool hasVisibleWindows)
         {
+            OtherLaunches.Insert(0, $"{DateTime.Now:T}   opened again by the Mac, with no second copy");
+
+            // It may be minimized to the tray
             if (!hasVisibleWindows)
             {
                 m_window.MakeKeyAndOrderFront(this);
@@ -92,6 +103,17 @@ namespace AJutShowRoomAppKit
         }
 
         // ===========[ Helper Methods ]========================================
+        private void OnAnotherLaunchArrived (object sender, AnotherLaunchEventArgs e)
+        {
+            OtherLaunches.Insert(0, $"{DateTime.Now:T}   {e.Arguments.Count} argument(s): [{String.Join("] [", e.Arguments)}]   from {e.WorkingFolder}");
+            m_window.MakeKeyAndOrderFront(this);
+
+            // Activate() does nothing here, since the app in front, such as a terminal, doesn't make way for this one
+#pragma warning disable CA1422
+            NSApplication.SharedApplication.ActivateIgnoringOtherApps(true);
+#pragma warning restore CA1422
+        }
+
         // Setup has already logged it, and the showroom keeps going where the platform lets it, as the WinUI3 one does
         private static bool LogException (UnhandledExceptionReport report) => true;
 
