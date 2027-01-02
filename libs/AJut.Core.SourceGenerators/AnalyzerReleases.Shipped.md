@@ -36,3 +36,11 @@ AJSON008 | AJson | Warning | Type opted into AJson optimization can't be reached
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 AJSON009 | AJson | Warning | JsonIncludeReadOnlyInWrite names a member that isn't there
+
+## Release 2.5.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+AJSON010 | AJson | Warning | AJson can't generate a serializer for a use of an optimized generic type
