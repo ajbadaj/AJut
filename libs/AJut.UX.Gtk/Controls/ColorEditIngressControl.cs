@@ -10,12 +10,13 @@ namespace AJut.UX.Controls
     // also the editor a PropertyGrid uses for the "ColorArgb" editor key.
     //
     // The picker is GTK's own color dialog, which belongs to the swatch's window. The window goes on
-    // working while it is open, since a desktop can put the window in front of it (WSL's does), and a
-    // window that waited for a dialog nobody can see would look like it hung. Clicking the swatch again
-    // opens the dialog anew, in front. It gives its color once, when it is accepted, so EditColor changes and UserEditComplete
-    // is raised then, one right after the other. The other stacks' pickers also show each color on the
-    // way there, and GTK's has no way to say what it is at. A swatch taken out of its window, or made
-    // read-only, closes the dialog with nothing chosen.
+    // working while it is open, and a click elsewhere in the window leaves it open. Clicking the swatch
+    // again closes it and opens a new one in front. A swatch taken out of its window, or made read-only,
+    // closes the dialog with nothing chosen.
+    //
+    // The dialog gives its color once, when it is accepted, so EditColor changes and UserEditComplete is
+    // raised then, one right after the other. The other stacks' pickers also show each color on the way
+    // there, and GTK's has no way to say what it is at.
     //
     // The border shows the AJut highlight while the swatch has the dialog open. Under the pointer, and
     // while the dialog is open, the swatch takes the edit overlay the other stacks' take: a dim and a
@@ -150,7 +151,14 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            // One that is open already can be out of sight behind the window, and there is no way to ask every desktop to raise it
+            // The dialog isn't modal, since a desktop can put the window in front of it, and a window that waited for a dialog nobody can
+            //  see would look like it hung. WSL is one that can. Windows isn't told that the dialog belongs to the window, so a click on the
+            //  window brings the window in front. WSL's compositor then makes the window's dialog the active one, and has Windows put it back
+            //  in front (activate and rdp_rail_sync_window_zorder, in microsoft/weston-mirror). That can look like the dialog closing and
+            //  opening again. It is the same dialog, and nothing here has closed it.
+            //
+            // One that is open already may still be out of sight, and there is no way to ask every desktop to raise it, so a new one takes
+            //  its place.
             this.CloseDialog();
 
             // Each dialog has its own cancellable, which is also how an answer is told from one that comes after its dialog was given up on

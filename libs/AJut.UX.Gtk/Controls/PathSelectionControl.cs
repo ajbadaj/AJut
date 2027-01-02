@@ -32,9 +32,9 @@ namespace AJut.UX.Controls
     // on WinUI3. The caret is what does it: a Gtk.Text always keeps its caret in view, so it goes
     // to the end.
     //
-    // The dialog belongs to the control's window, which goes on working while it is open. Another click
-    // on the browse button opens it anew, in front. A control taken out of its window closes the
-    // dialog with nothing chosen.
+    // The dialog belongs to the control's window, which goes on working while it is open, and a click
+    // elsewhere in the window leaves it open. Another click on the browse button closes it and opens a
+    // new one in front. A control taken out of its window closes the dialog with nothing chosen.
     //
     // The path is a Gtk.Text, GTK's editable text with no frame of its own, so selecting, copying,
     // undo and input methods are GTK's. It takes the AJut palette through the "ajut-path" rules in
@@ -624,9 +624,10 @@ namespace AJut.UX.Controls
                 return;
             }
 
-            // 1. What every kind of dialog takes. The window goes on working while it is open, since a desktop can put the window in front of
-            //     it (WSL's does), and a window that waited for a dialog nobody can see would look like it hung. One that is open already can
-            //     be out of sight that way, and there is no way to ask every desktop to raise it, so a new one takes its place.
+            // 1. What every kind of dialog takes. It isn't modal, since a desktop can put the window in front of it, and a window that waited
+            //     for a dialog nobody can see would look like it hung. Under WSL a click on the window does that, and WSL then puts the same
+            //     dialog back in front, which can look like it closed and opened again (ColorEditIngressControl.OpenDialog says how). One that
+            //     is open already may still be out of sight, and there is no way to ask every desktop to raise it, so a new one takes its place.
             this.CloseDialog();
             Gtk.FileDialog dialog = Gtk.FileDialog.New();
             dialog.SetModal(false);
