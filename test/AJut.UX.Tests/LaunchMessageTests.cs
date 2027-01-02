@@ -28,13 +28,33 @@ namespace AJut.UX.Tests
         [TestMethod]
         public void LaunchMessage_LongestCommandLineAndFolder_Fit ()
         {
-            // The worst a Windows command line can be: as many arguments as it can hold, each one character and a space
-            const int kLongestCommandLine = 32767;
-            string[] arguments = new string[kLongestCommandLine / 2];
-            Array.Fill(arguments, "x");
+            // The most Linux lets through is 6 MB, which an argument takes its characters, an ending, and a pointer out of. Few long
+            //  ones and many short ones are the two ways to fill it.
+            const int kLongestCommandLine = 6 * 1024 * 1024;
+            const int kLongestArgument = 128 * 1024;
+            const int kOverhead = 9;
+            string[] fewLong = new string[kLongestCommandLine / kLongestArgument];
+            string[] manyShort = new string[kLongestCommandLine / (1 + kOverhead)];
+            Array.Fill(fewLong, new string('x', kLongestArgument));
+            Array.Fill(manyShort, "x");
 
-            Assert.IsTrue(TryRead(LaunchMessage.Write(arguments, new string('x', kLongestCommandLine)), out AnotherLaunchEventArgs launch));
-            Assert.HasCount(arguments.Length, launch.Arguments);
+            foreach (string[] arguments in new[] { fewLong, manyShort })
+            {
+                Assert.IsTrue(TryRead(LaunchMessage.Write(arguments, new string('x', Int16.MaxValue)), out AnotherLaunchEventArgs launch));
+                Assert.HasCount(arguments.Length, launch.Arguments);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void LaunchMessage_StartupToken_ComesBackWithTheLaunch (bool hasAttachment)
+        {
+            byte[] body = LaunchMessage.Write(new[] { "one" }, "/", hasAttachment, "the token").AsSpan(LaunchMessage.kHeaderSize).ToArray();
+            Assert.IsTrue(LaunchMessage.TryReadBody(body, out AnotherLaunchEventArgs launch, out bool readHasAttachment, out string startupToken));
+            Assert.AreEqual("one", launch.Arguments[0]);
+            Assert.AreEqual(hasAttachment, readHasAttachment);
+            Assert.AreEqual("the token", startupToken);
         }
 
         [TestMethod]
@@ -60,7 +80,7 @@ namespace AJut.UX.Tests
             byte[] body = LaunchMessage.Write(new[] { "one", "two" }, @"C:\").AsSpan(LaunchMessage.kHeaderSize).ToArray();
             for (int length = 0; length < body.Length; ++length)
             {
-                Assert.IsFalse(LaunchMessage.TryReadBody(body.AsSpan(0, length), out _, out _), $"The first {length} bytes were read as a launch");
+                Assert.IsFalse(LaunchMessage.TryReadBody(body.AsSpan(0, length), out _, out _, out _), $"The first {length} bytes were read as a launch");
             }
         }
 
@@ -74,7 +94,7 @@ namespace AJut.UX.Tests
             byte[] body = LaunchMessage.Write(new[] { "one", "two" }, kFolder).AsSpan(LaunchMessage.kHeaderSize).ToArray();
             int countOffset = (2 * sizeof(int)) + (kFolder.Length * sizeof(char));
             BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(countOffset), argumentCount);
-            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _));
+            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _, out _));
         }
 
         [TestMethod]
@@ -82,7 +102,7 @@ namespace AJut.UX.Tests
         {
             byte[] body = LaunchMessage.Write(new[] { "one" }, @"C:\").AsSpan(LaunchMessage.kHeaderSize).ToArray();
             Array.Resize(ref body, body.Length + 1);
-            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _));
+            Assert.IsFalse(LaunchMessage.TryReadBody(body, out _, out _, out _));
         }
 
         private static bool TryRead (byte[] message, out AnotherLaunchEventArgs launch)
@@ -90,7 +110,7 @@ namespace AJut.UX.Tests
             launch = null;
             return LaunchMessage.TryReadHeader(message.AsSpan(0, LaunchMessage.kHeaderSize), out int bodySize)
                 && (bodySize == message.Length - LaunchMessage.kHeaderSize)
-                && LaunchMessage.TryReadBody(message.AsSpan(LaunchMessage.kHeaderSize), out launch, out _);
+                && LaunchMessage.TryReadBody(message.AsSpan(LaunchMessage.kHeaderSize), out launch, out _, out _);
         }
     }
 }

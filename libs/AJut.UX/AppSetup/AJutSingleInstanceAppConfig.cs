@@ -35,7 +35,7 @@ namespace AJut.UX
 
         /// <summary>
         /// The running copy can't be talked to at all. In practice one of the two was run as administrator and the other
-        /// was not, which Windows treats as two different owners.
+        /// was not, which Windows treats as two different owners. On Linux, sudo can do the same.
         /// </summary>
         AccessDenied,
     }
@@ -48,8 +48,11 @@ namespace AJut.UX
     public readonly record struct UnansweredLaunch (eUnansweredLaunchReason Reason, int? RunningProcessId);
 
     /// <summary>
-    /// How an app keeps to one running copy, shared by WPF and WinUI3. See each one's <c>AJutSingleInstanceApp</c>.
+    /// How an app keeps to one running copy, shared by WPF, WinUI3, AppKit, and GTK. See each one's <c>AJutSingleInstanceApp</c>.
     /// </summary>
+    /// <remarks>
+    /// iOS and Android keep an app to one copy themselves, and tell it what it was opened with, so there is nothing of this for them.
+    /// </remarks>
     public class AJutSingleInstanceAppConfig
     {
         private static readonly TimeSpan kDefaultAnswerTimeout = TimeSpan.FromSeconds(3);
@@ -67,7 +70,7 @@ namespace AJut.UX
         // ===========[ Properties ]===================================
 
         /// <summary>
-        /// Which launches count as the same app: every copy given the same key, run by the same user in the same Windows
+        /// Which launches count as the same app: every copy given the same key, run by the same user, and on Windows in the same
         /// session. Put a version or an install folder in it to let those run side by side.
         /// </summary>
         public string AppKey { get; }

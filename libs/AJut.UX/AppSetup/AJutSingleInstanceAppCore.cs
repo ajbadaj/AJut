@@ -6,6 +6,7 @@ namespace AJut.UX
     using System.IO;
     using System.IO.Pipes;
     using System.Linq;
+    using System.Net.Sockets;
     using System.Runtime.InteropServices;
     using System.Runtime.Versioning;
     using System.Security.Cryptography;
@@ -16,11 +17,10 @@ namespace AJut.UX
     using Microsoft.Win32.SafeHandles;
 
     /// <summary>
-    /// What is behind <c>AJutSingleInstanceApp</c> on WPF and WinUI3: the named pipe that decides which copy of an app is the
-    /// first, and carries a second copy's launch to it. Apps use <c>AJutSingleInstanceApp</c>, which puts the launches on the
-    /// UI thread.
+    /// What is behind <c>AJutSingleInstanceApp</c> on WPF, WinUI3, AppKit, and GTK: it decides which copy of an app is the first,
+    /// and carries a second copy's launch to it over a named pipe. Apps use <c>AJutSingleInstanceApp</c>, which puts the launches
+    /// on the UI thread.
     /// </summary>
-    [SupportedOSPlatform("windows")]
     public sealed class AJutSingleInstanceAppCore : IDisposable
     {
         private const string kLogTag = "[SINGLE-INSTANCE]";
@@ -40,11 +40,13 @@ namespace AJut.UX
         private readonly CancellationTokenSource m_closing = new CancellationTokenSource();
         private readonly TaskCompletionSource<Action<Action>> m_runOnUIThread = new TaskCompletionSource<Action<Action>>(TaskCreationOptions.RunContinuationsAsynchronously);
         private NamedPipeServerStream? m_pipe;
+        private UnixInstanceLock? m_unixLock;
+        private bool m_isClaimed;
 
         // ===========[ Setup/Construction/Teardown ]===================================
 
         public AJutSingleInstanceAppCore (AJutSingleInstanceAppConfig config)
-            : this(config, Environment.GetCommandLineArgs().Skip(1).ToArray(), Environment.CurrentDirectory)
+            : this(config, Environment.GetCommandLineArgs().Skip(1).ToArray(), DetermineWorkingFolder(Environment.CurrentDirectory, AppContext.BaseDirectory, Environment.GetEnvironmentVariable("PWD")))
         {
         }
 
@@ -62,6 +64,11 @@ namespace AJut.UX
             m_closing.Cancel();
             m_pipe?.Dispose();
             m_pipe = null;
+            m_isClaimed = false;
+
+            // Last, so the next copy's pipe isn't made until this one's file is gone
+            m_unixLock?.Dispose();
+            m_unixLock = null;
         }
 
         // ===========[ Events ]===================================
@@ -84,7 +91,19 @@ namespace AJut.UX
         /// </summary>
         public Func<AnotherLaunchEventArgs, Func<Task>, Task<AnotherLaunchEventArgs>>? ReceiveAttachment { get; init; }
 
-        internal string PipeName { get; }
+        /// <summary>
+        /// For a desktop that only lets a running app come to the front with a token it gave the copy that was just started.
+        /// Called in a second copy, this returns that token, or null when there is none.
+        /// </summary>
+        public Func<string?>? FindStartupToken { get; init; }
+
+        /// <summary>
+        /// The running copy's side of <see cref="FindStartupToken"/>. Given the token on the UI thread, right before the event is
+        /// raised, so that a window the event's handlers bring forward can use it.
+        /// </summary>
+        public Action<string>? UseStartupToken { get; init; }
+
+        internal string PipeName { get; init; }
 
         /// <summary>
         /// How long the first copy gives another to send its launch, and to leave once it's answered. Neither has anything to
@@ -101,7 +120,7 @@ namespace AJut.UX
         /// <returns>True when this copy should start up, false when it should end</returns>
         public bool TryClaim ()
         {
-            // ------ Why the pipe alone decides who is first
+            // ------ Why the pipe alone decides who is first on Windows
             //
             // Windows lets a pipe's name be created once (FILE_FLAG_FIRST_PIPE_INSTANCE, which .NET sets when the most
             //  instances allowed is one), so of any number of copies started together exactly one gets it and the rest are
@@ -111,7 +130,9 @@ namespace AJut.UX
             //
             // The usual mutex would be a second thing to keep in step: there would be a moment where the mutex is held and
             //  the pipe isn't there yet, and a mutex belongs to a thread, so it would be let go if that thread ended.
-            if (m_pipe != null)
+            //
+            // On the Mac and Linux a pipe's name can be taken from the copy that has it, so a lock decides: see UnixInstanceLock.
+            if (m_isClaimed)
             {
                 return true;
             }
@@ -123,6 +144,7 @@ namespace AJut.UX
                 switch (attempt.Outcome)
                 {
                     case eOutcome.Claimed:
+                        m_isClaimed = true;
                         return true;
 
                     case eOutcome.HandedOver:
@@ -166,8 +188,27 @@ namespace AJut.UX
 
         // ===========[ Helper Methods ]===================================
 
+        /// <summary>
+        /// The folder this copy was started in. .NET for macOS moves an app to its own .app folder before Main runs, so there it is
+        /// the one that whoever started the app says they were in (PWD), which a terminal keeps up to date.
+        /// </summary>
+        internal static string DetermineWorkingFolder (string currentFolder, string programFolder, string? startersFolder)
+        {
+            const string kMacAppExtension = ".app";
+            string current = currentFolder.TrimEnd('/');
+            bool wasMoved = current.EndsWith(kMacAppExtension, StringComparison.OrdinalIgnoreCase)
+                && programFolder.StartsWith(current + "/", StringComparison.Ordinal);
+
+            return wasMoved && Path.IsPathRooted(startersFolder) && Directory.Exists(startersFolder) ? startersFolder : currentFolder;
+        }
+
         private static string BuildPipeName (string appKey)
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                return UnixInstanceLock.BuildPipePath(appKey);
+            }
+
             // Pipe names are shared by the whole machine, so the user and the session are in the name to keep people apart.
             //  Hashed because a key can hold characters a pipe name can't, and a name has a length limit.
             using WindowsIdentity user = WindowsIdentity.GetCurrent();
@@ -192,16 +233,22 @@ namespace AJut.UX
             {
                 while (true)
                 {
-                    // 1. Take the name, if nobody has it
-                    if (this.TryStartListening())
+                    // 1. Be the first, if nobody is
+                    switch (this.TryStartListening())
                     {
-                        return new Attempt(eOutcome.Claimed);
+                        case eListenResult.Listening:
+                        case eListenResult.NotPossible:
+                            return new Attempt(eOutcome.Claimed);
+
+                        case eListenResult.AccessDenied:
+                            unanswered = unanswered with { Reason = eUnansweredLaunchReason.AccessDenied };
+                            break;
                     }
 
                     if (message == null)
                     {
                         sendAttachment = this.FindAttachment?.Invoke();
-                        message = LaunchMessage.Write(m_arguments, m_workingFolder, hasAttachment: sendAttachment != null);
+                        message = LaunchMessage.Write(m_arguments, m_workingFolder, hasAttachment: sendAttachment != null, this.FindStartupToken?.Invoke());
                     }
 
                     // 2. Somebody does, so give them the launch. This copy's end of the pipe has to be closed before the next
@@ -221,7 +268,7 @@ namespace AJut.UX
 
                         if (pipe.IsConnected)
                         {
-                            int? runningProcessId = PipeDllImports.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint id) ? (int)id : null;
+                            int? runningProcessId = FindServerProcessId(pipe.SafePipeHandle);
                             unanswered = new UnansweredLaunch(eUnansweredLaunchReason.TimedOut, runningProcessId);
                             if (await this.TryHandOverAsync(pipe, message, sendAttachment, runningProcessId, timeUp.Token).ConfigureAwait(false))
                             {
@@ -259,9 +306,16 @@ namespace AJut.UX
                 //  two never connect, whichever is first. That is left as it is: an elevated app that takes instructions
                 //  from any ordinary process would let one do things it was never given the rights to.
                 //  https://github.com/dotnet/runtime/blob/main/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs (ValidateRemotePipeUser)
+                //
+                // On Linux it is the same check, on who runs each copy, and it is sudo that makes two different users. On the Mac each
+                //  user has a folder of their own for this, root included, so the two never meet.
                 return eUnansweredLaunchReason.AccessDenied;
             }
-            catch (Exception exc) when (exc is TimeoutException or IOException)
+            catch (SocketException exc) when (exc.SocketErrorCode == SocketError.AccessDenied)
+            {
+                return eUnansweredLaunchReason.AccessDenied;
+            }
+            catch (Exception exc) when (exc is TimeoutException or IOException or SocketException)
             {
                 // Serving another launch, or gone
                 return null;
@@ -273,7 +327,7 @@ namespace AJut.UX
             // Windows only lets a process take the foreground if it has the right to, and it's this copy the user just
             //  started. Passed on before the launch is sent, so the running copy has it by the time its event is raised.
             //  https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow
-            if (runningProcessId is int processId)
+            if (OperatingSystem.IsWindows() && (runningProcessId is int processId))
             {
                 ForegroundDllImports.AllowSetForegroundWindow((uint)processId);
             }
@@ -312,6 +366,16 @@ namespace AJut.UX
             }
         }
 
+        private static int? FindServerProcessId (SafePipeHandle pipe)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return PipeDllImports.GetNamedPipeServerProcessId(pipe, out uint id) ? (int)id : null;
+            }
+
+            return OperatingSystem.IsMacOS() ? SocketDllImports.FindPeerProcessIdOnMac(pipe) : SocketDllImports.FindPeerProcessIdOnLinux(pipe);
+        }
+
         private static async Task TrySendAttachmentAsync (Func<int, Task> sendAttachment, int runningProcessId, CancellationToken timeUp)
         {
             try
@@ -343,29 +407,65 @@ namespace AJut.UX
 
         // ------ The first copy's side
 
-        private bool TryStartListening ()
+        private eListenResult TryStartListening ()
+            => OperatingSystem.IsWindows() ? this.TryStartListeningOnWindows() : this.TryStartListeningOnUnix();
+
+        private eListenResult TryStartListeningOnWindows ()
         {
-            const int kPipeBufferSize = 4096;
             try
             {
-                m_pipe = new NamedPipeServerStream(
-                    this.PipeName,
-                    PipeDirection.InOut,
-                    maxNumberOfServerInstances: 1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
-                    kPipeBufferSize,
-                    kPipeBufferSize
-                );
+                this.StartListening();
+                return eListenResult.Listening;
             }
             catch (Exception exc) when (exc is UnauthorizedAccessException or IOException)
             {
-                // The name is taken
-                return false;
+                return eListenResult.NameIsTaken;
             }
+        }
+
+        [UnsupportedOSPlatform("windows")]
+        private eListenResult TryStartListeningOnUnix ()
+        {
+            UnixInstanceLock? instanceLock = null;
+            try
+            {
+                instanceLock = UnixInstanceLock.TryTake(this.PipeName);
+                if (instanceLock == null)
+                {
+                    return eListenResult.NameIsTaken;
+                }
+
+                this.StartListening();
+                m_unixLock = instanceLock;
+                return eListenResult.Listening;
+            }
+            catch (UnauthorizedAccessException) when ((instanceLock == null) && UnixInstanceLock.HasLockFile(this.PipeName))
+            {
+                // Made by another user's copy, in a way that leaves no telling whether it still runs
+                return eListenResult.AccessDenied;
+            }
+            catch (Exception exc) when (exc is UnauthorizedAccessException or IOException or SocketException or ArgumentException)
+            {
+                instanceLock?.Dispose();
+                Logger.LogError($"{kLogTag} '{m_config.AppKey}' is starting without knowing whether it already runs, and won't hear of other launches, since {this.PipeName} can't be used", exc);
+                return eListenResult.NotPossible;
+            }
+        }
+
+        private void StartListening ()
+        {
+            const int kPipeBufferSize = 4096;
+            m_pipe = new NamedPipeServerStream(
+                this.PipeName,
+                PipeDirection.InOut,
+                maxNumberOfServerInstances: 1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+                kPipeBufferSize,
+                kPipeBufferSize
+            );
 
             _ = this.ListenAsync(m_pipe, m_closing.Token);
-            return true;
         }
 
         private async Task ListenAsync (NamedPipeServerStream pipe, CancellationToken closing)
@@ -410,21 +510,27 @@ namespace AJut.UX
                 // A client that connected and left between the pipe being made and the first wait on it. .NET never saw it
                 //  connect, so it refuses to disconnect it, but Windows fails every later wait (ERROR_NO_DATA) until somebody
                 //  does. Without this, an app that two launches raced for could go on running and never hear of another.
-                PipeDllImports.DisconnectNamedPipe(pipe.SafePipeHandle);
+                //
+                // The Mac and Linux have nothing to let go of: a client there is a socket of its own, and the next wait takes the
+                //  next one.
+                if (OperatingSystem.IsWindows())
+                {
+                    PipeDllImports.DisconnectNamedPipe(pipe.SafePipeHandle);
+                }
             }
         }
 
         private async Task ServeAsync (NamedPipeServerStream pipe, CancellationToken closing)
         {
             // 1. Read what it was started with
-            AnotherLaunchEventArgs? launchArgs;
-            bool hasAttachment;
+            ReceivedLaunch received;
             using (var readLimit = CancellationTokenSource.CreateLinkedTokenSource(closing))
             {
                 readLimit.CancelAfter(this.StuckClientLimit);
-                (launchArgs, hasAttachment) = await ReadLaunchAsync(pipe, readLimit.Token).ConfigureAwait(false);
+                received = await ReadLaunchAsync(pipe, readLimit.Token).ConfigureAwait(false);
             }
 
+            (AnotherLaunchEventArgs? launchArgs, bool hasAttachment, string? startupToken) = received;
             if (launchArgs == null)
             {
                 Logger.LogInfo($"{kLogTag} [WARNING] Something that isn't a launch was sent to this app, and was dropped");
@@ -438,6 +544,14 @@ namespace AJut.UX
             Task clientLeft = WatchClientAsync(pipe, attachmentDone, doneWatching.Token);
             try
             {
+                // On the Mac and Linux launches line up with what they sent, so one can have given up before its turn. What it does
+                //  next is already decided, as in step 4.
+                if (clientLeft.IsCompleted)
+                {
+                    Logger.LogInfo($"{kLogTag} [WARNING] A launch gave up before its turn");
+                    return;
+                }
+
                 if (hasAttachment && (this.ReceiveAttachment != null))
                 {
                     try
@@ -451,7 +565,7 @@ namespace AJut.UX
                 }
 
                 // 3. Give it to the UI thread, for as long as the other copy is waiting
-                var launch = new WaitingLaunch(launchArgs);
+                var launch = new WaitingLaunch(launchArgs, startupToken);
                 if (await Task.WhenAny(m_runOnUIThread.Task, clientLeft).ConfigureAwait(false) == clientLeft)
                 {
                     Logger.LogInfo($"{kLogTag} [WARNING] A launch gave up before the app was listening for them");
@@ -506,7 +620,9 @@ namespace AJut.UX
 
             byte[] body = new byte[bodySize];
             await pipe.ReadExactlyAsync(body, timeUp).ConfigureAwait(false);
-            return LaunchMessage.TryReadBody(body, out AnotherLaunchEventArgs? launch, out bool hasAttachment) ? new ReceivedLaunch(launch, hasAttachment) : default;
+            return LaunchMessage.TryReadBody(body, out AnotherLaunchEventArgs? launch, out bool hasAttachment, out string? startupToken)
+                ? new ReceivedLaunch(launch, hasAttachment, startupToken)
+                : default;
         }
 
         private static async Task WatchClientAsync (NamedPipeServerStream pipe, TaskCompletionSource attachmentDone, CancellationToken doneWatching)
@@ -533,6 +649,11 @@ namespace AJut.UX
             {
                 try
                 {
+                    if (launch.StartupToken != null)
+                    {
+                        this.UseStartupToken?.Invoke(launch.StartupToken);
+                    }
+
                     handlers(this, launch.Args);
                 }
                 finally
@@ -551,9 +672,23 @@ namespace AJut.UX
             Unanswered,
         }
 
+        private enum eListenResult
+        {
+            Listening,
+
+            /// <summary>Another copy has it</summary>
+            NameIsTaken,
+
+            /// <summary>Another user's copy has it, or had it</summary>
+            AccessDenied,
+
+            /// <summary>Copies can't find each other here at all. That is no reason to keep an app from starting.</summary>
+            NotPossible,
+        }
+
         private readonly record struct Attempt (eOutcome Outcome, UnansweredLaunch Unanswered = default);
 
-        private readonly record struct ReceivedLaunch (AnotherLaunchEventArgs? Args, bool HasAttachment);
+        private readonly record struct ReceivedLaunch (AnotherLaunchEventArgs? Args, bool HasAttachment, string? StartupToken);
 
         /// <summary>
         /// A launch on its way to the UI thread. Exactly one of taking it and giving it up happens, whichever thread is first.
@@ -564,12 +699,14 @@ namespace AJut.UX
             private readonly TaskCompletionSource m_raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             private int m_isSettled;
 
-            public WaitingLaunch (AnotherLaunchEventArgs args)
+            public WaitingLaunch (AnotherLaunchEventArgs args, string? startupToken)
             {
                 this.Args = args;
+                this.StartupToken = startupToken;
             }
 
             public AnotherLaunchEventArgs Args { get; }
+            public string? StartupToken { get; }
 
             /// <summary>The UI thread has it, and is about to raise the event</summary>
             public Task Taken => m_taken.Task;
@@ -604,6 +741,37 @@ namespace AJut.UX
             [DllImport("kernel32.dll", SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool DisconnectNamedPipe (SafePipeHandle pipe);
+        }
+
+        /// <summary>Who is at the other end of a socket, which is what a pipe is on the Mac and Linux</summary>
+        private static class SocketDllImports
+        {
+            public static int? FindPeerProcessIdOnMac (SafePipeHandle socket)
+            {
+                // SOL_LOCAL and LOCAL_PEERPID in sys/un.h
+                const int kLevel = 0;
+                const int kPeerProcessId = 2;
+                int[] processId = new int[1];
+                uint size = sizeof(int);
+                return (getsockopt(socket, kLevel, kPeerProcessId, processId, ref size) == 0) ? AsProcessId(processId[0]) : null;
+            }
+
+            public static int? FindPeerProcessIdOnLinux (SafePipeHandle socket)
+            {
+                // SOL_SOCKET and SO_PEERCRED, which gives the process, user, and group ids. See man 7 unix.
+                const int kLevel = 1;
+                const int kPeerCredentials = 17;
+                int[] credentials = new int[3];
+                uint wholeSize = (uint)credentials.Length * sizeof(int);
+                uint size = wholeSize;
+                return (getsockopt(socket, kLevel, kPeerCredentials, credentials, ref size) == 0) && (size == wholeSize) ? AsProcessId(credentials[0]) : null;
+            }
+
+            // 0 is a process in another container, whose id means nothing here
+            private static int? AsProcessId (int id) => (id > 0) ? id : null;
+
+            [DllImport("libc", SetLastError = true)]
+            private static extern int getsockopt (SafePipeHandle socket, int level, int name, [Out] int[] value, ref uint size);
         }
 
         private static class ForegroundDllImports

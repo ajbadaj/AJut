@@ -71,6 +71,7 @@ namespace AJutShowRoomGtk.UI
                 "The code-side helpers: layout, theming lookups and color math.",
                 "On WinUI3 and WPF: Converters and Code Helpers. On WPF: Attached Properties.",
                 new ShowroomPageEntry("App Theming", CreateAppThemingPage),
+                new ShowroomPageEntry("Single Instance", CreateSingleInstancePage),
                 new ShowroomPageEntry("WindowManager", CreateWindowManagerPage)
             ),
             new ShowroomArea(
@@ -92,6 +93,7 @@ namespace AJutShowRoomGtk.UI
         private static IShowroomPage CreateAJutToolbarPage () => new Controls.AJutToolbarPage();
         private static IShowroomPage CreateThemedSplitViewPage () => new Controls.ThemedSplitViewPage();
         private static IShowroomPage CreateDockingFrameworkPage () => new ContentFlows.DockingFrameworkPage();
+        private static IShowroomPage CreateSingleInstancePage () => new Utilities.AJutSingleInstanceAppPage();
         private static IShowroomPage CreateWindowManagerPage () => new Utilities.WindowManagerPage();
         private static IShowroomPage CreateAppThemingPage () => new Utilities.AppThemingPage();
         private static IShowroomPage CreateFlatTreeListControlPage () => new Controls.FlatTreeListControlPage();
