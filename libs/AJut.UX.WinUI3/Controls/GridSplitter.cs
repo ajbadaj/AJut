@@ -45,8 +45,11 @@ namespace AJut.UX.Controls
     // A pixel size stays a pixel size, and an Auto one becomes a pixel size once a drag resizes it. Neither
     // side is taken under MinPanelSize, or outside its own definition's minimum and maximum. With no row or
     // column on one side (the splitter is in the first or last), there is nothing to resize.
-    // A pixel size keeps its value when the grid gets smaller, even where it no longer fits. Dragged then, it starts
-    // from the part of it that shows.
+    //
+    // A pixel size that was dragged beside a star gives way when the grid gets too small for it, just enough for the star
+    // to keep its minimum and the splitter to stay in view, and gets the size it was dragged to back as the grid grows.
+    // The row or column is set to the size that shows, so that is what an app reads from it. A size the app set is the
+    // app's: it keeps its value even where it no longer fits, and dragged then, it starts from the part of it that shows.
     //
     // Template: transparent hit-testable background with a toggling 1px stripe.
     // VSM group OrientationStates: ColumnResize (vertical stripe) / RowResize (horizontal stripe).
@@ -74,12 +77,16 @@ namespace AJut.UX.Controls
         private bool m_hasSetOtherStars;
         private double m_unusedAtStart;
         private double m_hiddenAtStart;
+        private DraggedSize m_draggedSize;
+        private DraggedSize m_draggedSizeAtStart;
+        private bool m_isFollowingLayout;
 
         // ===========[ Construction ]=========================================
         public GridSplitter()
         {
             this.DefaultStyleKey = typeof(GridSplitter);
             this.Loaded += this.OnLoaded;
+            this.Unloaded += this.OnUnloaded;
         }
 
         // ===========[ Dependency Properties ]================================
@@ -115,7 +122,13 @@ namespace AJut.UX.Controls
             {
                 this.DetectAndApply();
             }
+
+            this.FollowLayoutWhileNeeded();
         }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e) => this.FollowLayoutWhileNeeded();
+
+        private void OnLayoutUpdated(object sender, object e) => this.FitDraggedSize();
 
         // ===========[ Public Interface Methods ]=============================
         protected override void OnApplyTemplate()
@@ -156,7 +169,7 @@ namespace AJut.UX.Controls
             base.OnPointerReleased(e);
             if (m_isDragging)
             {
-                m_isDragging = false;
+                this.EndResize();
                 this.ReleasePointerCapture(e.Pointer);
                 e.Handled = true;
             }
@@ -165,7 +178,7 @@ namespace AJut.UX.Controls
         protected override void OnPointerCaptureLost(PointerRoutedEventArgs e)
         {
             base.OnPointerCaptureLost(e);
-            m_isDragging = false;
+            this.EndResize();
         }
 
         // ===========[ Internal Interface Methods ]=========================
@@ -193,6 +206,7 @@ namespace AJut.UX.Controls
         internal void DetectAndApply(Grid parentGrid, eGridSplitterOrientation? orientation)
         {
             m_parentGrid = parentGrid;
+            this.SetDraggedSize(null);
 
             // 1. Resolve orientation - explicit arg wins, then DP, then auto-detect
             var resolved = orientation ?? this.Orientation;
@@ -274,9 +288,10 @@ namespace AJut.UX.Controls
             m_isDragging = true;
             m_hasDragResized = false;
             m_dragStart = m_resizesColumns ? position.X : position.Y;
-            m_sizesAtStart = Enumerable.Range(0, this.DefinitionCount).Select(this.ReadDefinitionSize).ToArray();
+            m_sizesAtStart = this.ReadDefinitionSizes();
             m_beforeAtStart = m_sizesAtStart[m_anteriorDefinitionIndex];
             m_afterAtStart = m_sizesAtStart[m_posteriorDefinitionIndex];
+            m_draggedSizeAtStart = this.IsDraggedSizeStillSet(m_sizesAtStart) ? m_draggedSize : null;
             m_unusedAtStart = this.FindUnusedLength();
             m_hiddenAtStart = this.FindHiddenLength();
             this.ReadStarShares();
@@ -309,6 +324,65 @@ namespace AJut.UX.Controls
             this.ResizeNonStar(m_anteriorDefinitionIndex, m_beforeAtStart, delta);
             this.ResizeNonStar(m_posteriorDefinitionIndex, m_afterAtStart, (delta == 0.0) ? 0.0 : -delta - m_hiddenAtStart);
             this.ResizeStars(delta);
+            this.RememberDraggedSize(delta);
+        }
+
+        /// <summary>Ends a drag</summary>
+        internal void EndResize() => m_isDragging = false;
+
+        /// <summary>
+        /// Makes the size that was dragged as much of itself as the grid has room for now. Called after each layout.
+        /// </summary>
+        internal void FitDraggedSize()
+        {
+            if (m_draggedSize == null || m_isDragging)
+            {
+                return;
+            }
+
+            // 1. Once the app or another splitter sets the size, it's theirs
+            DefinitionSize[] sizes = this.HasDefinitionsToResize() ? this.ReadDefinitionSizes() : [];
+            if (!this.IsDraggedSizeStillSet(sizes))
+            {
+                this.SetDraggedSize(null);
+                return;
+            }
+
+            // 2. Find the most it can be, with every star at its minimum. A grid that isn't showing has no room to go by.
+            if (this.FindRoom() <= 0.0)
+            {
+                return;
+            }
+
+            // The other pixel sizes count as what they are set to, not as what the last layout made of them. Another splitter may
+            //  have fitted its own since, and two going by each other's old sizes would take turns changing them without end.
+            double shared = this.FindSharedLength(sizes);
+            double fits = shared;
+            for (int index = 0; index < sizes.Length; ++index)
+            {
+                if (sizes[index].Length.IsStar)
+                {
+                    fits -= (index == m_draggedSize.StarIndex) ? m_draggedSize.StarMinimum : sizes[index].Minimum;
+                }
+                else if (sizes[index].Length.IsAbsolute && index != m_draggedSize.Index)
+                {
+                    fits -= Math.Max(sizes[index].Minimum, Math.Min(sizes[index].Length.Value, sizes[index].Maximum));
+                }
+            }
+
+            // 3. It only gets back what the grid has gained. Room that another splitter's drag makes is for the star there.
+            fits = Math.Min(fits, m_draggedSize.Shown + Math.Max(0.0, shared - m_draggedSize.Shared));
+
+            // 4. Set it. It never goes under what a drag could make it. XAML keeps a length as a float, so it's rounded to one here:
+            //  the size read back is then the size that was set, which is how a size the app has set since is told apart.
+            double smallest = Math.Min(m_draggedSize.Wanted, Math.Max(this.MinPanelSize, sizes[m_draggedSize.Index].Minimum));
+            double shown = (float)Math.Clamp(fits, smallest, m_draggedSize.Wanted);
+            bool isChanged = shown != m_draggedSize.Shown;
+            m_draggedSize = m_draggedSize with { Shown = shown, Shared = shared };
+            if (isChanged)
+            {
+                this.SetDefinitionLength(m_draggedSize.Index, new GridLength(shown));
+            }
         }
 
         // ===========[ Private helpers ]=======================================
@@ -373,6 +447,8 @@ namespace AJut.UX.Controls
 
             return m_anteriorDefinitionIndex >= 0 && m_posteriorDefinitionIndex < this.DefinitionCount;
         }
+
+        private DefinitionSize[] ReadDefinitionSizes() => Enumerable.Range(0, this.DefinitionCount).Select(this.ReadDefinitionSize).ToArray();
 
         private DefinitionSize ReadDefinitionSize(int index)
         {
@@ -452,7 +528,7 @@ namespace AJut.UX.Controls
         private double FindUnusedLength()
         {
             double length = m_resizesColumns ? m_parentGrid.ActualWidth : m_parentGrid.ActualHeight;
-            return Math.Max(0.0, length - this.FindTakenLength());
+            return Math.Max(0.0, length - this.FindTakenLength(m_sizesAtStart));
         }
 
         /// <summary>
@@ -470,25 +546,35 @@ namespace AJut.UX.Controls
                 return 0.0;
             }
 
+            // Layout rounds each length to whole device pixels, so a grid that fits can come out a little over
+            const double kRoundingLength = 1.0;
+            double hidden = this.FindTakenLength(m_sizesAtStart) - this.FindRoom();
+            return (hidden > kRoundingLength) ? hidden : 0.0;
+        }
+
+        /// <summary>The length the grid has room for, whatever its rows or columns come to</summary>
+        private double FindRoom()
+        {
             // The grid's own actual length doesn't show it. A panel whose content doesn't fit is arranged at the length it asked
             //  for and clipped, so the room it has is the slot its parent gave it, or its own limit where that is smaller.
             Rect slot = LayoutInformation.GetLayoutSlot(m_parentGrid);
             Thickness margin = m_parentGrid.Margin;
-            double room = m_resizesColumns
+            return m_resizesColumns
                 ? Math.Min(slot.Width - margin.Left - margin.Right, FindLengthLimit(m_parentGrid.Width, m_parentGrid.MaxWidth))
                 : Math.Min(slot.Height - margin.Top - margin.Bottom, FindLengthLimit(m_parentGrid.Height, m_parentGrid.MaxHeight));
+        }
 
-            // Layout rounds each length to whole device pixels, so a grid that fits can come out a little over
-            const double kRoundingLength = 1.0;
-            double hidden = this.FindTakenLength() - room;
-            return (hidden > kRoundingLength) ? hidden : 0.0;
+        /// <summary>The length the pixel and star sizes have between them, once the Auto ones and the grid's own edges have theirs</summary>
+        private double FindSharedLength(DefinitionSize[] sizes)
+        {
+            return this.FindRoom() - this.FindTakenLength(sizes.Select(_size => _size.Length.IsAuto ? _size : _size with { Pixels = 0.0 }).ToArray());
         }
 
         // A length that isn't set is NaN
         private static double FindLengthLimit(double length, double maximum) => double.IsNaN(length) ? maximum : Math.Min(length, maximum);
 
         /// <summary>What the rows or columns take up between them, with the grid's own spacing, padding and border</summary>
-        private double FindTakenLength()
+        private double FindTakenLength(DefinitionSize[] sizes)
         {
             Thickness padding = m_parentGrid.Padding;
             Thickness border = m_parentGrid.BorderThickness;
@@ -496,8 +582,77 @@ namespace AJut.UX.Controls
                 ? padding.Left + padding.Right + border.Left + border.Right
                 : padding.Top + padding.Bottom + border.Top + border.Bottom;
 
-            taken += (m_sizesAtStart.Length - 1) * (m_resizesColumns ? m_parentGrid.ColumnSpacing : m_parentGrid.RowSpacing);
-            return taken + m_sizesAtStart.Sum(_size => _size.Pixels);
+            taken += (sizes.Length - 1) * (m_resizesColumns ? m_parentGrid.ColumnSpacing : m_parentGrid.RowSpacing);
+            return taken + sizes.Sum(_size => _size.Pixels);
+        }
+
+        // Only a pixel size beside a star: two stars share what there is, and two pixel sizes take up no more after a drag than before
+        private void RememberDraggedSize(double delta)
+        {
+            if (m_beforeAtStart.Length.IsStar == m_afterAtStart.Length.IsStar)
+            {
+                return;
+            }
+
+            bool isPanelBefore = m_afterAtStart.Length.IsStar;
+            int panelIndex = isPanelBefore ? m_anteriorDefinitionIndex : m_posteriorDefinitionIndex;
+            double shown = this.ReadDefinitionSize(panelIndex).Length.Value;
+
+            // Back where the drag started, what was remembered then still holds
+            if (delta == 0.0)
+            {
+                this.SetDraggedSize((m_draggedSizeAtStart == null) ? null : m_draggedSizeAtStart with { Shown = shown });
+                return;
+            }
+
+            // A star that is under the smallest panel size already isn't given more at the panel's cost
+            DefinitionSize star = isPanelBefore ? m_afterAtStart : m_beforeAtStart;
+            double starPixels = this.FindAvailableLength(star) + (isPanelBefore ? -delta : delta);
+            this.SetDraggedSize(new DraggedSize(
+                panelIndex,
+                isPanelBefore ? m_posteriorDefinitionIndex : m_anteriorDefinitionIndex,
+                Wanted: shown,
+                Shown: shown,
+                StarMinimum: Math.Max(star.Minimum, Math.Min(this.MinPanelSize, starPixels)),
+                Shared: this.FindSharedLength(this.ReadDefinitionSizes())
+            ));
+        }
+
+        private bool IsDraggedSizeStillSet(DefinitionSize[] sizes)
+        {
+            return m_draggedSize != null
+                && m_draggedSize.Index < sizes.Length
+                && m_draggedSize.StarIndex < sizes.Length
+                && sizes[m_draggedSize.StarIndex].Length.IsStar
+                && sizes[m_draggedSize.Index].Length == new GridLength(m_draggedSize.Shown);
+        }
+
+        private void SetDraggedSize(DraggedSize size)
+        {
+            m_draggedSize = size;
+            this.FollowLayoutWhileNeeded();
+        }
+
+        // The grid's SizeChanged would miss it: once the star is at its minimum, a grid given less room is still arranged at the
+        //  length its rows come to, so its actual size doesn't change. LayoutUpdated comes after every layout of anything in the
+        //  window, so it's only followed while there is a dragged size to fit, and not by a splitter that isn't showing.
+        private void FollowLayoutWhileNeeded()
+        {
+            bool isNeeded = m_draggedSize != null && this.IsLoaded;
+            if (isNeeded == m_isFollowingLayout)
+            {
+                return;
+            }
+
+            m_isFollowingLayout = isNeeded;
+            if (isNeeded)
+            {
+                this.LayoutUpdated += this.OnLayoutUpdated;
+            }
+            else
+            {
+                this.LayoutUpdated -= this.OnLayoutUpdated;
+            }
         }
 
         private double FindRoomToShrink(DefinitionSize size)
@@ -608,6 +763,12 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Subclasses/structs ]===================================
+        /// <summary>
+        /// A pixel size a drag set beside a star: the size it was dragged to, the size it is set to while the grid has less room
+        /// than that, the least the star is left, and the length the grid's pixel and star sizes had between them then
+        /// </summary>
+        private sealed record DraggedSize(int Index, int StarIndex, double Wanted, double Shown, double StarMinimum, double Shared);
+
         /// <summary>A row's height or a column's width: what it is set to, what that came to, and its limits</summary>
         private readonly record struct DefinitionSize(GridLength Length, double Pixels, double Minimum, double Maximum)
         {

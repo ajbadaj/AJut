@@ -1,6 +1,7 @@
 namespace AJut.UX.WinUI3.Tests
 {
     using System;
+    using System.Globalization;
     using System.Linq;
     using AJut.UX.Controls;
     using Microsoft.UI.Xaml;
@@ -171,8 +172,8 @@ namespace AJut.UX.WinUI3.Tests
         [TestMethod]
         public void GridSplitter_DraggedAfterTheGridShrankUnderAPixelSize_MovesWithThePointer ()
         {
-            // The pixel size is dragged to 750 in a window of 1000, which is then restored to 400. The star is held at its
-            //  minimum, and the pixel size runs 460 past the end of the grid.
+            // The app made the pixel size 750, and the window goes from 1000 to 400. The star is held at its minimum, and the
+            //  pixel size runs 460 past the end of the grid.
             AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkNotMoved);
             AssertDrag("1*, 10, 270", new[] { 120.0, 10.0, 270.0 }, g_outcomes.Value.ShrunkThenDragged);
             AssertDrag("1*, 10, 270", new[] { 120.0, 10.0, 270.0 }, g_outcomes.Value.ShrunkThenDraggedRows);
@@ -185,9 +186,110 @@ namespace AJut.UX.WinUI3.Tests
         [TestMethod]
         public void GridSplitter_PressedOrDraggedBackAfterTheGridShrank_KeepsThePixelSize ()
         {
-            // So that the window maximized again shows the panel at the size it was dragged to
+            // So that the window maximized again shows the panel at the size it had
             AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkThenDraggedTowardTheStar);
             AssertDrag("1*, 10, 750", new[] { 100.0, 10.0, 750.0 }, g_outcomes.Value.ShrunkThenDraggedOutAndBack);
+        }
+
+        [TestMethod]
+        public void GridSplitter_GridShrinksUnderADraggedSize_ShrinksItToFit ()
+        {
+            AssertSizes(g_outcomes.Value.PanelBeforeRestored, "290, 10, 1*");
+            AssertSizes(g_outcomes.Value.PanelAfterRestored, "1*, 10, 290");
+            AssertSizes(g_outcomes.Value.PanelRowRestored, "290, 10, 1*");
+
+            // As narrow as that, the star has no room to give, so the next step is all the panel's
+            AssertSizes(g_outcomes.Value.PanelNarrowedTwice, "290, 10, 1*", "190, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_GridGrowsAgain_GivesADraggedSizeBack ()
+        {
+            AssertSizes(g_outcomes.Value.PanelMaximizedAgain, "290, 10, 1*", "590, 10, 1*", "750, 10, 1*", "750, 10, 1*");
+            AssertSizes(g_outcomes.Value.PanelAfterMaximizedAgain, "1*, 10, 290", "1*, 10, 750");
+        }
+
+        [TestMethod]
+        public void GridSplitter_GridShrinksButADraggedSizeStillFits_LeavesIt ()
+        {
+            AssertSizes(g_outcomes.Value.PanelStillFits, "750, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_GridTooSmallForBothPanels_StopsAtTheMinimum ()
+        {
+            AssertSizes(g_outcomes.Value.PanelWithNoRoom, "30, 10, 1*", "750, 10, 1*");
+            AssertSizes(g_outcomes.Value.PanelWithNoRoomForItsOwnMinimum, "120, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_StarWithNoMinimum_KeepsTheSmallestPanelSize ()
+        {
+            AssertSizes(g_outcomes.Value.PanelBesideAStarWithNoMinimum, "360, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_GridWithOtherRowsAndEdges_LeavesThemTheirRoom ()
+        {
+            // 400 less 20 of margin, 20 of padding, 80 of Auto, 10 of splitter, and the star's 100
+            AssertSizes(g_outcomes.Value.PanelUnderAHeaderRow, "Auto, 170, 10, 1*", "Auto, 750, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_SizeTheAppSet_IsLeftAlone ()
+        {
+            AssertSizes(g_outcomes.Value.AppSizeNeverDragged, "750, 10, 1*");
+            AssertSizes(g_outcomes.Value.AppSizeSetAfterTheDrag, "600, 10, 1*", "600, 10, 1*");
+            AssertSizes(g_outcomes.Value.AppSizeSetWhileShrunk, "200, 10, 1*", "200, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_DraggedWhileShrunk_RemembersTheNewSize ()
+        {
+            AssertSizes(g_outcomes.Value.DraggedWhileShrunk, "200, 10, 1*", "200, 10, 1*");
+            AssertSizes(g_outcomes.Value.PressedWhileShrunk, "290, 10, 1*", "750, 10, 1*");
+            AssertSizes(g_outcomes.Value.DraggedOutAndBackWhileShrunk, "290, 10, 1*", "750, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_ADraggedSizeOnEachSide_BothFitAndBothComeBack ()
+        {
+            AssertSizes(g_outcomes.Value.TwoPanels, "350, 10, 1*, 10, 130", "30, 10, 1*, 10, 50", "750, 10, 1*, 10, 130");
+        }
+
+        [TestMethod]
+        public void GridSplitter_ADraggedSizeThatIsNoWholeNumber_IsStillRememberedAfterItShrinks ()
+        {
+            // The panel gets what the other one leaves, which has more digits than XAML keeps of a length
+            string[] others = ["120.1", "120.2", "120.3", "120.4", "120.6", "120.7"];
+            for (int index = 0; index < others.Length; ++index)
+            {
+                double other = double.Parse(others[index], CultureInfo.InvariantCulture);
+                AssertSizes(
+                    g_outcomes.Value.TwoPanelsOfParts[index],
+                    FormattableString.Invariant($"{480 - other:0.###}, 10, 1*, 10, {other}"),
+                    FormattableString.Invariant($"{380 - other:0.###}, 10, 1*, 10, {other}"),
+                    FormattableString.Invariant($"750, 10, 1*, 10, {other}")
+                );
+            }
+        }
+
+        [TestMethod]
+        public void GridSplitter_TheOtherPanelDraggedSmaller_LeavesTheRoomToTheStar ()
+        {
+            AssertSizes(g_outcomes.Value.TwoPanelsWithTheOtherDragged, "350, 10, 1*, 10, 80", "750, 10, 1*, 10, 80");
+        }
+
+        [TestMethod]
+        public void GridSplitter_AnAutoRowGrowsAndShrinks_TakesTheRoomAndGivesItBack ()
+        {
+            AssertSizes(g_outcomes.Value.PanelUnderAGrowingHeader, "Auto, 150, 10, 1*", "Auto, 210, 10, 1*");
+        }
+
+        [TestMethod]
+        public void GridSplitter_DraggedBetweenStars_StaysShares ()
+        {
+            AssertSizes(g_outcomes.Value.DraggedStarsRestored, "1.515*, 10, 0.485*");
         }
 
         [TestMethod]
@@ -213,6 +315,8 @@ namespace AJut.UX.WinUI3.Tests
             Assert.AreEqual(expectedSizes, actual.Sizes);
             CollectionAssert.AreEqual(expectedLengths, actual.Lengths.Select(length => Math.Round(length, 2)).ToArray(), $"Lengths were {string.Join(", ", actual.Lengths)}");
         }
+
+        private static void AssertSizes (string[] actual, params string[] expected) => CollectionAssert.AreEqual(expected, actual, $"Sizes were {string.Join(" | ", actual)}");
 
         private static void AssertNoDrag (string expectedSizes, DragOutcome actual)
         {
@@ -288,6 +392,33 @@ namespace AJut.UX.WinUI3.Tests
                 ShrunkWithAMarginAndPaddingThenDragged: DragAfterShrinking(20, edge: 10),
                 ShrunkThenDraggedTowardTheStar: DragAfterShrinking(-20),
                 ShrunkThenDraggedOutAndBack: DragAfterShrinking(0, firstDelta: 20),
+                PanelBeforeRestored: DragThenResize(grid => grid.Window(400)),
+                PanelAfterRestored: DragThenResize(new WindowGridSetup { IsPanelAfter = true }, grid => grid.Window(400)),
+                PanelRowRestored: DragThenResize(new WindowGridSetup { IsRows = true }, grid => grid.Window(400)),
+                PanelNarrowedTwice: DragThenResize(grid => grid.Window(400), grid => grid.Window(300)),
+                PanelMaximizedAgain: DragThenResize(grid => grid.Window(400), grid => grid.Window(700), grid => grid.Window(1000), grid => grid.Window(1200)),
+                PanelAfterMaximizedAgain: DragThenResize(new WindowGridSetup { IsPanelAfter = true }, grid => grid.Window(400), grid => grid.Window(1000)),
+                PanelStillFits: DragThenResize(grid => grid.Window(900)),
+                PanelWithNoRoom: DragThenResize(grid => grid.Window(100), grid => grid.Window(1000)),
+                PanelWithNoRoomForItsOwnMinimum: DragThenResize(new WindowGridSetup { PanelMinimum = 120 }, grid => grid.Window(100)),
+                PanelBesideAStarWithNoMinimum: DragThenResize(new WindowGridSetup { StarMinimum = 0 }, grid => grid.Window(400)),
+                PanelUnderAHeaderRow: DragThenResize(new WindowGridSetup { IsRows = true, HasHeader = true, Edge = 10, MaximizedLength = 1200 }, grid => grid.Window(400), grid => grid.Window(1200)),
+                AppSizeNeverDragged: DragThenResize(new WindowGridSetup { IsDragged = false }, grid => grid.Window(400)),
+                AppSizeSetAfterTheDrag: DragThenResize(grid => grid.SetPanel(600), grid => grid.Window(400)),
+                AppSizeSetWhileShrunk: DragThenResize(grid => { grid.Window(400); grid.SetPanel(200); }, grid => grid.Window(1000)),
+                DraggedWhileShrunk: DragThenResize(grid => { grid.Window(400); grid.DragBy(-90); }, grid => grid.Window(1000)),
+                PressedWhileShrunk: DragThenResize(grid => { grid.Window(400); grid.DragBy(0); }, grid => grid.Window(1000)),
+                DraggedOutAndBackWhileShrunk: DragThenResize(grid => { grid.Window(400); grid.DragBy(-90, 0); }, grid => grid.Window(1000)),
+                TwoPanels: DragThenResize(new WindowGridSetup { HasSecondPanel = true }, grid => { grid.DragOtherBy(-30); grid.Window(600); }, grid => grid.Window(200), grid => grid.Window(1000)),
+                TwoPanelsOfParts: new[] { -20.1, -20.2, -20.3, -20.4, -20.6, -20.7 }.Select(delta => DragThenResize(
+                    new WindowGridSetup { HasSecondPanel = true },
+                    grid => { grid.DragOtherBy(delta); grid.Window(600); },
+                    grid => grid.Window(500),
+                    grid => grid.Window(1100)
+                )).ToArray(),
+                TwoPanelsWithTheOtherDragged: DragThenResize(new WindowGridSetup { HasSecondPanel = true }, grid => { grid.DragOtherBy(-30); grid.Window(600); grid.DragOtherBy(50); }, grid => grid.Window(1000)),
+                PanelUnderAGrowingHeader: DragThenResize(new WindowGridSetup { IsRows = true, HasHeader = true, MaximizedLength = 1200 }, grid => { grid.Window(400); grid.SetHeader(140); }, grid => grid.SetHeader(kAutoLength)),
+                DraggedStarsRestored: DragThenResize(new WindowGridSetup { IsBetweenStars = true }, grid => grid.Window(400)),
                 ColumnsTakenAway: Drag([star, splitter, star], 1, 20, beforeMove: grid => grid.ColumnDefinitions.RemoveAt(2))
             );
         }
@@ -375,16 +506,16 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         /// <summary>
-        /// A star of at least 100 beside a pixel size, in a grid that fills its window: dragged while the window is maximized,
-        /// and by <paramref name="delta"/> once it is restored
+        /// A star of at least 100 beside a pixel size the app set, in a grid that fills its window: dragged by
+        /// <paramref name="delta"/> once the window is restored to less than the pixel size
         /// </summary>
         private static DragOutcome DragAfterShrinking (double delta, bool isRows = false, double? firstDelta = null, double edge = 0)
         {
             const double kMaximizedLength = 1000.0;
             const double kStarMinimum = 100.0;
-            GridLength[] sizes = [new GridLength(1, GridUnitType.Star), new GridLength(kSplitterLength), new GridLength(250)];
+            GridLength[] sizes = [new GridLength(1, GridUnitType.Star), new GridLength(kSplitterLength), new GridLength(750)];
 
-            // 1. Lay it out maximized
+            // 1. Lay it out maximized, then restored
             var grid = new Grid { Margin = new Thickness(edge), Padding = new Thickness(edge) };
             foreach (GridLength size in sizes)
             {
@@ -406,13 +537,9 @@ namespace AJut.UX.WinUI3.Tests
             LayOut(grid, kMaximizedLength);
             splitter.DetectAndApply(grid, isRows ? eGridSplitterOrientation.Rows : eGridSplitterOrientation.Columns);
 
-            // 2. Drag the pixel size up to 750, then restore
-            splitter.TryBeginResize(new Point(500, 500));
-            splitter.ContinueResize(new Point(0, 0));
-            LayOut(grid, kMaximizedLength);
             LayOut(grid);
 
-            // 3. Drag again
+            // 2. Drag
             bool didBegin = splitter.TryBeginResize(new Point(200, 200));
             if (firstDelta != null)
             {
@@ -423,6 +550,31 @@ namespace AJut.UX.WinUI3.Tests
             splitter.ContinueResize(new Point(200 + delta, 200 + delta));
             LayOut(grid);
             return ReadOutcome(grid, isRows, didBegin, failure: "");
+        }
+
+        /// <summary>
+        /// A panel of 250 beside a star, in a grid that fills a maximized window, dragged to 750: its sizes after each of
+        /// <paramref name="steps"/>, which resize the window and so on
+        /// </summary>
+        private static string[] DragThenResize (params Action<WindowGrid>[] steps) => DragThenResize(new WindowGridSetup(), steps);
+
+        private static string[] DragThenResize (WindowGridSetup setup, params Action<WindowGrid>[] steps)
+        {
+            var grid = new WindowGrid(setup);
+            if (setup.IsDragged)
+            {
+                grid.DragBy(setup.IsPanelAfter ? -500 : setup.IsBetweenStars ? 255 : 500);
+            }
+            else
+            {
+                grid.SetPanel(750);
+            }
+
+            return steps.Select(step =>
+            {
+                step(grid);
+                return grid.Sizes;
+            }).ToArray();
         }
 
         private static DragOutcome ReadOutcome (Grid grid, bool isRows, bool didBegin, string failure)
@@ -446,6 +598,149 @@ namespace AJut.UX.WinUI3.Tests
         }
 
         // ===========[ Subclasses/structs ]===================================
+        private sealed record WindowGridSetup
+        {
+            public bool IsPanelAfter { get; init; }
+            public bool IsRows { get; init; }
+            public bool IsDragged { get; init; } = true;
+            public bool IsBetweenStars { get; init; }
+            public bool HasHeader { get; init; }
+
+            /// <summary>Another splitter and a panel of 100, on the far side of the star</summary>
+            public bool HasSecondPanel { get; init; }
+            public double Edge { get; init; }
+            public double PanelMinimum { get; init; }
+            public double StarMinimum { get; init; } = 100;
+            public double MaximizedLength { get; init; } = 1000;
+        }
+
+        /// <summary>A grid with a splitter in it that fills a window, maximized to start with</summary>
+        private sealed class WindowGrid
+        {
+            private readonly Grid m_grid;
+            private readonly GridSplitter m_splitter;
+            private readonly GridSplitter m_otherSplitter;
+            private readonly Border m_header;
+            private readonly bool m_isRows;
+            private readonly int m_panelIndex;
+            private double m_windowLength;
+
+            public WindowGrid (WindowGridSetup setup)
+            {
+                m_isRows = setup.IsRows;
+                m_windowLength = setup.MaximizedLength;
+                m_grid = new Grid { Margin = new Thickness(setup.Edge), Padding = new Thickness(setup.Edge) };
+                if (setup.HasHeader)
+                {
+                    this.AddDefinition(GridLength.Auto, 0);
+                    m_header = new Border { Width = kAutoLength, Height = kAutoLength };
+                    m_grid.Children.Add(m_header);
+                }
+
+                int first = this.DefinitionCount;
+                GridLength star = new GridLength(1, GridUnitType.Star);
+                GridLength panel = setup.IsBetweenStars ? star : new GridLength(250);
+                this.AddDefinition(setup.IsPanelAfter ? star : panel, setup.IsPanelAfter ? setup.StarMinimum : setup.PanelMinimum);
+                this.AddDefinition(new GridLength(kSplitterLength), 0);
+                this.AddDefinition(setup.IsPanelAfter ? panel : star, setup.IsPanelAfter ? setup.PanelMinimum : setup.StarMinimum);
+                m_panelIndex = setup.IsPanelAfter ? first + 2 : first;
+
+                m_splitter = this.AddSplitter(first + 1);
+                if (setup.HasSecondPanel)
+                {
+                    this.AddDefinition(new GridLength(kSplitterLength), 0);
+                    this.AddDefinition(new GridLength(100), 0);
+                    m_otherSplitter = this.AddSplitter(first + 3);
+                }
+
+                this.Window(m_windowLength);
+            }
+
+            public string Sizes => string.Join(", ", m_isRows ? m_grid.RowDefinitions.Select(row => Describe(row.Height)) : m_grid.ColumnDefinitions.Select(column => Describe(column.Width)));
+            private int DefinitionCount => m_isRows ? m_grid.RowDefinitions.Count : m_grid.ColumnDefinitions.Count;
+
+            public void Window (double length)
+            {
+                m_windowLength = length;
+                LayOut(m_grid, length);
+
+                // No layout events come off the visual tree, so the splitters are told of each layout. In a window each change
+                //  brings another layout, and it has to end.
+                string before;
+                int layouts = 0;
+                do
+                {
+                    before = this.Sizes;
+                    m_splitter.FitDraggedSize();
+                    m_otherSplitter?.FitDraggedSize();
+                    LayOut(m_grid, length);
+                }
+                while (this.Sizes != before && ++layouts < 20);
+                if (this.Sizes != before)
+                {
+                    throw new InvalidOperationException($"The layout never settled at {length}: {before}, then {this.Sizes}");
+                }
+            }
+
+            public void SetHeader (double length)
+            {
+                m_header.Height = length;
+                this.Window(m_windowLength);
+            }
+
+            public void SetPanel (double length)
+            {
+                if (m_isRows)
+                {
+                    m_grid.RowDefinitions[m_panelIndex].Height = new GridLength(length);
+                }
+                else
+                {
+                    m_grid.ColumnDefinitions[m_panelIndex].Width = new GridLength(length);
+                }
+
+                this.Window(m_windowLength);
+            }
+
+            public void DragBy (params double[] deltas) => this.Drag(m_splitter, deltas);
+            public void DragOtherBy (params double[] deltas) => this.Drag(m_otherSplitter, deltas);
+
+            private GridSplitter AddSplitter (int index)
+            {
+                var splitter = new GridSplitter();
+                Grid.SetColumn(splitter, m_isRows ? 0 : index);
+                Grid.SetRow(splitter, m_isRows ? index : 0);
+                m_grid.Children.Add(splitter);
+                splitter.DetectAndApply(m_grid, m_isRows ? eGridSplitterOrientation.Rows : eGridSplitterOrientation.Columns);
+                return splitter;
+            }
+
+            private void Drag (GridSplitter splitter, double[] deltas)
+            {
+                splitter.TryBeginResize(new Point(0, 0));
+                foreach (double delta in deltas)
+                {
+                    splitter.ContinueResize(new Point(delta, delta));
+                    this.Window(m_windowLength);
+                }
+
+                splitter.EndResize();
+                this.Window(m_windowLength);
+            }
+
+            private void AddDefinition (GridLength length, double minimum)
+            {
+                if (m_isRows)
+                {
+                    m_grid.RowDefinitions.Add(new RowDefinition { Height = length, MinHeight = minimum });
+                }
+                else
+                {
+                    m_grid.ColumnDefinitions.Add(new ColumnDefinition { Width = length, MinWidth = minimum });
+                }
+            }
+        }
+
         private sealed record DragOutcome (bool DidBegin, string Failure, string Sizes, double[] Lengths);
 
         private sealed record Outcomes (
@@ -499,6 +794,28 @@ namespace AJut.UX.WinUI3.Tests
             DragOutcome ShrunkWithAMarginAndPaddingThenDragged,
             DragOutcome ShrunkThenDraggedTowardTheStar,
             DragOutcome ShrunkThenDraggedOutAndBack,
+            string[] PanelBeforeRestored,
+            string[] PanelAfterRestored,
+            string[] PanelRowRestored,
+            string[] PanelNarrowedTwice,
+            string[] PanelMaximizedAgain,
+            string[] PanelAfterMaximizedAgain,
+            string[] PanelStillFits,
+            string[] PanelWithNoRoom,
+            string[] PanelWithNoRoomForItsOwnMinimum,
+            string[] PanelBesideAStarWithNoMinimum,
+            string[] PanelUnderAHeaderRow,
+            string[] AppSizeNeverDragged,
+            string[] AppSizeSetAfterTheDrag,
+            string[] AppSizeSetWhileShrunk,
+            string[] DraggedWhileShrunk,
+            string[] PressedWhileShrunk,
+            string[] DraggedOutAndBackWhileShrunk,
+            string[] TwoPanels,
+            string[][] TwoPanelsOfParts,
+            string[] TwoPanelsWithTheOtherDragged,
+            string[] PanelUnderAGrowingHeader,
+            string[] DraggedStarsRestored,
             DragOutcome ColumnsTakenAway
         );
     }
