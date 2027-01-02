@@ -6,10 +6,11 @@ namespace AJut.UX.Controls
 
     // ===========[ TimeOfDayEditor ]============================================
     // The hour and the minute of a DateTimeEditIngressControl's pickers, since GTK has a calendar and
-    // no time picker: a NumericEditor for each, and on a twelve hour clock a button for which half of
-    // the day it is. What a step or a typed hour comes to is TimeOfDayRules, which WPF's time editor
-    // goes by too: stepping past 11 goes on into the other half of the day, as a clock does, an hour
-    // typed stays in the half it is in, and text that is no hour or minute changes nothing.
+    // no time picker: a NumericEditor for each, with its name below it, and on a twelve hour clock a
+    // button for which half of the day it is. What a step or a typed hour comes to is TimeOfDayRules,
+    // which WPF's time editor goes by too: stepping past 11 goes on into the other half of the day, as a
+    // clock does, an hour typed stays in the half it is in, and text that is no hour or minute changes
+    // nothing.
     //
     // What is typed counts once it is entered: with Return, by leaving the box, or by a step or the
     // half of the day, which both go on from it.
@@ -18,10 +19,12 @@ namespace AJut.UX.Controls
     {
         private const int kHoursPerBigStep = 3;
         private const int kMinutesPerBigStep = 15;
+        private const string kHourName = "Hour";
+        private const string kMinuteName = "Minute";
 
-        private readonly TimePartEditor m_hour = TimePartEditor.New("Hour", kHoursPerBigStep);
+        private readonly TimePartEditor m_hour = TimePartEditor.New(kHourName, kHoursPerBigStep);
         private readonly Gtk.Label m_colon = Gtk.Label.New(":");
-        private readonly TimePartEditor m_minute = TimePartEditor.New("Minute", kMinutesPerBigStep);
+        private readonly TimePartEditor m_minute = TimePartEditor.New(kMinuteName, kMinutesPerBigStep);
         private readonly AJutButton m_halfOfDay = AJutButton.New();
         private TimeSpan m_time;
         private bool m_usesTwelveHourClock;
@@ -32,10 +35,19 @@ namespace AJut.UX.Controls
         partial void Initialize ()
         {
             const int kSpacing = 4;
+            const int kSpaceAboveNames = 2;
+            const int kEditorRow = 0;
+            const int kNameRow = 1;
+            const int kHourColumn = 0;
+            const int kColonColumn = 1;
+            const int kMinuteColumn = 2;
+            const int kHalfOfDayColumn = 3;
 
-            // Side by side, whichever way text runs, as a time is written
-            Gtk.BoxLayout layout = Gtk.BoxLayout.New(Gtk.Orientation.Horizontal);
-            layout.SetSpacing(kSpacing);
+            // Side by side, whichever way text runs, as a time is written. The names have a row of their own, so the colon and the half of
+            //  the day stay level with the boxes.
+            Gtk.GridLayout layout = Gtk.GridLayout.New();
+            layout.SetColumnSpacing(kSpacing);
+            layout.SetRowSpacing(kSpaceAboveNames);
             this.SetLayoutManager(layout);
             this.SetDirection(Gtk.TextDirection.Ltr);
 
@@ -47,10 +59,20 @@ namespace AJut.UX.Controls
             m_minute.Stepped += WeakRelay.ForEvent<TimeOfDayEditor, EventArgs<int>>(this, OnMinuteStepped);
             m_halfOfDay.Clicked += WeakRelay.ForEvent<TimeOfDayEditor, EventArgs>(this, OnHalfOfDayClicked);
 
-            m_hour.SetParent(this);
-            m_colon.SetParent(this);
-            m_minute.SetParent(this);
-            m_halfOfDay.SetParent(this);
+            _Place(m_hour, kHourColumn, kEditorRow);
+            _Place(m_colon, kColonColumn, kEditorRow);
+            _Place(m_minute, kMinuteColumn, kEditorRow);
+            _Place(m_halfOfDay, kHalfOfDayColumn, kEditorRow);
+            _Place(MakeName(kHourName), kHourColumn, kNameRow);
+            _Place(MakeName(kMinuteName), kMinuteColumn, kNameRow);
+
+            void _Place (Gtk.Widget child, int column, int row)
+            {
+                child.SetParent(this);
+                var place = (Gtk.GridLayoutChild)layout.GetLayoutChild(child);
+                place.SetColumn(column);
+                place.SetRow(row);
+            }
         }
 
         // ===========[ Events ]================================================
@@ -93,6 +115,15 @@ namespace AJut.UX.Controls
         }
 
         // ===========[ Helper Methods ]========================================
+        private static Gtk.Label MakeName (string name)
+        {
+            // GTK's own class for text that matters less, which fades it from the color the label has, themed or not
+            Gtk.Label label = Gtk.Label.New(null);
+            label.SetMarkup($"<small>{name}</small>");
+            label.AddCssClass("dim-label");
+            return label;
+        }
+
         // A box that was not typed in reads as the time held, and so does one with no hour or minute in it
         private TimeSpan ReadWhatIsTyped ()
         {
